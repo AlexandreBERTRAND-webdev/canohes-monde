@@ -1,6 +1,7 @@
 // Mesures de fluidité : node perf.mjs <url> [secondes] [x:y:cap] [options]
 //   q=N     niveau de qualité ; avion ; tactile ; ecL_H taille d'écran (ec1180_820) ; glisse=N : le joueur avance tout droit à N m/s, à travers tout
 //   cpu     les appels de dessin ne font rien : mesure le temps du processeur (jeu, chargement des blocs), seul chiffre utile sans carte graphique
+//   lent    fait croire au jeu que chaque image dure 50 ms : la résolution puis les distances doivent baisser
 // Rend : temps de chargement et de construction par bloc, triangles et appels de dessin, mémoire, image la plus longue, images par seconde.
 // Sans carte graphique (serveur, GitHub Actions) les images par seconde du mode normal ne valent RIEN pour un vrai appareil.
 import { createRequire } from 'node:module';
@@ -53,10 +54,11 @@ ctx.on('requestfinished', async r => {
 });
 await p.addInitScript(espion, { cpu: A.includes('cpu'), glisse });
 const t0 = Date.now();
-await p.goto(`${url}?x=${lieu[0]}&y=${lieu[1]}&cap=${lieu[2] || 0}&essai=1${q ? '&q=' + q : ''}`, { waitUntil: 'load', timeout: 120000 });
+await p.goto(`${url}?x=${lieu[0]}&y=${lieu[1]}&cap=${lieu[2] || 0}&essai=1${q ? '&q=' + q : ''}${A.includes('lent') ? '&dyn=1' : ''}`, { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 });
 console.log(`démarrage : ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 await p.waitForTimeout(3000);
+if (A.includes('lent')) await p.evaluate(() => Object.defineProperty(window.__J, 'dtReel', { get: () => 0.05, set() {} }));
 await p.evaluate(avion => {
   const J = window.__J, S = J.joueur;
   if (avion) {
@@ -78,6 +80,7 @@ const r = await p.evaluate(() => {
       'image la plus longue (ms)': part(I, 1), 'js médian (ms)': part(S, 0.5), 'js 95 % (ms)': part(S, 0.95), 'js 99 % (ms)': part(S, 0.99), 'js le plus long (ms)': part(S, 1),
       'triangles (pic)': P.pic.triangles, 'appels (pic)': P.pic.appels, géométries: R.geometries, textures: R.textures,
       'mémoire js (Mo)': performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null,
+      'résolution interne': J.mesure.echelle, 'distances de vue': J.mesure.portee, rayon: J.qualite.rayon, 'rayon léger': J.qualite.rayonLeger,
       parcouru: Math.round(Math.hypot(J.joueur.x - J.depart.x, J.joueur.y - J.depart.y)) + ' m',
     },
   };
