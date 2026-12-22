@@ -108,7 +108,8 @@ function releve(J, hote, dt, nom) {
       z0 = sol0 = undefined;
       return;
     }
-    const sol = P.sol ?? S.z;
+    const sol = P.sol ?? S.z,
+      connu = P.sol != null;
     M.verif += duree * S.v;
     if (!J.monde.routeEn(S.x, S.y, sol, 0, r => r.n < 6)) {
       M.hors += duree;
@@ -126,8 +127,8 @@ function releve(J, hote, dt, nom) {
       M.marcheSol++;
       hote.detail?.(`marche du sol de ${(sol - sol0).toFixed(2)} m en ${ici()}`);
     }
-    z0 = S.z;
-    sol0 = sol;
+    z0 = connu ? S.z : null;
+    sol0 = connu ? sol : null;
   }
   // Écart entre la voiture et le milieu de sa voie, loin des carrefours
   function placement() {

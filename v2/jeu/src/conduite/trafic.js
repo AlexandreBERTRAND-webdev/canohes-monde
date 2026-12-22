@@ -299,7 +299,7 @@ export function init(J) {
       w = R.larg[arc >> 1] / 10,
       derriere =
         J.auto.actif && J.auto.rapide && Math.cos(S.cap - o.cap) > 0.2 && (o.x - S.x) * Math.cos(S.cap) + (o.y - S.y) * Math.sin(S.cap) > -12;
-    return derriere || o.range > 0 ? -(w / 2 + 1.25 - borne(w / 4, 0.3, 4)) : -o.serre;
+    return derriere || o.range > 0 ? -(w / 2 + 1.35 + (o.larg - 1.8) * 0.7 - borne(w / 4, 0.3, 4)) : -o.serre;
   }
   function avance(o, dt, t) {
     const F = o.F;
