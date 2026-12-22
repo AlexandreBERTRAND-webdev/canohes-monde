@@ -1,0 +1,310 @@
+// Banc d'essai du pilote automatique : conduit un trajet complet le plus vite possible et mesure tout ce qui compte.
+// Sert dans Node (v2/essais/test_autopilote.mjs) et dans le jeu, sur les vrais blocs, avec ?essai=1 : __J.auto.banc(numero).
+import { voie, lit, DS } from './fil.js';
+
+const ecart = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+const COINS = [
+  [2, 0.85],
+  [2, -0.85],
+  [-2, 0.85],
+  [-2, -0.85],
+];
+
+/** hote : { avance(dt) → promesse, un pas de tout le jeu ; heure() en ms ; patiente(ms) ; detail(texte) } */
+export async function mesureTrajet(J, hote, { nom, dep, arr, rapide, ips = 20, minutes }) {
+  const S = J.joueur,
+    R = J.reseau.R,
+    dt = 1 / ips;
+  await prepare(J, hote, dep);
+  let arrive = false;
+  const oter = J.bus.ecoute('arrivee', () => (arrive = true));
+  if (!J.auto.lance({ destination: { nom, x: arr.x, y: arr.y }, rapide })) {
+    oter?.();
+    return { nom, arrive: false, raison: 'pas de route' };
+  }
+  const M = releve(J, hote, dt, nom),
+    t0 = hote.heure(),
+    limite = t0 + (minutes || (rapide ? 45 : 200)) * 60000;
+  while (!arrive && hote.heure() < limite && J.auto.actif) {
+    await hote.avance(dt);
+    if (J.auto.actif) M.note();
+  }
+  oter?.();
+  const r = M.resultat;
+  r.arrive = arrive;
+  r.min = (hote.heure() - t0) / 60000;
+  r.fin = Math.hypot(S.x - arr.x, S.y - arr.y);
+  for (const a of r.arcs) if (!R.ouvert[a]) r.sensInterdit++;
+  for (let i = 1; i < r.arcs.length; i++) if (r.arcs[i] === (r.arcs[i - 1] ^ 1)) r.demi++;
+  delete r.arcs;
+  if (!arrive) r.raison = J.auto.actif ? 'temps dépassé' : 'pilote arrêté';
+  return r;
+}
+
+// Pose la voiture sur la route la plus proche et attend les blocs
+async function prepare(J, hote, dep) {
+  const S = J.joueur,
+    R = J.reseau.R;
+  J.auto.arrete({ net: true });
+  J.monde.vise = null;
+  const p = J.reseau.plusProche(dep.x, dep.y, { boucle: true });
+  if (J.teleporte) await J.teleporte(p.x, p.y, dep.cap ?? p.cap);
+  else J.bus.emet('teleport', { x: p.x, y: p.y });
+  Object.assign(S, { x: p.x, y: p.y, z: undefined, v: 0, cap: dep.cap ?? p.cap + (p.sens < 0 ? Math.PI : 0) });
+  await hote.patiente(4000);
+  S.z = J.monde.hauteurEn(S.x, S.y);
+  if (!Number.isFinite(S.z)) S.z = R.Z[R.A[p.e]];
+}
+
+function releve(J, hote, dt, nom) {
+  const S = J.joueur,
+    P = J.auto.voiture.P,
+    R = J.reseau.R,
+    tous = Math.max(1, Math.round(1 / dt / 15)); // les contrôles sur la chaussée se font 15 fois par seconde au plus
+  const M = {
+    ...{
+      nom,
+      km: P.fil.longueur / 1000,
+      arcs: P.fil.arcs,
+      m: 0,
+      verif: 0,
+      hors: 0,
+      coin: 0,
+      lat: 0,
+      marche: 0,
+      marcheSol: 0,
+      sec: 0,
+      contact: 0,
+      arret: 0,
+    },
+    ...{ aMax: 0, fMax: 0, latMax: 0, wMax: 0, wCam: 0, saut: 0, demi: 0, sensInterdit: 0, bouchon: 0 },
+  };
+  const ici = () => `${S.x | 0} ${S.y | 0}`;
+  let im = 0,
+    camera = S.cap,
+    vu = null,
+    z0 = null,
+    sol0 = null,
+    horsDepuis = null,
+    sec = false,
+    avant = { v: 0, cap: S.cap, x: S.x, y: S.y };
+
+  function mouvement() {
+    const a = (S.v - avant.v) / dt,
+      ds = Math.hypot(S.x - avant.x, S.y - avant.y),
+      w = Math.abs(ecart(avant.cap, S.cap)) / dt;
+    M.m += ds;
+    if (ds > S.v * dt * 1.6 + 0.4) {
+      M.saut++;
+      M.ouSaut = `${ici()} de ${ds.toFixed(2)} m à ${P.s | 0} m du départ`;
+    }
+    if (im > 0.5 / dt) {
+      M.aMax = Math.max(M.aMax, a);
+      M.fMax = Math.min(M.fMax, a);
+      M.wMax = Math.max(M.wMax, w);
+    }
+    if (a < -4.5 && !sec && !J.auto.rapide) {
+      sec = true;
+      M.sec++;
+      hote.detail?.(`freinage sec en ${ici()} à ${(S.v * 3.6) | 0} km/h`);
+    }
+    if (a > -2) sec = false;
+    if (w * S.v > M.latMax) {
+      M.latMax = w * S.v;
+      M.ouLat = `${ici()} à ${(S.v * 3.6) | 0} km/h`;
+    }
+    if (S.v < 0.3) M.arret += dt;
+    // caméra lissée comme dans le jeu
+    const g = J.auto.regard,
+      c0 = camera;
+    if (g) camera += ecart(camera, g.cap) * Math.min(1, dt * 3.5);
+    if (im > 1.5 / dt && Math.abs(camera - c0) / dt > M.wCam) {
+      M.wCam = Math.abs(camera - c0) / dt;
+      M.ouCam = `${ici()} à ${(S.v * 3.6) | 0} km/h`;
+    }
+    avant = { v: S.v, cap: S.cap, x: S.x, y: S.y };
+  }
+  function chaussee(duree) {
+    if (!J.monde.blocEn(S.x, S.y)) {
+      z0 = sol0 = undefined;
+      return;
+    }
+    const sol = P.sol ?? S.z,
+      connu = P.sol != null && P.s > 5; // les blocs du départ sont encore en train d'arriver
+    M.verif += duree * S.v;
+    if (!J.monde.routeEn(S.x, S.y, sol, 0, r => r.n < 6)) {
+      M.hors += duree;
+      if (horsDepuis === null) horsDepuis = { s: P.s, ou: ici() };
+    } else {
+      if (horsDepuis) hote.detail?.(`hors chaussée en ${horsDepuis.ou} sur ${(P.s - horsDepuis.s).toFixed(0)} m, à ${horsDepuis.s | 0} m du départ`);
+      horsDepuis = null;
+      const c = Math.cos(S.cap),
+        s = Math.sin(S.cap);
+      if (COINS.some(([u, l]) => !J.monde.routeEn(S.x + c * u - s * l, S.y + s * u + c * l, sol, 0))) M.coin += duree;
+    }
+    const seuil = Math.max(0.35, S.v * duree * 0.35); // marche : ce que voit l'enfant (caisse) et ce que fait le sol des blocs
+    if (z0 != null && Math.abs(S.z - z0) > seuil) M.marche++;
+    if (sol0 != null && Math.abs(sol - sol0) > seuil) {
+      M.marcheSol++;
+      hote.detail?.(`marche du sol de ${(sol - sol0).toFixed(2)} m en ${ici()}`);
+    }
+    z0 = connu ? S.z : null;
+    sol0 = connu ? sol : null;
+  }
+  // Écart entre la voiture et le milieu de sa voie, loin des carrefours
+  function placement() {
+    const f = P.fil,
+      k = f.arcs[f.rang[Math.min(f.n - 1, Math.floor(P.s / DS))]],
+      e = k >> 1,
+      q = J.reseau.projette(e, S.x, S.y);
+    if (!q || q.s < 25 || q.s > R.L[e] - 25 || f.longueur - P.s < 40 || P.s < 40) return;
+    const d = Math.abs((k & 1 ? q.lateral : -q.lateral) - voie(R, k).dec);
+    if (d > M.lat) {
+      M.lat = d;
+      M.pire = ici();
+    }
+  }
+  function trafic(duree) {
+    const T = J.trafic;
+    if (!T || !T.touche) return;
+    for (const o of T.vehicules)
+      if (o.v < 0.3 && (o.immobile = (o.immobile || 0) + duree) > 25) M.bouchon += duree;
+      else if (o.v >= 0.3) o.immobile = 0;
+    const o = T.touche(S.x, S.y, S.cap);
+    if (!o) return;
+    M.contact += duree;
+    if (o === vu) return;
+    vu = o;
+    const l = lit(P.fil, P.s, {}).arc >> 1;
+    hote.detail?.(
+      `contact ${o.genre.id} en ${ici()}, ${(S.v * 3.6) | 0} et ${(o.v * 3.6) | 0} km/h, écart de cap ${(ecart(S.cap, o.cap) * 57.3) | 0}, ` +
+        `chaussée ${R.larg[l] / 10} m, nature ${R.nat[l]}, ignore ${P.ignore.toFixed(1)}, figé ${o.fige.toFixed(1)}`,
+    );
+  }
+  return {
+    resultat: M,
+    note() {
+      mouvement();
+      if (im++ % tous) return;
+      const duree = dt * tous;
+      chaussee(duree);
+      placement();
+      trafic(duree);
+    },
+  };
+}
+
+// ── comptes rendus ──
+const f0 = v => v.toFixed(0),
+  f1 = v => v.toFixed(1),
+  f2 = v => v.toFixed(2);
+export function ligne(M, detail) {
+  if (M.km === undefined) return `${M.nom} : ${M.raison}`;
+  const ou = t => (detail && t ? ` (${t})` : '');
+  return [
+    `${M.nom} : ${M.arrive ? 'arrivé' : 'ÉCHEC ' + M.raison}, ${f1(M.km)} km en ${f1(M.min)} min (${f0((M.m / M.min / 60) * 3.6)} km/h)`,
+    `écart à la voie ${f2(M.lat)} m${ou(M.pire)}`,
+    `hors chaussée ${f1(M.hors)} s (coin ${f1(M.coin)} s) sur ${f1(M.verif / 1000)} km vérifiés, marches ${M.marche} (sol ${M.marcheSol})`,
+    `accélération ${f1(M.aMax)} / ${f1(M.fMax)}, freinages secs ${M.sec}, latérale ${f1(M.latMax)} m/s²${ou(M.ouLat)}`,
+    `rotation ${f2(M.wMax)}, caméra ${f2(M.wCam)} rad/s${ou(M.ouCam)}`,
+    `arrêts ${f0(M.arret)} s, sauts ${M.saut}${ou(M.ouSaut)}, demi-tours ${M.demi}, sens interdits ${M.sensInterdit}`,
+    `contacts ${f1(M.contact)} s, trafic bloqué ${f0(M.bouchon)} s`,
+  ].join(', ');
+}
+export function bilan(titre, res) {
+  const ok = res.filter(m => m.km !== undefined),
+    max = k => Math.max(...ok.map(m => m[k] || 0)),
+    som = k => ok.reduce((a, m) => a + (m[k] || 0), 0);
+  return [
+    `BILAN ${titre} : ${res.filter(m => m.arrive).length}/${res.length} arrivées`,
+    `${f0(som('km'))} km en ${f0(som('min'))} min (${f0((som('km') / som('min')) * 60)} km/h)`,
+    `écart maximal à la voie ${f2(max('lat'))} m`,
+    `hors chaussée ${f1(som('hors'))} s (un coin dehors ${f1(som('coin'))} s) sur ${f0(som('verif') / 1000)} km vérifiés`,
+    `marches ${som('marche')} (sol ${som('marcheSol')}), freinages secs ${som('sec')}`,
+    `accélération max ${f1(max('aMax'))}, freinage max ${f1(Math.min(...ok.map(m => m.fMax)))}, latérale max ${f1(max('latMax'))} m/s²`,
+    `rotation max ${f2(max('wMax'))}, caméra ${f2(max('wCam'))} rad/s`,
+    `sauts ${som('saut')}, arrêts ${f0(som('arret'))} s, demi-tours ${som('demi')}, sens interdits ${som('sensInterdit')}`,
+    `contacts ${f1(som('contact'))} s, trafic bloqué ${f0(som('bouchon'))} s`,
+  ].join(' ; ');
+}
+
+// ── trajets : les cinq imposés, puis au hasard ──
+export function trajetsNommes(R) {
+  const V = Object.fromEntries(R.villes.map(v => [v[0], { x: v[1], y: v[2] }]));
+  return [
+    ['Canohès → plage de Canet', { x: 686576, y: 6172664 }, { x: 703600, y: 6177950 }],
+    ['Perpignan → Font-Romeu', { x: 691280, y: 6177917 }, V['Font-Romeu-Odeillo-Via']],
+    ['Collioure → Banyuls par la corniche', { x: 706936, y: 6158493 }, V['Banyuls-sur-Mer']],
+    ['Prades → Vernet-les-Bains', V['Prades'], V['Vernet-les-Bains']],
+    ['Canohès → Le Perthus', { x: 686576, y: 6172664 }, V['Le Perthus']],
+  ].map(([nom, dep, arr]) => ({ nom, dep, arr }));
+}
+
+// ── dans le jeu, page ouverte avec ?essai=1 ──
+export function outilsEssai(J, auto) {
+  J.decalage ||= 0;
+  const heure = () => performance.now() + J.decalage;
+  function pas(dt) {
+    J.decalage += dt * 1000;
+    J.trafic?.maj?.(dt, heure());
+    auto.maj(dt, heure());
+  }
+  // avance de n secondes d'un coup, sans dessiner
+  auto.simule = n => {
+    for (let k = 0; k < n * 20 && auto.actif && auto.attente !== 'chargement'; k++) pas(0.05);
+    return [J.joueur.x, J.joueur.y];
+  };
+  // Un trajet entier sur les blocs du site ; le compte rendu sort dans la console (repris par captures.mjs). Le temps du jeu s'arrête
+  // pendant qu'un bloc se charge : on mesure la conduite, pas la connexion.
+  auto.banc = async numero => {
+    await J.reseau.charge;
+    const t = trajetsNommes(J.reseau.R)[numero % 5],
+      rapide = numero >= 5; // 0 à 4 : vitesse normale ; 5 à 9 : les mêmes en accéléré
+    let n = 0;
+    const attend = ms => new Promise(r => setTimeout(r, ms));
+    const hote = {
+      heure,
+      async patiente() {
+        for (let k = 0; k < 400 && (k < 4 || J.monde.enAttente() > 0); k++) await attend(50);
+      },
+      async avance(dt) {
+        J.monde.maj(dt, heure());
+        pas(dt);
+        if (++n % 200 === 0) await attend(0);
+        for (let k = 0; k < 600 && auto.attente === 'chargement' && J.monde.enAttente() > 0; k++) await attend(20);
+      },
+      detail: t => auto.details.push(t),
+    };
+    auto.details = [];
+    J.pause = true;
+    const M = await mesureTrajet(J, hote, { ...t, rapide }).finally(() => (J.pause = false)),
+      L = (rapide ? 'accéléré, ' : '') + ligne(M, true);
+    for (let i = 0; i < L.length; i += 280) console.warn(`banc${i ? ' suite' : ''} ${L.slice(i, i + 280)}`);
+    const D = auto.details.sort((a, b) => b.startsWith('contact') - a.startsWith('contact')).join(' ; '); // les contacts d'abord
+    for (let i = 0; i < Math.min(D.length, 1120); i += 280) console.warn(`banc détails ${D.slice(i, i + 280)}`);
+    return M;
+  };
+  const camera = place => {
+    J.scene.onBeforeRender = (r, s, c) => {
+      place(c);
+      c.updateMatrixWorld();
+    };
+  };
+  // regarde le joueur d'en haut, à h mètres, pour vérifier la place sur la chaussée
+  auto.vueHaute = h =>
+    camera(c => {
+      const S = J.joueur;
+      J.monde.versScene(S.x, S.y - h * 0.35, S.z + h, c.position);
+      c.lookAt(J.monde.versScene(S.x, S.y, S.z));
+    });
+  // regarde le plus proche d'une liste (J.trafic.vehicules, J.trafic.pietons.liste), de trois quarts avant, à d mètres
+  auto.vueSur = (liste, d = 5) => {
+    const S = J.joueur,
+      o = [...liste].sort((a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y))[0];
+    if (!o) return console.warn('vueSur : personne à regarder');
+    camera(c => {
+      J.monde.versScene(o.x + Math.cos(o.cap + 0.6) * d, o.y + Math.sin(o.cap + 0.6) * d, o.z + 1.2 + d * 0.12, c.position);
+      c.lookAt(J.monde.versScene(o.x, o.y, o.z + 0.8));
+    });
+  };
+}

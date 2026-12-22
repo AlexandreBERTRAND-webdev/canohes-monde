@@ -79,10 +79,12 @@ export async function init(J) {
   let nbD = 0, nbL = 0;
   function planifie() {
     const S = J.joueur, R = J.qualite.rayon * (S.mode === 'avion' && S.hauteurSol > 400 ? 0.6 : 1), RL = J.qualite.rayonLeger, hx = Math.cos(S.cap), hy = Math.sin(S.cap), av = Math.min(1500, Math.abs(S.v) * 12), px = S.x + hx * av, py = S.y + hy * av, t = performance.now();
+    // pilote automatique : J.monde.vise = [[x, y], ...] donne les points du trajet à charger d'avance (du plus proche au plus lointain), à la place du « tout droit devant »
+    const vise = J.monde.vise && J.monde.vise.length ? J.monde.vise : null, prevus = c => { if (!vise) return dist(c, px, py) + 60; let m = 1e9; for (let k = 0; k < vise.length; k++) m = Math.min(m, dist(c, vise[k][0], vise[k][1]) + 60 + 90 * k); return m; };
     const ci = Math.floor(S.x / C), cj = Math.floor(S.y / C), n = Math.ceil(RL / C) + 1, vd = [], vl = [];
-    for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const c = i + '_' + j; if (!existe(c)) continue; const d = Math.min(dist(c, S.x, S.y), dist(c, px, py) + 60), devant = ((i + .5) * C - S.x) * hx + ((j + .5) * C - S.y) * hy, p = d - (devant > 0 ? 250 : 0);
+    for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const c = i + '_' + j; if (!existe(c)) continue; const d = Math.min(dist(c, S.x, S.y), prevus(c)), devant = ((i + .5) * C - S.x) * hx + ((j + .5) * C - S.y) * hy, p = d - (devant > 0 ? 250 : 0);
       if (d < R && !blocs.has(c)) vd.push([p, c, false]); if (d < RL && d >= 0 && !legers.has(c)) vl.push([p + 600, c, true]); }
-    for (const b of [...blocs.values()]) if (b.donnees && dist(b.cle, S.x, S.y) > R + 700) decharge(b);
+    for (const b of [...blocs.values()]) if (b.donnees && dist(b.cle, S.x, S.y) > R + 700 && !(vise && prevus(b.cle) < R + 200)) decharge(b);
     for (const b of [...legers.values()]) if (b.donnees && dist(b.cle, S.x, S.y) > RL + 1500) decharge(b);
     const pas = q => { const m = manque.get(q[1] + q[2]); return !m || m.t < t; }, tri = (a, b) => a[0] - b[0];
     for (const q of vd.filter(pas).sort(tri)) { if (nbD >= (J.qualite.tactile ? 1 : 2)) break; nbD++; charge(q[1], false).finally(() => nbD--); }

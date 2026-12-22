@@ -1,0 +1,173 @@
+// Quelques piétons sur les trottoirs des rues, autour du joueur. Ils marchent, traversent aux carrefours, s'arrêtent un instant,
+// et s'écartent d'un pas vif si une voiture arrive : on ne peut pas les heurter.
+import * as THREE from 'three';
+import { construitFil, lit } from './fil.js';
+import { creeLot } from './silhouettes.js';
+
+const HAUTS = [0xa8322a, 0x2f6f8f, 0xd9a93a, 0x4f7a52, 0xd8d2c4, 0x66527f, 0xc26a4e, 0x2c3a4b, 0x8f9aa3, 0x1f2326, 0xb98aa0],
+  BAS = [0x26344d, 0x3c3f44, 0x857658, 0x1c2428, 0x55636f, 0x4a3b30],
+  JUPES = [0x7b2d3b, 0x2e4a62, 0x3f3a36, 0xb48a5a, 0x5d6b4a],
+  CHEVEUX = [0x1a1310, 0x2e1f16, 0x4a2f1c, 0x7a5a34, 0x9a9894, 0x120e0c];
+const BORDURE = 0.14; // hauteur d'un trottoir (H_TROTTOIR du domaine Routes)
+const couleur = (L, hasard) => new THREE.Color(L[Math.floor(hasard() * L.length)]);
+
+export function creePietons(J, hasard) {
+  const q = J.qualite,
+    places = [0, 8, 16, 28][q.niveau],
+    L = [],
+    N = J.reseau,
+    R = N.R,
+    S = J.joueur,
+    r = {};
+  let prochain = 0;
+  const lots = places ? [creeLot(false, places, q.ombres), creeLot(true, places, q.ombres)] : [];
+  for (const l of lots) J.scene.add(l.maille);
+
+  // ── naissance : une rue de ville ou de village, sur un trottoir, pas sous les yeux du joueur ──
+  const rue = e => R.drap[e] & 1 && R.lim[e] <= 50 && R.nat[e] === 0 && R.larg[e] >= 40 && R.imp[e] >= 3 && R.imp[e] <= 5 && R.L[e] > 25;
+  function balade(p, sens) {
+    let arc = 2 * p.e + sens,
+      l = R.L[p.e];
+    const arcs = [arc];
+    while (l < 220 && arcs.length < 12) {
+      const n = N.dernier(arc),
+        t = [];
+      for (let u = R.S0[n]; u < R.S0[n + 1]; u++) if (R.S[u] !== (arc ^ 1) && rue(R.S[u] >> 1)) t.push(R.S[u]);
+      if (!t.length) break;
+      arc = t[Math.floor(hasard() * t.length)];
+      arcs.push(arc);
+      l += R.L[arc >> 1];
+    }
+    const cote = hasard() < 0.5 ? 1 : -1;
+    return construitFil(R, arcs, {
+      s0: sens ? R.L[p.e] : 0,
+      s1: arc & 1 ? 0 : R.L[arc >> 1],
+      gare: false,
+      voie: (Q, c) => ({ dec: cote * (Q.larg[c >> 1] / 20 + 0.75), file: 1 }),
+    });
+  }
+  function personne() {
+    const enfant = hasard() < 0.18,
+      jupe = hasard() < 0.3;
+    return {
+      jupe,
+      v: 1.0 + hasard() * 0.5,
+      phase: hasard() * 6.28,
+      ampleur: 1,
+      peau: hasard() < 0.75 ? hasard() * 0.22 : 0.4 + hasard() * 0.6,
+      carrure: 0.92 + hasard() * 0.24,
+      taille: enfant ? 0.62 + hasard() * 0.16 : 0.93 + hasard() * 0.14,
+      haut: couleur(HAUTS, hasard),
+      bas: couleur(jupe ? JUPES : BAS, hasard),
+      cheveux: couleur(CHEVEUX, hasard),
+      pause: 0,
+      repos: 8 + hasard() * 40,
+      saut: 0,
+      dep: 0,
+      dehors: false,
+      z: undefined,
+    };
+  }
+  function nait() {
+    for (let k = 0; k < 6; k++) {
+      const a = hasard() * 6.283,
+        d = 30 + hasard() * 110,
+        p = N.plusProche(S.x + Math.cos(a) * d, S.y + Math.sin(a) * d, { rayon: 40, filtre: rue }),
+        b = p && J.monde.blocEn(p.x, p.y);
+      if (!b || !b.pret) continue;
+      const sens = hasard() < 0.5 ? 0 : 1,
+        F = balade(p, sens);
+      if (!F || F.longueur < 20) continue;
+      const s = Math.min(F.longueur - 5, sens ? R.L[p.e] - p.s : p.s),
+        u = lit(F, s, {});
+      if (Math.hypot(u.x - S.x, u.y - S.y) < 22 || J.monde.obstacleEn(u.x, u.y)) continue;
+      L.push({ F, s, x: u.x, y: u.y, cap: u.cap, ...personne() });
+      return;
+    }
+  }
+
+  // ── un pas : marche, petite pause, ou bond de côté devant une voiture ──
+  function menace(o) {
+    if (S.mode !== 'voiture' || Math.abs(S.v) < 1.5) return 0;
+    const dx = o.x - S.x,
+      dy = o.y - S.y,
+      av = dx * Math.cos(S.cap) + dy * Math.sin(S.cap),
+      la = -dx * Math.sin(S.cap) + dy * Math.cos(S.cap);
+    return av > -2 && av < 5 + Math.abs(S.v) * 0.7 && Math.abs(la) < 1.8 ? Math.sign(la) || 1 : 0;
+  }
+  function marche(o, dt) {
+    const cote = menace(o);
+    lit(o.F, o.s, r);
+    if (cote) {
+      const nx = -Math.sin(S.cap) * cote,
+        ny = Math.cos(S.cap) * cote;
+      o.dep += Math.sign(-nx * Math.sin(r.cap) + ny * Math.cos(r.cap) || 1) * 4.5 * dt;
+      o.saut = 1;
+    } else {
+      o.saut = Math.max(0, o.saut - dt * 1.5);
+      o.dep *= Math.exp(-dt * 0.5);
+      o.repos -= dt;
+      if (o.repos < 0 && !o.dehors) ((o.pause = 2 + hasard() * 5), (o.repos = 25 + hasard() * 40));
+      o.pause = Math.max(0, o.pause - dt);
+    }
+    const v = cote ? 3.2 : o.pause ? 0 : o.v;
+    if (!cote) o.s += v * dt;
+    o.ampleur += (Math.min(1.35, v / 1.25) - o.ampleur) * Math.min(1, dt * 6);
+    o.phase += ((v * 4.4) / o.taille) * dt;
+    o.x = r.x - Math.sin(r.cap) * o.dep;
+    o.y = r.y + Math.cos(r.cap) * o.dep;
+    o.cap = r.cap;
+    // sur la chaussée ou sur le trottoir ?
+    const p = N.projette(r.arc >> 1, o.x, o.y);
+    o.dehors = !!p && p.d < R.larg[r.arc >> 1] / 20 - 0.1;
+    const z = pied(o);
+    o.z = o.z === undefined ? z : o.z + (z - o.z) * Math.min(1, dt * 8);
+  }
+
+  // Hauteur sous les pieds. Le relief passe sous la voirie dessinée : à côté de la chaussée, on part du bord de la route,
+  // plus la hauteur de la bordure là où le générateur a posé un trottoir (nature de sol 10).
+  function pied(o) {
+    const M = J.monde,
+      z = M.hauteurEn(o.x, o.y, o.z);
+    if (o.dehors) return z;
+    const r = M.routeEn(o.x, o.y, o.z ?? z, 2.5, q => q.n < 5);
+    if (!r || r.d < r.r.l / 2 || Math.abs(r.z - z) > 0.7) return z;
+    return Math.max(z, r.z + (M.natureEn(o.x, o.y) === 10 ? BORDURE : 0));
+  }
+
+  const m = new THREE.Matrix4(),
+    tourne = new THREE.Quaternion(),
+    vertical = new THREE.Vector3(0, 1, 0),
+    p = new THREE.Vector3(),
+    ech = new THREE.Vector3();
+  function dessine() {
+    const n = [0, 0];
+    for (const o of L) {
+      const k = o.jupe ? 1 : 0;
+      J.monde.versScene(o.x, o.y, o.z + Math.abs(Math.cos(o.phase)) * 0.025 * o.ampleur, p);
+      m.compose(p, tourne.setFromAxisAngle(vertical, o.cap), ech.setScalar(o.taille));
+      lots[k].pose(n[k]++, m, o);
+    }
+    lots.forEach((l, k) => l.fin(n[k]));
+  }
+  return {
+    liste: L,
+    vide() {
+      L.length = 0;
+    },
+    maj(dt, t) {
+      if (!places) return;
+      const but = J.options.trafic === false || S.v > 45 || (S.mode === 'avion' && S.hauteurSol > 120) ? 0 : places;
+      for (let i = L.length - 1; i >= 0; i--) {
+        const o = L[i];
+        if (!but || o.s > o.F.longueur - 2 || Math.hypot(o.x - S.x, o.y - S.y) > 190) L.splice(i, 1);
+        else marche(o, dt);
+      }
+      if (t > prochain && L.length < but) {
+        prochain = t + 160;
+        nait();
+      }
+      dessine();
+    },
+  };
+}
