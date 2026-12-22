@@ -349,6 +349,23 @@ export function outilsEssai(J, auto) {
     }
     J.pause = false;
   };
+  // Ce que dessine ce domaine à cet instant (trafic, piétons, trains, étoiles, missions), en triangles et en appels, hors ombres
+  auto.poids = () => {
+    const T = {};
+    for (const o of J.scene.children) {
+      const [, cle] = /^(trafic complet|trafic|piétons|feux du trafic|étoiles|mission|train)/i.exec(o.name) || [];
+      if (!cle || !o.visible) continue;
+      const t = (T[cle] ||= [0, 0]);
+      o.traverseVisible(m => {
+        if (!m.geometry || m.count === 0) return;
+        const g = m.geometry,
+          n = Math.min((g.index || g.attributes.position).count, g.drawRange.count);
+        t[0] += (n / 3) * (m.isInstancedMesh ? m.count : 1);
+        t[1] += Array.isArray(m.material) ? m.material.length : 1;
+      });
+    }
+    console.warn('poids ' + Object.entries(T).map(([k, v]) => `${k} ${Math.round(v[0])} tri ${v[1]} appels`).join(' ; ')); // prettier-ignore
+  };
   // Commence une mission, saute de but en but jusqu'à l'étape voulue, puis s'arrête 13 m avant l'objet : __J.auto.mission('chat')(2)
   auto.mission = id => async etape => {
     await J.missions.lance(id);

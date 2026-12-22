@@ -182,6 +182,7 @@ function creeProches(J, vue) {
         reserve.splice(k, 1);
       }
       m = { id: v.genre.id, couleur: v.couleur, G: J.modeles.fabrique(v.genre.id, v.genre.peint ? {} : { couleur: v.couleur }), pour: null };
+      m.G.name = 'trafic complet ' + v.genre.id;
       m.G.rotation.order = 'YZX';
       J.scene.add(m.G);
       reserve.push(m);
