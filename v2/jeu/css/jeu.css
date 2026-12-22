@@ -2299,7 +2299,8 @@ body:not(.en-jeu) #commandes {
 }
 /* sur téléphone, le trajet en cours descend au milieu en bas : le haut de la route reste dégagé */
 @media (orientation: portrait) and (max-width: 520px), (orientation: landscape) and (max-height: 520px) {
-  #pilote {
+  #pilote,
+  #secours {
     position: fixed;
     left: 50%;
     bottom: calc(var(--hb) + 34px);
@@ -2309,7 +2310,8 @@ body:not(.en-jeu) #commandes {
 }
 /* couché, le trajet touche le bas de l'écran ; le crédit reste à sa gauche */
 @media (orientation: landscape) and (max-height: 520px) {
-  #pilote {
+  #pilote,
+  #secours {
     bottom: max(5px, env(safe-area-inset-bottom));
     max-width: 330px;
   }

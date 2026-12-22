@@ -118,7 +118,10 @@ export const DESSINS = {
   gauche: rondBleu('M35 24H14M22 15l-9 9 9 9'),
   droite: rondBleu('M13 24h21M26 15l9 9-9 9'),
   demitour: rondBleu('M31 35V21a8 8 0 00-16 0v11M9 26l6 7 6-7'),
-  rondpoint: rondBleu('M33 17a11 11 0 00-19-1M13 10v7h7M13.500 29a11 11 0 0011 7M31 38.500l-6-2.500 3-6M35.500 23a11 11 0 01-3.500 10M40 28l-5-6-5 4', 4),
+  rondpoint: rondBleu(
+    'M33 17a11 11 0 00-19-1M13 10v7h7M13.500 29a11 11 0 0011 7M31 38.500l-6-2.500 3-6M35.500 23a11 11 0 01-3.500 10M40 28l-5-6-5 4',
+    4,
+  ),
   autoroute: svg(
     `<rect x="4" y="4" width="40" height="40" rx="7" fill="#1d6fc4"/>` +
       p('M15 38l6-28M33 38l-6-28', 'none', 'stroke="#fff" stroke-width="4"') +
@@ -128,7 +131,9 @@ export const DESSINS = {
     `<rect x="4" y="4" width="40" height="40" rx="7" fill="#1d6fc4"/>` +
       p('M17 38V11M11 17l6-7 6 7M17 33c0-9 7-10 16-12M28 15l7 5-5 7', 'none', 'stroke="#fff" stroke-width="4"'),
   ),
-  arrivee: svg(p('M12 44V6', 'none', 'stroke-width="4"') + p('M12 7h28l-7 9 7 9H12z', '#fff') + p('M12 7h9v9h-9zM30 7h10l-7 9h-3zM21 16h9v9h-9z', ENCRE, NU)),
+  arrivee: svg(
+    p('M12 44V6', 'none', 'stroke-width="4"') + p('M12 7h28l-7 9 7 9H12z', '#fff') + p('M12 7h9v9h-9zM30 7h10l-7 9h-3zM21 16h9v9h-9z', ENCRE, NU),
+  ),
   lieu: svg(p('M24 44C13 31 9 25 9 18a15 15 0 0130 0c0 7-4 13-15 26z', '#d5232f') + c(24, 18, 6, '#fff')),
   retour: svg(p('M20 10L7 24l13 14M8 24h33', 'none', 'stroke-width="5"')),
 };

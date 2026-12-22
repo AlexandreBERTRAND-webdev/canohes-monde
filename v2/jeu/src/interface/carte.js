@@ -498,7 +498,13 @@ function fondLesBords(im) {
     m = Math.round(w * 0.035);
   k.drawImage(im, 0, 0);
   k.globalCompositeOperation = 'destination-out';
-  for (const [x, y, dx, dy] of [[0, 0, m, 0], [w, 0, w - m, 0], [0, 0, 0, m], [0, h, 0, h - m]]) { // prettier-ignore
+  for (const [x, y, dx, dy] of [
+    [0, 0, m, 0],
+    [w, 0, w - m, 0],
+    [0, 0, 0, m],
+    [0, h, 0, h - m],
+  ]) {
+    // prettier-ignore
     const g = k.createLinearGradient(x, y, dx, dy);
     g.addColorStop(0, '#000');
     g.addColorStop(1, 'transparent');

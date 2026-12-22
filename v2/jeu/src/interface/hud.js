@@ -267,11 +267,14 @@ function majCadran() {
 
 // ── rue, commune, lieu au passage ──
 const CARTOUCHE = n => (/^A/.test(n) ? 'autoroute' : /^N/.test(n) ? 'nationale' : /^D/.test(n) ? 'departementale' : 'autre');
+// Les blocs donnent la vitesse moyenne de la BD TOPO (5, 25, 45…) : on montre le panneau qui existe juste au-dessus, et rien dans une ruelle.
+const LIMITES = [20, 30, 50, 70, 80, 90, 110, 130];
 function majRue() {
   const S = J.joueur,
     q = S.mode === 'voiture' ? J.monde.routeEn(S.x, S.y, S.z, 6) : null,
     r = q && q.r;
   H.v = (J.auto.actif && S.mode === 'voiture' && J.auto.limite) || (r && r.v > 0 && r.n < 5 ? r.v : 0); // le pilote connaît la route qu'il suit
+  H.v = H.v < 15 ? 0 : LIMITES.find(l => l >= H.v) || 0;
   if (H.limite.hidden === !!H.v) H.limite.hidden = !H.v;
   if (H.v) ecris(H.limite, String(H.v));
   const num = ((r && r.num) || '').replace(/^([A-Z]+)\s*/, '$1 ');
