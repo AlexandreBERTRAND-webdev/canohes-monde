@@ -16,6 +16,9 @@ class Bords:
         self.chaussees = [ln.buffer(r["l"] / 2, cap_style="flat") for ln, r in zip(self.lignes, self.R)]
         self.arbre = shapely.STRtree(self.lignes) if self.R else None
         self.arbre_c = shapely.STRtree(self.chaussees) if self.R else None
+        self.enrobe = getattr(getattr(ctx, "voirie", None), "E0", None)      # vraie surface roulable (Routes) : carrefours élargis compris
+        if self.enrobe is not None:
+            shapely.prepare(self.enrobe)
         self.poses = []                                             # (x, y) des supports déjà posés
         self.grille = {}
         self._murs()
@@ -74,11 +77,27 @@ class Bords:
             for i in self.arbre_c.query(p, predicate="dwithin", distance=marge):
                 if self.R[i]["niv"] == 0:
                     return False
+        if self.sur_enrobe(x, y, marge):
+            return False
         for i in range(int(x // 4) - 1, int(x // 4) + 2):
             for j in range(int(y // 4) - 1, int(y // 4) + 2):
                 if any(math.hypot(a - x, b - y) < voisin for a, b in self.grille.get((i, j), ())):
                     return False
         return True
+
+    def sur_enrobe(self, x, y, marge=0.0):
+        """Vrai si le point est sur la surface roulable, carrefours et congés compris (faux si Routes ne l'a pas fournie)."""
+        return self.enrobe is not None and bool(shapely.dwithin(self.enrobe, Point(x, y), marge))
+
+    def _recul(self, a, n, demi):
+        """Distance de l'axe au bord réel de l'enrobé dans la direction n : la demi-largeur, ou plus loin dans l'évasement d'un carrefour."""
+        if self.enrobe is None:
+            return demi
+        d = demi + np.arange(0.05, 7.1, 0.35)
+        dans = shapely.contains_xy(self.enrobe, a.x + n[0] * d, a.y + n[1] * d)
+        if dans.all():
+            return 99.0                                             # on regarde dans une rue latérale
+        return demi + max(0.0, 0.35 * int(np.argmin(dans)) - 0.1)
 
     def occupe(self, x, y):
         self.grille.setdefault((int(x // 4), int(y // 4)), []).append((x, y))
@@ -90,19 +109,23 @@ class Bords:
             return None
         i, s, _ = q
         ln, r = self.lignes[i], self.R[i]
+        sens = 1 if math.cos(self.cap(i, s) - cap) > 0 else -1
+        places = []
         for g in glisse:
-            c = self.cap(i, s)
-            sens = 1 if math.cos(c - cap) > 0 else -1
             t = s + g * sens
-            if not 0 <= t <= ln.length:
-                continue
-            c = self.cap(i, t) + (0 if sens > 0 else math.pi)
-            a = ln.interpolate(t)
-            n = np.array([math.sin(c), -math.cos(c)]) * (1 if cote == 0 else -1)
-            for e in ecarts:
-                p = np.array([a.x, a.y]) + n * (r["l"] / 2 + e)
-                if self.libre(p[0], p[1], marge=min(marge, e - 0.05), voisin=voisin):
-                    return float(p[0]), float(p[1]), self.zroute(i, t), c, bool(r["urb"]), i, t
+            if 0 <= t <= ln.length:
+                c = self.cap(i, t) + (0 if sens > 0 else math.pi)
+                a = ln.interpolate(t)
+                n = np.array([math.sin(c), -math.cos(c)]) * (1 if cote == 0 else -1)
+                places.append((t, c, a, n, self._recul(a, n, r["l"] / 2)))
+        for mini, maxi in ((-1, 1.5), (1.5, 7.2)):                  # d'abord où la chaussée est droite, sinon dans l'évasement du carrefour
+            for t, c, a, n, bord in places:
+                if not mini < bord - r["l"] / 2 <= maxi:
+                    continue
+                for e in ecarts:
+                    p = np.array([a.x, a.y]) + n * (bord + e)
+                    if self.libre(p[0], p[1], marge=min(marge, e - 0.05), voisin=voisin):
+                        return float(p[0]), float(p[1]), self.zroute(i, t), c, bool(r["urb"]), i, t
         return None
 
     # ---- façades ----

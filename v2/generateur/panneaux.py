@@ -41,7 +41,8 @@ def construire(ctx):
     rues = plaques_de_rue(ctx, B)
     j1, j6 = balises(ctx, B)
     ctx.meta["panneaux"] = dict(s=S, rues=rues, j1=np.array(j1, "<f4"), j6=np.array(j6, "<f4"))
-    ctx.journal(f"panneaux : {len(S)} supports ({rates} sans place), {len(rues)} plaques de rue, {len(j1) // 4} balises, {len(j6) // 4} délinéateurs")
+    mal = sum(B.sur_enrobe(s[0], s[1]) for s in S)
+    ctx.journal(f"panneaux : {len(S)} supports ({rates} sans place, {mal} sur la chaussée), {len(rues)} plaques de rue, {len(j1) // 4} balises, {len(j6) // 4} délinéateurs")
 
 
 def pose(ctx, B, v):
@@ -61,7 +62,7 @@ def pose(ctx, B, v):
         opt = {}
     else:
         ec = (1.7, 2.3, 1.3, 3.0, 0.9) if grand and gamme else (1.3, 1.7, 1.0, 2.2, 0.7) if gamme else (0.6, 0.8, 0.45, 1.1, 1.6)
-        gl = (0, -4, -8, 4, -14, 8) if code not in ("AB3a", "AB4", "B1", "C20a", "C12") else (0, -1.5, 1.5, -3, -5)
+        gl = (0, -4, -8, 4, -14, 8) if code not in ("AB3a", "AB4", "B1", "C20a", "C12") else (0, -1.5, 1.5, -3, -5, -7, -9)
         q = B.au_bord(x, y, cap, cote, ec, gl, voisin=1.6 if grand else 1.0)
         if q is None:
             return None

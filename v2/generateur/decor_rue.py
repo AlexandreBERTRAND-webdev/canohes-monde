@@ -90,7 +90,7 @@ def feux(D):
                     d = max(d, k + 3.4)
             s = ln.length - d if fin else d
             c, a = B.cap(i, s) + (0 if fin else math.pi), ln.interpolate(s)
-            q = B.au_bord(a.x, a.y, c, 0, (0.5, 0.7, 0.35, 1.0), (0, -1, 0.8, -2), voisin=0.9)
+            q = B.au_bord(a.x, a.y, c, 0, (0.5, 0.7, 0.35, 1.0), (0, -1, 0.8, -2, -3.5, -5), voisin=0.9)
             if q and _loin(faits, q[0], q[1], 5):
                 B.occupe(q[0], q[1])
                 D.pose("feu", q[0], q[1], None, q[3], r["l"] / 2 if r["imp"] <= 3 and r["l"] >= 8 else 0)
