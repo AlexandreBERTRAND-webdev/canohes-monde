@@ -358,7 +358,9 @@ class Surfaces:
             self._bord0 = Contour(self.contour0)
         voisin = Contour(autre) if autre is not None and not autre.is_empty else None
         def anneau(r):
-            c = shapely.get_coordinates(r)[:-1]; colle = self._bord0(c) < 0.09
+            c = shapely.get_coordinates(r.simplify(0.03))[:-1]; colle = self._bord0(c) < 0.09
+            if len(c) < 3:
+                return c
             if voisin is not None:
                 colle |= voisin(c) < 0.05
             if not colle.any():
