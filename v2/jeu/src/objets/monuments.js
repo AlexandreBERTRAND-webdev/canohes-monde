@@ -287,7 +287,11 @@ export function init(J) {
         for (let i = 0; i < a.length; i += 5) f(a.subarray(i, i + 5));
       }
     };
-    for (const cle of ['phare', 'phare_carre']) chaque(cle, a => feux.ajoute(b, [a[0], a[1], a[2] + a[4]]));
+    for (const [cle, k] of [
+      ['phare', 0.82],
+      ['phare_carre', 0.89],
+    ])
+      chaque(cle, a => feux.ajoute(b, [a[0], a[1], a[2] + a[4] * k - 2])); // k : hauteur de la lanterne dans le phare
     chaque('mat_drapeau', a => T.ranger(b, 'pavois', a[0], a[1], ['france', a[0], a[1], a[2] + 6.9, 1.5]));
     chaque('mat_toit', a => T.ranger(b, 'pavois', a[0], a[1], ['catalogne', a[0], a[1], a[2] + 3.2, 2.4]));
     chaque('croix_canigou', a => T.ranger(b, 'pavois', a[0], a[1], ['catalogne', a[0], a[1], a[2] + 1.75, 1.0]));

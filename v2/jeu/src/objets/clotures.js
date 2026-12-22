@@ -1,5 +1,6 @@
-// Clôtures des jardins : murs enduits, murets et grilles, grillages, haies, murs de pierre. Segments calculés par generateur/decor_jardins.py.
-import { GRAIN, BANDES } from './matieres.js';
+// Clôtures des jardins : murs enduits, murets surmontés d'une grille, grillages, haies, murs de pierre, palissades. Segments calculés par generateur/decor_jardins.py.
+// Les murs vont dans le maillage de la tuile ; les feuilles des haies sont des objets du lot commun (lots.js), présents seulement de près.
+import { GRAIN, BANDES, PAS } from './matieres.js';
 
 const ENDUITS = [
     [233, 220, 195],
@@ -9,18 +10,27 @@ const ENDUITS = [
     [230, 211, 192],
     [208, 197, 178],
   ],
-  TUILE = [176, 96, 66],
-  GALET = [189, 174, 148],
+  // couronnements : dalle, arrondi, tuiles ; la tuile reste l'exception
+  TETES = ['dalle', 'rond', 'dalle', 'tuile', 'rond', 'dalle'],
+  DALLE = [206, 199, 185],
+  TUILE = [214, 142, 108],
+  PIERRES = [
+    [205, 188, 160],
+    [188, 176, 156],
+    [196, 170, 138],
+  ],
   VERTS = [
-    [74, 98, 48],
-    [62, 86, 44],
-    [88, 108, 58],
-    [70, 92, 40],
-  ];
+    [84, 108, 52],
+    [68, 94, 48],
+    [98, 118, 62],
+    [78, 102, 44],
+  ],
+  GRILLES = ['barreaux', 'lames', 'rigide', 'blancs', 'barreaux', 'rigide'];
 const hasard = (x, y) => {
   const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
   return s - Math.floor(s);
 };
+const nuance = (c, k) => [Math.min(255, c[0] * k), Math.min(255, c[1] * k), Math.min(255, c[2] * k)];
 
 /** Range les segments d'un bloc par tuile. */
 export function rangeClotures(b, T) {
@@ -37,214 +47,239 @@ export function rangeClotures(b, T) {
   }
 }
 
-export function* clotures(t, sol) {
-  const fin = t.niveau >= 2;
+export function* clotures(t, sol, lots) {
+  const bouts = new Map(),
+    cle = (x, y) => Math.round(x * 10) + '_' + Math.round(y * 10),
+    L_ = t.elements('clot');
+  for (const [x0, y0, x1, y1] of L_) for (const k of [cle(x0, y0), cle(x1, y1)]) bouts.set(k, (bouts.get(k) || 0) + 1);
   let n = 0;
-  for (const [x0, y0, x1, y1, genre, h, teinte] of t.elements('clot')) {
+  for (const [x0, y0, x1, y1, genre, h, teinte] of L_) {
     const L = Math.hypot(x1 - x0, y1 - y0);
     if (L < 0.2) continue;
-    const z0 = sol(t.b.x0 + x0, t.b.y0 + y0),
-      z1 = sol(t.b.x0 + x1, t.b.y0 + y1),
-      s = { x0: x0 - t.u0, y0: y0 - t.v0, x1: x1 - t.u0, y1: y1 - t.v0, z0, z1, L, ux: (x1 - x0) / L, uy: (y1 - y0) / L };
-    const enduit = ENDUITS[teinte % ENDUITS.length];
-    if (genre === 0) mur(t.meubles, s, h, 0.2, enduit, 'beton', teinte % 3 ? [205, 196, 180] : TUILE);
+    const s = {
+      x0: x0 - t.u0,
+      y0: y0 - t.v0,
+      x1: x1 - t.u0,
+      y1: y1 - t.v0,
+      z0: sol(t.b.x0 + x0, t.b.y0 + y0),
+      z1: sol(t.b.x0 + x1, t.b.y0 + y1),
+      L,
+      ux: (x1 - x0) / L,
+      uy: (y1 - y0) / L,
+      libre0: bouts.get(cle(x0, y0)) < 2,
+      libre1: bouts.get(cle(x1, y1)) < 2,
+    };
+    const enduit = ENDUITS[teinte % 6],
+      vert = VERTS[teinte % 4];
+    if (genre === 0) mur(t.meubles, s, h, 0.2, enduit, teinte % 2 ? 'gratte' : 'enduit', TETES[teinte % 6]);
     else if (genre === 1) {
-      mur(t.meubles, s, 0.7, 0.2, enduit, 'beton', [214, 206, 190]);
-      bande(t.clotures, s, 0.68, h, 'barreaux', 1.0);
+      const bas = Math.min(0.75, h * 0.5);
+      mur(t.meubles, s, bas, 0.2, enduit, 'gratte', teinte % 3 ? 'dalle' : 'rond');
+      bande(t.clotures, s, bas + 0.04, h, GRILLES[teinte % 6]);
     } else if (genre === 2) {
-      bande(t.clotures, s, 0, h, 'grillage', 2.0);
-      piquets(t.meubles, s, h, fin ? 4 : 3);
-    } else if (genre === 3) haie(t.meubles, s, 0, h, 0.85, VERTS[Math.floor(hasard(x0, y0) * 1.99 + teinte) % 4], fin);
-    else if (genre === 4) mur(t.meubles, s, h, 0.42, GALET, 'pierre', [176, 164, 142], hasard);
-    else if (genre === 5) mur(t.meubles, s, h, 0.05, [150, 108, 66], 'bois', [128, 90, 54]);
+      bande(t.clotures, s, 0.02, h, teinte % 3 ? 'rigide' : 'grillage');
+      piquets(t.meubles, s, h);
+    } else if (genre === 3) haie(t, s, 0, h, 0.85, vert, lots);
+    else if (genre === 4) murPierre(t.meubles, s, h, 0.42, PIERRES[teinte % 3]);
+    else if (genre === 5) mur(t.meubles, s, h, 0.05, teinte % 2 ? [176, 132, 84] : [150, 118, 84], 'bois', 'net');
     else {
-      mur(t.meubles, s, 0.6, 0.2, enduit, 'beton', [214, 206, 190]);
-      haie(t.meubles, s, 0.3, h, 0.7, VERTS[teinte % 4], fin);
+      mur(t.meubles, s, 0.6, 0.2, enduit, 'gratte', 'dalle');
+      haie(t, s, 0.3, h, 0.7, vert, lots);
     }
-    if (++n % 60 === 0) yield;
+    if (++n % 50 === 0) yield;
   }
 }
 
-/** Mur droit de hauteur h, couronné d'une rangée de tuiles ou d'une dalle, fondé 30 cm sous le sol. */
-function mur(T, s, h, ep, col, grain, tete, bosse) {
+/** Bande de surface entre deux lignes de points (même nombre), avec une couleur et une normale par rangée. R : [{ a, b, n, c }] du bas vers le haut ; sens : côté visible. */
+function nappe(T, R, mat, sens) {
+  const k = R.map(r => [T.sommet(r.a, r.n, r.c, mat), T.sommet(r.b, r.n, r.c, mat)]);
+  for (let i = 0; i < k.length - 1; i++) {
+    const [a, b] = k[i],
+      [d, c] = k[i + 1];
+    sens > 0 ? (T.face(b, a, d), T.face(b, d, c)) : (T.face(a, b, c), T.face(a, c, d));
+  }
+}
+
+/** Mur droit fondé 30 cm sous le sol, sali au pied, couronné d'une dalle, d'un arrondi d'enduit ou d'un rang de tuiles. */
+function mur(T, s, h, ep, col, grain, tete) {
   const nx = -s.uy,
     ny = s.ux,
-    d = 0.06,
-    ax = s.x0 - s.ux * d,
-    ay = s.y0 - s.uy * d,
-    bx = s.x1 + s.ux * d,
-    by = s.y1 + s.uy * d,
-    C = [...col, 0],
+    d0 = s.libre0 ? 0 : ep / 2, // on croise les murs dans les angles
+    d1 = s.libre1 ? 0 : ep / 2,
+    P = (bout, e, z) => (bout ? [s.x1 + s.ux * d1 + nx * e, s.y1 + s.uy * d1 + ny * e, s.z1 + z] : [s.x0 - s.ux * d0 + nx * e, s.y0 - s.uy * d0 + ny * e, s.z0 + z]),
     M = [235, 0, 0, GRAIN[grain]],
-    H0 = h + (bosse ? bosse(s.x0, s.y0) * 0.22 - 0.1 : 0),
-    H1 = h + (bosse ? bosse(s.x1, s.y1) * 0.22 - 0.1 : 0),
-    P = (x, y, e, z) => [x + nx * e, y + ny * e, z];
+    rang = (e, z, n, c) => ({ a: P(0, e, z), b: P(1, e, z), n, c }),
+    pied = [col[0] * 0.66, col[1] * 0.62, col[2] * 0.56];
   for (const k of [1, -1]) {
     const e = (ep / 2) * k,
-      a = P(ax, ay, e, s.z0 - 0.3),
-      b = P(bx, by, e, s.z1 - 0.3),
-      c = P(bx, by, e, s.z1 + H1),
-      q = P(ax, ay, e, s.z0 + H0),
-      n = [nx * k, ny * k, 0];
-    k > 0 ? T.quad(b, a, q, c, n, 0, C, M) : T.quad(a, b, c, q, n, 0, C, M);
-  }
-  const E = ep / 2 + (bosse ? 0 : 0.045),
-    t = bosse ? 0.04 : 0.07,
-    K = [...tete, 0],
-    f = 0.42,
-    za = s.z0 + H0,
-    zb = s.z1 + H1; // couronnement en dos d'âne
-  for (const k of [1, -1]) {
-    const a = P(ax, ay, E * k, za - 0.02),
-      b = P(bx, by, E * k, zb - 0.02),
-      c = P(bx, by, 0, zb + t),
-      q = P(ax, ay, 0, za + t),
-      n = [nx * k * f, ny * k * f, 0.9];
-    k > 0 ? T.quad(b, a, q, c, n, 0, K, M) : T.quad(a, b, c, q, n, 0, K, M);
-    if (!bosse) {
-      const g = P(ax, ay, (ep / 2) * k, za - 0.02),
-        o = P(bx, by, (ep / 2) * k, zb - 0.02);
-      k > 0 ? T.quad(g, o, b, a, [0, 0, -1], 0, K, M) : T.quad(o, g, a, b, [0, 0, -1], 0, K, M);
+      n = [nx * k, ny * k, 0],
+      R = [rang(e, -0.3, n, pied), rang(e, Math.min(0.3, h * 0.4), n, nuance(col, 0.97)), rang(e, h, n, col)];
+    if (tete === 'rond') {
+      R.push(rang(e * 0.72, h + 0.055, [nx * k * 0.7, ny * k * 0.7, 0.7], col), rang(0, h + 0.08, [0, 0, 1], nuance(col, 0.93)));
+      nappe(T, R, M, k);
+      continue;
+    }
+    nappe(T, R, M, k);
+    if (tete === 'net') nappe(T, [rang(e, h, [0, 0, 1], col), rang(0, h, [0, 0, 1], col)], M, k);
+    else if (tete === 'dalle') {
+      const E = (ep / 2 + 0.04) * k,
+        MD = [215, 0, 0, GRAIN.beton];
+      nappe(T, [rang(e, h - 0.005, [0, 0, -1], nuance(DALLE, 0.6)), rang(E, h - 0.005, [0, 0, -1], nuance(DALLE, 0.6))], MD, k);
+      nappe(T, [rang(E, h - 0.005, n, nuance(DALLE, 0.92)), rang(E, h + 0.045, n, DALLE)], MD, k);
+      nappe(T, [rang(E, h + 0.045, [nx * k * 0.12, ny * k * 0.12, 0.99], DALLE), rang(0, h + 0.06, [nx * k * 0.12, ny * k * 0.12, 0.99], DALLE)], MD, k);
+    } else if (tete === 'tuile') {
+      const E = (ep / 2 + 0.07) * k,
+        MT = [225, 0, 0, GRAIN.tuile];
+      nappe(T, [rang(E, h - 0.02, n, nuance(TUILE, 0.8)), rang(E, h + 0.015, n, TUILE)], MT, k);
+      nappe(T, [rang(e, h - 0.02, [0, 0, -1], nuance(TUILE, 0.5)), rang(E, h - 0.02, [0, 0, -1], nuance(TUILE, 0.5))], MT, k);
+      nappe(T, [rang(E, h + 0.015, [nx * k * 0.45, ny * k * 0.45, 0.89], TUILE), rang(0, h + 0.13, [nx * k * 0.45, ny * k * 0.45, 0.89], TUILE)], MT, k);
     }
   }
-  for (const [x, y, z, H, k] of [
-    [ax, ay, s.z0, H0, -1],
-    [bx, by, s.z1, H1, 1],
-  ]) {
-    const a = P(x, y, -ep / 2, z - 0.3),
-      b = P(x, y, ep / 2, z - 0.3),
-      c = P(x, y, ep / 2, z + H),
-      q = P(x, y, -ep / 2, z + H),
-      n = [s.ux * k, s.uy * k, 0];
-    k > 0 ? T.quad(a, b, c, q, n, 0, C, M) : T.quad(b, a, q, c, n, 0, C, M);
-  }
+  for (const [bout, libre, k] of [
+    [0, s.libre0, -1],
+    [1, s.libre1, 1],
+  ])
+    if (libre) {
+      const n = [s.ux * k, s.uy * k, 0],
+        a = [P(bout, -ep / 2, -0.3), P(bout, ep / 2, -0.3), P(bout, ep / 2, h), P(bout, -ep / 2, h)].map((p, i) => T.sommet(p, n, i < 2 ? pied : col, M));
+      k > 0 ? (T.face(a[0], a[1], a[2]), T.face(a[0], a[2], a[3])) : (T.face(a[1], a[0], a[3]), T.face(a[1], a[3], a[2]));
+    }
 }
-/** Portail simplifié des tablettes : une grille dessinée entre les deux piliers. */
-export function vantail(t, x, y, z, cap) {
-  const dx = -Math.sin(cap) * 1.58,
-    dy = Math.cos(cap) * 1.58;
-  bande(
-    t.clotures,
-    { x0: x - dx, y0: y - dy, x1: x + dx, y1: y + dy, z0: z, z1: z, L: 3.16, ux: -Math.sin(cap), uy: Math.cos(cap) },
-    0.12,
-    1.55,
-    'barreaux',
-    1.0,
-  );
-}
-/** Bande ajourée (grille, grillage) du sol + bas jusqu'à h. */
-function bande(T, s, bas, h, nom, pas) {
-  const [v0, v1] = BANDES[nom],
-    u = Math.max(1, Math.round(s.L / pas)),
-    n = [-s.uy, s.ux, 0];
-  T.quad([s.x0, s.y0, s.z0 + bas], [s.x1, s.y1, s.z1 + bas], [s.x1, s.y1, s.z1 + h], [s.x0, s.y0, s.z0 + h], n, [0, 1 - v1, u, 1 - v0]);
-}
-/** Piquets du grillage : prismes à `m` faces. */
-function piquets(T, s, h, m) {
-  const n = Math.max(1, Math.round(s.L / 2.5)),
-    C = [58, 92, 70, 0],
-    M = [120, 60, 0, 0],
-    e = 0.024;
+
+/** Muret de pierre sèche : faces légèrement bombées, crête irrégulière. */
+function murPierre(T, s, h, ep, col) {
+  const n = Math.max(1, Math.round(s.L / 1.4)),
+    nx = -s.uy,
+    ny = s.ux,
+    M = [240, 0, 0, GRAIN.moellon],
+    PROFIL = [
+      [0.5, -0.3, 0, 0.62],
+      [0.52, 0.3, 0.05, 0.95],
+      [0.44, 0.93, 0.2, 1],
+      [0.2, 1.02, 0.9, 0.96],
+      [-0.2, 1.02, 0.9, 0.96],
+      [-0.44, 0.93, 0.2, 1],
+      [-0.52, 0.3, 0.05, 0.95],
+      [-0.5, -0.3, 0, 0.62],
+    ],
+    m = PROFIL.length,
+    K = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n,
       x = s.x0 + (s.x1 - s.x0) * t,
       y = s.y0 + (s.y1 - s.y0) * t,
       z = s.z0 + (s.z1 - s.z0) * t;
-    for (let k = 0; k < m; k++) {
-      const a = (k * 2 * Math.PI) / m,
+    PROFIL.forEach(([a, b, nz, f], j) => {
+      const w = hasard(Math.round((x + j) * 4), Math.round((y - j) * 4)) - 0.5,
+        e = a * ep * (1 + w * 0.14),
+        q = Math.sqrt(1 - nz * nz) * Math.sign(a);
+      K.push(T.sommet([x + nx * e, y + ny * e, z + (b < 0 ? b : b * h + (b > 0.9 ? w * 0.13 : 0))], [nx * q, ny * q, nz], nuance(col, f * (0.94 + w * 0.14)), M));
+    });
+  }
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < m - 1; j++) {
+      const a = K[i * m + j],
+        b = K[i * m + j + 1],
+        c = K[(i + 1) * m + j],
+        d = K[(i + 1) * m + j + 1];
+      T.face(a, b, c);
+      T.face(c, b, d);
+    }
+  for (const [o, libre, k] of [
+    [0, s.libre0, 1],
+    [n * m, s.libre1, -1],
+  ])
+    if (libre) for (let j = 1; j < m - 1; j++) k > 0 ? T.face(K[o], K[o + j + 1], K[o + j]) : T.face(K[o], K[o + j], K[o + j + 1]);
+}
+
+/** Bande ajourée (grille, grillage, lames) de la hauteur `bas` jusqu'à h. */
+function bande(T, s, bas, h, nom) {
+  const [v0, v1] = BANDES[nom],
+    u = Math.max(0.25, Math.round((s.L / PAS[nom]) * 4) / 4);
+  T.quad([s.x0, s.y0, s.z0 + bas], [s.x1, s.y1, s.z1 + bas], [s.x1, s.y1, s.z1 + h], [s.x0, s.y0, s.z0 + h], [-s.uy, s.ux, 0], [0, 1 - v1, u, 1 - v0]);
+}
+/** Poteaux du grillage, tous les 2,5 m, à trois faces. */
+function piquets(T, s, h) {
+  const n = Math.max(1, Math.round(s.L / 2.5)),
+    C = [82, 98, 92],
+    M = [120, 60, 0, 0],
+    e = 0.028;
+  for (let i = s.libre0 ? 0 : 1; i <= n; i++) {
+    const t = i / n,
+      x = s.x0 + (s.x1 - s.x0) * t,
+      y = s.y0 + (s.y1 - s.y0) * t,
+      z = s.z0 + (s.z1 - s.z0) * t,
+      K = [];
+    for (let k = 0; k < 3; k++) {
+      const a = (k * 2 * Math.PI) / 3,
         c = Math.cos(a),
-        q = Math.sin(a),
-        r = e * Math.tan(Math.PI / m),
-        p = (u, w) => [x + c * e - q * r * u, y + q * e + c * r * u, z + w];
-      T.quad(p(-1, -0.1), p(1, -0.1), p(1, h + 0.05), p(-1, h + 0.05), [c, q, 0], 0, C, M);
+        q = Math.sin(a);
+      for (const w of [-0.1, h + 0.05]) K.push(T.sommet([x + c * e, y + q * e, z + w], [c, q, 0], C, M));
+    }
+    for (let k = 0; k < 3; k++) {
+      const a = k * 2,
+        b = ((k + 1) % 3) * 2;
+      T.face(K[a], K[b], K[b + 1]);
+      T.face(K[a], K[b + 1], K[a + 1]);
     }
   }
 }
 
-/** Haie taillée : profil arrondi, surface irrégulière, vert qui varie. */
-const PROFIL_FIN = [
-  [-0.5, 0],
-  [-0.52, 0.45],
-  [-0.44, 0.86],
-  [-0.2, 1.0],
-  [0.2, 1.0],
-  [0.44, 0.86],
-  [0.52, 0.45],
-  [0.5, 0],
+/** Coeur d'une haie : boudin arrondi et irrégulier, refermé en pointe aux bouts libres. De près, le lot commun ajoute les feuilles tout autour. */
+const PROFIL = [
+  [-0.44, 0],
+  [-0.5, 0.42],
+  [-0.4, 0.82],
+  [-0.14, 0.98],
+  [0.14, 0.98],
+  [0.4, 0.82],
+  [0.5, 0.42],
+  [0.44, 0],
 ];
-const PROFIL_SIMPLE = [
-  [-0.5, 0],
-  [-0.5, 0.72],
-  [-0.26, 1.0],
-  [0.26, 1.0],
-  [0.5, 0.72],
-  [0.5, 0],
-];
-function haie(T, s, bas, h, large, col, fin) {
-  const PROFIL = fin ? PROFIL_FIN : PROFIL_SIMPLE,
-    n = Math.max(1, Math.round(s.L / (fin ? 1.2 : 2.4))),
+function haie(t, s, bas, h, large, col, lots) {
+  const T = t.meubles,
+    n = Math.max(1, Math.round(s.L / 2)),
     m = PROFIL.length,
-    k = T.sommets,
-    p = T.pos.place((n + 1) * m * 3),
-    q = T.nor.place((n + 1) * m * 4),
-    c = T.col.place((n + 1) * m * 4),
-    r = T.mat.place((n + 1) * m * 4),
-    P = T.pos.a,
-    N = T.nor.a,
-    C = T.col.a,
-    M = T.mat.a,
+    M = [245, 0, 0, GRAIN.feuilles],
     nx = -s.uy,
-    ny = s.ux;
-  let v = 0;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n,
-      x = s.x0 + (s.x1 - s.x0) * t,
-      y = s.y0 + (s.y1 - s.y0) * t,
-      z = s.z0 + (s.z1 - s.z0) * t;
-    for (let j = 0; j < m; j++, v++) {
-      const [a, b] = PROFIL[j],
-        w = hasard(x * 3.1 + j, y * 2.7 - j) - 0.5,
-        e = a * large * (1 + w * 0.3),
-        H = bas + (h - bas) * b * (1 + w * 0.12) - (b ? 0 : 0.1),
-        g = 0.82 + 0.36 * hasard(x + j * 7, y - j * 3) + b * 0.12;
-      P[p + v * 3] = x + nx * e + s.ux * w * 0.25;
-      P[p + v * 3 + 1] = z + H;
-      P[p + v * 3 + 2] = -(y + ny * e + s.uy * w * 0.25);
-      const l = Math.hypot(a, b * 0.9),
-        f = b > 0.95 ? 0.35 : 1,
-        na = (a / l) * f,
-        nb = b > 0.8 ? 0.85 : 0.12;
-      N[q + v * 4] = nx * na * 120;
-      N[q + v * 4 + 1] = nb * 120;
-      N[q + v * 4 + 2] = -ny * na * 120;
-      C[c + v * 4] = Math.min(255, col[0] * g);
-      C[c + v * 4 + 1] = Math.min(255, col[1] * g);
-      C[c + v * 4 + 2] = Math.min(255, col[2] * g);
-      M[r + v * 4] = 240;
-      M[r + v * 4 + 3] = GRAIN.feuilles;
-    }
+    ny = s.ux,
+    K = [],
+    rangs = [];
+  if (s.libre0) rangs.push([-0.12 / s.L, 0.55]);
+  for (let i = 0; i <= n; i++) rangs.push([i / n, 1]);
+  if (s.libre1) rangs.push([1 + 0.12 / s.L, 0.55]);
+  for (const [t_, k] of rangs) {
+    const x = s.x0 + (s.x1 - s.x0) * t_,
+      y = s.y0 + (s.y1 - s.y0) * t_,
+      z = s.z0 + (s.z1 - s.z0) * t_;
+    PROFIL.forEach(([a, b], j) => {
+      const w = hasard(Math.round(x * 5) + j, Math.round(y * 5) - j) - 0.5,
+        e = a * large * k * (1 + w * 0.2),
+        H = bas + (h - bas) * b * (0.55 + 0.45 * k) * (1 + w * 0.08) - (b ? 0 : 0.1),
+        l = Math.hypot(a * 1.6, Math.max(0, b - 0.35)) || 1,
+        g = 0.5 + 0.42 * b + 0.2 * (w + 0.5);
+      K.push(T.sommet([x + nx * e, y + ny * e, z + H], [(nx * a * 1.6) / l, (ny * a * 1.6) / l, Math.max(0.05, b - 0.35) / l], nuance(col, g), M));
+    });
   }
-  const f = T.idx.place(n * (m - 1) * 6 + 2 * (m - 2) * 3),
-    I = T.idx.a;
-  let o = f;
-  for (let i = 0; i < n; i++)
+  const R = rangs.length;
+  for (let i = 0; i < R - 1; i++)
     for (let j = 0; j < m - 1; j++) {
-      const a = k + i * m + j,
-        b = a + m;
-      I[o++] = a;
-      I[o++] = a + 1;
-      I[o++] = b;
-      I[o++] = b;
-      I[o++] = a + 1;
-      I[o++] = b + 1;
+      const a = K[i * m + j],
+        b = K[(i + 1) * m + j];
+      T.face(a, a + 1, b);
+      T.face(b, a + 1, b + 1);
     }
   for (let j = 1; j < m - 1; j++) {
-    I[o++] = k;
-    I[o++] = k + j + 1;
-    I[o++] = k + j;
-    const e = k + n * m;
-    I[o++] = e;
-    I[o++] = e + j;
-    I[o++] = e + j + 1;
+    if (s.libre0) T.face(K[0], K[j + 1], K[j]);
+    if (s.libre1) T.face(K[(R - 1) * m], K[(R - 1) * m + j], K[(R - 1) * m + j + 1]);
+  }
+  if (!lots) return;
+  const q = Math.max(1, Math.round(s.L / 1.5)),
+    cap = Math.atan2(s.uy, s.ux);
+  for (let i = 0; i < q; i++) {
+    const u = (i + 0.5) / q,
+      x = s.x0 + (s.x1 - s.x0) * u,
+      y = s.y0 + (s.y1 - s.y0) * u;
+    lots.pose(t, 'feuilles_haie', t.x0 + x, t.y0 + y, s.z0 + (s.z1 - s.z0) * u + bas, cap + (hasard(x, y) > 0.5 ? Math.PI : 0), { e: [s.L / q / 1.5, (h - bas) / 1.6, large / 0.85], teinte: col, loin: 0.45 });
   }
 }

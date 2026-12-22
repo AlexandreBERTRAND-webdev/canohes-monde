@@ -85,7 +85,7 @@ export function lumieres(J, M) {
     V = new THREE.Vector3(),
     S = new THREE.Vector3(),
     Y = new THREE.Vector3(0, 1, 0);
-  const TETE = { lamp_av: [1.75, 8.28, 17], lamp_rue: [0, 4.5, 11], lamp_mur: [0.62, -0.1, 9] };
+  const TETE = { lamp_av: [1.65, 8.4, 17], lamp_rue: [0, 3.9, 11], lamp_lot: [0.68, 4.86, 13], lamp_mur: [0.62, -0.1, 9] };
   let feux = [];
 
   /** Feux et flaques les plus proches, recalculés quand le joueur a bougé. */
@@ -131,7 +131,7 @@ export function lumieres(J, M) {
       T.sort((a, b) => a[0] - b[0]);
       T.length = Math.min(T.length, N);
       T.forEach(([, b, o], j) => {
-        const [x0, , r] = TETE[o[0]],
+        const [x0, , r] = TETE[o[0]] || TETE.lamp_lot,
           x = b.x0 + o[1] + Math.cos(o[4]) * (x0 + 1),
           y = b.y0 + o[2] + Math.sin(o[4]) * (x0 + 1);
         J.monde.versScene(x, y, J.monde.hauteurEn(x, y, o[3]) + 0.06, V);
@@ -155,7 +155,7 @@ export function lumieres(J, M) {
       L.set(b, l);
       const P = new Float32Array(l.length * 3);
       l.forEach((o, i) => {
-        const [dx, h] = TETE[o[0]];
+        const [dx, h] = TETE[o[0]] || TETE.lamp_lot;
         P[i * 3] = o[1] + Math.cos(o[4]) * dx;
         P[i * 3 + 1] = o[3] + h;
         P[i * 3 + 2] = -(o[2] + Math.sin(o[4]) * dx);

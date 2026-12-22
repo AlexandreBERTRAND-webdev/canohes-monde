@@ -171,6 +171,7 @@ export function bandeau(g, nom, l, h) {
     cap = h * (redit || h < 0.42 ? 0.5 : 0.42),
     clair = parseInt(fond.slice(1, 3), 16) > 200;
   return {
+    lueur: 1,
     cle: `ens${g}${titre}${l.toFixed(1)}${h.toFixed(2)}`,
     l,
     h,
@@ -223,6 +224,7 @@ export function drapeau(texte, fond, encre) {
   const l = 0.75,
     h = 0.55;
   return {
+    lueur: 1,
     cle: 'dra' + texte + fond,
     l,
     h,
@@ -246,6 +248,7 @@ export function totem(nom, fond, encre) {
   const l = 1.7,
     h = 4.2;
   return {
+    lueur: 1,
     cle: 'tot' + nom,
     l,
     h,
@@ -264,4 +267,93 @@ export function totem(nom, fond, encre) {
       });
     },
   };
+}
+
+
+/** Affiches de trottoir : sorties et produits du pays, dessinés ici, sans marque. */
+const AFFICHES = [
+  ['Marché', 'samedi matin', '#f2b632', '#7a2b16', 'fruits'],
+  ['Sardane', 'place de la Mairie', '#c8202c', '#fff3d2', 'soleil'],
+  ['Le Canigou', 'à pied, à vélo', '#2f6f9e', '#ffffff', 'mont'],
+  ['Plage propre', 'on ramasse tout', '#f4ead0', '#1f6f8f', 'vague'],
+  ['Fête du livre', 'entrée libre', '#3b2e5a', '#ffd977', 'soleil'],
+  ['Train Jaune', 'de Villefranche à la Cerdagne', '#ffd21f', '#a3141a', 'mont'],
+];
+export function affiche(n, l = 1.12, h = 1.66) {
+  const [titre, sous, fond, encre, motif] = AFFICHES[n % AFFICHES.length];
+  return {
+    cle: 'aff' + (n % AFFICHES.length) + l,
+    l,
+    h,
+    pxm: 200,
+    lueur: 0.8,
+    dessine(k) {
+      k.fillStyle = fond;
+      k.fillRect(0, 0, l, h);
+      k.fillStyle = k.strokeStyle = encre;
+      const c = l / 2,
+        y = h * 0.62;
+      k.save();
+      k.beginPath();
+      k.rect(l * 0.07, h * 0.3, l * 0.86, h * 0.5);
+      k.clip();
+      if (motif === 'mont') {
+        for (const [a, b, t] of [
+          [0.1, 0.5, 0.45],
+          [0.28, 0.75, 1],
+        ]) {
+          k.globalAlpha = t;
+          k.beginPath();
+          k.moveTo(-0.1, h * 0.8);
+          k.lineTo(l * (a + 0.28), h * (0.8 - b * 0.55));
+          k.lineTo(l * (a + 0.4), h * (0.8 - b * 0.4));
+          k.lineTo(l * (a + 0.5), h * (0.8 - b * 0.46));
+          k.lineTo(l * (a + 1), h * 0.8);
+          k.fill();
+        }
+      } else if (motif === 'vague') {
+        k.lineWidth = 0.045;
+        for (let i = 0; i < 5; i++) {
+          k.beginPath();
+          for (let x = 0; x <= l; x += 0.03) k.lineTo(x, h * (0.44 + i * 0.075) + 0.035 * Math.sin(x * 11 + i));
+          k.stroke();
+        }
+      } else if (motif === 'soleil') {
+        k.beginPath();
+        k.arc(c, y, 0.17, 0, 7);
+        k.fill();
+        k.lineWidth = 0.035;
+        for (let i = 0; i < 14; i++) {
+          const a = (i * Math.PI) / 7;
+          k.beginPath();
+          k.moveTo(c + Math.cos(a) * 0.22, y + Math.sin(a) * 0.22);
+          k.lineTo(c + Math.cos(a) * 0.36, y + Math.sin(a) * 0.36);
+          k.stroke();
+        }
+      } else
+        for (const [dx, dy, r, q] of [
+          [-0.2, 0.05, 0.16, '#d2362a'],
+          [0.13, 0.08, 0.15, '#e8842a'],
+          [-0.02, -0.14, 0.15, '#6f9a35'],
+          [0.3, -0.03, 0.11, '#7a2f55'],
+        ]) {
+          k.fillStyle = q;
+          k.beginPath();
+          k.arc(c + dx, y + dy, r, 0, 7);
+          k.fill();
+        }
+      k.restore();
+      k.fillStyle = encre;
+      k.textAlign = 'center';
+      ecritAjuste(k, titre, c, h * 0.2, 0.2, l * 0.86);
+      ecritAjuste(k, sous, c, h * 0.91, 0.085, l * 0.86);
+    },
+  };
+}
+/** Texte centré, réduit s'il dépasse la largeur. */
+function ecritAjuste(k, t, x, y, taille, large) {
+  k.font = `700 ${taille}px Overpass, sans-serif`;
+  const w = k.measureText(t).width;
+  if (w > large) k.font = `700 ${(taille * large) / w}px Overpass, sans-serif`;
+  k.fillText(t, x, y);
 }

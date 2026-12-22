@@ -87,7 +87,8 @@ export function init(J) {
       T.ranger(b, 'commerces', c[0], c[1], c);
       const [g, nom] = [c[6], c[7]],
         t = genreDe(g);
-      L.push({ nom: nom || t[0], type: t[0], couleur: couleurs(g, nom)[0], x: b.x0 + c[0], y: b.y0 + c[1] });
+      // seulement les lieux qui ont une façade et une enseigne dans le jeu : les autres ne se voient pas
+      if (c[4]) L.push({ nom: nom || t[0], type: t[0], couleur: couleurs(g, nom)[0], x: b.x0 + c[0], y: b.y0 + c[1], z: c[2], cap: c[3] });
       if (g === 'amenity:pharmacy' && c[4]) croix.ajoute(b, c);
     }
     lieux.set(b, L);
@@ -113,16 +114,22 @@ export function init(J) {
     for (const e of t.elements('entrees')) entree(t, e);
   });
   J.objets.croix = croix;
+  /** Lieu que le joueur a sous les yeux : à moins de r mètres, vu du côté de sa façade, au même niveau, et devant lui (ou tout contre). */
   J.objets.lieuProche = (x, y, r = 22) => {
-    const b = J.monde.blocEn(x, y);
+    const b = J.monde.blocEn(x, y),
+      S = J.joueur;
     let m = null,
       d = r;
     for (const l of (b && lieux.get(b)) || []) {
-      const e = Math.hypot(l.x - x, l.y - y);
-      if (e < d) {
-        d = e;
-        m = l;
-      }
+      const dx = l.x - x,
+        dy = l.y - y,
+        e = Math.hypot(dx, dy);
+      if (e >= d) continue;
+      if (-dx * Math.cos(l.cap) - dy * Math.sin(l.cap) < 0.25 * e) continue; // derrière la façade, ou trop de biais pour lire
+      if (Math.abs(l.z - 2.6 - J.monde.solEn(x, y)) > 5) continue; // autre rue, plus haut ou plus bas
+      if (e > 7 && S && dx * Math.cos(S.cap) + dy * Math.sin(S.cap) < -0.35 * e) continue; // dans le dos
+      d = e;
+      m = l;
     }
     if (!m) return null;
     if (m.lien === undefined) {

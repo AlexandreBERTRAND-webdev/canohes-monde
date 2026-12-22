@@ -178,6 +178,16 @@ export class Planche {
     this.plage(this.metal, i, n);
   }
 
+  /** Lueur de nuit de chaque sommet du tas des plaques : pleine sur les dessins marqués `lueur` (enseignes, affiches). */
+  lueurs(n) {
+    const L = new Uint8Array(n * 4);
+    for (let k = 0; k < this.plages.length; k += 3) {
+      const v = (this.plages[k].d.lueur || 0) * 255;
+      if (v) for (let i = this.plages[k + 1], f = i + this.plages[k + 2]; i < f; i++) L[i * 4] = v;
+    }
+    return L;
+  }
+
   /** Range les dessins par étages, les dessine peu à peu et renvoie la texture. */
   *texture(uv) {
     if (this.plages.length < 1) return null;
