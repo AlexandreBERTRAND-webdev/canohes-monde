@@ -198,13 +198,18 @@ function rond(q, graine, o) {
     nl = q ? lobes : Math.min(lobes, 5);
   const L = [];
   for (let k = 0; k < nl; k++) {
-    const y = o.plat ? r(-0.1, 0.25) : -0.55 + (1.35 * (k + 0.5)) / nl,
+    const y = o.plat ? r(-0.1, 0.25) : -0.62 + (1.55 * (k + 0.5)) / nl,
       a = k * 2.39996 + r(0, 0.6),
       m = Math.sqrt(Math.max(0.05, 1 - Math.min(1, y * y))) * r(0.72, 1) * (o.creux || 0.58),
-      s = r(0.85, 1.15);
-    L.push({ c: V(Math.cos(a) * m * large, c0.y + y * h * 0.32, Math.sin(a) * m * large), rx: large * o.lobe * s, ry: h * 0.5 * o.lobe * s * (o.plat || 1) });
+      s = r(0.85, 1.15) * (o.plat ? 1 : 1 - 0.32 * y * y); // lobes plus petits en haut et en bas : une couronne ronde, pas une boîte
+    L.push({ c: V(Math.cos(a) * m * large, c0.y + y * h * 0.35, Math.sin(a) * m * large), rx: large * o.lobe * s, ry: h * 0.5 * o.lobe * s * (o.plat || 1) });
   }
-  if (o.dessus !== 0) L.push({ c: V(r(-0.05, 0.05), 1 - h * 0.5 * o.lobe * (o.plat || 1), r(-0.05, 0.05)), rx: large * o.lobe, ry: h * 0.5 * o.lobe * (o.plat || 1) });
+  const cime = o.plat ? 1 : 0.68;
+  L.push({
+    c: V(r(-0.05, 0.05), 1 - h * 0.5 * o.lobe * cime * (o.plat || 1), r(-0.05, 0.05)),
+    rx: large * o.lobe * cime,
+    ry: h * 0.5 * o.lobe * cime * (o.plat || 1),
+  });
   const pied = V(0, -0.04, 0),
     fourche = V(r(-0.03, 0.03) + (o.penche || 0), base * 0.92, r(-0.03, 0.03));
   f.tige(q ? [pied, V(fourche.x * 0.3 + r(-0.015, 0.015), base * 0.45, fourche.z * 0.3), fourche] : [pied, fourche], tronc * 1.25, tronc * 0.8, q ? 7 : 4, bois);
@@ -548,10 +553,10 @@ const TABLE = [
     rond,
     { base: 0.32, lobes: 11, lobe: 0.4, creux: 0.75, tuile: F.longue, carte: 0.1, cartes: 280, tronc: 0.02, bois: pale, etire: 1.25, souple: 0.9 },
   ],
-  ['mimosa', 0.9, rond, { base: 0.24, lobes: 9, lobe: 0.52, tuile: F.longue, carte: 0.12, cartes: 220, tronc: 0.024, bois: gris, fleurs: [1.75, 1.45, 0.35, 0.4] }],
+  ['mimosa', 0.9, rond, { base: 0.24, lobes: 9, lobe: 0.52, tuile: F.longue, carte: 0.12, cartes: 220, tronc: 0.024, bois: gris, fleurs: [4.5, 2.9, 0.5, 0.25] }],
   ['buisson', 1.1, buisson, { lobes: 3, cartes: 84, carte: 0.2, tuile: F.chene }],
   ['canne', 0.8, q => touffe(28, F.canne, q ? 6 : 3, { souple: 0.5, pied: 0.5 }), {}],
-  ['laurier-rose', 1.1, buisson, { lobes: 3, cartes: 84, carte: 0.2, tuile: F.fruitier, fleurs: [2.1, 0.8, 2.3, 0.34] }],
+  ['laurier-rose', 1.1, buisson, { lobes: 3, cartes: 84, carte: 0.2, tuile: F.longue, fleurs: [6, 1.1, 9, 0.3] }],
 ];
 export const ESSENCES = TABLE.map(([nom, forme, modele, o], i) => ({ nom, forme, fait: q => modele(q, 11 + i, { ...o, forme }) }));
 
@@ -562,6 +567,6 @@ export const PETITS = {
   herbe: () => touffe(33, F.herbe, 2),
   seche: () => touffe(34, F.seche, 2),
   romarin: () => buisson(1, 35, { lobes: 1, cartes: 14, carte: 0.36, tuile: F.buisson }),
-  genet: () => buisson(1, 36, { lobes: 1, cartes: 14, carte: 0.34, tuile: F.buisson, fleurs: [2.3, 1.9, 0.5, 0.5] }),
+  genet: () => buisson(1, 36, { lobes: 1, cartes: 14, carte: 0.34, tuile: F.buisson, fleurs: [4.5, 3.1, 0.6, 0.45] }),
   rocher: () => rocher(37),
 };

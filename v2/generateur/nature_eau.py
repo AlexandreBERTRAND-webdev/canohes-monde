@@ -7,7 +7,7 @@ from scipy import ndimage as ndi
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 from contexte import COTE, MARGE, N, PAS, quads, triangule
-from nature_outils import L, actif, lis, niveau, plaque, routes
+from nature_outils import L, actif, coeur, lis, niveau, plaque, routes
 
 MER, LAC, RIVIERE, PISCINE, CANAL = range(5)
 PROF_MAX, DIST_MAX = 8.0, 60.0
@@ -270,8 +270,10 @@ def piscines(ctx):
             continue
         # la photo a 1 m par pixel : on rend au bassin la largeur mangée par le flou
         pts.append((x, y, min(L_ + 0.6, 30), max(2.6, l_ + 0.4), np.pi / 2 + q.orientation))
-    for x, y, a, b_, cap in pts:
-        bassin(ctx, x, y, a, b_, cap)
+    dalles = [bassin(ctx, x, y, a, b_, cap) for x, y, a, b_, cap in pts]
+    if dalles:
+        from nature_sol import GRAVIER
+        ctx.sol[coeur(plaque([m.buffer(1.2) for m in dalles]), 2.0)] = GRAVIER            # ni herbe ni buisson dans le bassin
     ctx.journal(f"nature : {len(pts)} piscines")
 
 
@@ -294,6 +296,7 @@ def bassin(ctx, x, y, L_, l_, cap):
     q = c if m.exterior.is_ccw else c[::-1]; q2 = np.roll(q, -1, 0); un = np.ones(len(q))
     mur = lambda c, h: np.column_stack([c, un * h])
     ctx.ajoute("plein", quads(mur(q, bas), mur(q2, bas), mur(q2, z), mur(q, z)), gris * 0.85, ancre=(x, y))
+    return m
 
 
 def leger(ctx):
