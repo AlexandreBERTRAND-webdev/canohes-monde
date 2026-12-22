@@ -385,7 +385,7 @@ class Surfaces:
 
     def _accotements(self):
         """Bande de 1,3 m le long des routes hors agglomération : raccorde l'enrobé au terrain. En ville, une simple jupe suffit (voir routes_maille)."""
-        self.urbain = shapely.union_all([ruban(v.P, v.N, v.hw + 2.5) for v in self.voies if v.niv == 0 and v.urb] or [Polygon()])
+        self.urbain = shapely.union_all([ruban(v.P[a:b + 1], v.N[a:b + 1], v.hw[a:b + 1] + 2.5) for v in self.voies if v.niv == 0 and v.urb for a, b in self._habite(v)] or [Polygon()])
         ponts = shapely.union_all([self.E[n] for n in self.E if n > 0] or [Polygon()])
         autres = [self.contour0.buffer(-0.06, join_style="mitre"), self.trottoirs, self.bords, ponts, self.urbain, self.plateforme] + [i["poly"] for i in self.ilots]
         A = self.contour0.buffer(1.3, quad_segs=2).difference(shapely.union_all(autres)).intersection(self.zone)

@@ -356,12 +356,26 @@ def _tete(ctx, v, bout, trous):
         a0, b0 = np.array([[*q0, z - 0.6]]), np.array([[*q1, min(zs, z) - 0.6]])
         a1, b1 = np.array([[*q0, z + H - 1.2]]), np.array([[*q1, max(zs, z) + 0.5]])
         met(ctx, quads(a0, b0, b1, a1), GRIS, "moellon")
+    mailles = set()
     for u in np.arange(-hw - 1.0, hw + 1.01, 1.0):              # mailles de 5 m à ouvrir derrière la façade
         for d in np.arange(-0.2, 7.5, 1.0):
             m = p + n * u + t * d
             i_, j_ = int(m[0] // ctx.PAS), int(m[1] // ctx.PAS)
             if 0 <= i_ < ctx.N - 1 and 0 <= j_ < ctx.N - 1 and ctx.Z[j_:j_ + 2, i_:i_ + 2].max() > z - 0.02:
-                trous.add((i_, j_))
+                mailles.add((i_, j_))
+    trous |= mailles
+    # le sol percé est redessiné derrière la façade, au-dessus de la voûte
+    pas = ctx.PAS; R = []
+    for i_, j_ in mailles:
+        R += [shapely.box(i_ * pas + a * pas / 2, j_ * pas + b * pas / 2, i_ * pas + (a + 1) * pas / 2, j_ * pas + (b + 1) * pas / 2) for a in (0, 1) for b in (0, 1)]
+    q = [p + n * 40 + t * 0.4, p - n * 40 + t * 0.4, p - n * 40 + t * 40, p + n * 40 + t * 40]
+    R = [g for g in shapely.intersection(np.array(R), Polygon(q)) if g.geom_type == "Polygon" and g.area > 0.01]
+    if R:
+        T = np.concatenate([delaunay(g) for g in R]); zr = z + 5.75
+        fz = lambda m: np.where(np.abs((m - p) @ n) < hw + 0.4, np.maximum(triangle(ctx, m), zr), triangle(ctx, m))
+        c = np.array([ctx.teinte(min(max(x, 0), ctx.COTE - 1), min(max(y, 0), ctx.COTE - 1), 1) for x, y in T.mean(1)])
+        d = np.zeros((len(T), 3, 2)); d[:, :, 0] = 5.0
+        pose(ctx, "trottoir", leve(T, fz), d, np.repeat(c[:, None], 3, 1), REV["accotement"])
 
 
 # ---------------------------------------------------------------- péages

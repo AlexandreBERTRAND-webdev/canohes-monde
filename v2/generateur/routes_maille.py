@@ -251,7 +251,7 @@ def _plateforme(ctx, poly, dz, sty_haut, pente=0.02, jupe=True, fondu=0.0):
         rue = shapely.contains_xy(vo.bords, *(m + n * 0.08).T) if not vo.bords.is_empty else np.zeros(len(B), bool)      # face au ras de la rue : en pierre
         fait = talus(ctx, B, z.reshape(-1, 2), 0.6) if not fondu else np.zeros(len(B), bool)
         grand = (z - bas).reshape(-1, 2).max(1) > 1.0
-        for k, sty, col in ((rue & ~fait, REV["bordure"], [0.42] * 3), (~rue & ~fait & ~grand, REV["accotement"], None), (~rue & ~fait & grand, REV["pierre"], [0.5, 0.47, 0.42])):
+        for k, sty, col in ((rue & ~fait, REV["bordure"], [0.42] * 3), (~rue & ~fait & ~grand, REV["beton"], [0.46, 0.45, 0.43]), (~rue & ~fait & grand, REV["pierre"], [0.5, 0.47, 0.42])):
             if k.any():
                 _murets(ctx, "trottoir", B[k], bas.reshape(-1, 2)[k], z.reshape(-1, 2)[k], sty, col or _teintes(ctx, m[k]))
 

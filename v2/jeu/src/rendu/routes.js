@@ -32,14 +32,17 @@ const SOMMET_PROJETE = `#include <project_vertex>
   float loin = clamp((length(mvPosition.xyz) - 200.) * .0028, 0., 3.5);
   mvPosition.xyz += (viewMatrix * vec4(0., 1., 0., 0.)).xyz * loin;
   gl_Position = projectionMatrix * mvPosition;`;
-const VAR_SOMMET = `attribute float sty; varying vec3 vMonde; varying vec2 vPlan; varying float vSty;`;
+const VAR_SOMMET = `uniform vec2 origine; attribute float sty; varying vec3 vMonde; varying vec2 vPlan; varying float vSty;`;
 const VAR_FRAG = `precision highp sampler2DArray; uniform sampler2DArray matieres; varying vec3 vMonde; varying vec2 vPlan; varying float vSty; ${MATIERE}
   vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
   vec3 mat(float k, vec2 p) { return texture(matieres, vec3(p, k)).rgb; }
   float gris(float k, vec2 p) { return texture(matieres, vec3(p, k)).r * 2.; }                 // détail autour de 1
-  float hach(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float hach(vec2 p) { vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float bruit(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
     return mix(mix(hach(i), hach(i + vec2(1., 0.)), f.x), mix(hach(i + vec2(0., 1.)), hach(i + vec2(1., 1.)), f.x), f.y); }`;
+
+// Le monde est recentré autour du joueur : on rend leur place aux grains et aux taches (modulo 10 km), sinon ils sauteraient.
+const ORIGINE = { value: new THREE.Vector2() }, recale = F => ORIGINE.value.set(F.x % 10000, -(F.y % 10000));
 
 /** Matériau standard dont l'aspect est calculé par `corps` : GLSL qui remplit `teinte` (sRGB), `rugosite`, `metal`, `lueur`
  *  et `bosse` (hauteur du grain en mètres, sert à incliner la normale de près). */
@@ -48,10 +51,10 @@ function materiau(J, cle, tex, { corps, fonctions = '', plat = false, options = 
   m.userData.partage = true; if (fin) m.defines.FIN = '';
   m.customProgramCacheKey = () => 'routes-' + cle + (fin ? '-fin' : '');
   m.onBeforeCompile = s => {
-    s.uniforms.matieres = { value: tex };
+    s.uniforms.matieres = { value: tex }; s.uniforms.origine = ORIGINE;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VAR_SOMMET)
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n vPlan = uv / 64.; vSty = sty;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vMonde = (modelMatrix * vec4(position, 1.)).xyz;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vMonde = (modelMatrix * vec4(position, 1.)).xyz + vec3(origine.x, 0., origine.y);')
       .replace('#include <project_vertex>', SOMMET_PROJETE);
     if (plat) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + VAR_FRAG + fonctions)
@@ -101,8 +104,8 @@ const CORPS_CHAUSSEE = `
     if (t > .36 && demi < 19. && loinP < .6) { float pix = max(length(fwidth(p)) * .7, .002), zoneF = bruit(p * .07 + 11.), bout = smoothstep(0., 3., min(s, 52. - s));
       float cote = step(0., x) * 2. - 1., dl = abs(x - cote * demi * (.12 + .5 * hach(vec2(cote, floor(t * 60.)))) - (bruit(vec2(s * .45, cote * 5.)) - .5) * .7 - (bruit(vec2(s * 2.6, 9.)) - .5) * .13);
       float it = floor(s / 10.4), dt = abs(s - it * 10.4 - 2. - 6. * hach(vec2(it, 4.)) - (bruit(vec2(x * .9, it * 7.)) - .5) * .8 - (bruit(vec2(x * 4., it)) - .5) * .12);
-      float dm = min(dl, dt), fine = clamp(.5 + (.006 - dm) / pix, 0., 1.) * min(1., .018 / pix) * smoothstep(.55, .66, zoneF), joint = clamp(.5 + (.04 - dm) / pix, 0., 1.) * smoothstep(.38, .32, zoneF);
-      teinte = mix(teinte, vec3(.17), fine * .6 * bout); teinte = mix(teinte, vec3(.21, .21, .215), joint * .7 * bout); rugosite = mix(rugosite, .55, joint * .8 * bout); }
+      float dm = min(dl, dt), fine = clamp(.5 + (.006 - dm) / pix, 0., 1.) * min(1., .018 / pix) * smoothstep(.55, .66, zoneF), joint = clamp(.5 + (.024 - dm) / pix, 0., 1.) * smoothstep(.38, .32, zoneF);
+      teinte = mix(teinte, vec3(.17), fine * .6 * bout); teinte = mix(teinte, vec3(.23, .23, .235), joint * .6 * bout); rugosite = mix(rugosite, .55, joint * .8 * bout); }
     #endif
     float centre = axe > 3.5 && axe < 4.5 ? demi * .5 : demi > 2.3 && axe < 4. ? demi * .5 : 0.;
     float tr = axe < 5. && demi < 19. ? traces(abs(x), centre) : 0.; teinte *= 1. - .10 * tr; rugosite -= .10 * tr; bosse *= 1. - .5 * tr;
@@ -152,7 +155,7 @@ const CORPS_MATIERES = `
       teinte = mix(teinte, vec3(.70, .695, .675) * mix(.88, 1.08, gris(BETON, p * .5) * .5), pierre); teinte *= 1. - .25 * trait(d, .16, .015, aa); }
   } else if (k < 8.5) {                                                                                                                    // accotement : grave puis herbe
     float g = gris(GRAVE, p * .5), e = smoothstep(.15, .85, d + (bruit(p * 1.9) - .5) * .8); vec3 herbe = mat(HERBE, p * .5) * mix(vec3(1.25, 1.12, .92), vec3(1.0, 1.0, .82), tache);
-    herbe = mix(herbe, vColor.rgb * mix(.8, 1.15, gris(ENROBE, p * .5) * .5), mix(.45, .72, smoothstep(1.3, 2.4, d))); teinte = mix(vec3(.58, .545, .475) * mix(.72, 1.15, g * .5), herbe, dessus ? e : 1.); }
+    herbe = mix(herbe, vColor.rgb * mix(.8, 1.15, gris(ENROBE, p * .5) * .5), mix(.45, .88, smoothstep(1.3, 3.2, d))); teinte = mix(vec3(.58, .545, .475) * mix(.72, 1.15, g * .5), herbe, dessus ? e : 1.); }
   else if (k < 9.5) teinte = mat(PIERRE, p * .33) * mix(.85, 1.08, tache);                                                                  // mur de soutènement
   else if (k < 10.5) { float m = gris(BETON, p * .5); teinte = vColor.rgb * mix(.90, 1.06, m * .5); metal = .65; rugosite = .42 + .16 * m * .5; }                        // métal galvanisé
   else if (k < 11.5) { float coul = dessus ? 0. : smoothstep(.45, .8, bruit(vec2(p.x * 1.7, p.y * .12))); teinte = c * .5 * mix(.84, 1.1, gris(BETON, p * .25) * .5) * (1. - .2 * coul) * mix(.9, 1.05, tache); }   // béton brut
@@ -175,6 +178,7 @@ const CORPS_RAIL = `
   else teinte = vec3(.36, .26, .20);                                                                                                        // rail rouillé`;
 
 export async function init(J) {
+  const [fx, fy] = J.monde.deScene({ x: 0, y: 0, z: 0 }); recale({ x: fx, y: fy }); J.bus.ecoute('origine', recale);
   const tex = await chargeMatieres(J), couche = (nom, o) => J.monde.couche(nom, o);
   const decale = n => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -2 * n });
   const tous = J.materiauxRoutes = [], fait = (...a) => { const m = materiau(...a); tous.push(m); return m; };
