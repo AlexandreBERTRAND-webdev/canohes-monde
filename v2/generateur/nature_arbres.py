@@ -1,0 +1,256 @@
+"""Arbres : repérés au laser (hauteur du sursol à 0,5 m), largeur mesurée, essence plausible, teinte lue sur la photo.
+Export : meta['arbres'] = { n, t: [17 bornes], x: u16, y: u16, h: u8, l: u8, e: u8, c: u8 } en tableaux séparés, rangés par tuile de 500 m (i * 4 + j).
+x, y en huitièmes de mètre depuis l'angle sud-ouest du bloc ; h hauteur et l largeur en 0,2 m et 0,1 m ; e essence ; c teinte (4 bits clarté, 4 bits jaune)."""
+import numpy as np
+from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
+from contexte import COTE, MARGE, TS
+from nature_outils import lis, niveau, plaque, routes
+from nature_sol import BATTUE, SPORT, VERGER, VIGNE, vegetation
+
+(FEUILLU, CHENE_VERT, LIEGE, PLATANE, OLIVIER, PIN, PARASOL, CYPRES, PALMIER, SAPIN, CROCHETS, HETRE, PEUPLIER, FRUITIER, EUCALYPTUS, MIMOSA, BUISSON, CANNE, LAURIER) = range(19)
+PLAFOND = 52000                                                 # arbres par bloc
+# largeur / hauteur admise pour chaque essence
+FORME = np.array([(.5, 1.1), (.55, 1.2), (.6, 1.2), (.55, 1.1), (.7, 1.3), (.45, .95), (.75, 1.3), (.12, .3), (.45, .9), (.28, .5),
+                  (.35, .75), (.5, 1.0), (.2, .5), (.8, 1.3), (.4, .8), (.7, 1.2), (.8, 1.6), (.5, 1.2), (.8, 1.3)])
+
+
+def sommets(ctx):
+    """Maximums locaux du sursol, hors bâtiments, ponts et véhicules. Renvoie x, y, h."""
+    H = ctx.mnh.copy()
+    exclu = plaque([g.buffer(0.9) for g, _ in ctx.couche("batiment")], 0.5) | plaque(routes(ctx, 0.5, 1) + routes(ctx, 0.5, 2), 0.5) | plaque(routes(ctx, -0.8, 0), 0.5)
+    exclu |= plaque([g.buffer(5) for g, _ in ctx.couche("troncon_de_voie_ferree", True)], 0.5)
+    H[exclu] = 0
+    S = ndi.gaussian_filter(H, 1.3)
+    pic = (S == ndi.maximum_filter(S, 5)) & (H > 1.25) & (S > 0.8)
+    r, c = np.nonzero(pic)
+    x, y = (c + 0.5) / 2 - MARGE, COTE + MARGE - (r + 0.5) / 2
+    m = (x > -12) & (x < COTE + 12) & (y > -12) & (y < COTE + 12)                      # une petite marge : mêmes arbres écartés des deux côtés d'un bord
+    r, c, x, y = r[m], c[m], x[m], y[m]
+    creux = ndi.minimum_filter(ctx.mnh, 25)[r, c]                                      # sur les pentes fortes, le laser est décalé : on retire le socle
+    h = np.maximum(ndi.maximum_filter(H, 3)[r, c] - np.where(creux > 0.5, creux, 0) * 0.5, 0)
+    return H, r, c, x, y, h
+
+
+def largeurs(H, r, c, h):
+    """Rayon moyen de la couronne : distance où la hauteur tombe, ou remonte vers l'arbre voisin, dans 12 directions."""
+    a = np.arange(12) * np.pi / 6; k = np.arange(1, 17)
+    n = len(r); R = np.full((n, 12), 16.0, np.float32); fini = np.zeros((n, 12), bool); av = np.repeat(h[:, None], 12, 1)
+    for q in k:
+        v = H[np.clip(r[:, None] + np.round(q * np.sin(a)).astype(int), 0, H.shape[0] - 1), np.clip(c[:, None] + np.round(q * np.cos(a)).astype(int), 0, H.shape[1] - 1)]
+        stop = ~fini & ((v < 0.38 * h[:, None]) | (v > av + 0.5))
+        R[stop] = q; fini |= stop; av = np.minimum(av, v)
+    R = np.sort(R, 1)[:, 2:10]                                                        # on ignore les directions extrêmes
+    return R.mean(1) * 0.5 * 2                                                        # diamètre en m
+
+
+def eclaircit(x, y, h, l, dr):
+    """Garde les plus hauts, espacés selon leur largeur ; plus serrés près des routes qu'au fond des bois. Plafonne le total."""
+    ordre = np.lexsort((y, x, -h)); x, y, h, l, dr = (a[ordre] for a in (x, y, h, l, dr))
+    t = cKDTree(np.column_stack([x, y])); serre = 1.0
+    for _ in range(8):
+        loin = np.clip((dr - 45) / 150, 0, 1)
+        r = np.clip(l * 0.42, 0.9, 4.2) * (1 + 0.8 * loin) * serre + (serre - 1) * 1.5 * loin
+        p = t.query_pairs(float(r.max()), output_type="ndarray")
+        d = np.hypot(x[p[:, 0]] - x[p[:, 1]], y[p[:, 0]] - y[p[:, 1]])
+        a, b = p.min(1), p.max(1)                                                      # a plus haut que b
+        g = d < np.maximum(r[a], r[b])
+        a, b = a[g], b[g]
+        garde = np.ones(len(x), bool)
+        o = np.argsort(a, kind="stable"); a, b = a[o], b[o]
+        for i, j in zip(a.tolist(), b.tolist()):
+            if garde[i]:
+                garde[j] = False
+        n = int((garde & (x >= 0) & (x < COTE) & (y >= 0) & (y < COTE)).sum())
+        if n <= PLAFOND:
+            break
+        serre *= max(1.08, (n / PLAFOND) ** 0.5)
+    return ordre[garde], serre
+
+
+def contexte_arbres(ctx, x, y):
+    """Ce qui entoure chaque arbre : végétation, distance à l'eau, au bâti, à la route, altitude."""
+    v = vegetation(ctx); d = {}
+    p = lambda k: lis(ctx, plaque(sum((l for n, l in v.items() if n and n.startswith(k)), []), 2.0, True).astype(np.uint8), x, y, 2.0, 0) > 0
+    d["conif"], d["feuil"], d["mixte"] = p("Forêt fermée de conif"), p("Forêt fermée de feu"), p("Forêt fermée mixte")
+    d["haie"], d["ouvert"] = p("Haie"), p("Forêt ouverte") | p("Lande")
+    a = ctx._nature_sol
+    d["sol"] = lis(ctx, a.astype(np.uint8), x, y, 2.0, 0)
+    eau = ctx.eau["masque"] | ctx.eau["galets"]
+    douce = eau & (ctx.eau["T"] != 0) if ctx.eau["masque"].any() else eau
+    fil = plaque([g.buffer(1.5) for g, q in ctx.couche("troncon_hydrographique", True) if niveau(q) == 0])
+    e2 = lambda m: lis(ctx, ndi.distance_transform_edt(~m) * 2 if m.any() else np.full(m.shape, 999.0), x, y, 2.0)
+    d["deau"] = np.minimum(e2(douce), e2(fil))
+    d["dbat"] = lis(ctx, ctx._nature_dbat, x, y, 2.0)
+    d["dense"] = lis(ctx, ctx._nature_dense, x, y, 2.0)
+    d["ville"] = lis(ctx, ctx._nature_ville.astype(np.uint8), x, y, 2.0, 0) > 0
+    d["olive"] = lis(ctx, plaque([g for g, q in ctx.couche("rpg") if str(q.get("code_group")) == "23"]).astype(np.uint8), x, y, 2.0, 0) > 0
+    d["z"] = ctx.zsol(np.column_stack([x, y]))
+    return d
+
+
+def tire(u, choix):
+    """Tirage pondéré : choix = [(essence, poids), ...]."""
+    p = np.cumsum([c[1] for c in choix], dtype=float); p /= p[-1]
+    return np.array([c[0] for c in choix])[np.searchsorted(p, u).clip(0, len(choix) - 1)]
+
+
+def essences(ctx, x, y, h, l, dr, d, u, u2):
+    """Essence plausible de chaque arbre, du cas général au plus précis."""
+    X, Y, z = x + ctx.XO, y + ctx.YO, d["z"]
+    # noyau par massif : les bois ne changent pas d'essence à chaque arbre (tirage lent + tirage par arbre)
+    f = lambda t, s: 0.5 + 0.5 * np.sin(X / t + 3 * np.sin(Y / (t * 1.3) + s)) * np.sin(Y / t + 2 * np.sin(X / (t * 0.9) - s))
+    m = np.clip(0.55 * f(90, 1.0) + 0.45 * u, 0, 0.999)
+    elance = h / np.maximum(l, 0.5)
+    albera = (X > 640000) & (Y < 6167000)                                              # Albères, Aspres, bas Vallespir : chêne liège
+    e = np.where(z < 750, np.where(albera, tire(m, [(LIEGE, 40), (CHENE_VERT, 40), (FEUILLU, 20)]), tire(m, [(CHENE_VERT, 55), (FEUILLU, 30), (PIN, 15)])), FEUILLU)
+    e = np.where((z >= 750) & (z < 1050), tire(m, [(FEUILLU, 55), (HETRE, 20), (CROCHETS, 25)]), e)
+    e = np.where((z >= 1050) & (z < 1600), tire(m, [(HETRE, 45), (SAPIN, 30), (CROCHETS, 25)]), e)
+    e = np.where(z >= 1600, tire(m, [(CROCHETS, 78), (SAPIN, 22)]), e)
+    cf = tire(m, [(PIN, 78), (PARASOL, 22)])
+    cf = np.where(z > 450, tire(m, [(CROCHETS, 45), (PIN, 40), (SAPIN, 15)]), cf)
+    cf = np.where(z > 900, tire(m, [(SAPIN, 55), (CROCHETS, 45)]), cf)
+    cf = np.where(z > 1600, tire(m, [(CROCHETS, 80), (SAPIN, 20)]), cf)
+    e = np.where(d["conif"] | (d["mixte"] & (u2 < 0.5)), cf, e)
+    fe = np.where(albera, tire(m, [(LIEGE, 45), (CHENE_VERT, 40), (FEUILLU, 15)]), tire(m, [(CHENE_VERT, 60), (FEUILLU, 40)]))
+    fe = np.where(z >= 750, tire(m, [(FEUILLU, 70), (HETRE, 30)]), fe)
+    fe = np.where(z >= 1050, tire(m, [(HETRE, 80), (FEUILLU, 20)]), fe)
+    e = np.where(d["feuil"] & (z < 1700), fe, e)
+    # plaine cultivée : haies coupe-vent de cyprès, chênes et frênes ; ripisylve ; cannes
+    plaine = (z < 350) & ~d["conif"] & ~d["feuil"] & ~d["mixte"] & ~d["ville"]
+    e = np.where(plaine, tire(u, [(FEUILLU, 45), (CHENE_VERT, 25), (OLIVIER, 12), (PIN, 18)]), e)
+    e = np.where(plaine & (h < 4.5) & (l > h * 0.6), tire(u, [(OLIVIER, 40), (CHENE_VERT, 25), (BUISSON, 35)]), e)
+    rive = (d["deau"] < 12) & (z < 900)
+    e = np.where(rive & (h >= 6), tire(m, [(FEUILLU, 62), (PEUPLIER, 26), (PLATANE, 12)]), e)
+    e = np.where(rive & (h < 6) & (z < 300) & ~d["ville"], tire(u, [(CANNE, 58), (FEUILLU, 30), (BUISSON, 12)]), e)
+    # villes, villages et jardins
+    cote = (X > 688000) & (z < 90)
+    v = d["ville"]
+    e = np.where(v & (h < 3.2), tire(u, [(BUISSON, 42), (OLIVIER, 20), (LAURIER, 26), (FRUITIER, 12)]), e)
+    mer = tire(u, [(OLIVIER, 22), (CHENE_VERT, 12), (PIN, 14), (PALMIER, 18), (MIMOSA, 10), (FRUITIER, 10), (FEUILLU, 14)])
+    terre = tire(u, [(OLIVIER, 22), (CHENE_VERT, 16), (PIN, 12), (PALMIER, 5), (MIMOSA, 9), (FRUITIER, 14), (FEUILLU, 22)])
+    moyen = np.where(cote, mer, terre)
+    e = np.where(v & (h >= 3.2) & (h < 8.5) & (z < 700), moyen, e)
+    e = np.where(v & (h >= 8.5) & (z < 700), tire(u, [(PLATANE, 38), (PIN, 20), (PARASOL, 14), (FEUILLU, 14), (EUCALYPTUS, 8), (PALMIER, 6 if ctx.XO > 686000 else 1)]), e)
+    e = np.where((elance > 2.7) & (h > 4.5) & (z < 700) & (v | d["haie"] | plaine), np.where(u < 0.85, CYPRES, PEUPLIER), e)
+    # alignements au bord des routes de plaine
+    e = np.where((dr < 7) & (h > 8) & (l > 5) & (z < 700) & ~d["conif"], np.where(u < 0.75, PLATANE, e), e)
+    e = np.where((h < 2.1) & (e != CANNE) & (e != LAURIER) & (z < 1500), BUISSON, e)
+    e = np.where(d["sol"] == VERGER, np.where(d["olive"], OLIVIER, FRUITIER), e)
+    return e.astype(np.uint8)
+
+
+def vegetal(ctx, x, y, h, l, d):
+    """Écarte ce qui n'est pas un arbre : véhicules, serres, mobilier, rangs de vigne, faux relief des falaises."""
+    ph = ctx.photo.astype(np.float32) / 255
+    v = ndi.uniform_filter(2 * ph[..., 1] - ph[..., 0] - ph[..., 2], 3); c = ndi.uniform_filter(ph.mean(-1), 3)
+    r = np.clip((COTE + MARGE - y).astype(int), 0, ph.shape[0] - 1); k = np.clip((x + MARGE).astype(int), 0, ph.shape[1] - 1)
+    v, c = v[r, k], c[r, k]
+    ok = (c < 0.47) | (v > 0.05)
+    ok &= ~((h < 4.6) & (v < 0.0) & (c > 0.33))                                        # voitures, camions, caravanes
+    ok &= ~((d["sol"] == VIGNE) & (h < 2.6))
+    ok &= ~(np.isin(d["sol"], (SPORT, BATTUE)) & (h < 7))                             # buts, poteaux, filets
+    ok &= ~((d["sol"] == 7) & (h < 2.5)) & ~((d["z"] > 1800) & (h < 1.6))
+    ruelle = (lis(ctx, ctx._nature_dbat, x, y, 2.0) < 3.5) & (lis(ctx, ctx._nature_dense, x, y, 2.0) > 0.22)
+    ok &= ~(ruelle & ((v < 0.045) | (l < 1.8)))                                        # stores, corniches et câbles des vieux centres
+    ok &= h < 42
+    ok &= ~((l < 1.1) & (h > 5))                                                       # poteaux et pylônes
+    teinte = lum_jaune(ph, r, k)
+    return ok, teinte
+
+
+def montagne(ctx, x, y, h, z):
+    """Faux arbres des falaises (le laser y mesure la paroi) et limite des arbres en altitude. Renvoie le tri et la hauteur bornée."""
+    p = lambda dx, dy: ctx.zsol(np.column_stack([np.clip(x + dx, -MARGE, COTE + MARGE), np.clip(y + dy, -MARGE, COTE + MARGE)]))
+    pente = np.hypot(p(5, 0) - p(-5, 0), p(0, 5) - p(0, -5)) / 10
+    ok = ~((pente > 1.5) & (h > 5)) & ~((pente > 1.1) & (h > 14)) & ~((z > 2350) & (h > 3.5)) & (z < 2550)
+    return ok, np.where(z > 1900, np.minimum(h, np.interp(z, [1900, 2350], [22, 5])), h)
+
+
+def dans_l_eau(ctx, x, y, h):
+    """Dans l'eau : rien en mer ni au large des étangs ; des roseaux près du bord ; un grand arbre seulement s'il penche depuis la berge."""
+    eau = ctx.eau["masque"]
+    if not eau.any():
+        return np.zeros(len(x), bool), np.ones(len(x), bool)
+    dedans = lis(ctx, eau.astype(np.uint8), x, y, 2.0, 0) > 0
+    bord = lis(ctx, ndi.distance_transform_edt(eau) * 2, x, y, 2.0); mer = lis(ctx, ctx.eau["T"], x, y, 2.0, 0) == 0
+    return dedans, ~dedans | (~mer & (bord < np.where(h < 6, 22, 4)))
+
+
+def ecarte_des_routes(ctx, x, y):
+    """Le laser voit la cime, parfois au-dessus de la chaussée : le tronc est ramené sur le bas-côté, à un mètre du bord."""
+    route = plaque(routes(ctx, 1.0, 0), 0.5)
+    if not route.any():
+        return x, y
+    d, i = ndi.distance_transform_edt(route, return_indices=True)
+    r = np.clip(((COTE + MARGE - y) * 2).astype(int), 0, route.shape[0] - 1); c = np.clip(((x + MARGE) * 2).astype(int), 0, route.shape[1] - 1)
+    dedans = d[r, c] > 0
+    return np.where(dedans, (i[1][r, c] + 0.5) / 2 - MARGE, x), np.where(dedans, COTE + MARGE - (i[0][r, c] + 0.5) / 2, y)
+
+
+def lum_jaune(ph, r, k):
+    """Teinte sur un octet : clarté (4 bits hauts) et part de jaune (4 bits bas), relevées au sommet éclairé de l'arbre."""
+    m = ndi.uniform_filter(ph, (5, 5, 1))[r, k]
+    s = m.sum(1) + 1e-3
+    a = np.clip((s / 3 - 0.16) / 0.30, 0, 1); b = np.clip((m[:, 0] - m[:, 2]) / s / 0.22 + 0.25, 0, 1)
+    return (np.round(a * 15).astype(int) << 4 | np.round(b * 15).astype(int)).astype(np.uint8)
+
+
+def construire(ctx):
+    H, r, c, x, y, h = sommets(ctx)
+    l = largeurs(H, r, c, h) if len(x) else np.zeros(0)
+    d_route = ndi.distance_transform_edt(~plaque(routes(ctx))) * 2
+    if not len(x):
+        ctx.meta["arbres"] = dict(n=0, t=[0] * 17); ctx.leger["arbres"] = dict(n=0); return
+    sol = lis(ctx, ctx._nature_sol.astype(np.uint8), x, y, 2.0, 0); z = ctx.zsol(np.column_stack([x, y]))
+    ok, teinte = vegetal(ctx, x, y, h, l, dict(sol=sol, z=z))
+    ok2, h = montagne(ctx, x, y, h, z); ok &= ok2
+    mouille, ok2 = dans_l_eau(ctx, x, y, h); ok &= ok2
+    x, y = ecarte_des_routes(ctx, x, y)
+    ok &= lis(ctx, ctx._nature_dbat, x, y, 2.0) > 0.7                                  # rue trop étroite pour un arbre
+    dr = lis(ctx, d_route, x, y, 2.0)
+    i = np.flatnonzero(ok & (h > 1.25))
+    g, serre = eclaircit(x[i], y[i], h[i], l[i], dr[i]); i = i[g]
+    dans = (x[i] >= 0) & (x[i] < COTE) & (y[i] >= 0) & (y[i] < COTE); i = i[dans]
+    x, y, h, l, dr, teinte, mouille = x[i], y[i], h[i], l[i], dr[i], teinte[i], mouille[i]
+    X8, Y8 = np.round((x + ctx.XO) * 2).astype(np.int64), np.round((y + ctx.YO) * 2).astype(np.int64)
+    u = hasard(X8, Y8, 1); u2 = hasard(X8, Y8, 2)
+    d = contexte_arbres(ctx, x, y)
+    e = essences(ctx, x, y, h, l, dr, d, u, u2)
+    e = np.where(mouille & (h < 6), CANNE, e).astype(np.uint8)
+    espace = np.clip((dr - 45) / 150, 0, 1) * 0.8 * serre + serre                      # là où l'on a éclairci, les arbres gardés remplissent le vide
+    bois = d["conif"] | d["feuil"] | d["mixte"]
+    l = np.clip(l * np.where(bois, np.minimum(1.0 + 0.8 * (espace - 1), 1.9), 1.0) * 1.08, FORME[e, 0] * h, FORME[e, 1] * h * np.where(bois, 1.25, 1.0))
+    l = np.where(h < 5, np.minimum(l, 2 * (np.maximum(dr, 0) + 1.2)), l)                # une couronne basse ne déborde pas sur la chaussée
+    l = np.where(e == PALMIER, np.clip(l, 3.2, 5.5), l); h = np.where(e == CANNE, np.clip(h, 2.2, 5), h)
+    exporte(ctx, x, y, h, l, e, teinte)
+    troncs(ctx, x, y, h, dr)
+    n = np.bincount(e, minlength=19)
+    ctx.journal(f"nature : {len(x)} arbres (espacement x{serre:.2f}), essences {n.tolist()}")
+
+
+def hasard(a, b, sel):
+    """Nombre 0..1 tiré de coordonnées entières : même résultat dans tous les blocs."""
+    v = np.sin(a * 12.9898 % 6283.18 + b * 78.233 % 6283.18 + sel * 37.719) * 43758.5453
+    return v - np.floor(v)
+
+
+def exporte(ctx, x, y, h, l, e, c):
+    t = np.minimum(x // TS, 3).astype(int) * 4 + np.minimum(y // TS, 3).astype(int)
+    o = np.lexsort((np.round(y, 1), t))
+    q = lambda a, k, m: np.clip(np.round(a[o] * k), 0, m)
+    ctx.meta["arbres"] = dict(n=len(x), t=np.searchsorted(t[o], np.arange(17)).tolist(), x=q(x, 8, 15999).astype("u2"), y=q(y, 8, 15999).astype("u2"),
+                              h=q(h, 5, 255).astype("u1"), l=q(l, 10, 255).astype("u1"), e=e[o], c=c[o])
+    # échantillon clairsemé pour la version lointaine : les plus hauts d'abord, élargis pour tenir la place des absents
+    n = min(len(x), 1500)
+    s = np.argsort(-(h * 0.6 + l) * (0.55 + 0.45 * hasard(np.round(x * 7).astype(np.int64), np.round(y * 7).astype(np.int64), 3)))[:n]; s = s[np.argsort(y[s])]
+    k = float(np.clip(np.sqrt(len(x) / max(1, n)) * 0.6, 1.0, 2.6))
+    q = lambda a, f, m: np.clip(np.round(a[s] * f), 0, m)
+    ctx.leger["arbres"] = dict(n=n, k=k, x=q(x, 8, 15999).astype("u2"), y=q(y, 8, 15999).astype("u2"),
+                               h=q(h, 5, 255).astype("u1"), l=q(l, 10 * k, 255).astype("u1"), e=e[s], c=c[s])
+
+
+def troncs(ctx, x, y, h, dr):
+    """Obstacle d'un mètre au pied des grands arbres, jamais près d'une route."""
+    m = (h > 7) & (dr > 5)
+    ctx.occ[np.clip((COTE - y[m]).astype(int), 0, COTE - 1), np.clip(x[m].astype(int), 0, COTE - 1)] = True
