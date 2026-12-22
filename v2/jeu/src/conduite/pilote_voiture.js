@@ -1,5 +1,6 @@
 // Pilote automatique de la voiture : suit le fil (voir fil.js), règle la vitesse, s'arrête aux feux et derrière les autres, se gare à l'arrivée.
-// Il pose directement J.joueur (x, y, z, cap, v) ; voiture.js ne fait que poser et animer le modèle quand J.auto.actif est vrai. Sans rendu : utilisable dans Node.
+// Il pose directement J.joueur (x, y, z, cap, v) ; voiture.js ne fait que poser et animer le modèle quand
+// J.auto.actif est vrai. Sans rendu : utilisable dans Node.
 import { construitFil, raccorde, lit, projetteFil, capMoyen, DS } from './fil.js';
 import { creePromenade } from './promenade.js';
 

@@ -48,7 +48,12 @@ export async function essaie(E) {
   }
   const dit = (nom, M, plus) =>
     console.log(
-      `${nom} : ${(M.m / 1000).toFixed(1)} km en ${(M.t / 60).toFixed(1)} min, accélération ${M.aMax.toFixed(1)} / ${M.fMax.toFixed(1)}, rotation ${M.wMax.toFixed(2)}, sauts ${M.saut}, plus long arrêt ${M.arretMax.toFixed(0)} s ${plus || ''}`,
+      [
+        `${nom} : ${(M.m / 1000).toFixed(1)} km en ${(M.t / 60).toFixed(1)} min`,
+        `accélération ${M.aMax.toFixed(1)} / ${M.fMax.toFixed(1)}, rotation ${M.wMax.toFixed(2)}`,
+        `sauts ${M.saut}, plus long arrêt ${M.arretMax.toFixed(0)} s`,
+        plus || '',
+      ].join(', '),
     );
 
   if (veut('promenade'))
@@ -122,7 +127,10 @@ export async function essaie(E) {
           const vz = Math.abs(S.z - z0) / dt;
           if (M.t > 25) B.vz = Math.max(B.vz, vz);
           else if (M.t > 0.1) B.decolle = Math.max(B.decolle, vz);
-          if (opt.detail && vz > 30 && M.t > 0.1) console.log('vz', vz.toFixed(0), 't', M.t.toFixed(1), S.x | 0, S.y | 0, 'z', S.z.toFixed(0), 'h', S.hauteurSol.toFixed(0), 'v', S.v.toFixed(0));
+          if (opt.detail && vz > 30 && M.t > 0.1)
+            console.log(
+              `vz ${vz.toFixed(0)} à ${M.t.toFixed(1)} s en ${S.x | 0} ${S.y | 0}, hauteur ${S.hauteurSol.toFixed(0)}, vitesse ${S.v.toFixed(0)}`,
+            );
           z0 = S.z;
         };
       };

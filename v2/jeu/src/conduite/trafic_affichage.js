@@ -1,4 +1,5 @@
-// Dessin du trafic. De près : le modèle complet (vernis, vitres, roues qui tournent, feux), pour quelques véhicules seulement. Plus loin : une maille instanciée par modèle (un appel de dessin chacun), tirée de J.modeles si le domaine Véhicules la fournit.
+// Dessin du trafic. De près : le modèle complet (vernis, vitres, roues qui tournent, feux), pour quelques véhicules seulement.
+// Plus loin : une maille instanciée par modèle (un appel de dessin chacun), tirée de J.modeles si le domaine Véhicules la fournit.
 import * as THREE from 'three';
 import { matiere, vehicule } from './formes.js';
 

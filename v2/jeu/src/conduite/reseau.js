@@ -24,7 +24,10 @@ async function telecharge(url) {
 }
 function enTravailleur(brut) {
   const code = `const prepareReseau = ${prepareReseau.toString()}; const tampons = ${tampons.toString()};
-    self.onmessage = ({ data }) => { try { const R = prepareReseau(data); self.postMessage({ R }, [...tampons(R)]); } catch (e) { self.postMessage({ erreur: String(e) }); } };`;
+    self.onmessage = ({ data }) => {
+      try { const R = prepareReseau(data); self.postMessage({ R }, [...tampons(R)]); }
+      catch (e) { self.postMessage({ erreur: String(e) }); }
+    };`;
   return new Promise((oui, non) => {
     const adresse = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })),
       w = new Worker(adresse);
@@ -101,7 +104,8 @@ export function fabriqueReseau(R) {
     return r;
   }
 
-  // Route la plus proche. Options : rayon (m), cap (préfère une route dans ce sens), z (préfère le bon étage), boucle (seulement les routes d'où l'on peut aller partout), filtre(e)
+  // Route la plus proche. Options : rayon (m), cap (préfère une route dans ce sens), z (préfère le bon étage),
+  // boucle (seulement les routes d'où l'on peut aller partout), filtre(e)
   function plusProche(x, y, o = {}) {
     const rayon = o.rayon || 3000;
     let best = null,
@@ -335,7 +339,8 @@ export function fabriqueReseau(R) {
     return P;
   }
 
-  // depart : { x, y, cap?, z?, arc? (déjà engagé sur cet arc) } ; arrivee : { x, y } ; options : poids (Float32Array >= 1 par arête), demiTour (pénalité au départ), sansEtapes
+  // depart : { x, y, cap?, z?, arc? (déjà engagé sur cet arc) } ; arrivee : { x, y } ;
+  // options : poids (Float32Array >= 1 par arête), demiTour (pénalité au départ), sansEtapes
   function itineraire(depart, arrivee, o = {}) {
     const p1 =
       arrivee.e !== undefined
@@ -381,7 +386,9 @@ export function fabriqueReseau(R) {
     return null;
   }
 
-  // Dessin pour les cartes. boite = [x0, y0, x1, y1] (ou objet) ; fn(points [x, y, x, y, ...], { e, imp, nat, urb, num, nom, larg }) ; importance : ne garde que les routes de cette importance ou plus grandes
+  // Dessin pour les cartes. boite = [x0, y0, x1, y1] (ou objet) ;
+  // fn(points [x, y, x, y, ...], { e, imp, nat, urb, num, nom, larg }) ;
+  // importance : ne garde que les routes de cette importance ou plus grandes
   const vues = new Uint32Array(R.ne);
   let passe = 0;
   function dessine(boite, fn, importance = 6) {

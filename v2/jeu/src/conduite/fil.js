@@ -173,7 +173,8 @@ function serreFourches(R, arcs, rang, dec) {
   }
 }
 
-// Construit le fil. o : { s0, s1 (positions sur la première et la dernière arête, depuis A), gare (se ranger à droite à la fin), rapide (calcule aussi la vitesse accélérée), facteur, wmax, voie (autre décalage : piétons) }
+// Construit le fil. o : { s0, s1 : positions sur la première et la dernière arête, depuis A ; gare : se ranger à droite à la fin ;
+// rapide : calcule aussi la vitesse accélérée ; facteur, wmax ; voie : autre décalage (piétons) }
 export function construitFil(R, arcs, o) {
   const ax = axe(R, arcs, o.s0, o.s1),
     m = ax.X.length;

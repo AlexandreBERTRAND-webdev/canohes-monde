@@ -1,6 +1,9 @@
-// Preuve par simulation du pilote automatique, sans rendu : node v2/essais/test_autopilote.mjs <donnees> <blocs> [--trajets=30] [--trafic] [--ips=60] [--accelere|--normal] [--graine=1] [--detail] [--seul=nom]
-// <donnees> : dossier qui contient reseau.bin ; <blocs> : dossier des blocs calculés (d.bin). Le vrai monde.js, le vrai réseau et le vrai pilote tournent dans Node ;
-// seuls le travailleur et fetch sont remplacés. Là où un bloc manque, on roule quand même et ces kilomètres sont comptés « non vérifiés sur la chaussée ».
+// Preuve par simulation du pilote automatique, sans rendu :
+//   node v2/essais/test_autopilote.mjs <donnees> <blocs> [--trajets=30] [--trafic] [--ips=60] [--accelere|--normal]
+//        [--graine=1] [--detail] [--pires] [--seul=nom] [--divers] [--mnt=fichier]
+// <donnees> : dossier qui contient reseau.bin ; <blocs> : dossier des blocs calculés (d.bin).
+// Le vrai monde.js, le vrai réseau et le vrai pilote tournent dans Node ; seuls le travailleur et fetch sont remplacés.
+// Là où un bloc manque, on roule quand même et ces kilomètres sont comptés « non vérifiés sur la chaussée ».
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join, dirname } from 'node:path';
@@ -349,6 +352,44 @@ async function trajet(nom, dep, arr, rapide) {
   return M;
 }
 
+// ── comptes rendus ──
+const f0 = v => v.toFixed(0),
+  f1 = v => v.toFixed(1),
+  f2 = v => v.toFixed(2),
+  ou = L => (opt.detail && L ? ` (${L.join(' ')})` : '');
+function ligne(nom, M, secondes) {
+  return [
+    `${nom} : ${M.arrive ? 'arrivé' : 'ÉCHEC ' + M.raison}, ${f1(M.km)} km en ${f1(M.min)} min (${f0((M.m / M.min / 60) * 3.6)} km/h)`,
+    `écart à la voie ${f2(M.lat)} m ${M.pire ? '(' + M.pire + ')' : ''}`,
+    `hors chaussée ${f1(M.hors)} s (coin ${f1(M.coin)} s) sur ${f1(M.verif / 1000)} km vérifiés`,
+    `accélération ${f1(M.aMax)} / ${f1(M.fMax)}, latérale ${f1(M.latMax)} m/s²${ou(M.ouLat)}`,
+    `rotation ${f2(M.wMax)}, caméra ${f2(M.wCam)} rad/s${ou(M.ouCam)}`,
+    `arrêts ${f0(M.arret)} s, sauts ${M.saut}, marches ${M.marche || 0}, demi-tours ${M.demi}, sens interdits ${M.sensInterdit}`,
+    opt.trafic ? `contacts ${f1(M.contact)} s` : '',
+    `[${f0(secondes)} s de calcul]`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+function bilan(rapide, res) {
+  const ok = res.filter(m => m.km !== undefined),
+    max = k => Math.max(...ok.map(m => m[k] || 0)),
+    som = k => ok.reduce((a, m) => a + (m[k] || 0), 0);
+  return [
+    `BILAN ${rapide ? 'accéléré' : 'normal'} : ${res.filter(m => m.arrive).length}/${res.length} arrivées`,
+    `${f0(som('km'))} km en ${f0(som('min'))} min (${f0((som('km') / som('min')) * 60)} km/h)`,
+    `écart maximal à la voie ${f2(max('lat'))} m`,
+    `hors chaussée ${f1(som('hors'))} s (un coin dehors ${f1(som('coin'))} s) sur ${f0(som('verif') / 1000)} km vérifiés`,
+    `accélération max ${f1(max('aMax'))}, freinage max ${f1(Math.min(...ok.map(m => m.fMax)))}, latérale max ${f1(max('latMax'))} m/s²`,
+    `rotation max ${f2(max('wMax'))}, caméra ${f2(max('wCam'))} rad/s`,
+    `sauts ${som('saut')} ; marches ${som('marche')} ; arrêts ${f0(som('arret'))} s`,
+    `demi-tours ${som('demi')} ; sens interdits ${som('sensInterdit')}`,
+    opt.trafic ? `contacts ${f1(som('contact'))} s` : '',
+  ]
+    .filter(Boolean)
+    .join(' ; ');
+}
+
 // ── trajets : les cinq demandés, puis au hasard ──
 const V = Object.fromEntries(R.villes.map(v => [v[0], { x: v[1], y: v[2] }])),
   NOMMES = [
@@ -404,21 +445,13 @@ for (const rapide of opt.accelere ? [true] : opt.normal ? [false] : [false, true
       console.log(nom, ': ', M.raison);
       continue;
     }
-    if (opt.detail || res.length <= 5 || !M.arrive)
-      console.log(
-        `${nom} : ${M.arrive ? 'arrivé' : 'ÉCHEC ' + M.raison}, ${M.km.toFixed(1)} km en ${M.min.toFixed(1)} min (${((M.m / M.min / 60) * 3.6).toFixed(0)} km/h), écart à la voie ${M.lat.toFixed(2)} m ${M.pire ? '(' + M.pire + ')' : ''}, hors chaussée ${M.hors.toFixed(1)} s (coin ${M.coin.toFixed(1)} s) sur ${(M.verif / 1000).toFixed(1)} km vérifiés, accélération ${M.aMax.toFixed(1)} / ${M.fMax.toFixed(1)}, latérale ${M.latMax.toFixed(1)} m/s²${opt.detail ? ' (' + M.ouLat + ')' : ''}, rotation ${M.wMax.toFixed(2)}, caméra ${M.wCam.toFixed(2)} rad/s${opt.detail ? ' (' + M.ouCam + ')' : ''}, arrêts ${M.arret.toFixed(0)} s, sauts ${M.saut}, marches ${M.marche || 0}, demi-tours ${M.demi}, sens interdits ${M.sensInterdit}${opt.trafic ? ', contacts ' + M.contact.toFixed(1) + ' s' : ''} [${((performance.now() - t0) / 1000).toFixed(0)} s]`,
-      );
+    if (opt.detail || res.length <= 5 || !M.arrive) console.log(ligne(nom, M, (performance.now() - t0) / 1000));
   }
   if (opt.pires)
     for (const k of ['lat', 'latMax', 'wCam', 'saut', 'hors']) {
       const m = res.reduce((a, b) => ((b[k] || 0) > (a[k] || 0) ? b : a));
       console.log('  pire', k, m[k], m.nom, k === 'lat' ? m.pire : k === 'wCam' ? m.ouCam : k === 'saut' ? m.ouSaut : m.ouLat);
     }
-  const ok = res.filter(m => m.km !== undefined),
-    max = k => Math.max(...ok.map(m => m[k] || 0)),
-    som = k => ok.reduce((a, m) => a + (m[k] || 0), 0);
-  console.log(
-    `BILAN ${rapide ? 'accéléré' : 'normal'} : ${res.filter(m => m.arrive).length}/${res.length} arrivées ; ${som('km').toFixed(0)} km en ${som('min').toFixed(0)} min (${((som('km') / som('min')) * 60).toFixed(0)} km/h) ; écart maximal à la voie ${max('lat').toFixed(2)} m ; hors chaussée ${som('hors').toFixed(1)} s (un coin dehors ${som('coin').toFixed(1)} s) sur ${(som('verif') / 1000).toFixed(0)} km vérifiés ; accélération max ${max('aMax').toFixed(1)}, freinage max ${Math.min(...ok.map(m => m.fMax)).toFixed(1)}, latérale max ${max('latMax').toFixed(1)} m/s² ; rotation max ${max('wMax').toFixed(2)}, caméra ${max('wCam').toFixed(2)} rad/s ; sauts ${som('saut')} ; marches ${som('marche')} ; demi-tours ${som('demi')} ; sens interdits ${som('sensInterdit')}${opt.trafic ? ' ; contacts ' + som('contact').toFixed(1) + ' s' : ''}`,
-  );
+  console.log(bilan(rapide, res));
 }
 process.exitCode = mauvais ? 1 : 0;

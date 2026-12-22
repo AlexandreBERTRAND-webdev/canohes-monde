@@ -2,7 +2,8 @@
 Écrit <sortie>/reseau.bin (conteneur gzip de v2/generateur/export.py), lu par v2/jeu/src/conduite/reseau.js.
 
 Contenu (tableaux rangés par colonnes, en écarts successifs pour bien se compresser) :
-- noeuds : x, y en décimètres Lambert-93 (écarts), z en demi-mètres (écarts). Clé d'un noeud = x, y arrondis au mètre, comme les champs a et b de meta.routes ;
+- noeuds : x, y en décimètres Lambert-93 (écarts), z en demi-mètres (écarts).
+  Clé d'un noeud = x, y arrondis au mètre, comme les champs a et b de meta.routes ;
 - aretes : noeud de départ (écart avec l'arête précédente), noeud d'arrivée (écart avec le départ), points intermédiaires au pas de 20 cm,
   vitesse limite, vitesse praticable, importance, nature, sens, largeur, voies, niveau, drapeaux, nom, numéro, direction ;
 - interdits : couples (arête d'entrée, arête de sortie) ; signaux : feux, stops, cédez-le-passage ; villes ; rails (Train jaune et TER de la côte)."""
@@ -228,9 +229,12 @@ def rails(communs):
 
 
 # ---- villes, pour « direction Thuir » et la promenade ----
-GRANDES = {"Perpignan", "Canet-en-Roussillon", "Saint-Cyprien", "Argelès-sur-Mer", "Rivesaltes", "Thuir", "Elne", "Céret", "Prades", "Ille-sur-Têt", "Le Boulou", "Collioure", "Port-Vendres",
-           "Banyuls-sur-Mer", "Cerbère", "Le Perthus", "Font-Romeu-Odeillo-Via", "Mont-Louis", "Bourg-Madame", "Saillagouse", "Amélie-les-Bains-Palalda", "Arles-sur-Tech", "Prats-de-Mollo-la-Preste",
-           "Le Barcarès", "Saint-Paul-de-Fenouillet", "Estagel", "Villefranche-de-Conflent", "Millas"}
+GRANDES = {
+    "Perpignan", "Canet-en-Roussillon", "Saint-Cyprien", "Argelès-sur-Mer", "Rivesaltes", "Thuir", "Elne", "Céret", "Prades",
+    "Ille-sur-Têt", "Le Boulou", "Collioure", "Port-Vendres", "Banyuls-sur-Mer", "Cerbère", "Le Perthus", "Font-Romeu-Odeillo-Via",
+    "Mont-Louis", "Bourg-Madame", "Saillagouse", "Amélie-les-Bains-Palalda", "Arles-sur-Tech", "Prats-de-Mollo-la-Preste", "Le Barcarès",
+    "Saint-Paul-de-Fenouillet", "Estagel", "Villefranche-de-Conflent", "Millas",
+}
 
 
 def communes(communs):
@@ -390,7 +394,8 @@ def construit(communs, sortie):
     villes = communes(communs)
     ent = dict(v=1, pas=PAS_PT, nn=nn, ne=ne,
                x0=int(NX[0]), y0=int(NY[0]), z0=int(round(Z[0] * 2)),
-               nx=plans(zig(np.diff(NX, prepend=NX[0]))), ny=plans(zig(np.diff(NY, prepend=NY[0]))), nz=plans(zig(np.diff(np.round(Z * 2).astype(np.int64), prepend=int(round(Z[0] * 2))))),
+               nx=plans(zig(np.diff(NX, prepend=NX[0]))), ny=plans(zig(np.diff(NY, prepend=NY[0]))),
+               nz=plans(zig(np.diff(np.round(Z * 2).astype(np.int64), prepend=int(round(Z[0] * 2))))),
                a=plans(np.diff(C["a"], prepend=0)), b=plans(zig(C["b"] - C["a"])), np=plans(C["np"]),
                px=plans(zig(pts[:, 0])), py=plans(zig(pts[:, 1])),
                **{k: C[k].astype("u1") for k in ("lim", "prat", "imp", "nat", "sens", "larg", "voies", "niv", "drap")},
@@ -398,9 +403,12 @@ def construit(communs, sortie):
                interdits=np.array(inter, "<u4"), signaux=np.array(sig, "<i4").ravel(), villes=villes, rails=rails(communs))
     os.makedirs(sortie, exist_ok=True)
     brut, gz = export.conteneur(ent, os.path.join(sortie, "reseau.bin"))
-    print(f"réseau : {nn} noeuds, {ne} arêtes, {len(pts)} points intermédiaires, {km:.0f} km ; écart maximal au tracé {ecart_max:.2f} m ; clés fausses {faux}")
-    print(f"composante forte principale : {fort.sum()} noeuds ({fort.mean() * 100:.1f} %), {part * 100:.1f} % des km de route ; pistes {L[~route].sum() / 1000:.0f} km")
-    print(f"vitesse connue d'OSM : {connus / max(1, ne) * 100:.0f} % ; interdictions de tourner : {len(inter) // 2} ; signaux : {len(sig)} ; villes : {len(villes)}")
+    print(f"réseau : {nn} noeuds, {ne} arêtes, {len(pts)} points intermédiaires, {km:.0f} km ; "
+          f"écart maximal au tracé {ecart_max:.2f} m ; clés fausses {faux}")
+    print(f"composante forte principale : {fort.sum()} noeuds ({fort.mean() * 100:.1f} %), {part * 100:.1f} % des km de route ; "
+          f"pistes {L[~route].sum() / 1000:.0f} km")
+    print(f"vitesse connue d'OSM : {connus / max(1, ne) * 100:.0f} % ; interdictions de tourner : {len(inter) // 2} ; "
+          f"signaux : {len(sig)} ; villes : {len(villes)}")
     print(f"reseau.bin : brut {brut / 1e6:.2f} Mo, gzip {gz / 1e6:.2f} Mo ; {time.time() - t0:.0f} s", flush=True)
 
 

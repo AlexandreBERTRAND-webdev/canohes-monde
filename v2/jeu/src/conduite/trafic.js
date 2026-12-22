@@ -1,5 +1,6 @@
 // Domaine Conduite automatique : les autres. Voitures, bus et camions qui roulent sur les vraies routes autour du joueur, piétons, trains.
-// J.trafic = { vehicules, devant(fil, s, portee), cede(fil, s, v), feu(x, y, cap, t) → 'vert'|'orange'|'rouge', ecarte(x, y, r), touche(x, y, cap), proche(x, y, r) }
+// J.trafic = { vehicules, devant(fil, s, portee), cede() (mètres avant l'arrêt pour laisser passer, ou Infinity),
+//              feu(x, y, cap, t) → 'vert'|'orange'|'rouge', ecarte(x, y, r), touche(x, y, cap), proche(x, y, r) }
 import { construitFil, lit, projetteFil, capMoyen, DS } from './fil.js';
 import { creeAffichage } from './trafic_affichage.js';
 import { creePietons } from './pietons.js';

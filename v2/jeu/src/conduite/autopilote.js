@@ -1,7 +1,10 @@
 // Domaine Conduite automatique : J.auto, pour la voiture et l'avion. Voir v2/CONTRAT.md.
-// J.auto = { actif, rapide, destination, restant (m), duree (s), prochaine (étape), regard ({ x, y, cap } pour la caméra), attente ('chargement' | 'feu' | 'trafic' | ''),
-//            lance({ destination?, rapide? }) → vrai si le trajet part, faux s'il n'y a pas de route (ou une promesse, si la carte n'est pas encore lue), accelere(vrai|faux), arrete() }
-// Quand J.auto.actif est vrai, le pilote pose lui-même J.joueur (x, y, z, cap, v, dir) : voiture.js et avion.js ne calculent plus la position, ils posent et animent le modèle.
+// J.auto = { actif, rapide, destination, restant (m), duree (s), prochaine (étape),
+//            regard ({ x, y, cap } pour la caméra), attente ('chargement' | 'feu' | 'trafic' | ''),
+//            lance({ destination?, rapide? }) → vrai si le trajet part, faux s'il n'y a pas de route (une promesse si la carte n'est pas encore lue),
+//            accelere(vrai|faux), arrete() }
+// Quand J.auto.actif est vrai, le pilote pose lui-même J.joueur (x, y, z, cap, v, dir) :
+// voiture.js et avion.js ne calculent plus la position, ils posent et animent le modèle.
 import { creePiloteVoiture } from './pilote_voiture.js';
 import { creePiloteAvion } from './pilote_avion.js';
 
