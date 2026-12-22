@@ -154,7 +154,7 @@ def genre(b, alt):
             return "grange" if (u != "Résidentiel" and not logements) else "montagne_ancien"
         if u != "Résidentiel" and not logements and a > 60 and b.mitoyen < 0.3 and b.densite < 12:
             return "grange_plaine"
-        return "mas" if b.mitoyen < 0.12 and b.densite < 14 else "ville_ancien"
+        return "mas" if b.mitoyen < 0.12 and b.densite < 9 else "ville_ancien"
     if (h > 8.2 and a > 170) or (logements >= 6 and h > 6.5):
         if alt > 1250:
             return "chalet"
