@@ -229,6 +229,11 @@ export function creePiloteVoiture(J) {
       if (d < 80) a = Math.min(a, Math.max(-4, suitIDM(P.v, Math.max(vT, 1), d, 0, c)));
       if (d < 6 && P.v < 0.5) P.cause = 'trafic'; // « on laisse passer »
     }
+    const passage = m < 0.3 && P.ignore <= 0 && J.trafic && J.trafic.passage ? J.trafic.passage(F, P.s, P.v) : Infinity;
+    if (passage < 90) {
+      a = Math.min(a, Math.max(-4.5, suitIDM(P.v, vT, passage, 0, c)));
+      if (P.v < 0.6) P.cause = 'pieton'; // quelqu'un traverse
+    }
     let serre = 0;
     if (J.trafic && J.trafic.devant && P.ignore <= 0) {
       const d = J.trafic.devant(F, P.s, Math.max(40, P.v * 4), m > 0.3);
@@ -247,7 +252,7 @@ export function creePiloteVoiture(J) {
     if (Math.abs(P.cible) < 0.004) P.cible = 0;
     // jamais bloqué : au bout de 3,5 s immobile sans raison, on demande aux gêneurs de se ranger ; à 6,5 s on repart quoi qu'il arrive
     P.ignore -= dt;
-    if (P.v < 0.3 && vT > 1 && P.cause !== 'feu') {
+    if (P.v < 0.3 && vT > 1 && P.cause !== 'feu' && P.cause !== 'pieton') {
       if (P.bloque < 3.5 && P.bloque + dt >= 3.5) J.trafic?.ecarte?.(S.x, S.y, 30);
       P.bloque += dt;
       if (P.bloque > 6.5) {

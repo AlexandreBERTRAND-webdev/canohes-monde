@@ -181,7 +181,7 @@ function majPilote() {
   ecris(H.piloteReste, etatDuTrajet());
 }
 /** La petite ligne du pilote : ce qu'il attend, sinon la distance qui reste, sinon là où mène la promenade. */
-const ATTENTES = { feu: 'on attend au feu rouge', trafic: 'on laisse passer', chargement: 'je regarde la route' };
+const ATTENTES = { feu: 'on attend au feu rouge', pieton: 'quelqu’un traverse', trafic: 'on laisse passer', chargement: 'je regarde la route' };
 function etatDuTrajet() {
   const A = J.auto,
     vol = J.joueur.mode === 'avion';

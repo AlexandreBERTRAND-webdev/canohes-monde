@@ -26,6 +26,17 @@ export function voie(R, a) {
   return { dec: files > 1 ? w / 2 - w / (2 * files) : 0, file: w / files };
 }
 
+/** File de gauche là où il y en a une, sauf au bord d'une sortie ou d'un rétrécissement. */
+function doublent(R, arcs, voies) {
+  const large = arcs.map((a, k) => {
+    const n = R.nat[a >> 1];
+    return R.sens[a >> 1] !== 1 && (n === 2 || (n === 1 && voies[k].dec > 1));
+  });
+  arcs.forEach((a, k) => {
+    if (large[k] && large[k - 1] !== false && large[k + 1] !== false) voies[k] = { ...voies[k], dec: voies[k].dec - voies[k].file };
+  });
+}
+
 // ── vitesse raisonnable sur un arc, en m/s (limitation, largeur, nature) ──
 export function vitesseArc(R, a) {
   const e = a >> 1,
@@ -211,11 +222,12 @@ export function construitFil(R, arcs, o) {
   for (let i = 1; i < n - 1; i++)
     vir[i + 1] = vir[i] + tour(Math.atan2(y[i + 1] - y[i], x[i + 1] - x[i]) - Math.atan2(y[i] - y[i - 1], x[i] - x[i - 1]));
   vir[n] = vir[n - 1];
-  const voies = arcs.map(a => (o.voie ? o.voie(R, a) : voie(R, a))),
-    base = arcs.map(a => {
-      const e = a >> 1;
-      return R.nat[e] === 4 ? 3.2 : R.lim[e] >= 110 ? 20 : R.nat[e] === 2 || R.nat[e] === 1 ? 14 : R.lim[e] >= 70 ? 8.5 : 6;
-    });
+  const voies = arcs.map(a => (o.voie ? o.voie(R, a) : voie(R, a)));
+  if (o.gauche) doublent(R, arcs, voies);
+  const base = arcs.map(a => {
+    const e = a >> 1;
+    return R.nat[e] === 4 ? 3.2 : R.lim[e] >= 110 ? 20 : R.nat[e] === 2 || R.nat[e] === 1 ? 14 : R.lim[e] >= 70 ? 8.5 : 6;
+  });
   const sig = new Float64Array(n),
     W = 8;
   for (let i = 0; i < n; i++) {

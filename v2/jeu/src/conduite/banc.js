@@ -240,6 +240,37 @@ export function trajetsNommes(R) {
   ].map(([nom, dep, arr]) => ({ nom, dep, arr }));
 }
 
+/** Trajet au hasard (toujours le même pour un numéro donné), de 2 à 14 km, dont toute la route est sur les blocs disponibles. */
+function trajetHasard(J, numero) {
+  const { R, itineraire } = J.reseau,
+    dispo = (x, y) => J.monde.existe(J.monde.cle(x, y));
+  let g = (numero * 7919 + 13) >>> 0;
+  const hasard = () => {
+    g = (Math.imul(g, 1664525) + 1013904223) >>> 0;
+    return g / 4294967296;
+  };
+  const lieu = () => {
+    for (let k = 0; k < 4000; k++) {
+      const e = Math.floor(hasard() * R.ne),
+        x = R.X[R.A[e]],
+        y = R.Y[R.A[e]];
+      if (R.nat[e] < 2 && !(R.drap[e] & 20) && R.L[e] > 20 && dispo(x, y)) return { x, y, commune: R.villes.reduce((a, v) => (Math.hypot(v[1] - x, v[2] - y) < Math.hypot(a[1] - x, a[2] - y) ? v : a))[0] };
+    }
+    return null;
+  }; // prettier-ignore
+  for (let k = 0; k < 400; k++) {
+    const dep = lieu(),
+      arr = lieu();
+    if (!dep || !arr) return null;
+    const d = Math.hypot(dep.x - arr.x, dep.y - arr.y);
+    if (d < 1800 || d > 9000) continue;
+    const it = itineraire(dep, arr, { sansEtapes: true });
+    if (!it || it.longueur > 14000 || it.points.some(p => !dispo(p[0], p[1]))) continue;
+    return { nom: `n° ${numero}, ${dep.commune} → ${arr.commune}`, dep, arr };
+  }
+  return null;
+}
+
 // ── dans le jeu, page ouverte avec ?essai=1 ──
 export function outilsEssai(J, auto) {
   J.decalage ||= 0;
@@ -254,15 +285,11 @@ export function outilsEssai(J, auto) {
     for (let k = 0; k < n * 20 && auto.actif && auto.attente !== 'chargement'; k++) pas(0.05);
     return [J.joueur.x, J.joueur.y];
   };
-  // Un trajet entier sur les blocs du site ; le compte rendu sort dans la console (repris par captures.mjs). Le temps du jeu s'arrête
-  // pendant qu'un bloc se charge : on mesure la conduite, pas la connexion.
-  auto.banc = async numero => {
-    await J.reseau.charge;
-    const t = trajetsNommes(J.reseau.R)[numero % 5],
-      rapide = numero >= 5; // 0 à 4 : vitesse normale ; 5 à 9 : les mêmes en accéléré
+  const attend = ms => new Promise(r => setTimeout(r, ms));
+  /** Le temps du jeu s'arrête pendant qu'un bloc se charge : on mesure la conduite, pas la connexion. */
+  function hote() {
     let n = 0;
-    const attend = ms => new Promise(r => setTimeout(r, ms));
-    const hote = {
+    return {
       heure,
       async patiente() {
         for (let k = 0; k < 400 && (k < 4 || J.monde.enAttente() > 0); k++) await attend(50);
@@ -275,14 +302,35 @@ export function outilsEssai(J, auto) {
       },
       detail: t => auto.details.push(t),
     };
+  }
+  const ecrit = (titre, t, max = 1e9) => {
+    for (let i = 0; i < Math.min(t.length, max); i += 280) console.warn(`${titre}${i ? ' suite' : ''} ${t.slice(i, i + 280)}`);
+  };
+  // Un trajet entier sur les blocs du site ; le compte rendu sort dans la console (repris par captures.mjs).
+  // 0 à 4 : trajets nommés à vitesse normale ; 5 à 9 : les mêmes en accéléré ; à partir de 10 : au hasard, un sur deux en accéléré
+  auto.banc = async numero => {
+    await J.reseau.charge;
+    const rapide = numero < 10 ? numero >= 5 : numero % 2 === 1,
+      t = numero < 10 ? trajetsNommes(J.reseau.R)[numero % 5] : trajetHasard(J, numero);
+    if (!t) return console.warn(`banc ${numero} : pas de trajet possible sur ces blocs`);
     auto.details = [];
     J.pause = true;
-    const M = await mesureTrajet(J, hote, { ...t, rapide }).finally(() => (J.pause = false)),
-      L = (rapide ? 'accéléré, ' : '') + ligne(M, true);
-    for (let i = 0; i < L.length; i += 280) console.warn(`banc${i ? ' suite' : ''} ${L.slice(i, i + 280)}`);
-    const D = auto.details.sort((a, b) => b.startsWith('contact') - a.startsWith('contact')).join(' ; '); // les contacts d'abord
-    for (let i = 0; i < Math.min(D.length, 1120); i += 280) console.warn(`banc détails ${D.slice(i, i + 280)}`);
+    const M = await mesureTrajet(J, hote(), { ...t, rapide }).finally(() => (J.pause = false));
+    ecrit('banc', (rapide ? 'accéléré, ' : '') + ligne(M, true));
+    ecrit('banc détails', auto.details.sort((a, b) => b.startsWith('contact') - a.startsWith('contact')).join(' ; '), 1120); // les contacts d'abord
     return M;
+  };
+  // Part sur un trajet du banc, avance de n secondes sans dessiner, puis laisse le jeu continuer à l'écran : __J.auto.part(6)(60)
+  auto.part = numero => async secondes => {
+    await J.reseau.charge;
+    const t = trajetsNommes(J.reseau.R)[numero % 5],
+      h = hote();
+    auto.details = [];
+    J.pause = true;
+    await prepare(J, h, t.dep);
+    auto.lance({ destination: { nom: t.nom.split('→').pop().trim(), ...t.arr }, rapide: numero >= 5 });
+    for (let k = 0; k < secondes * 20 && auto.actif; k++) await h.avance(0.05);
+    J.pause = false;
   };
   const camera = place => {
     J.scene.onBeforeRender = (r, s, c) => {

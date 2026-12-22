@@ -1,195 +1,46 @@
 // Domaine Conduite automatique : les autres. Voitures, bus et camions qui roulent sur les vraies routes autour du joueur, piétons, trains.
 // J.trafic = { vehicules, devant(fil, s, portee), cede() (mètres avant l'arrêt pour laisser passer, ou Infinity),
 //              feu(x, y, cap, t) → 'vert'|'orange'|'rouge', ecarte(x, y, r), touche(x, y, cap), proche(x, y, r) }
-import { construitFil, lit, projetteFil, capMoyen, DS } from './fil.js';
+import { lit, projetteFil, capMoyen, DS } from './fil.js';
+import { creeNaissances, GENRES } from './naissances.js';
+import { creeVue } from './vue.js';
+import { creeStationnement } from './stationne.js';
+import { creeTraversees } from './traversees.js';
 import { creeAffichage } from './trafic_affichage.js';
 import { creePietons } from './pietons.js';
 import { creeTrains } from './trains.js';
 import { creePriorites } from './priorites.js';
 
-const GENRES = [
-  // modèle, part du trafic, longueur, largeur, vitesse max relative, accélération
-  { id: 'citadine', part: 46, long: 4.05, larg: 1.75, v: 1, acc: 2.2 },
-  { id: 'berline', part: 26, long: 4.58, larg: 1.8, v: 1, acc: 2.4 },
-  { id: 'camionnette', part: 14, long: 5.3, larg: 1.98, v: 0.95, acc: 1.7 },
-  { id: 'bus', part: 5, long: 11.8, larg: 2.5, v: 0.85, acc: 1.1, large: true },
-  { id: 'camion', part: 7, long: 8.4, larg: 2.5, v: 0.85, acc: 1.0, large: true },
-  { id: 'moto', part: 5, long: 2.15, larg: 0.8, v: 1.05, acc: 3 },
-];
-const TEINTES = [0xf2f2f0, 0xd9dcdf, 0x9aa0a6, 0x3b3f45, 0x1d1f23, 0xb3202a, 0x1f4e8c, 0x3a7ca5, 0x6b7f4e, 0xe0b23c, 0xc9b79c, 0x7a2f2f];
-const borne = (v, a, b) => (v < a ? a : v > b ? b : v),
-  tour = a => Math.atan2(Math.sin(a), Math.cos(a));
+const borne = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export function init(J) {
-  const q = J.qualite,
-    V = [],
+  const V = [],
     T = (J.trafic = { vehicules: V, actif: true, ...feux() }),
     r0 = {},
     hasard = Math.random;
-  const nombre = () =>
-    J.options.trafic === false ? 0 : Math.round([8, 14, 26, 40][q.niveau] * (q.tactile ? 0.8 : 1) * (J.auto.actif && J.auto.rapide ? 0.6 : 1));
-  const portee = q.tactile ? 330 : 470;
+  const vue = creeVue(J);
   let affichage = null,
     pietons = null,
     trains = null,
+    naissances = null,
+    gares = null,
+    traversees = null,
     R = null,
-    N = null,
     prochain = 0,
-    suivant = 1,
     premier = true;
   J.reseau.charge?.then(() => {
     if (!J.reseau.pret) return;
-    N = J.reseau;
-    R = N.R;
-    affichage = creeAffichage(J, GENRES, 48);
-    pietons = creePietons(J, hasard);
+    R = J.reseau.R;
+    naissances = creeNaissances(J, V, vue, hasard);
+    gares = creeStationnement(J, R, V, hasard);
+    traversees = creeTraversees(J, R, V, hasard);
+    affichage = creeAffichage(J, GENRES, 48, vue);
+    pietons = creePietons(J, hasard, vue, traversees);
     trains = creeTrains(J, R);
     T.pietons = pietons;
     T.trains = trains;
+    T.traversees = traversees;
   });
-
-  // ── itinéraire au hasard : tout droit de préférence, jamais d'impasse, de piste ni de demi-tour ──
-  const praticable = (e, large) => R.nat[e] !== 5 && !(R.drap[e] & 20) && R.imp[e] <= 5 && (R.sens[e] !== 1 || R.larg[e] >= (large ? 56 : 47));
-  function errance(a, long, large) {
-    const arcs = [a];
-    let l = R.L[a >> 1];
-    while (l < long && arcs.length < 80) {
-      const n = N.dernier(a);
-      let best = -1,
-        note = -1e9;
-      for (let k = R.S0[n]; k < R.S0[n + 1]; k++) {
-        const b = R.S[k],
-          e = b >> 1;
-        if (!R.ouvert[b] || b === (a ^ 1) || !praticable(e, large) || R.degre[N.dernier(b)] === 1) continue;
-        const t = N.tourne(a, b);
-        if (t > 20) continue;
-        const dans = R.nat[a >> 1] === 4 && R.nat[e] !== 4,
-          w = -t * 0.12 - R.imp[e] * 0.35 + (R.num[e] && R.num[e] === R.num[a >> 1] ? 0.8 : 0) + (dans ? 0.2 : 0) + hasard() * 1.8;
-        if (w > note) {
-          note = w;
-          best = b;
-        }
-      }
-      if (best < 0) break;
-      arcs.push(best);
-      a = best;
-      l += R.L[a >> 1];
-    }
-    return l > 60 ? arcs : null;
-  }
-  const debut = a => (a & 1 ? R.L[a >> 1] : 0),
-    fin = a => (a & 1 ? 0 : R.L[a >> 1]);
-
-  // ── apparition hors de vue ──
-  function visible(x, y) {
-    const S = J.joueur,
-      d = Math.hypot(x - S.x, y - S.y);
-    if (d > (q.tactile ? 260 : 330)) return false;
-    const c = J.auto.regard ? J.auto.regard.cap : S.cap,
-      a = Math.abs(tour(Math.atan2(y - S.y, x - S.x) - c));
-    return d < 60 || a < 1.0;
-  }
-  function nait() {
-    const S = J.joueur,
-      g = R.grille,
-      av = S.v * (J.auto.rapide ? 2.5 : 1),
-      cx = S.x + Math.cos(S.cap) * av,
-      cy = S.y + Math.sin(S.cap) * av;
-    for (let essai = 0; essai < 14; essai++) {
-      const an = hasard() * 6.283,
-        d = (premier ? 30 : 70) + Math.sqrt(hasard()) * (portee - 80),
-        x = cx + Math.cos(an) * d,
-        y = cy + Math.sin(an) * d,
-        i = Math.floor((x - g.x0) / g.CASE),
-        j = Math.floor((y - g.y0) / g.CASE);
-      if (i < 0 || j < 0 || i >= g.nc || j >= g.nl) continue;
-      const k = j * g.nc + i,
-        n = g.G0[k + 1] - g.G0[k];
-      if (!n) continue;
-      let e = -1,
-        note = -1;
-      for (let u = 0; u < 5; u++) {
-        const f = g.G[g.G0[k] + Math.floor(hasard() * n)];
-        if (!praticable(f) || R.nat[f] === 4 || R.L[f] < 12) continue;
-        const w = [0, 6, 5, 4, 2.2, 0.6][R.imp[f]] * (0.4 + hasard()) * Math.min(1, R.L[f] / 60);
-        if (w > note) {
-          note = w;
-          e = f;
-        }
-      }
-      if (e < 0) continue;
-      const genre = tire(R.larg[e] >= 56 && R.imp[e] <= 4),
-        sens = R.sens[e] === 1 ? (hasard() < 0.5 ? 0 : 1) : R.sens[e] === 2 ? 0 : 1,
-        a = 2 * e + sens,
-        arcs = errance(a, 650, genre.large);
-      if (!arcs) continue;
-      const F = construitFil(R, arcs, { s0: debut(a), s1: fin(arcs[arcs.length - 1]), gare: false });
-      if (!F || F.longueur < 60) continue;
-      const s = hasard() * Math.min(R.L[e], F.longueur - 50),
-        p = lit(F, s, {});
-      if (Math.hypot(p.x - S.x, p.y - S.y) < (premier ? 25 : 60) || (!premier && visible(p.x, p.y))) continue;
-      const b = J.monde.blocEn(p.x, p.y);
-      if (!b || !b.pret) continue;
-      if (V.some(o => Math.hypot(o.x - p.x, o.y - p.y) < 14 + o.long / 2)) continue;
-      const zn = R.Z[R.A[e]] + (R.Z[R.B[e]] - R.Z[R.A[e]]) * 0.5;
-      V.push({
-        n: suivant++,
-        genre,
-        couleur: genre.id === 'bus' ? 0xf0f0f0 : TEINTES[Math.floor(hasard() * TEINTES.length)],
-        F,
-        s,
-        v: p.v * 0.8,
-        a: 0,
-        dep: 0,
-        pente: 0,
-        fuite: [0, 0],
-        ecart: 0,
-        long: genre.long,
-        larg: genre.larg,
-        x: p.x,
-        y: p.y,
-        z: J.monde.hauteurEn(p.x, p.y, R.niv[e] ? zn : undefined),
-        cap: p.cap,
-        tangage: 0,
-        fige: 0,
-        serre: 0,
-        arretA: Infinity,
-        passe: 0,
-        age: 0,
-        rythme: 0.88 + hasard() * 0.2,
-      });
-      return true;
-    }
-    return false;
-  }
-  function tire(large) {
-    const L = GENRES.filter(g => large || !g.large);
-    let t = hasard() * L.reduce((s, g) => s + g.part, 0);
-    for (const g of L) if ((t -= g.part) <= 0) return g;
-    return L[0];
-  }
-
-  // Prolonge le trajet d'un véhicule qui arrive au bout du sien
-  function prolonge(o) {
-    const F = o.F,
-      d = F.arcs[F.arcs.length - 1],
-      suite = errance(d, 600, o.genre.large);
-    if (!suite || suite.length < 2) return false;
-    const k = Math.max(0, F.rang[Math.min(F.n - 1, Math.floor(o.s / DS))] - 1),
-      arcs = F.arcs.slice(k).concat(suite.slice(1)),
-      G = construitFil(R, arcs, { s0: k ? debut(arcs[0]) : F.s0, s1: fin(arcs[arcs.length - 1]), gare: false });
-    if (!G) return false;
-    let best = { d: 1e9 };
-    for (let s = 0; s < Math.min(G.longueur, 900); s += 60) {
-      const r = projetteFil(G, o.x, o.y, s, 45);
-      if (r.d < best.d) best = r;
-    }
-    if (best.d > 5) return false;
-    o.F = G;
-    o.s = best.s;
-    o.dep = best.lateral;
-    return true;
-  }
 
   // ── qui est devant ? Sert au trafic et au pilote automatique du joueur ──
   function gene(F, s, moi, long, loin, x, y, cap) {
@@ -222,7 +73,7 @@ export function init(J) {
       };
     for (const o of V) if (o !== moi) voit(o, o.x, o.y, o.cap, o.v, o.long, o.larg);
     if (moi && S.mode === 'voiture') voit(S, S.x, S.y, S.cap, S.v, 4.4, 1.8);
-    if (pietons) for (const p of pietons.liste) if (p.dehors) voit(p, p.x, p.y, p.cap, 0, 0.8, 0.9);
+    if (pietons) for (const p of pietons.liste) if (p.dehors && !p.trav) voit(p, p.x, p.y, p.cap, 0, 0.8, 0.9);
     serre = borne(serre * 0.6, 0, 1);
     return qui || serre ? { ecart, v, vehicule: qui, serre } : null;
   }
@@ -234,6 +85,7 @@ export function init(J) {
   // Priorités aux croisements : distance où le joueur doit s'arrêter pour laisser passer, sinon Infinity
   const priorites = creePriorites(J, V);
   T.cede = () => priorites.joueur.arretA;
+  T.passage = (F, s, v) => (traversees ? traversees.arret(F, s, v, 2.2) : Infinity);
   T.ecarte = (x, y, r = 25) => {
     for (const o of V) if (Math.hypot(o.x - x, o.y - y) < r) o.range = 9;
   };
@@ -283,6 +135,9 @@ export function init(J) {
       }
     } else o.bloque = 0;
     if (o.arretA < 60) a = Math.min(a, suit(o.arretA, 0));
+    if (o.place && o.place.stop < 60) a = Math.min(a, suit(o.place.stop, 0));
+    const passage = traversees.arret(F, o.s, o.v, o.long / 2);
+    if (passage < 60) a = Math.min(a, suit(passage, 0));
     const feu = feuDevant(o, t);
     return feu < 60 ? Math.min(a, suit(feu, 0)) : a;
   }
@@ -307,7 +162,7 @@ export function init(J) {
         devant = (o.x - S.x) * Math.cos(S.cap) + (o.y - S.y) * Math.sin(S.cap);
       range = (c > 0.2 && devant > -12) || (c < -0.2 && w < 5.6 && devant > -4 && devant < 160);
     }
-    return range ? -(w / 2 + 1.35 + (o.larg - 1.8) * 0.7 - borne(w / 4, 0.3, 4)) : -o.serre;
+    return range ? -(w / 2 + 1.35 + (o.larg - 1.8) * 0.7 - borne(w / 4, 0.3, 4)) : (o.place?.bord || 0) - o.serre;
   }
   // Dernière sécurité : un véhicule dont la caisse mord sur la trajectoire du joueur s'en écarte de côté, franchement quand le joueur est en
   // accéléré, de quelques décimètres sinon. o.fuite est un déplacement (x, y) ajouté à sa place sur son propre fil.
@@ -337,17 +192,36 @@ export function init(J) {
     const cote = Math.abs(r.lateral) > 0.4 ? Math.sign(r.lateral) : c > 0 ? -1 : 1;
     return { cap: r.cap, ecart: cote * Math.min(manque, vite ? 4 : flanc ? 1.6 : 0.6) };
   }
+  /** Clignotant : le prochain carrefour où l'on tourne (la voiture qui se gare a déjà réglé le sien). */
+  function clignote(o) {
+    if (o.gare) return;
+    o.cligno = 0;
+    for (const u of o.F.tournants) {
+      const d = u.s - o.s;
+      if (d < -6) continue;
+      if (d < Math.max(28, o.v * 3)) o.cligno = u.sens;
+      return;
+    }
+  }
   function avance(o, dt, t) {
     const F = o.F;
+    clignote(o);
+    o.place = gares.maj(o, dt);
+    if (o.place?.immobile) {
+      o.v = o.a = 0;
+      o.age += dt;
+      return;
+    }
     let a = accelere(o, dt, t);
     if (o.range > 0) o.range -= dt;
     const bord = decalage(o, lit(F, o.s, r0).arc);
-    if (bord < -1) a = Math.min(a, (6 - o.v) * 1.2);
+    const presse = bord < -1 && !o.place;
+    if (presse) a = Math.min(a, (6 - o.v) * 1.2);
     o.a += borne(a - o.a, -14 * dt, 5 * dt);
     o.v = Math.max(0, o.v + o.a * dt);
     if (!o.v && o.a < 0) o.a = 0;
     const ds = o.v * dt,
-      cote = bord < -1 ? Math.max(ds, 6 * dt) : ds, // le joueur pressé arrive : on se range vite, même presque à l'arrêt
+      cote = presse ? Math.max(ds, 6 * dt) : ds, // le joueur pressé arrive : on se range vite, même presque à l'arrêt
       l = Math.max(5, o.v * 0.9);
     o.s += ds;
     o.pente = borne(o.pente + ((-2 / l) * o.pente - (o.dep - bord) / (l * l)) * cote, -0.45, 0.45);
@@ -393,40 +267,42 @@ export function init(J) {
     }
   }
 
+  /** Faut-il l'oublier ? Trop loin, sur un bloc parti, ou en trop : seulement si cela ne se voit pas. */
+  function oublie(o, but) {
+    const S = J.joueur,
+      d = Math.hypot(o.x - S.x, o.y - S.y),
+      devant = (o.x - S.x) * Math.cos(S.cap) + (o.y - S.y) * Math.sin(S.cap),
+      b = J.monde.blocEn(o.x, o.y);
+    if (!b || !b.pret || d > naissances.portee + 60 + S.v * 2.6) return true;
+    const vu = d < naissances.portee && vue.visible(o.x, o.y, o.z);
+    if (!vu && ((devant < 0 && d > 150) || (V.length > but && d > 60))) return true;
+    if (o.F.longueur - o.s < 45 && !naissances.prolonge(o)) return !vu || o.F.longueur - o.s < 3;
+    return false;
+  }
+
   T.maj = (dt, t) => {
     if (!R || !T.actif) return;
+    vue.cadre();
+    naissances.regarde(t);
     const S = J.joueur,
-      but = nombre(),
+      but = naissances.nombre(),
       P = J.auto.actif && J.auto.voiture && S.mode === 'voiture' ? J.auto.voiture.P : null;
     priorites.maj(dt, t, P && P.fil, P && P.s);
     for (let i = V.length - 1; i >= 0; i--) {
-      const o = V[i],
-        d = Math.hypot(o.x - S.x, o.y - S.y),
-        devant = (o.x - S.x) * Math.cos(S.cap) + (o.y - S.y) * Math.sin(S.cap);
-      if (d > portee + 60 + S.v * 2.6 || (devant < 0 && d > 170 && !visible(o.x, o.y)) || (V.length > but && !visible(o.x, o.y) && d > 80)) {
+      const o = V[i];
+      if (oublie(o, but)) {
         V.splice(i, 1);
         continue;
-      }
-      const b = J.monde.blocEn(o.x, o.y);
-      if (!b || !b.pret) {
-        V.splice(i, 1);
-        continue;
-      }
-      if (o.F.longueur - o.s < 45 && !prolonge(o)) {
-        if (!visible(o.x, o.y) || o.F.longueur - o.s < 3) {
-          V.splice(i, 1);
-          continue;
-        }
       }
       if (P || o.fuite[0] || o.fuite[1]) esquive(o, dt, P);
       avance(o, dt, t);
     }
-    if (t > prochain && V.length < but) {
-      prochain = t + (S.v > 40 ? 60 : 120);
-      if (premier) {
-        for (let k = 0; k < but && V.length < but; k++) nait();
-        premier = false;
-      } else nait();
+    if (premier) {
+      for (let k = 0; k < but * 2 && V.length < but; k++) naissances.nait(true);
+      premier = !V.length && but > 0;
+    } else if (t > prochain && V.length < but) {
+      prochain = t + (S.v > 40 ? 50 : 90);
+      naissances.nait(false);
     }
     choc();
     if (pietons) pietons.maj(dt, t);
