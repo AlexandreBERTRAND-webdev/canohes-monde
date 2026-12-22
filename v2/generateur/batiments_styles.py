@@ -176,12 +176,12 @@ def matiere_toit(b):
 
 def couleur_toit(b, r):
     """Teinte de la couverture : la photo donne la nuance, une couleur de référence évite les toits noirs d'ombre ou blancs de soleil."""
-    ref = dict(canal=[0.74, 0.50, 0.37], mecanique=[0.72, 0.45, 0.33], ardoise=[0.36, 0.38, 0.42], lauze=[0.50, 0.48, 0.45], bac=[0.62, 0.65, 0.67],
+    ref = dict(canal=[0.66, 0.45, 0.33], mecanique=[0.65, 0.41, 0.30], ardoise=[0.36, 0.38, 0.42], lauze=[0.50, 0.48, 0.45], bac=[0.62, 0.65, 0.67],
                gravier=[0.70, 0.69, 0.66], verre=[0.80, 0.88, 0.88], dalle=[0.72, 0.62, 0.53])[b.toit]
     c, ref = np.clip(b.photo, 0.04, 1), np.array(ref)
-    cible = 0.55 * ref.mean() + 0.45 * min(0.92, float(c.mean()) * 1.1)
+    cible = 0.6 * ref.mean() + 0.4 * min(0.88, float(c.mean()))
     c = c / c.mean() * cible
-    k = 0.6 if b.toit in ("bac", "gravier") else 0.42
+    k = 0.62
     return np.clip((c * k + ref / ref.mean() * cible * (1 - k)) * r.uniform(0.94, 1.05), 0.05, 0.98)
 
 

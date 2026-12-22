@@ -26,7 +26,11 @@ def telecharge(nom, carte, dos):
         j = json.load(urllib.request.urlopen(urllib.request.Request(f"https://api.polyhaven.com/files/{nom}", headers=ag), timeout=60))
         u = j[carte]["1k"]["jpg"]["url"]
         open(f, "wb").write(urllib.request.urlopen(urllib.request.Request(u, headers=ag), timeout=120).read())
-    return np.asarray(Image.open(f).convert("RGB").resize((512, 512), Image.LANCZOS)).astype(np.float32) / 255
+    im = Image.open(f).convert("RGB")
+    if im.height < im.width:                                     # image en bande : on la répète pour obtenir un carré
+        a = np.asarray(im)
+        im = Image.fromarray(np.tile(a, (round(im.width / im.height), 1, 1)))
+    return np.asarray(im.resize((512, 512), Image.LANCZOS)).astype(np.float32) / 255
 
 
 def matieres(dos):
@@ -82,8 +86,7 @@ class Travee:
 
     def cadre(self, z, larg=0.16):
         """Encadrement autour de la zone z."""
-        d = ndi.distance_transform_edt(~z) * L / N
-        k = (d > 0) & (d < larg)
+        k = ndi.maximum_filter(z, size=2 * int(larg / L * N) + 1) & ~z
         self.e[k] = 1
         self.h[k] = np.maximum(self.h[k], 0.025)
 
@@ -485,8 +488,8 @@ def travees():
         y, x = (k // 8) * 256, (k % 8) * 256
         for a, r in zip(A, t.rendu()):
             a[y:y + 256, x:x + 256] = r
-    for a, nom, q in zip(A, ("c", "m", "n"), (88, 90, 88)):
-        Image.fromarray((np.clip(a, 0, 1) * 255).round().astype("uint8")).save(os.path.join(SORTIE, f"travees_{nom}.webp"), quality=q, method=6)
+    for a, nom in zip(A, ("c", "m", "n")):                       # sans perte : une compression ferait baver une travée sur sa voisine
+        Image.fromarray((np.clip(a, 0, 1) * 255).round().astype("uint8")).save(os.path.join(SORTIE, f"travees_{nom}.webp"), lossless=True, method=6)
 
 
 if __name__ == "__main__":

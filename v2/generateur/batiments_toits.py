@@ -173,7 +173,11 @@ def bordure(M, b, m, P, d, egout):
                 ga = genoise and plat
                 bas = EP if not ga else 0.10
                 col = np.array(zinc) if plat and not genoise else b.coltoit * 0.86
+                if b.type in ("annexe", "abri", "hangar", "commerce") or d[k] < 0.12:      # petit débord : la rive suffit
+                    bas = 0.14
                 M.quad("details", [*a, za - bas], [*e, ze - bas], [*e, ze], [*a, za], (0, 0), (L, 0), (L, bas), (0, bas), col, T["UNI"] + 32 * MUR["enduit"])
+                if bas == 0.14:
+                    break
                 ia, ie = a + n[k] * d[k], e + n[k] * d[k]
                 creux = 0.34 if ga else 0.0
                 zia, zie = float(zp(pl, ia)) - bas - creux, float(zp(pl, ie)) - bas - creux
@@ -223,12 +227,12 @@ def cheminee(M, b, x, y, z):
     zt = b.z_toit(np.array([[x, y]]))[0]
     if not np.isfinite(zt):
         return
-    h = float(np.clip(z - zt, 0.7, 2.2))
+    h = float(np.clip(z - zt, 0.7, 1.7))
     g = b.graine + int(x * 7)
     lx, ly = (0.55, 0.45) if g % 3 else (0.85, 0.45)
-    brique = b.type in ("ville_ancien", "mas", "grange_plaine") and g % 2
+    brique = b.type in ("ville_ancien", "mas", "grange_plaine") and g % 3 == 0
     col = np.array([0.66, 0.42, 0.31]) if brique else b.col
-    M.boite("details", (x, y, zt + (h - 0.7) / 2), (lx, ly, h + 0.7), b.ang, col, T["UNI"] + 32 * MUR["brique" if brique else "enduit"])
-    M.boite("details", (x, y, zt + h + 0.04), (lx + 0.14, ly + 0.14, 0.09), b.ang, np.clip(col * 0.85, 0, 1), T["UNI"] + 32 * MUR["beton"], bas=True)
-    if g % 4:
-        M.boite("details", (x, y, zt + h + 0.2), (0.24, 0.24, 0.26), b.ang, [0.70, 0.40, 0.28], T["UNI"] + 32 * MUR["enduit"])
+    M.boite("details", (x, y, zt + (h - 0.6) / 2), (lx, ly, h + 0.6), b.ang, col, T["UNI"] + 32 * MUR["brique" if brique else "enduit"], 8)
+    M.boite("details", (x, y, zt + h + 0.04), (lx + 0.14, ly + 0.14, 0.09), b.ang, np.clip(col * 0.85, 0, 1), T["UNI"] + 32 * MUR["beton"])
+    if g % 5 < 2:
+        M.boite("details", (x, y, zt + h + 0.2), (0.24, 0.24, 0.26), b.ang, [0.62, 0.36, 0.25], T["UNI"] + 32 * MUR["enduit"])

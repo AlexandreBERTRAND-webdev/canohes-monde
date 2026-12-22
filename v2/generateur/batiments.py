@@ -251,12 +251,12 @@ def fait_auvent(M, b, ctx):
     """Poteaux et sous-face d'un auvent ou d'un abri de voiture."""
     from contexte import triangule
     c = np.asarray(b.g.exterior.coords)[:-1, :2]
-    for p in c[:8]:
+    for p in c[:4]:
         p = p + (np.array([b.x, b.y]) - p) / max(0.5, np.hypot(b.x - p[0], b.y - p[1])) * 0.2
         z = float(ctx.z([p])[0])
         h = b.z_toit(np.array([p]))[0]
         if np.isfinite(h) and h - z > 1:
-            M.boite("details", (p[0], p[1], (z - 0.2 + h) / 2), (0.14, 0.14, h - z + 0.2), b.ang, [0.45, 0.33, 0.24], T["UNI"] + 32 * ST.MUR["bois"])
+            M.boite("details", (p[0], p[1], (z - 0.2 + h) / 2), (0.14, 0.14, h - z + 0.2), b.ang, [0.45, 0.33, 0.24], T["UNI"] + 32 * ST.MUR["bois"], 8)
     for q, pl, _ in b.pans:
         t = triangule(q)[:, ::-1]
         M.tri("details", np.dstack([t, TO.zp(pl, t) - 0.12]), t - np.floor(t.min((0, 1))), [0.62, 0.50, 0.38], T["UNI"] + 32 * ST.MUR["bois"])
@@ -337,7 +337,7 @@ def cheminees(ctx, L, lab, Z):
     ix = np.arange(1, n + 1)
     t = ndi.sum(l > 0, l, ix)
     hm = ndi.maximum(d, l, ix)
-    bon = np.flatnonzero((t >= 1) & (t <= 14) & (hm > 0.55) & (hm < 3.2))
+    bon = np.flatnonzero((t >= 1) & (t <= 14) & (hm > 0.65) & (hm < 3.0))
     if not len(bon):
         return
     pos = ndi.maximum_position(d, l, ix[bon])
@@ -346,7 +346,11 @@ def cheminees(ctx, L, lab, Z):
         if b.type not in ("hangar", "commerce", "agricole", "serre", "annexe", "abri", "fort", "eglise") and not b.plat and b.g.area > 35:
             b.cheminees.append((hm[k], (c + 0.5) * 0.5 - ctx.MARGE, ctx.COTE + ctx.MARGE - (r + 0.5) * 0.5, float(ctx.mns[r, c])))
     for b in L:
-        b.cheminees = [q[1:] for q in sorted(b.cheminees, reverse=True)[: 2 if b.g.area < 160 else 4]]
+        garde = []                                               # les plus nettes, sans doublon à moins de 2 m
+        for q in sorted(b.cheminees, reverse=True):
+            if all(math.hypot(q[1] - o[0], q[2] - o[1]) > 2 for o in garde):
+                garde.append(q[1:])
+        b.cheminees = garde[: 2 if b.g.area < 160 else 4]
 
 
 def construire(ctx):

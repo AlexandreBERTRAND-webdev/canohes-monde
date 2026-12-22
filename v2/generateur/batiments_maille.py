@@ -32,10 +32,11 @@ class Maille:
     def quad(self, couche, a, b, c, d, ua, ub, uc, ud, col, sty):
         self.tri(couche, [[a, b, c], [a, c, d]], [[ua, ub, uc], [ua, uc, ud]], col, sty)
 
-    def boite(self, couche, c, s, cap, col, sty, bas=False):
-        """Boîte centrée en c (x, y, z du centre), dimensions s, tournée de cap, en style uni ; sans face du dessous sauf demande."""
+    def boite(self, couche, c, s, cap, col, sty, faces=10):
+        """Boîte centrée en c (x, y, z du centre), dimensions s, tournée de cap, en style uni.
+        faces : 8 triangles = côtés seuls, 10 = avec le dessus, 12 = avec le dessous."""
         from contexte import boite
-        P = boite(c, s, cap)[: 10 if not bas else 12]
+        P = boite(c, s, cap)[:faces]
         n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
         ca, sa = np.cos(cap), np.sin(cap)
         x, y = P[..., 0] * ca + P[..., 1] * sa, -P[..., 0] * sa + P[..., 1] * ca
