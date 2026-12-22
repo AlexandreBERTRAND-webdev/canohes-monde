@@ -4,7 +4,7 @@ Les lignes continues et discontinues longues (axe, voies, rives) sont dessinées
   bits 0-2 : axe     0 rien, 1 T1 (3 m / 10 m), 2 T3 (3 m / 1,33 m), 3 continue, 4 deux voies, 5 trois voies, 6 autoroute 2 voies, 7 autoroute 3 voies
   bits 3-5 : rives   0 rien, 1 deux côtés (T2), 2 gauche, 3 droite, 4 autoroute (continue à gauche, bande d'arrêt d'urgence T4 à droite),
                      5 continue à gauche et T2 à droite, 6 continue à gauche seule, 7 T2 à droite seule
-  bits 6-7 : famille 0 enrobé, 2 autre revêtement (bits 0-2 : 0 grave, 1 terre, 2 piste cyclable, 3 béton)
+  bits 6-7 : famille 0 enrobé, 1 enrobé de ville (plaques d'égout, tranchées), 2 autre revêtement (bits 0-2 : 0 grave, 1 terre, 2 piste cyclable, 3 béton)
 Le reste (lignes d'arrêt, cédez-le-passage, passages piétons ici ; flèches, zébras, stationnement dans routes_peinture) est posé en triangles dans la couche `marquage`."""
 import json
 import math
@@ -15,7 +15,7 @@ from scipy import ndimage as ndi
 from shapely.geometry import LineString, Point, Polygon
 
 AXE = dict(rien=0, t1=1, t3=2, continue_=3, voies2=4, voies3=5, a2=6, a3=7)
-AUTRE = 128
+VILLE, AUTRE = 64, 128
 BLANC = np.array([0.93, 0.93, 0.91])
 DZ = 0.012                                                      # épaisseur des bandes posées, en m
 
@@ -43,7 +43,7 @@ def plan_bande(ctx, v, a, b):
         k = np.unique(np.r_[a, st, b])
         return k, np.full(len(k) - 1, revetement(v))
     i = np.arange(a, b)
-    code = _axe(ctx, v, a, b) + 8 * _rives(ctx, v, a, b)
+    code = _axe(ctx, v, a, b) + 8 * _rives(ctx, v, a, b) + VILLE * ctx.voirie.habite(v)[a:b]
     change = i[1:][np.diff(code) != 0]
     k = np.unique(np.r_[a, st, change, b])
     return k, code[k[:-1] - a]
@@ -60,7 +60,7 @@ def _axe(ctx, v, a, b):
             large = ndi.minimum_filter1d(v.hw, 25, mode="nearest")[a:b]
             return np.array([0, 0, AXE["a2"], AXE["a3"]])[np.clip(((2 * large - 1.7) / 3.5).astype(int), 1, nv)]
         return np.full(n, {1: 0, 2: AXE["voies2"], 3: AXE["voies3"]}[nv])
-    if v.l < 5.0 or (v.imp >= 5 and v.l < (6.2 if v.urb else 5.6)):
+    if v.l < 5.0 or (v.imp >= 5 and not v.num and v.l < (6.2 if v.urb else 5.6)):
         return np.zeros(n, int)
     if v.vo == 3 and v.l >= 8.5:
         return np.full(n, AXE["voies3"])
@@ -87,7 +87,7 @@ def _rives(ctx, v, a, b):
     n = b - a
     champs = ~ctx.voirie.habite(v)[a:b]
     rapide = v.n == 2 or (v.sens and v.n == 1 and (v.vit >= 60 or champs.mean() > 0.5))
-    trace = np.ones(n, bool) if rapide or v.n == 3 else champs & (v.imp <= 4 and v.l >= 4.9)
+    trace = np.ones(n, bool) if rapide or v.n == 3 else champs & (v.l >= 4.9 if v.imp <= 4 and not v.num else v.l >= 3.9 and v.num != "")
     if v.n == 4 or not trace.any():
         return np.zeros(n, int)
     E = ctx.voirie.E[v.niv]
@@ -171,8 +171,10 @@ def prepare(ctx):
             if v is None or any(math.hypot(x - a, y - b) < 5 for a, b in vus):
                 continue
             vus.append((x, y))
-            s = float(np.clip((np.array([x, y]) - v.P[k]) @ v.T[k] + v.S[k], 2.0, max(2.0, v.S[-1] - 2.0)))
-            ctx.passages.append(_point(v, s))
+            s = _passage_degage(v, float((np.array([x, y]) - v.P[k]) @ v.T[k] + v.S[k]))
+            c = _point_droit(v, s) if s is not None else None
+            if c and all(math.hypot(*(c["p"] - q["p"])) > 4.5 for q in ctx.passages):
+                ctx.passages.append(c)
     for v in vo.voies:
         if v.niv == 0 and v.n < 4:
             _regimes(ctx, v, pts)
@@ -193,6 +195,24 @@ def _point(v, s):
     f = lambda a: np.array([np.interp(s, v.S, a[:, k]) for k in range(a.shape[1])]) if a.ndim == 2 else float(np.interp(s, v.S, a))
     n = f(v.N); n /= np.hypot(*n)
     return dict(v=v, s=s, p=f(v.P), n=n, t=np.array([n[1], -n[0]]), hw=f(v.hw))
+
+
+def _passage_degage(v, s, large=1.6, loin=9.0):
+    """Abscisse la plus proche où un passage piéton tient tout entier hors des carrefours, donc bien droit en travers de la rue ; None s'il n'y en a pas."""
+    c = np.arange(2.0, max(2.1, v.S[-1] - 1.9), 0.4)
+    cede = np.interp(c[:, None] + np.array([-large, 0, large]), v.S, v.cede.astype(float)).max(1) > 0.01
+    c = c[~cede]
+    if not len(c):
+        return None
+    k = int(np.abs(c - s).argmin())
+    return float(c[k]) if abs(c[k] - s) < loin else None
+
+
+def _point_droit(v, s):
+    """Comme `_point`, avec une direction moyennée sur 6 m : les bandes d'un passage en virage restent alignées."""
+    c = _point(v, s); a, b = (_point(v, float(np.clip(s + e, 0, v.S[-1])))["p"] for e in (-3, 3))
+    t = (b - a) / (np.hypot(*(b - a)) + 1e-9)
+    return dict(c, t=t, n=np.array([-t[1], t[0]]))
 
 
 def _regimes(ctx, v, pts):

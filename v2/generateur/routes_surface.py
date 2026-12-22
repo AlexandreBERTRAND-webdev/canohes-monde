@@ -12,13 +12,16 @@ from routes_reseau import PISTE
 
 BORD = 40.0                                                     # débord de calcul autour du bloc, en m
 R_CONGE = {1: 12.0, 2: 10.0, 3: 8.0, 4: 7.0, 5: 4.5, 6: 3.0}    # rayon des congés d'angle selon l'importance
+L_TROTTOIR = {1: 2.2, 2: 2.2, 3: 2.1, 4: 1.9, 5: 1.6, 6: 1.5}   # largeur d'un trottoir selon l'importance de la rue
+RUELLE = 3.7                                                    # chaussée en dessous de laquelle une petite rue n'a pas de trottoir : sol continu de mur à mur
+FIN = 1.3                                                       # longueur de la pente qui termine un trottoir
 
 
 # ---------------------------------------------------------------- stations
 
-def simplifie(v, tol=(0.015, 0.006)):
-    """Indices des points à garder : tracé à 2 cm près, hauteur des deux bords à 6 mm près (Douglas-Peucker)."""
-    n = len(v.S)
+def simplifie(v):
+    """Indices des points à garder : tracé à 2 cm près, hauteur des deux bords à 6 mm près (Douglas-Peucker), un peu moins fin là où l'on roule doucement."""
+    n = len(v.S); tol = (0.015, 0.006) if v.imp <= 3 or not v.urb and v.n < 5 else (0.025, 0.011)
     force = {0, n - 1} | {k for k in range(1, n) if v.cede[k] != v.cede[k - 1]} | {k - 1 for k in range(1, n) if v.cede[k] != v.cede[k - 1]}
     Q = np.column_stack([v.P / tol[0], v.Z / tol[1], v.dv * v.hw / tol[1], v.hw / 0.02])
     garde, pile = set(force), []
@@ -165,10 +168,11 @@ class Surfaces:
             self._niveau(niv)
         self.E0 = self.E.get(0, Polygon())
         self.trottoirs = self.bords = self.accotements = self.contour0 = Polygon()
+        self.fins = []
         self.ilots = []
         if not self.E0.is_empty:
             self._ilots()
-            self.contour0 = self.E0.simplify(0.035)             # contour allégé pour tout ce qui borde la chaussée (recouvrement de 5 cm)
+            self.contour0 = self.E0.simplify(0.04)              # contour allégé pour tout ce qui borde la chaussée (recouvrement de 5 cm)
             self._trottoirs()
             self._accotements()
 
@@ -267,7 +271,7 @@ class Surfaces:
                     continue
                 r = min(R_CONGE[max(v.imp, w.imp)], 13.0 * math.tan(ang / 2)) if min(v.n, w.n) < 5 or v.n == w.n else 3.0
                 U = shapely.union_all([ruban(P, N, hw), ruban(P2, N2, hw2)])
-                qs = 6 if r < 6 else 8
+                qs = 5 if r < 6 else 7
                 F = U.buffer(r, quad_segs=qs).buffer(-r, quad_segs=qs).difference(U.buffer(0.005))
                 for g in getattr(F, "geoms", [F]):
                     if g.geom_type == "Polygon" and g.area > 0.05 and g.distance(Point(c)) < 16 and Point(c).hausdorff_distance(g) < 30:
@@ -336,27 +340,63 @@ class Surfaces:
         dense = (d * np.minimum(n, 3)[None]).max(1) >= 2
         return np.interp(np.arange(len(v.S)), k, dense.astype(float)) > 0.5
 
+    def _ruelle(self, v):
+        """Vieille rue étroite ou très en pente : ni bordure ni trottoir, le sol va d'un mur à l'autre."""
+        if v.imp < 5 or v.n != 0:
+            return False
+        return v.l <= RUELLE or float(np.percentile(np.abs(v.pente), 60)) > 0.13
+
     def _trottoirs(self):
-        """Trottoirs en agglomération : l'espace public (hors parcelles du cadastre) entre la chaussée et les propriétés."""
+        """Trottoirs en agglomération : l'espace public (hors parcelles du cadastre) le long de la chaussée, large de 1,5 à 2,2 m, élargi jusqu'à la
+        façade quand elle est juste derrière. Les ruelles gardent un sol continu (`bords`)."""
+        self.fins = []
         urb = [v for v in self.voies if v.niv == 0 and v.urb and v.n in (0, 1, 3, 4)]
         parc = [g for g, _ in self.ctx.couche("cadastre")]
         if not urb or not parc:
             return
-        U = shapely.union_all([ruban(v.P[a:b + 1], v.N[a:b + 1], v.hw[a:b + 1] + 4.0) for v in urb for a, b in self._habite(v)])
+        lots = {}                                               # largeur de trottoir (0 = ruelle) -> rubans des rues concernées
+        for v in urb:
+            larg = 0.0 if self._ruelle(v) else L_TROTTOIR[v.imp] if v.n != 4 else 1.8
+            lots.setdefault(larg, []).extend(ruban(v.P[a:b + 1], v.N[a:b + 1], v.hw[a:b + 1] + max(larg, 1.4) + 1.2) for a, b in self._habite(v))
+        lots = {k: shapely.union_all(q) for k, q in lots.items() if q}
+        U = shapely.union_all(list(lots.values())) if lots else Polygon()
         if U.is_empty:
             return
         arbre = shapely.STRtree(parc)
         prises = shapely.union_all([parc[k] for k in np.unique(arbre.query(U, predicate="intersects"))]).simplify(0.15)
         ilots = shapely.union_all([i["poly"] for i in self.ilots]) if self.ilots else Polygon()
-        chemins = shapely.union_all([ruban(v.P, v.N, v.hw + 0.3) for v in self.voies if v.niv == 0 and v.n == 5] or [Polygon()])
+        chemins = shapely.union_all([ruban(v.P, v.N, v.hw + 0.3) for v in self.voies if v.niv == 0 and (v.n == 5 or v.esc)] or [Polygon()])
         rentre = self.contour0.buffer(-0.05, join_style="mitre")        # 5 cm sous le bord de l'enrobé : aucun jour possible
         libre = U.difference(prises).buffer(0.25, join_style="mitre").buffer(-0.25, join_style="mitre")      # pas de fente entre deux parcelles
         libre = libre.difference(shapely.union_all([rentre, ilots, chemins, self.plateforme, self._bouches()])).intersection(self.zone)
-        T = libre.intersection(self.contour0.buffer(2.7, quad_segs=3))
+        T = []
+        for larg, u in lots.items():
+            if larg:
+                net = self.contour0.buffer(larg, quad_segs=3)
+                reste = libre.intersection(self.contour0.buffer(larg + 1.0, quad_segs=3)).difference(net)
+                fin = reste.difference(reste.buffer(-0.48, quad_segs=2).buffer(0.55, quad_segs=2))      # languette avant la façade : le trottoir la prend
+                T.append(shapely.union_all([libre.intersection(net), fin]).intersection(u))
+        T = shapely.union_all(T) if T else Polygon()
+        T = T.buffer(0.03, join_style="mitre").buffer(-0.03, join_style="mitre").intersection(libre)
         T = T.buffer(-0.42, quad_segs=2).buffer(0.42, quad_segs=2).intersection(T)
-        self.trottoirs = self._propre(self._allege(T, 0.22), 2.5)
-        B = libre.intersection(self.contour0.buffer(1.4, quad_segs=2)).difference(self.trottoirs.buffer(0.01, join_style="mitre"))
-        self.bords = self._propre(self._allege(B, 0.15, self.trottoirs), 0.3)       # restes étroits : la rue va jusqu'au mur
+        self.trottoirs = self._propre(self._allege(T, 0.25), 3.5)
+        self._fins(prises)
+        B = libre.intersection(self.contour0.buffer(1.5 if 0.0 in lots else 1.2, quad_segs=2)).difference(self.trottoirs.buffer(0.01, join_style="mitre"))
+        self.bords = self._propre(self._allege(B, 0.18, self.trottoirs), 0.4)       # ruelles et restes étroits : la rue va jusqu'au mur
+
+    def _fins(self, prises):
+        """Bouts de trottoir en travers (ni contre la chaussée, ni contre une propriété) : le trottoir y descend en pente jusqu'à la rue."""
+        from routes_maille import Contour, segments
+        L = segments(self.trottoirs)
+        if not len(L):
+            return
+        d0, d1 = self._bord0(L[:, 0]), self._bord0(L[:, 1])
+        lg = np.hypot(*(L[:, 1] - L[:, 0]).T)
+        k = (np.abs(d0 - d1) > 0.6 * lg) & (lg > 0.4) & (np.minimum(d0, d1) < 0.9)
+        if k.any():
+            mur = Contour(prises)
+            k[k] = mur(L[k].mean(1)) > 0.3
+        self.fins = [(a, b) for a, b in L[k]]
 
     def _allege(self, g, tol, autre=None):
         """Simplifie le contour d'un polygone, sauf le long de la chaussée et du polygone `autre`, où il doit rester exact."""
@@ -398,7 +438,7 @@ class Surfaces:
 
     def _accotements(self):
         """Bande de 1,3 m le long des routes hors agglomération : raccorde l'enrobé au terrain. En ville, une simple jupe suffit (voir routes_maille)."""
-        self.urbain = shapely.union_all([ruban(v.P[a:b + 1], v.N[a:b + 1], v.hw[a:b + 1] + 2.5) for v in self.voies if v.niv == 0 and v.urb for a, b in self._habite(v)] or [Polygon()])
+        self.urbain = shapely.union_all([ruban(v.P[a:b + 1], v.N[a:b + 1], v.hw[a:b + 1] + 2.5) for v in self.voies if v.niv == 0 and v.urb and not v.esc for a, b in self._habite(v)] or [Polygon()])
         ponts = shapely.union_all([self.E[n] for n in self.E if n > 0] or [Polygon()])
         autres = [self.contour0.buffer(-0.06, join_style="mitre"), self.trottoirs, self.bords, ponts, self.urbain, self.plateforme, self._bouches()] + [i["poly"] for i in self.ilots]
         A = self.contour0.buffer(1.3, quad_segs=2).difference(shapely.union_all(autres)).intersection(self.zone)
