@@ -22,6 +22,8 @@ TERRASSE = {"restaurant", "cafe", "bar", "pub", "fast_food", "ice_cream"}
 
 
 def genre(t):
+    """Genre « clé:valeur » du lieu ; quand OpenStreetMap en donne plusieurs (« bag;clothes »), le premier compte."""
+    t = {k: v.split(";")[0].strip() if isinstance(v, str) and k in CLES else v for k, v in t.items()}
     if t.get("shop") and t["shop"] not in ("no", "vacant", "gas"):
         return "shop:" + t["shop"]
     if t.get("amenity") in AMENITES:
