@@ -1,0 +1,327 @@
+"""Relevé des bâtiments : emprises de la BD TOPO nettoyées, toits ajustés sur le laser, erreurs mesurées."""
+import math
+import numpy as np
+import shapely
+from scipy import ndimage as ndi
+from shapely.geometry import Polygon
+from shapely.strtree import STRtree
+import batiments_formes as F
+import batiments_monuments as M
+
+BORD = 60                                                      # on traite aussi les voisins à moins de 60 m du bloc : façades mitoyennes justes au bord
+MONUMENTS = ("Eglise", "Chapelle", "Château", "Fort, blockhaus, casemate", "Tour, donjon", "Tour, donjon, moulin", "Monument", "Arène ou théâtre antique", "Arc de triomphe")
+
+
+class Bati:
+    """Un bâtiment. g : emprise nette (repère du bloc) ; p : attributs BD TOPO ; ang : direction des murs ; modeles : volumes ;
+    pans : [(polygone, plan, volume)] ; sol : altitude du terrain à ses pieds ; err : erreur du toit (m)."""
+
+    def __init__(self, g, p):
+        self.g, self.p = g, p
+        c = g.representative_point()
+        self.x, self.y = c.x, c.y
+        self.ang = F.direction(g)
+        self.modeles, self.pans, self.err, self.err_brute, self.passages = [], [], None, None, []
+        self.monument = p.get("nature") in MONUMENTS
+        self.libre = False                                     # volumes de forme libre (voir batiments_monuments.py)
+
+    def z_toit(self, P):
+        """Altitude du toit modélisé aux points (n, 2) du repère du bloc (nan hors du bâtiment)."""
+        z = np.full(len(P), np.nan)
+        for q, pl, _ in self.pans:
+            m = np.isnan(z)
+            if not m.any():
+                break
+            d = np.flatnonzero(m)[shapely.contains_xy(q, P[m, 0], P[m, 1])]
+            z[d] = P[d] @ pl[:2] + pl[2]
+        return z
+
+
+def nettoie(q):
+    """Emprise nette : sommets presque alignés retirés (écart < 20 cm), lamelles retirées, petites cours gardées."""
+    q = Polygon(np.asarray(q.exterior.coords)[:, :2], [np.asarray(h.coords)[:, :2] for h in q.interiors if Polygon(h).area > 4])
+    if not q.is_valid:
+        q = max(F.polygones(q.buffer(0), 0) or [Polygon()], key=lambda s: s.area)
+    q = q.simplify(0.2)
+    o = q.buffer(-0.25, join_style="mitre").buffer(0.25, join_style="mitre")
+    if not o.is_empty and o.symmetric_difference(q).area > 0.4:
+        o = max(F.polygones(o, 0) or [q], key=lambda s: s.area).simplify(0.05)
+        if o.is_valid and o.area > 0.6 * q.area:
+            q = o
+    return q
+
+
+def axes_routes(ctx):
+    """Axes des chaussées (ligne, demi-largeur, niveau, nature) : routes déjà construites par le domaine Routes, sinon BD TOPO."""
+    from shapely.geometry import LineString
+    if getattr(ctx, "_axes", None) is None:
+        res = []
+        if ctx.meta.get("routes"):
+            for r in ctx.meta["routes"]:
+                p = np.asarray(r["p"], float).reshape(-1, 3)[:, :2]
+                if len(p) > 1:
+                    res.append((LineString(p), float(r["l"]) / 2, int(r.get("niv") or 0), int(r.get("n") or 0)))
+        else:
+            for g, p in ctx.couche("troncon_de_route"):
+                if p.get("nature") in ("Sentier", "Escalier", "Bac ou liaison maritime", "Piste cyclable") or p.get("etat_de_l_objet") != "En service":
+                    continue
+                niv = str(p.get("position_par_rapport_au_sol") or "0")
+                for ln in getattr(g, "geoms", [g]):
+                    res.append((LineString(np.asarray(ln.coords)[:, :2]), max(3.0, float(p.get("largeur_de_chaussee") or 3)) / 2, int(niv) if niv.lstrip("-").isdigit() else 0, 5 if p["nature"] in ("Chemin", "Route empierrée") else 0))
+        ctx._axes = res
+    return ctx._axes
+
+
+def degage(g, axes, arbre):
+    """Retire de l'emprise g ce qui mord sur une chaussée au sol. Une rue qui traverse vraiment le bâtiment devient un passage couvert.
+    Renvoie (emprise, [polygones des passages])."""
+    passages = []
+    for k in arbre.query(g):
+        ln, demi, niv, nat = axes[k]
+        if niv != 0:
+            continue
+        dedans = ln.intersection(g).length
+        z = ln.buffer(demi + 0.12, cap_style="flat", join_style="mitre", mitre_limit=2)
+        c = z.intersection(g)
+        if c.area < 0.15:
+            continue
+        reste = F.polygones(g.difference(z), 4)
+        if dedans > 2.5 and (len(reste) >= 2 or c.area > 0.6 * g.area or dedans > 0.8 * math.sqrt(g.area)):
+            passages += F.polygones(c, 2)
+        elif reste:
+            q = max(reste, key=lambda s: s.area)
+            if q.area > 0.35 * g.area:
+                g = q.simplify(0.05) if q.simplify(0.05).is_valid else q
+    return g, passages
+
+
+def emprises(ctx):
+    res = []
+    axes = axes_routes(ctx)
+    arbre = STRtree([ln.buffer(d + 0.12) for ln, d, _, _ in axes])
+    for g, p in ctx.couche("batiment"):
+        if p.get("etat_de_l_objet") in ("Détruit", "En ruine", "En projet"):
+            continue
+        for q in getattr(g, "geoms", [g]):
+            c = q.centroid
+            if not (-BORD <= c.x < ctx.COTE + BORD and -BORD <= c.y < ctx.COTE + BORD):
+                continue
+            q = nettoie(q)
+            if not q.is_valid or q.area < 6:
+                continue
+            q, pas = degage(q, axes, arbre)
+            b = Bati(q, p)
+            b.corridors = pas
+            res.append(b)
+    return res
+
+
+def etiquettes(ctx, L):
+    """Numéro (à partir de 1) du bâtiment sous chaque pixel de 0,5 m, marge comprise."""
+    from rasterio import features
+    from rasterio.transform import from_origin
+    if not L:
+        return np.zeros(ctx.mns.shape, np.int32)
+    return features.rasterize([(b.g, i + 1) for i, b in enumerate(L)], out_shape=ctx.mns.shape,
+                              transform=from_origin(-ctx.MARGE, ctx.COTE + ctx.MARGE, 0.5, 0.5), fill=0, dtype="int32")
+
+
+def points(ctx, sl, m):
+    """Coordonnées locales des pixels vrais du masque m découpé dans la tranche sl."""
+    r, c = np.nonzero(m)
+    r, c = r + sl[0].start, c + sl[1].start
+    return np.column_stack([(c + 0.5) * 0.5 - ctx.MARGE, ctx.COTE + ctx.MARGE - (r + 0.5) * 0.5]), r, c
+
+
+def sans_mesure(ctx, b):
+    """Toit déduit des seuls attributs quand le laser ne voit rien (bâtiment plus récent que le relevé, ou trop petit)."""
+    h = float(b.p.get("hauteur") or 0) or 3.0
+    z = b.sol + max(2.3, min(h, 30))
+    x0, y0, x1, y1 = b.g.bounds
+    if 40 < b.g.area < 260 and b.p.get("usage_1") == "Résidentiel" and F.convexe(b.g) and len(b.g.exterior.coords) == 5:
+        m = F.Modele("croupe", [[0.32 * n[0], 0.32 * n[1], z - 0.32 * float(c @ n)] for c, _, n, _ in zip(*F.aretes(F.tourne_poly(b.g, b.ang)))], 0, 1)
+    else:
+        m = F.Modele("plat", [[0, 0, z]], 0, 1)
+    m.Q, m.ang = F.tourne_poly(b.g, b.ang), b.ang
+    b.mesure = False
+    return [m]
+
+
+def erreur_moyenne(modeles):
+    return math.sqrt(sum(m.err * m.n for m in modeles) / max(1, sum(m.n for m in modeles)))
+
+
+def ajuste(ctx, b, sl, lab, i, net):
+    """Trouve les volumes et les pans du bâtiment b. net : surface laser adoucie, bords retirés."""
+    b.mesure = True
+    b.sol = float(np.median(ctx.zsol(np.asarray(b.g.exterior.coords)[:, :2])))
+    m = lab[sl] == i
+    v = m & net["dedans"][sl]
+    if v.sum() < 12:
+        v = m
+    P, r, c = points(ctx, sl, v)
+    if len(P) < 5:
+        b.modeles = sans_mesure(ctx, b)
+    else:
+        z = net["z"][r, c].astype(float)
+        h = float(np.median(z)) - b.sol
+        if h < 1.2 or (h < 1.9 and b.g.area > 60):
+            b.modeles = sans_mesure(ctx, b)
+        else:
+            z = np.maximum(z, b.sol + 1.2)
+            b.modeles = F.decoupe(P, z, b.g, int(min(24, 1 + b.g.area / 35)))
+            e = erreur_moyenne(b.modeles)
+            if b.monument or (e > 0.3 and b.g.area > 200):       # monument ou bâtiment biscornu : volumes de forme libre s'ils collent mieux
+                libres = M.volumes(ctx, b, sl, m, np.maximum(net["z"][sl], b.sol + 1.2))
+                if libres and (b.monument or erreur_moyenne(libres) < 0.8 * e):
+                    b.modeles, b.libre = libres, True
+            for q in b.modeles:                                  # garde-fou : pas de pan sous le terrain ni de pointe absurde
+                if q.genre == "plat":
+                    q.plans[0, 2] = max(q.plans[0, 2], b.sol + 2.0)
+    pose_pans(b)
+    resume(ctx, b)
+
+
+def resume(ctx, b):
+    """Mesures utiles à la suite : toit plat ou non, hauteur d'égout, passages couverts praticables."""
+    a = sum(m.Q.area for m in b.modeles) or 1
+    b.plat = sum(m.Q.area for m in b.modeles if m.genre == "plat") / a > 0.6
+    c = np.asarray(b.g.exterior.segmentize(2.0).coords)[:, :2]
+    z = b.z_toit(c + (np.array([b.x, b.y]) - c) * 0.03)
+    z = z[np.isfinite(z)]
+    b.egout = float(np.median(z)) if len(z) else b.sol + 3
+    if not b.plat and len(z):
+        b.egout = float(np.percentile(z, 30))
+    b.h = b.egout - b.sol
+    b.passages = []
+    for q in b.corridors:
+        zr = float(ctx.z([q.centroid.coords[0]])[0])
+        toit = b.z_toit(np.array([q.representative_point().coords[0]]))[0]
+        z = zr + min(4.4, (toit if np.isfinite(toit) else b.egout) - zr - 1.0)
+        if z - zr > 2.6:                                         # assez haut pour une voiture
+            b.passages.append(dict(poly=q, z=z))
+
+
+def mitoyennete(ctx, L, lab):
+    """Part du périmètre collée à un voisin, et numéro de chaque bâtiment dans la grille."""
+    for i, b in enumerate(L):
+        b.num = i + 1
+        c, t, n, l = F.aretes(b.g)
+        k = np.maximum(1, (l / 1.0).astype(int))
+        P = np.concatenate([c[j] + t[j] * ((np.arange(k[j]) + 0.5) * l[j] / k[j])[:, None] - n[j] * 0.5 for j in range(len(c))])
+        r = np.clip(((ctx.COTE + ctx.MARGE - P[:, 1]) * 2).astype(int), 0, lab.shape[0] - 1)
+        q = np.clip(((P[:, 0] + ctx.MARGE) * 2).astype(int), 0, lab.shape[1] - 1)
+        v = lab[r, q]
+        b.mitoyen = float(((v > 0) & (v != i + 1)).mean())
+
+
+def processus():
+    import os
+    return int(os.environ.get("BATI_PROCESSUS", 0)) or min(4, os.cpu_count() or 1)
+
+
+def pose_pans(b):
+    """Pans du toit dans le repère du bloc, ailes prolongées jusqu'au corps principal."""
+    b.pans = []
+    aj = F.noues(b.modeles) if len(b.modeles) > 1 else []
+    b.noues = aj
+    for j, m in enumerate(b.modeles):
+        P = F.pans(m)
+        plus = [(w, pa, i) for i, k, w, pa in aj if k == j]
+        for w, _, _ in plus:
+            P = [(q2, pl) for q, pl in P for q2 in F.polygones(q.difference(w), 0.05)]
+        b.pans += [(q, pl, j) for q, pl in P] + [(w, pa, i) for w, pa, i in plus]
+
+
+def surface_laser(ctx, lab):
+    """Surface adoucie (médiane 3 x 3, qui ôte cheminées fines et antennes) et pixels à l'intérieur des bâtiments."""
+    d = lab > 0
+    for ax in (0, 1):
+        for s in (1, -1):
+            d &= np.roll(lab, s, ax) == lab
+    return dict(z=ndi.median_filter(ctx.mns, 3), dedans=d)
+
+
+def _travail(a):
+    """Un paquet de bâtiments, dans un processus fils."""
+    global _G
+    ctx, L, lab, obj, net = _G
+    res = []
+    for i in range(*a):
+        b = L[i]
+        try:
+            if obj[i] is None:
+                raise ValueError("emprise vide")
+            ajuste(ctx, b, obj[i], lab, i + 1, net)
+        except Exception as e:                                   # un cas tordu ne doit pas priver le bloc de ses bâtiments
+            b.sol = float(np.median(ctx.zsol(np.asarray(b.g.exterior.coords)[:, :2])))
+            b.modeles = sans_mesure(ctx, b)
+            pose_pans(b)
+            resume(ctx, b)
+            b.souci = repr(e)
+        res.append(b)
+    return res
+
+
+def releve(ctx):
+    """Tous les bâtiments du bloc et de sa bordure, avec leurs toits."""
+    global _G
+    L = emprises(ctx)
+    lab = etiquettes(ctx, L)
+    obj = ndi.find_objects(lab, max_label=len(L))
+    _G = (ctx, L, lab, obj, surface_laser(ctx, lab))
+    n = processus()
+    paquets = [(k, min(k + 60, len(L))) for k in range(0, len(L), 60)]
+    if n > 1 and len(L) > 150:
+        import multiprocessing as mp
+        with mp.get_context("fork").Pool(n) as p:
+            L = [b for r in p.imap(_travail, paquets) for b in r]
+    else:
+        L = [b for a in paquets for b in _travail(a)]
+    _G = None
+    return L, lab
+
+
+def grille_toits(ctx, L, lab):
+    """Altitude du toit modélisé sur la grille de 0,5 m (nan ailleurs)."""
+    from rasterio import features
+    from rasterio.transform import from_origin
+    tr = from_origin(-ctx.MARGE, ctx.COTE + ctx.MARGE, 0.5, 0.5)
+    pans = [(q, pl) for b in L for q, pl, _ in b.pans]
+    if not pans:
+        return np.full(ctx.mns.shape, np.nan, np.float32)
+    n = features.rasterize([(q, i + 1) for i, (q, _) in enumerate(pans)], out_shape=ctx.mns.shape, transform=tr, fill=0, dtype="int32")
+    n[lab == 0] = 0
+    A = np.vstack([[np.nan] * 3] + [pl for _, pl in pans])
+    r, c = np.nonzero(n)
+    Z = np.full(n.shape, np.nan, np.float32)
+    a = A[n[r, c]]
+    Z[r, c] = a[:, 0] * ((c + 0.5) * 0.5 - ctx.MARGE) + a[:, 1] * (ctx.COTE + ctx.MARGE - (r + 0.5) * 0.5) + a[:, 2]
+    return Z
+
+
+def mesure_erreurs(ctx, L, lab, Z):
+    """Erreur de chaque toit face au laser : b.err (écarts écrêtés à 0,7 m, bords exclus) et b.err_brute (sans écrêtage)."""
+    d = surface_laser(ctx, lab)["dedans"] & np.isfinite(Z)
+    r = np.where(d, ctx.mns - np.nan_to_num(Z), 0)
+    ix = np.arange(1, len(L) + 1)
+    n = np.maximum(ndi.sum(d, lab, ix), 1)
+    e = np.sqrt(ndi.sum(np.minimum(r * r, F.ECRETE ** 2), lab, ix) / n)
+    eb = np.sqrt(ndi.sum(r * r, lab, ix) / n)
+    for b, x, y, k in zip(L, e, eb, n):
+        b.err, b.err_brute, b.pixels = float(x), float(y), int(k)
+
+
+def bilan(ctx, L):
+    """Distribution des erreurs, pour le journal."""
+    B = [b for b in L if b.mesure and b.pixels >= 12 and ctx.dedans(b.x, b.y)]
+    if not B:
+        return {}
+    e, a = np.array([b.err for b in B]), np.array([b.g.area for b in B])
+    q = lambda v: [round(float(t), 2) for t in np.percentile(v, [10, 25, 50, 75, 90, 95])]
+    genres = {}
+    for b in B:
+        for m in b.modeles:
+            genres[m.genre] = genres.get(m.genre, 0) + 1
+    return dict(n=len(B), erreur=q(e), grands=q(e[a > 60]) if (a > 60).any() else None, sous_25cm=round(float((e < 0.25).mean()), 3), sous_40cm=round(float((e < 0.4).mean()), 3), genres=genres,
+                volumes=round(float(np.mean([len(b.modeles) for b in B])), 2), sans_mesure=sum(not b.mesure for b in L), soucis=sum(hasattr(b, "souci") for b in L))

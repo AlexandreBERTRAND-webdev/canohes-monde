@@ -1,0 +1,55 @@
+"""Maillage des bâtiments : accumulation des triangles et codage de uv et sty.
+
+sty (1 octet) = type + 32 x matière. Types : voir T ; matières : batiments_styles.MUR pour un mur, TOIT pour un toit.
+uv d'un mur (valeurs du fichier, au 1/64) :
+  u = 64 x couleur des menuiseries (0..15) + 2 + abscisse en travées - 512
+  v = 8 x drapeau (0..127) + 2 + hauteur en étages - 512, drapeau = nombre de travées (0..31) + 32 si soubassement peint + 64 si encadrements clairs
+  Une travée fait environ 3 m, un étage environ 2,9 m. Hors des travées 0..n et sous l'étage 0, le mur est aveugle.
+uv d'un toit, d'une génoise, d'un garde-corps ou d'une surface unie : mètres."""
+import numpy as np
+
+T = dict(AVEUGLE=0, FVB=1, PFV=2, FVR=3, BAIE=4, PETITE=5, PORTE_A=6, PORTE_M=7, GARAGE=8, COCHERE=9, VITRINE=10, IMM=11, LOGGIA=12, HALL=13, ECOLE=14, VITRAIL=15, PORTAIL=16,
+         GRANGE=17, PIERRE=18, INDUS=19, BANDEAU=20, MEURTRIERE=21, SERRE=22, ARCADE=23, OCULUS=24, GENOISE=25, GARDE=26, GARDE_VERRE=27, UNI=28, TOIT=31)
+CEL, ETAGE = 3.0, 2.9
+
+
+class Maille:
+    """Triangles d'un bâtiment, par couche."""
+
+    def __init__(self):
+        self.d = {}
+
+    def tri(self, couche, P, uv, col, sty):
+        """P (n, 3, 3), uv (n, 3, 2), une couleur et un style pour tout le lot."""
+        P = np.asarray(P, float).reshape(-1, 3, 3)
+        if len(P):
+            d = self.d.setdefault(couche, ([], [], [], []))
+            d[0].append(P)
+            d[1].append(np.asarray(uv, float).reshape(-1, 3, 2))
+            d[2].append(np.broadcast_to(np.asarray(col, float), (len(P), 3)))
+            d[3].append(np.full(len(P), sty, np.uint8))
+
+    def quad(self, couche, a, b, c, d, ua, ub, uc, ud, col, sty):
+        self.tri(couche, [[a, b, c], [a, c, d]], [[ua, ub, uc], [ua, uc, ud]], col, sty)
+
+    def boite(self, couche, c, s, cap, col, sty, bas=False):
+        """Boîte centrée en c (x, y, z du centre), dimensions s, tournée de cap, en style uni ; sans face du dessous sauf demande."""
+        from contexte import boite
+        P = boite(c, s, cap)[: 10 if not bas else 12]
+        n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+        ca, sa = np.cos(cap), np.sin(cap)
+        x, y = P[..., 0] * ca + P[..., 1] * sa, -P[..., 0] * sa + P[..., 1] * ca
+        plat = np.abs(n[:, 2]) > 0.7 * np.linalg.norm(n, axis=1)
+        fx = np.abs(n[:, 0] * ca + n[:, 1] * sa) > np.abs(-n[:, 0] * sa + n[:, 1] * ca)
+        o = np.array([x.min(), y.min(), P[..., 2].min()])
+        u = np.where((fx & ~plat)[:, None], y - o[1], x - o[0])
+        v = np.where(plat[:, None], y - o[1], P[..., 2] - o[2])
+        self.tri(couche, P, np.stack([u, v], -1), col, sty)
+
+    def rendu(self):
+        return {k: tuple(np.concatenate(v) for v in d) for k, d in self.d.items()}
+
+
+def uv_mur(u, v, n=31, volets=0, socle=False, cadres=False):
+    """Codage d'un point de mur : u en travées (>= -2), v en étages (-2..5,9)."""
+    return (u + 2 + 64 * volets - 512, min(max(v, -1.98), 5.97) + 2 + 8 * (min(n, 31) + 32 * bool(socle) + 64 * bool(cadres)) - 512)
