@@ -35,6 +35,33 @@ vec3 matiereB(float couche, vec2 metres, float force) {
   return texture(tMat, vec3(p, couche)).rgb * 2.0;
 }
 
+/* Façade d'un seul tenant : type de l'ouverture de la travée k, d'après un nombre tiré de la couleur du bâtiment.
+   Même calcul que ouvertures() dans v2/generateur/batiments_facades.py, qui pose seuils et marches devant les portes. */
+int ouverture(int type, bool mel, ivec2 k, int n, float h) {
+  ivec3 c = ivec3(vTeinte * 255.0 + 0.5);
+  int s = c.r * 73 + c.g * 151 + c.b * 199, fen = !mel || (s / 5) % 5 < 3 ? 1 : 3;
+  bool grande = (k.x + s / 17) % 3 == 0;
+  if (type == 20) {                                        // côté rue
+    if (k.y > 0) {
+      int g = (s / 11) % 5;
+      return (mel ? grande : g < 2 || (g == 2 && k.x == (s / 13) % n)) ? 2 : fen;
+    }
+    int p = (s / 7) % n;
+    if (k.x == p) return mel ? 7 : n > 2 && s % 9 == 0 ? 9 : 6;
+    if (n > 1 && k.x == (p + 1) % n && (s / 3) % 10 < (mel ? 5 : 2)) return 8;
+    return !mel && n > 3 && s % 2 == 0 && k.x == (p + 2) % n ? 6 : fen;
+  }
+  if (type == 23) {                                        // côté cour ou jardin
+    if (k.y > 0) return mel && grande ? 2 : fen;
+    return (k.x + s) % 3 == 0 || (n < 3 && k.x == 0) ? (mel ? 4 : 2) : fen;
+  }
+  if (!mel) return type;
+  if (type == 11 || type == 4) return (k.x + s) % (2 + (s / 7) % 3) == 0 ? (type == 11 ? 12 : 4) : 11;   // immeuble : colonnes de loggias ou de baies
+  if (type == 5) return h < 0.5 ? 0 : h < 0.8 ? 5 : 11;    // pignon d'immeuble
+  if (type == 18) return h < 0.45 ? 0 : 18;
+  return h < 0.30 ? 0 : h < 0.52 ? 5 : type;               // côté : quelques travées aveugles ou petites
+}
+
 /* Numéro d'image d'une travée : variantes tirées par bâtiment (style) et par fenêtre (volets ouverts, mi-clos, fermés). */
 float imageTravee(int type, float h, float hb) {
   vec2 v = uTravees[type];
@@ -141,6 +168,7 @@ void composeBati(inout vec3 couleur) {
       mur = mix(mur * 0.8, d < 0.082 ? mur * 0.16 : mur * (0.8 + 2.0 * (d - 0.08)), net);
     }
 #endif
+    if (type < 28.5 && type > 27.5 && vBati.y < 0.0) mur *= vBati.y > -0.10 ? 0.86 : vBati.y > -0.15 ? 0.45 : 1.0;      // couronnement de cheminée et son ombre
     couleur = mur;
     return;
   }
@@ -155,7 +183,10 @@ void composeBati(inout vec3 couleur) {
   if (dot(pente, pente) > 1e-13) mur *= 1.0 - 0.42 * exp(-max(0.0, (vTeinte.g - vNuance.g) * 29.0) * 3.2);     // ombre douce sous le débord du toit
   if (type > 0.5 && k.x >= 0.0 && k.x < nb && k.y >= 0.0) {
     float h = hacheB(k + floor(hb * 977.0) + nb * 3.7 + floor(vInfo.z) * 11.0 + floor(bN.xz * 5.0 + 0.5) * 17.0);
-    float couche = imageTravee(int(type + 0.5), h, hb);
+    float melange = floor(vInfo.z / 16.0);
+    int choix = ouverture(int(type + 0.5), melange > 0.5, ivec2(k + 0.5), int(nb + 0.5), fract(h * 5.31));
+    if (choix == 0) { couleur = mur; return; }
+    float couche = imageTravee(choix, h, hb);
     vec2 dx = dFdx(vBati), dy = dFdy(vBati);
 #ifdef PARALLAXE_BATI
     f = creuse(f, couche, dx, dy);
@@ -163,7 +194,7 @@ void composeBati(inout vec3 couleur) {
     vec3 p = vec3(f.x, 1.0 - f.y, couche);
     vec3 c = textureGrad(tTravC, p, dx, dy).rgb, m = textureGrad(tTravM, p, dx, dy).rgb, n = textureGrad(tTravN, p, dx, dy).rgb;
     if (cadres) mur = mix(mur, vec3(0.74, 0.66, 0.54) * (0.6 + 0.4 * a), n.b * 0.9);
-    vec3 menuiserie = uMenuiseries[int(vInfo.z + 0.5)] * (0.86 + 0.28 * hb);
+    vec3 menuiserie = uMenuiseries[int(mod(vInfo.z, 16.0) + 0.5)] * (0.86 + 0.28 * hb);
     float libre = clamp(1.0 - m.r - m.g, 0.0, 1.0);
     couleur = mur * c * m.r + menuiserie * c * m.g + lineaireB(c) * libre;
 #ifdef RELIEF_BATI

@@ -26,7 +26,8 @@ _G = None
 class Site:
     """Ce qui entoure les bâtiments : voisins (grille de 0,5 m), toits modélisés, routes."""
 
-    def __init__(self, ctx, lab, Z):
+    def __init__(self, ctx, lab, Z, nombre=0):
+        self.sobre = nombre > 6000                               # centre de Perpignan : détails réduits à ce qui se voit de la rue
         self.ctx, self.lab, self.Z = ctx, lab, np.where(np.isfinite(Z), Z, -999).astype(np.float32)
         self._routes()
 
@@ -360,7 +361,7 @@ def cheminees(ctx, L, lab, Z):
         for q in sorted(b.cheminees, reverse=True):
             if all(math.hypot(q[1] - o[0], q[2] - o[1]) > 2 for o in garde):
                 garde.append(q[1:])
-        b.cheminees = garde[: 2 if b.g.area < 160 else 4]
+        b.cheminees = garde[: 1 if b.g.area < 130 else 2 if b.g.area < 300 else 4]
 
 
 def construire(ctx):
@@ -379,7 +380,7 @@ def construire(ctx):
     ST.prepare(ctx, tous, lab)
     cheminees(ctx, tous, lab, Z)
     ctx._bati_lab = lab
-    _G = (ctx, tous, Site(ctx, lab, Z))
+    _G = (ctx, tous, Site(ctx, lab, Z, len(tous)))
     vitrines, entrees, occ, soucis = [], [], [], []
     ouvrages = {}
     for i, d, vit, rue, z0, ouvert, compte in en_parallele(R.processus(), len(tous), _paquet):

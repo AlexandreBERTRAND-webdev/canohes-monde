@@ -25,11 +25,11 @@ class Mur:
         return float(np.interp(s, [q[0] for q in self.profil], [q[1] for q in self.profil]))
 
 
-def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pied=False):
+def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pied=False, melange=False):
     """Rectangle de mur ; (ua..ub) travées et (va..vb) étages. pied : touche le sol, donc soubassement peint possible."""
     if sb - sa < 0.02 or zb - za < 0.02:
         return
-    f = lambda u, v: uv_mur(u, v, n, b.volets, b.socle and pied and va < 0.5, b.cadres)
+    f = lambda u, v: uv_mur(u, v, n, b.volets, b.socle and pied and va < 0.5, b.cadres, melange)
     M.marque = "aveugle" if typ == "AVEUGLE" else "facade"
     col = b.col if col is None else col
     bas = None
@@ -41,8 +41,8 @@ def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pi
 
 def aveugle(M, b, w, sa, sb, za, zb, mat=None, col=None):
     """Mur sans ouverture, coupé en morceaux pour rester dans le codage de u et de v."""
-    for s in np.arange(sa, sb - 0.02, 55 * CEL):
-        s2 = min(sb, s + 55 * CEL)
+    for s in np.arange(sa, sb - 0.02, 27 * CEL):
+        s2 = min(sb, s + 27 * CEL)
         for z in np.arange(za, zb - 0.02, 5 * ETAGE):
             z2 = min(zb, z + 5 * ETAGE)
             rect(M, b, w, s, s2, z, z2, 0, (s2 - s) / CEL, 0, (z2 - z) / ETAGE, "AVEUGLE", 31, mat, col)
@@ -63,6 +63,25 @@ def pignon(M, b, w, z0, mat=None, col=None):
             q = [P[i], P[j], P[k]]
             if abs((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0])) > 0.01:
                 M.tri("murs", [[w.p(*v) for v in q]], [[f(*v) for v in q]], b.col if col is None else col, sty)
+
+
+def voile(M, b, w, z0, mat=None, col=None):
+    """Mur aveugle d'un seul tenant, de l'horizontale z0 jusqu'au profil du toit : deux triangles par segment du profil."""
+    pts = [(w.s0, w.haut(w.s0))] + [q for q in w.profil if w.s0 + 0.01 < q[0] < w.s1 - 0.01] + [(w.s1, w.haut(w.s1))]
+    col = b.col if col is None else col
+    M.marque = "aveugle"
+    for (sa, za), (sb, zb) in zip(pts[:-1], pts[1:]):
+        for s in np.arange(sa, sb - 0.01, 24 * CEL):             # le codage de u ne va pas au-delà de 29 travées
+            e = min(sb, s + 24 * CEL)
+            ha, he = (max(z0, za + (zb - za) * (x - sa) / (sb - sa)) for x in (s, e))
+            if max(ha, he) - z0 < 0.03:
+                continue
+            bas = None
+            if min(ha, he) > w.abri - 0.3:
+                bas = np.array(col, float)
+                bas[1] = max(0.0, bas[1] - (min(ha, he) - z0) / 29)
+            g = lambda x, z: uv_mur((x - s) / CEL, (z - z0) / ETAGE, 31, b.volets)
+            M.quad("murs", w.p(s, z0), w.p(e, z0), w.p(e, he), w.p(s, ha), g(s, z0), g(e, z0), g(e, he), g(s, ha), col, T["AVEUGLE"] + 32 * MUR[mat or b.mur], bas)
 
 
 def groupes(types):
@@ -93,12 +112,31 @@ def bande(M, b, w, z0, hf, etages, types, cw, marge, zbas=None, v0=0, mat=None, 
             aveugle(M, b, w, sa, sb, za, z0 - 1.5 * hf, mat, col)
             za, va = z0 - 1.5 * hf, v0 - 1.5
         k = i
-        while j - k > 30:                                        # au-delà de 30 travées, un rectangle de plus
-            s2 = w.s0 + marge + (k + 30) * cw
-            rect(M, b, w, sa, s2, za, zh, ua, 30, va, v0 + etages, t, 30, mat, col, zbas is not None)
-            sa, k, ua = s2, k + 30, 0
+        while j - k > 26:                                        # au-delà de 26 travées, un rectangle de plus
+            s2 = w.s0 + marge + (k + 26) * cw
+            rect(M, b, w, sa, s2, za, zh, ua, 26, va, v0 + etages, t, 26, mat, col, zbas is not None)
+            sa, k, ua = s2, k + 26, 0
             ub = (j - k) + (marge / cw if j == n else 0)
         rect(M, b, w, sa, sb, za, zh, ua, ub, va, v0 + etages, t, j - k, mat, col, zbas is not None)
+
+
+def dresse(M, b, w, z0, h, k0, k1, prog, n, cw, marge, zbas=None, mat=None, col=None):
+    """Étages k0 à k1 d'une façade d'un seul tenant : le jeu choisit l'ouverture de chaque travée d'après le programme (type, mélange)."""
+    typ, mel = prog
+    f = marge / cw
+    k = k0
+    while k < k1:
+        fin = min(k1, 5) if k == 0 else min(k1, k + 4)
+        v0 = 0 if k == 0 else 1
+        za, va = z0 + k * h, v0
+        if k == k0 and zbas is not None:
+            if (zbas - za) / h < -1.9:
+                aveugle(M, b, w, w.s0, w.s1, zbas, za - 1.5 * h, mat, col)
+                za, va = za - 1.5 * h, v0 - 1.5
+            else:
+                za, va = zbas, v0 + (zbas - za) / h
+        rect(M, b, w, w.s0, w.s1, za, z0 + fin * h, -f, n + f, va, v0 + fin - k, typ, n, mat, col, k == k0 and zbas is not None, mel)
+        k = fin
 
 
 def travees(b, larg):
@@ -112,6 +150,54 @@ def travees(b, larg):
 
 
 # ---------- choix des ouvertures ----------
+ANCIENS, MODERNES = ("ville_ancien", "mas"), ("villa", "pavillon", "montagne_enduit", "chalet")
+
+
+def signature(b):
+    """Nombre tiré de la couleur du bâtiment, calculé de la même façon par le jeu (batiments_fs.glsl)."""
+    c = np.clip(np.round(b.col * 255), 0, 255).astype(int)
+    return int(c[0]) * 73 + int(c[1]) * 151 + int(c[2]) * 199
+
+
+def programme(b, n, face):
+    """(type, mélange) qui décrit toute la façade, étages compris, ou None s'il faut la composer travée par travée."""
+    if not 0 < n <= 26:
+        return None
+    if b.type in ANCIENS + MODERNES:
+        if face == "cote":
+            return b.fenetre, True
+        return "RUE" if face == "rue" else "COUR", b.type in MODERNES
+    if b.type in ("immeuble", "hlm"):
+        if b.epoque == "ancien":
+            return ("FVB", True) if face == "cote" and n <= 4 else ("PFV" if face == "rue" and b.graine % 2 else "FVB", False)
+        return ("PETITE", True) if face == "cote" and n <= 4 else ("IMM" if b.loggias else "BAIE", True)
+    if b.type in ("montagne_ancien", "contemporain", "grange", "grange_plaine") and face == "cote":
+        return b.fenetre if b.type == "contemporain" else "PIERRE", True
+    return None
+
+
+def ouvertures(b, n, face, k):
+    """Types des travées de l'étage k d'une façade RUE ou COUR : même calcul que ouverture() dans batiments_fs.glsl."""
+    s, mod = b.sig, b.type in MODERNES
+    fen = b.fenetre if mod else "FVB"
+    grande = [(i + s // 17) % 3 == 0 for i in range(n)]
+    if face != "rue":
+        if k == 0:
+            return [("BAIE" if mod else "PFV") if (i + s) % 3 == 0 or (n < 3 and i == 0) else fen for i in range(n)]
+        return ["PFV" if mod and grande[i] else fen for i in range(n)]
+    if k > 0:
+        g = s // 11 % 5
+        return ["PFV" if (grande[i] if mod else g < 2 or (g == 2 and i == s // 13 % n)) else fen for i in range(n)]
+    t = [fen] * n
+    p = s // 7 % n
+    if not mod and n > 3 and s % 2 == 0:
+        t[(p + 2) % n] = "PORTE_A"
+    if n > 1 and s // 3 % 10 < (5 if mod else 2):
+        t[(p + 1) % n] = "GARAGE"
+    t[p] = "PORTE_M" if mod else "COCHERE" if n > 2 and s % 9 == 0 else "PORTE_A"
+    return t
+
+
 def melange(b, n, courant, sel, blanc=0.0, petite=0.0):
     """n travées du type courant, dont quelques-unes aveugles ou réduites à une petite fenêtre ; au moins une vraie fenêtre dès deux travées."""
     r = np.random.default_rng([b.graine & 0xFFFF, sel])
@@ -195,44 +281,31 @@ def rez(b, n, w, face):
         if n > 2:
             t[0 if b.graine % 2 else n - 1] = "PORTE_A"
         return t
-    fen = b.fenetre
+    if face == "cote":
+        return melange(b, n, b.fenetre, 7 + int(w.A[0]) % 89, 0.32, 0.22)
+    if ty in ANCIENS + MODERNES:
+        return ouvertures(b, n, face, 0)
+    t = [b.fenetre] * n                                          # montagne ancienne, maison contemporaine
     if face == "rue":
-        t = [fen] * n
         k = int(r.integers(n))
-        porte = "PORTE_A" if ty in ("ville_ancien", "mas", "montagne_ancien") else "PORTE_M"
-        if ty == "ville_ancien" and n >= 3 and b.graine % 9 == 0:
-            porte = "COCHERE"
-        t[k] = porte
+        t[k] = "PORTE_A" if ty == "montagne_ancien" else "PORTE_M"
         if n >= 2 and b.garage:
             t[(k + 1) % n] = "GARAGE"
-        elif n >= 4 and ty == "ville_ancien":
-            t[(k + 2) % n] = "PORTE_A" if b.graine % 2 else fen
-        return t
-    if face == "jardin":
-        t = [fen] * n
-        baie = "BAIE" if ty in ("villa", "pavillon", "contemporain", "chalet") else "PFV" if ty in ("ville_ancien", "mas") else fen
-        for k in range(n):
-            if (k + b.graine) % 3 == 0 or (n <= 2 and k == 0):
-                t[k] = baie
-        return t
-    return melange(b, n, fen, 7 + int(w.A[0]) % 89, 0.32, 0.22)
+    elif ty == "contemporain":
+        t = ["BAIE" if (k + b.graine) % 3 == 0 or (n <= 2 and k == 0) else b.fenetre for k in range(n)]
+    return t
 
 
 def etage(b, n, w, face):
     """Types des travées des étages courants."""
     ty = b.type
-    r = np.random.default_rng([b.graine & 0xFFFF, 23, int(w.A[1] * 3) & 0xFFFF])
     if ty in ("immeuble", "hlm"):
         if b.epoque == "ancien":
-            return ["PFV" if face == "rue" and b.graine % 2 else b.fenetre] * n if face != "cote" or n > 4 else melange(b, n, b.fenetre, 9, 0.5, 0.2)
+            return ["PFV" if face == "rue" and b.graine % 2 else "FVB"] * n
         if face == "cote" and n <= 4:
             return melange(b, n, "IMM", 13, 0.55, 0.3)
-        t = ["IMM"] * n
-        pas = 2 + b.graine % 3
-        for k in range(n):
-            if (k + b.graine) % pas == 0:
-                t[k] = "LOGGIA" if b.loggias else "BAIE"
-        return t
+        pas = 2 + b.sig // 7 % 3
+        return [("LOGGIA" if b.loggias else "BAIE") if (k + b.sig) % pas == 0 else "IMM" for k in range(n)]
     if ty == "ecole":
         return ["ECOLE"] * n
     if ty in ("grange", "grange_plaine"):
@@ -241,28 +314,23 @@ def etage(b, n, w, face):
         return ["AVEUGLE"] * n
     if face == "cote":
         return melange(b, n, b.fenetre, 17 + int(w.A[1]) % 83, 0.32, 0.2)
-    if ty == "ville_ancien":
-        if b.graine % 5 < 2 and face == "rue":
-            return ["PFV"] * n
-        t = [b.fenetre] * n
-        if n >= 2 and face == "rue" and b.graine % 5 == 2:
-            t[int(r.integers(n))] = "PFV"
-        return t
-    if ty in ("villa", "pavillon", "contemporain", "chalet", "montagne_enduit") and face != "cote":
-        t = [b.fenetre] * n
-        for k in range(n):
-            if (k + b.graine // 3) % 3 == 0:
-                t[k] = "PFV" if ty != "contemporain" else "BAIE"
-        return t
+    if ty in ANCIENS + MODERNES:
+        return ouvertures(b, n, face, 1)
+    if ty == "contemporain":
+        return ["BAIE" if (k + b.graine // 3) % 3 == 0 else b.fenetre for k in range(n)]
     return [b.fenetre] * n
 
 
 def reglages(b):
     """Choix valables pour tout le bâtiment : type de fenêtre, garage, loggias, créneaux."""
     g = b.graine
-    b.fenetre = {"ville_ancien": "FVB", "mas": "FVB", "montagne_ancien": "PIERRE", "villa": "FVB" if g % 5 < 3 else "FVR", "pavillon": "FVR" if g % 5 < 3 else "FVB", "contemporain": "FVR",
-                 "chalet": "FVB", "montagne_enduit": "FVB", "immeuble": "FVB" if b.epoque == "ancien" else "IMM"}.get(b.type, "FVB")
-    b.garage = (b.type in ("villa", "pavillon", "contemporain", "montagne_enduit") and g % 10 < 5) or (b.type == "ville_ancien" and g % 10 < 2)
+    b.sig = signature(b)
+    b.fenetre = {"montagne_ancien": "PIERRE", "contemporain": "FVR"}.get(b.type, "FVB")
+    if b.type in MODERNES:
+        b.fenetre = "FVB" if b.sig // 5 % 5 < 3 else "FVR"
+    elif b.type in ("immeuble", "hlm") and b.epoque != "ancien":
+        b.fenetre = "IMM"
+    b.garage = b.type == "contemporain" and g % 10 < 5
     b.loggias = g % 3 != 0
     b.boisage = np.array([[0.50, 0.36, 0.25], [0.42, 0.29, 0.20], [0.56, 0.43, 0.31], [0.38, 0.30, 0.24], [0.54, 0.37, 0.23]][g % 5])   # bardage des chalets
     b.creneaux = b.type == "fort" and b.p.get("nature") in ("Tour, donjon", "Tour, donjon, moulin", "Château")
@@ -286,8 +354,7 @@ def facade(M, b, w, site, details):
     if b.type == "serre":
         n, cw, marge = max(1, n), larg / max(1, n), 0
     if n == 0 or zt - max(w.zb, z0) < 1.9 or w.face == "aveugle":
-        aveugle(M, b, w, w.s0, w.s1, w.zb, zt)
-        pignon(M, b, w, zt)
+        voile(M, b, w, w.zb)
         return
     if b.type in ("hangar", "agricole", "commerce", "eglise", "fort", "serre"):
         grand_volume(M, b, w, zt, n, cw, marge)
@@ -296,8 +363,7 @@ def facade(M, b, w, site, details):
     k0 = max(0, int(math.ceil((w.zb - z0) / hf - 0.12)))         # premier étage visible (mur au-dessus d'un voisin plus bas)
     k1 = max(k0, int((zt - z0) / hf + 0.22))
     if k1 <= k0:
-        aveugle(M, b, w, w.s0, w.s1, w.zb, zt)
-        pignon(M, b, w, zt)
+        voile(M, b, w, w.zb)
         return
     h = (zt - z0) / k1
     if abs(h - hf) > 0.22 * hf:
@@ -308,6 +374,7 @@ def facade(M, b, w, site, details):
         aveugle(M, b, w, w.s0, w.s1, w.zb, z0 + k0 * h)
     boisage = "bois" if b.type == "chalet" and k1 > 1 else None
     teinte = b.boisage if boisage else None
+    prog = programme(b, n, w.face)
     if k0 == 0:
         enterre = w.sol[1] > z0 + 0.75                           # terrain plus haut que l'appui des fenêtres
         types = ["AVEUGLE"] * n if enterre else rez(b, n, w, w.face)
@@ -317,12 +384,22 @@ def facade(M, b, w, site, details):
             nb = max(1, int((z0 - w.sol[1]) / 2.75))
             bande(M, b, w, z0 - nb * 2.75, 2.75, nb, ts, cw, marge, w.zb)
             bas = None
-        bande(M, b, w, z0, h, 1, types, cw, marge, bas)
         abords(b, w, types, cw, marge, z0, h, details, enterre)
+        tout = prog and not enterre and not (w.face == "rue" and (b.commerces or b.type in ("immeuble", "hlm")))
+        if tout:                                                 # rez-de-chaussée et étages d'un seul tenant
+            dresse(M, b, w, z0, h, 0, 1 if boisage else k1, prog, n, cw, marge, bas)
+        else:
+            bande(M, b, w, z0, h, 1, types, cw, marge, bas)
         k0 = 1
+        if tout and not boisage:
+            balcons(b, w, etage(b, n, w, w.face), cw, marge, z0 + h, h, k1 - 1, details)
+            k0 = k1
     if k1 > k0:
         types = etage(b, n, w, w.face)
-        bande(M, b, w, z0 + k0 * h, h, k1 - k0, types, cw, marge, None, 1, boisage, teinte)
+        if prog:
+            dresse(M, b, w, z0, h, k0, k1, prog, n, cw, marge, None, boisage, teinte)
+        else:
+            bande(M, b, w, z0 + k0 * h, h, k1 - k0, types, cw, marge, None, 1, boisage, teinte)
         balcons(b, w, types, cw, marge, z0 + k0 * h, h, k1 - k0, details)
     if zt - zfin > 0.04:
         aveugle(M, b, w, w.s0, w.s1, zfin, zt, boisage, teinte)

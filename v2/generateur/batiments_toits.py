@@ -80,7 +80,7 @@ def couvre(M, b, site):
     deja = {}
     for j, m in enumerate(b.modeles):
         libre = aretes_libres(b, m, site)
-        petit = b.type in ("ville_ancien", "annexe", "abri", "villa", "pavillon", "mas") and m.Q.area < 40
+        petit = b.type in ("ville_ancien", "annexe", "abri", "villa", "pavillon", "mas") and m.Q.area < (120 if site.sobre else 40)
         if m.genre == "plat" and b.type != "serre" and not petit and (m.Q.area > 22 or b.libre):
             acro.append(0.55 if b.type in ("immeuble", "hlm", "hangar", "commerce", "ecole") else 0.9 if b.creneaux else 0.4)
             continue
@@ -88,6 +88,11 @@ def couvre(M, b, site):
         if b.libre and m.Q.area < 12 or not any(libre):
             continue
         c, t, n, l = F.aretes(m.Q)
+        if site.sobre and b.type in ("ville_ancien", "annexe"):  # centre très dense : débords côté rue seulement
+            P = F.tourne(c + t * l[:, None] / 2, -m.ang)
+            libre = [v and site.vers_rue(p)[0] < 13 for v, p in zip(libre, P)]
+            if not any(libre):
+                continue
         d = []
         for k in range(len(c)):                                # rive si la pente court le long de l'arête, égout sinon
             pl = m.plans[int(np.argmin([zp(p, c[k] + t[k] * l[k] / 2) for p in m.plans]))] if m.genre != "squelette" else None
@@ -110,13 +115,13 @@ def couvre(M, b, site):
                 P = [(q2, pl) for q, pl in P for q2 in F.polygones(q.difference(w), 0.05)]
         for q, pl in P + plus:
             surface(M, b, q, pl)
-            if b.toit in ("canal", "mecanique", "ardoise", "lauze"):
+            if b.toit in ("canal", "mecanique", "ardoise", "lauze") and b.type not in ("ville_ancien", "annexe", "abri"):   # en ville dense, on s'en passe
                 note_faitages(faitages, q, pl)
         if d is not None:
             bordure(M, b, m, P, d, egout)
     pose_faitages(M, b, faitages)
     for x, y, z in b.cheminees:
-        cheminee(M, b, x, y, z)
+        cheminee(M, b, x, y, z, b.type == "ville_ancien")
 
 
 def toit_plat(M, b, m, h, site):
@@ -166,7 +171,7 @@ def bordure(M, b, m, P, d, egout):
         r = np.asarray(shapely.geometry.polygon.orient(q, 1.0).exterior.coords)[:, :2]
         for a, e in zip(r[:-1], r[1:]):
             L = float(np.hypot(*(e - a)))
-            if L < 0.05:
+            if L < 0.4:
                 continue
             u = (e - a) / L
             for k in range(len(c)):
@@ -194,7 +199,7 @@ def bordure(M, b, m, P, d, egout):
 
 def note_faitages(F_, q, pl):
     """Repère les arêtes communes à deux pans."""
-    r = np.asarray(q.exterior.coords)[:, :2]
+    r = np.asarray(shapely.geometry.polygon.orient(q, 1.0).exterior.coords)[:, :2]
     for a, e in zip(r[:-1], r[1:]):
         if np.hypot(*(e - a)) > 0.6:
             cle = tuple(np.round((a + e) / 2, 1)) + (round(float(np.hypot(*(e - a))), 1),)
@@ -228,8 +233,8 @@ def pose_faitages(M, b, faitages):
                 M.quad("details", E, A, B, D, (0, 0), (L, 0), (L, .15), (0, .15), col, T["UNI"] + 32 * MUR["enduit"])
 
 
-def cheminee(M, b, x, y, z):
-    """Souche, couronnement et mitron. z : sommet mesuré au laser."""
+def cheminee(M, b, x, y, z, simple=False):
+    """Souche, couronnement et mitron. z : sommet mesuré au laser. simple : couronnement dessiné par le matériau (v négatif), pour les centres denses."""
     zt = b.z_toit(np.array([[x, y]]))[0]
     if not np.isfinite(zt):
         return
@@ -239,6 +244,9 @@ def cheminee(M, b, x, y, z):
     lx, ly = (0.55, 0.45) if g % 3 else (0.85, 0.45)
     brique = b.type in ("ville_ancien", "mas", "grange_plaine") and g % 3 == 0
     col = np.array([0.66, 0.42, 0.31]) if brique else b.col
+    if simple:
+        M.boite("details", (x, y, zt + (h - 0.6) / 2), (lx, ly, h + 0.6), b.ang, col, T["UNI"] + 32 * MUR["brique" if brique else "enduit"], 10, haut=True)
+        return
     M.boite("details", (x, y, zt + (h - 0.6) / 2), (lx, ly, h + 0.6), b.ang, col, T["UNI"] + 32 * MUR["brique" if brique else "enduit"], 8)
     M.boite("details", (x, y, zt + h + 0.04), (lx + 0.14, ly + 0.14, 0.09), b.ang, np.clip(col * 0.85, 0, 1), T["UNI"] + 32 * MUR["beton"])
     if g % 5 == 0:

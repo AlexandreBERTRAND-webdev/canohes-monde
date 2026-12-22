@@ -16,12 +16,12 @@ def fait_seuil(M, b, site, ctx, w, s, z0, larg):
     p = np.array(w.p(s, 0))[:2]
     zs = float(ctx.z([p + w.n * 0.6])[0])
     h = z0 - zs
-    if not -0.2 < h < 2.2:
+    if not 0.16 < h < 2.2:                                       # de plain-pied : le seuil dessiné sur la porte suffit
         return
     cap = math.atan2(w.t[1], w.t[0])
     n = max(1, int(math.ceil((h - 0.02) / 0.18))) if h > 0.22 else 1
     gris = np.clip(b.col * 0.4 + 0.33, 0, 1)
-    for k in range(min(n, 9)):
+    for k in range(min(n, 12)):
         prof = 0.32 * (n - k) if n > 1 else 0.28
         z1 = zs + (k + 1) * h / n if n > 1 else z0 + 0.02
         zb = zs - 0.25 if k == 0 else zs + k * h / n
