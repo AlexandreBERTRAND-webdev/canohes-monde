@@ -21,7 +21,7 @@ const route = {
   roulis: 0.0105,
   tangage: 0.006,
   camera: [8.4, 2.0],
-  oeil: [0.1, 1.17, 0.36],
+  oeil: [0.1, 1.27, 0.36], // assez haut pour voir le capot par-dessus la planche de bord
 };
 const deux = { roulis: 0, tangage: 0.004, penche: true };
 

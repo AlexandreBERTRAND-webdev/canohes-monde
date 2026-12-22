@@ -55,12 +55,19 @@ export function creeCockpit(J, f, oeil) {
       haut = y - 0.27 * g,
       xb = x + 0.62 * g;
     // dessus de planche, casquette des compteurs, console, garnitures de porte
-    P.boite('interieur', 0.62 * g, 0.16, L, [xb + 0.24 * g, haut - 0.1, 0], [0, 0, -0.05], 0.07, 4);
+    // (planche plus courte dans une voiture basse, pour laisser voir le capot)
+    const prof = g > 1.02 ? 0.62 * g : 0.5;
+    P.boite('interieur', prof, 0.16, L, [xb - 0.07 * g + prof / 2, haut - (g > 1.02 ? 0.1 : 0.088), 0], [0, 0, g > 1.02 ? -0.05 : 0], g > 1.02 ? 0.07 : 0.05, 4);
     P.boite('noir', 0.3, 0.3, L * 0.99, [xb + 0.06, haut - 0.3, 0], [0, 0, 0.12], 0.05, 3);
     P.boite('interieur', 0.2, 0.1, 0.42, [xb + 0.02, haut + 0.01, z], [0, 0, -0.12], 0.045, 4);
     P.boite('noir', 0.05, 0.17, 0.3, [xb - 0.09, haut - 0.12, z + (z < 0 ? 0.42 : -0.42)], [0, 0, 0.2], 0.015, 2);
     P.boite('acier', 0.03, 0.012, 0.26, [xb - 0.12, haut - 0.23, z + (z < 0 ? 0.42 : -0.42)], [0, 0, 0], 0.005, 1);
-    for (const s of [-1, 1]) P.boite('interieur', 1.5, 0.1, 0.09, [x + 0.28, y - 0.36 * g, (s * L) / 2], [0, 0, 0], 0.035, 3);
+    // appui de vitre, puis panneau de porte jusqu'au plancher : la tôle extérieure ne se voit pas du dedans
+    const appui = y - (g > 1.02 ? 0.36 * g : 0.3);
+    for (const s of [-1, 1]) {
+      P.boite('interieur', 1.5, 0.1, 0.09, [x + 0.28, appui, s * (L / 2 - 0.03)], [0, 0, 0], 0.035, 3);
+      P.boite('noir', 1.9, 0.6, 0.04, [x + 0.1, appui - 0.32, s * (L / 2 - 0.01)], [0, 0, 0], 0.01, 1);
+    }
     // montants de pare-brise, traverse haute, pare-soleil, rétroviseur
     const xh = x + 0.5 * g,
       yh = y + 0.34 * g;

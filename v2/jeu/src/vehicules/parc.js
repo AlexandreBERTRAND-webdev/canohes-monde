@@ -4,8 +4,22 @@ import { fiche } from './catalogue.js';
 import { creeCockpit } from './cockpit.js';
 
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v);
-const CACHES = /^(dedans|peau|habit|cheveux|casquette|siege|interieur|noirmat|verre|verrefonce)$/,
-  CAVALIER = /^(peau|habit|bleu|jaune|rouge|verrefonce)$/; // cachés quand la caméra prend la place du conducteur
+export const CACHES = /^(dedans|peau|habit|cheveux|casquette|siege|interieur|noirmat|verre|verrefonce)$/;
+const vuesDuBord = new WeakMap();
+/** Ce que le conducteur voit de sa propre carrosserie : capot, essuie-glaces et rétroviseurs. Le reste est derrière les garnitures de l'habitacle. */
+export function vueDuBord(g, [x, y], larg) {
+  if (vuesDuBord.has(g)) return vuesDuBord.get(g);
+  const P = g.attributes.position,
+    I = g.index.array,
+    garde = [],
+    vu = i => (P.getX(i) > x + 0.62 && P.getY(i) < y - 0.14) || (P.getX(i) > x + 0.3 && Math.abs(P.getZ(i)) > larg / 2 - 0.15 && P.getY(i) > y - 0.36);
+  for (let i = 0; i < I.length; i += 3) if (vu(I[i]) && vu(I[i + 1]) && vu(I[i + 2])) garde.push(I[i], I[i + 1], I[i + 2]);
+  const v = g.clone();
+  v.setIndex(garde);
+  vuesDuBord.set(g, v);
+  return v;
+}
+const CAVALIER = /^(peau|habit|bleu|jaune|rouge|verrefonce)$/; // cachés quand la caméra prend la place du conducteur
 
 export function creeParc(J) {
   const faits = new Map(),
@@ -149,7 +163,14 @@ export function creeParc(J) {
     const f = P.fiche,
       c = P.G.userData.caisse,
       cache = f.mode === 'avion' ? () => true : n => (f.penche ? CAVALIER : CACHES).test(n);
-    for (const o of c.children) if (o.isMesh) o.visible = !(oui && cache(o.name));
+    for (const o of c.children)
+      if (o.isMesh) {
+        o.visible = !(oui && cache(o.name));
+        if (oui && P.G.userData.blender && o.name === 'feux') o.visible = false; // se verraient à travers le capot
+        if (!P.G.userData.blender || !/^(peinture|divers)$/.test(o.name)) continue;
+        o.userData.entiere ||= o.geometry;
+        o.geometry = oui ? vueDuBord(o.userData.entiere, oeil(), f.larg) : o.userData.entiere;
+      }
     if (bord && bord.groupe.parent !== c) bord.groupe.visible = false;
     bord = null;
     const cle = P.id;
