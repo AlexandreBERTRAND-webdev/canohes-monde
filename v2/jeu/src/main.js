@@ -30,20 +30,152 @@ import * as voix from './interface/voix.js';
 const APRES_SCENE = [ciel], APRES_MONDE = [lointain, terrain, eau, vegetation, routes, batiments, panneaux, commerces, monuments, mobilier, reseau],
   JEU = [commandes, autopilote, modeles, voiture, avion, trafic, camera, sons, voix, hud, menus, carte, comptes];
 
-const prm = new URLSearchParams(location.search), tactile = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const niveau = prm.has('q') ? +prm.get('q') : tactile ? 1 : 2;
-const J = window.__J = { prm, bus: bus(), options: { vmax: 90 }, charge: true, pause: false, entrees: { gaz: 0, frein: 0, dir: 0, monte: 0, main: 0, klaxon: 0 }, auto: { actif: false },
-  qualite: { niveau, tactile, ombres: niveau > 0, pixel: Math.min(devicePixelRatio || 1, [1, 1.5, 1.75, 2][niveau]), rayon: [500, 700, 1100, 1500][niveau], rayonLeger: [2500, 4000, 7000, 10000][niveau] },
-  joueur: { mode: 'voiture', x: +(prm.get('x') || 686223), y: +(prm.get('y') || 6172821), z: undefined, cap: +(prm.get('cap') || 0), v: 0, dir: 0, tangage: 0, roulis: 0, hauteurSol: 0, auSol: true } };
-const etape = (t, p) => { const e = document.getElementById('etape'), b = document.getElementById('barre'); if (e) e.textContent = t; if (b) b.firstElementChild.style.width = p + '%'; };
+const MONDE = [ciel, lointain, terrain, eau, vegetation, routes, batiments, panneaux, commerces, monuments, mobilier], // ce qui se construit autour du joueur
+  FIGURANTS = [voiture, trafic, camera];
+
+const prm = new URLSearchParams(location.search),
+  tactile = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const niveau = scene.niveauDepart(prm, tactile),
+  N = scene.NIVEAUX;
+const J = (window.__J = {
+  prm,
+  bus: bus(),
+  options: { vmax: 90 },
+  charge: true,
+  pause: false,
+  etapes: [], // [nom, ms depuis l'ouverture de la page] : où passe le temps du démarrage (voir essais/perf.mjs)
+  entrees: { gaz: 0, frein: 0, dir: 0, monte: 0, main: 0, klaxon: 0 },
+  auto: { actif: false },
+  qualite: { niveau, tactile, ombres: niveau > 0, pixel: Math.min(devicePixelRatio || 1, N.pixel[niveau]), rayon: N.rayon[niveau], rayonLeger: N.rayonLeger[niveau] },
+  joueur: {
+    mode: 'voiture',
+    x: +(prm.get('x') || 686223),
+    y: +(prm.get('y') || 6172821),
+    z: undefined,
+    cap: +(prm.get('cap') || 0),
+    v: 0,
+    dir: 0,
+    tangage: 0,
+    roulis: 0,
+    hauteurSol: 0,
+    auSol: true,
+  },
+});
+
+const marque = nom => J.etapes.push([nom, Math.round(performance.now())]);
+const souffle = (ms = 0) => new Promise(f => setTimeout(f, ms));
+const etape = (t, p) => {
+  const e = document.getElementById('etape'),
+    b = document.getElementById('barre');
+  if (e) e.textContent = t;
+  if (b) b.firstElementChild.style.width = p + '%';
+};
+const initie = async liste => {
+  for (const m of liste) if (m.init) await m.init(J);
+};
+
+/** Le bloc du joueur : tout le reste peut attendre. */
+async function attendLeBloc() {
+  const S = J.joueur,
+    t0 = performance.now();
+  while (!J.monde.pret(S.x, S.y) && performance.now() - t0 < 90000) {
+    J.monde.maj(0.016, performance.now());
+    etape('Chargement des environs', 15 + Math.min(70, (performance.now() - t0) / 200));
+    await souffle(8);
+  }
+}
+
+/** Départ toujours sur une route, dans le bon sens. */
+function poseSurRoute() {
+  const S = J.joueur,
+    bonne = w => w.n < 5 && w.niv === 0;
+  for (let r = 0; r <= 400; r += 8) {
+    const nb = Math.max(1, r / 4);
+    for (let k = 0; k < nb; k++) {
+      const a = (k / nb) * 6.283,
+        q = J.monde.routeEn(S.x + Math.cos(a) * r, S.y + Math.sin(a) * r, undefined, 4, bonne);
+      if (!q) continue;
+      let c = q.cap + (q.r.s < 0 ? Math.PI : 0);
+      if (q.r.s === 0 && prm.has('cap') && Math.cos(c - S.cap) < 0) c += Math.PI;
+      Object.assign(S, { x: q.x, y: q.y, cap: c });
+      return;
+    }
+  }
+}
+
+/**
+ * Derrière l'écran d'attente : les alentours finissent de se construire (mobilier, arbres, trafic), la voiture et la caméra se placent, les shaders se compilent
+ * et la première image est dessinée. L'enfant ne voit le jeu qu'une fois fluide.
+ */
+async function installe() {
+  const t0 = performance.now(),
+    limite = prm.has('essai') ? 20000 : 7000;
+  J.fige = true;
+  for (let tour = 0; performance.now() - t0 < limite; tour++) {
+    const t = performance.now();
+    monde.maj(J, 0.016, t);
+    for (const m of [...FIGURANTS, ...MONDE])
+      try {
+        m.maj?.(J, 0.016, t);
+      } catch (e) {
+        if (!tour) console.error('mise en place', e); // un figurant en panne n'empêche pas de jouer
+      }
+    J.camera.updateMatrixWorld();
+    if (tour > 30 && !J.monde.enAttente(700) && !J.objets?.tuiles?.enAttente()) break;
+    etape('On met tout en place', 88);
+    await souffle(4);
+  }
+  J.fige = false;
+  marque('environs posés');
+  etape('En route !', 95);
+  await scene.chauffe(J, marque);
+}
+
+function demarre() {
+  const tous = [...APRES_SCENE, ...APRES_MONDE, ...JEU].filter(m => m.maj);
+  let avant = performance.now();
+  const boucle = t => {
+    requestAnimationFrame(boucle);
+    const dtr = Math.min(1, Math.max(0, (t - avant) / 1000)),
+      dt = Math.min(0.05, dtr);
+    avant = t;
+    J.dtReel = dtr;
+    if (!J.pause) {
+      monde.maj(J, dt, t);
+      for (const m of tous) m.maj(J, dt, t);
+    }
+    scene.rends(J, dt, t);
+    J.images = (J.images || 0) + 1;
+  };
+  requestAnimationFrame(boucle);
+}
+
 try {
-  scene.init(J); for (const m of APRES_SCENE) if (m.init) await m.init(J);
-  etape('Chargement du monde', 10); await monde.init(J); for (const m of APRES_MONDE) if (m.init) await m.init(J); for (const m of JEU) if (m.init) await m.init(J);
-  J.monde.recale(J.joueur.x, J.joueur.y); const t0 = performance.now();
-  while (!J.monde.pret(J.joueur.x, J.joueur.y) && performance.now() - t0 < 90000) { J.monde.maj(0.016, performance.now()); etape('Chargement des environs', 15 + Math.min(80, (performance.now() - t0) / 200)); await new Promise(r => setTimeout(r, 16)); }
-  if (!prm.has('libre')) { for (let r = 0; r <= 400; r += 8) { let ok = false; for (let k = 0; k < Math.max(1, r / 4); k++) { const a = k / Math.max(1, r / 4) * 6.283, x = J.joueur.x + Math.cos(a) * r, y = J.joueur.y + Math.sin(a) * r, q = J.monde.routeEn(x, y, undefined, 4, w => w.n < 5 && w.niv === 0); if (q) { J.joueur.x = q.x; J.joueur.y = q.y; let c = q.cap + (q.r.s < 0 ? Math.PI : 0); if (q.r.s === 0 && prm.has('cap') && Math.cos(c - J.joueur.cap) < 0) c += Math.PI; J.joueur.cap = c; ok = true; break; } } if (ok) break; } }   // départ toujours sur une route
-  J.joueur.z = J.monde.hauteurEn(J.joueur.x, J.joueur.y); J.depart = { ...J.joueur }; J.charge = false; const ch = document.getElementById('charge'); if (ch) ch.remove(); J.bus.emet('pret');
-  let avant = performance.now(); const tous = [...APRES_SCENE, ...APRES_MONDE, ...JEU].filter(m => m.maj);
-  const boucle = t => { requestAnimationFrame(boucle); const dtr = Math.min(1, Math.max(0, (t - avant) / 1000)), dt = Math.min(0.05, dtr); avant = t; J.dtReel = dtr; if (!J.pause) { monde.maj(J, dt, t); for (const m of tous) m.maj(J, dt, t); } scene.rends(J, dt, t); J.images = (J.images || 0) + 1; };
-  requestAnimationFrame(boucle); window.__pret = true;
-} catch (e) { console.error(e); etape('Le monde n’a pas pu se charger (' + e.message + '). Recharge la page.', 100); window.__erreur = String(e); }
+  marque('programme');
+  scene.init(J);
+  await initie(APRES_SCENE);
+  etape('Chargement du monde', 10);
+  await monde.init(J);
+  J.monde.recale(J.joueur.x, J.joueur.y);
+  J.monde.planifie(); // les blocs se téléchargent pendant que les modules se préparent
+  await initie(APRES_MONDE);
+  marque('monde initié');
+  await initie(JEU);
+  marque('modules initiés');
+  await attendLeBloc();
+  marque('bloc du joueur');
+  if (!prm.has('libre')) poseSurRoute();
+  J.joueur.z = J.monde.hauteurEn(J.joueur.x, J.joueur.y);
+  J.depart = { ...J.joueur };
+  await installe();
+  J.charge = false;
+  document.getElementById('charge')?.remove();
+  J.bus.emet('pret');
+  demarre();
+  marque('jeu affiché');
+  window.__pret = true;
+} catch (e) {
+  console.error(e);
+  etape('Le monde n’a pas pu se charger (' + e.message + '). Recharge la page.', 100);
+  window.__erreur = String(e);
+}

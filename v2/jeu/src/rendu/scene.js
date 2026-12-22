@@ -4,10 +4,14 @@ import * as THREE from 'three';
 import './brume.js'; // à charger avant toute matière : remplace des morceaux de shader
 import * as ombres from './ombres.js';
 import * as post from './post.js';
+import * as plages from './plages.js';
+import * as exemplaires from './exemplaires.js';
 import { cadreLointain } from './lointain.js';
+import { chrono, essaie } from './chrono.js';
+import { conseil, surveille } from './perte.js';
 
 // Réglages par niveau : 0 petite tablette, 1 tablette, 2 ordinateur, 3 ordinateur puissant
-const NIVEAUX = {
+export const NIVEAUX = {
   pixel: [1, 1.5, 1.75, 2],
   rayon: [500, 700, 1100, 1500],
   rayonLeger: [2500, 4000, 7000, 10000],
@@ -16,13 +20,16 @@ const NIVEAUX = {
 };
 const SOLS = ['chaussee', 'trottoir', 'relief', 'marquage'],
   VOLUMES = ['murs', 'toits', 'ouvrage', 'mobilier', 'plein'];
-const D = { echelle: 1, portee: 1, vol: 1, poids: 1, exces: 0, essaiPoids: 20, stable: 0, liste: [], essai: 12, depuis: 0, taille: null };
+const D = { echelle: 1, portee: 1, vol: 1, poids: 1, exces: 0, essaiPoids: 20, stable: 0, liste: [], essai: 12, depuis: 0, taille: null, gpu: null, aise: 0, peine: 0, baisse: false, memoire: 0 };
+const LIMITE_MEMOIRE = [350e6, 450e6, 1200e6, 2000e6]; // géométries et textures, par niveau
 
 export function init(J) {
   const canvas = document.getElementById('gl'),
     q = J.qualite,
     r = (J.renderer = creeRendu(J, canvas));
   r.autoClear = false;
+  r.debug.checkShaderErrors = J.prm.has('essai'); // relire le journal de chaque shader fige le jeu : seulement pendant les essais
+  surveille(J, canvas);
   r.info.autoReset = false;
   r.toneMapping = THREE.CustomToneMapping; // courbe définie dans brume.js
   r.shadowMap.type = THREE.PCFShadowMap;
@@ -37,6 +44,8 @@ export function init(J) {
   J.scene.add(J.soleil, J.soleil.target);
   J.mesure = { triangles: 0, appels: 0, echelle: 1 };
   J.regleQualite = n => regleQualite(J, n);
+  D.gpu = chrono(r.getContext());
+  plages.init(J);
   J.bus.ecoute('origine', ombres.invalide);
   ombres.regle(J);
   D.taille = () => taille(J);
@@ -73,8 +82,8 @@ function taille(J) {
 /** Change le niveau de qualité en cours de jeu. */
 function regleQualite(J, n) {
   n = Math.min(3, Math.max(0, Math.round(n)));
-  const q = J.qualite,
-    change = q.niveau !== n;
+  const q = J.qualite;
+  if (q.niveau === n) return;
   q.niveau = n;
   q.ombres = n > 0;
   q.pixel = Math.min(devicePixelRatio || 1, NIVEAUX.pixel[n]);
@@ -86,9 +95,38 @@ function regleQualite(J, n) {
     J.scene.traverse(o => {
       if (o.isMesh && SOLS.includes(o.name)) o.receiveShadow = true;
       if (o.isMesh && VOLUMES.includes(o.name)) o.castShadow = o.receiveShadow = true;
+      if (o.isMesh) plages.ombreLoin(o);
     });
   taille(J);
-  if (change) J.bus.emet('qualite', { niveau: n });
+  D.gpu?.oublie();
+  J.bus.emet('qualite', { niveau: n });
+}
+
+/**
+ * Niveau de départ : celui de l'adresse, sinon celui choisi dans les réglages, sinon celui que la dernière partie conseille,
+ * sinon 1 sur tablette, et sur ordinateur 1, 2 ou 3 selon un essai d'un dixième de seconde.
+ */
+export function niveauDepart(prm, tactile) {
+  if (prm.has('q')) return Math.min(3, Math.max(0, +prm.get('q') | 0));
+  if (prm.has('essai')) return tactile ? 1 : 2;
+  let choisi = null;
+  try {
+    choisi = JSON.parse(localStorage.getItem('options'))?.qualite ?? null;
+  } catch {
+    /* pas de mémoire */
+  }
+  const garde = choisi ?? conseil.lis();
+  if (garde !== null) return garde;
+  if (tactile) return 1;
+  try {
+    const r = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), powerPreference: 'high-performance' }),
+      ms = essaie(r);
+    r.dispose();
+    r.forceContextLoss();
+    return ms > 90 ? 1 : ms < 4 && (navigator.hardwareConcurrency || 4) >= 8 ? 3 : 2;
+  } catch {
+    return 2;
+  }
 }
 function portees(J) {
   const q = J.qualite,
@@ -128,11 +166,16 @@ function tientLeBudget(J) {
   portees(J);
 }
 
-/** Résolution dynamique : si l'image rame, on baisse la finesse, puis les distances ; on remonte prudemment, un palier à la fois. */
+/**
+ * Résolution dynamique. Quand le navigateur donne le temps de la carte graphique, on sait qui est en retard : trop d'image à calculer (on baisse la finesse) ou trop
+ * d'objets à préparer (on baisse les distances) ; et on ne remonte que si le palier d'au-dessus tient à coup sûr. Sinon on se fie à la durée des images,
+ * on remonte prudemment, et de moins en moins souvent si c'était trop. Dans les deux cas, un palier à la fois : pas de va-et-vient visible.
+ */
 function adapte(J) {
   const dt = J.dtReel;
   if (J.prm.has('essai') && !J.prm.has('dyn')) return; // captures : qualité fixe
   tientLeBudget(J);
+  tientLaMemoire(J, dt || 0);
   if (!dt || dt > 0.3 || document.hidden || J.pause) {
     D.liste.length = 0;
     return;
@@ -142,25 +185,88 @@ function adapte(J) {
   const L = D.liste.sort((a, b) => a - b),
     med = L[L.length >> 1],
     but = J.qualite.niveau < 2 ? 1 / 30 : 1 / 50,
-    duree = L.reduce((a, b) => a + b, 0);
+    duree = L.reduce((a, b) => a + b, 0),
+    gpu = D.gpu?.ms() ? D.gpu.ms() / 1000 : null;
   D.liste = [];
   D.depuis += duree;
+  J.mesure.gpu = gpu && gpu * 1000;
   if (med > but * 1.2) {
     if (D.depuis < 25) D.essai = Math.min(180, D.essai * 2); // la remontée était de trop : on attendra plus longtemps avant de réessayer
-    descend(J, med / but);
+    descend(J, med / but, gpu !== null && gpu < but * 0.6);
     D.depuis = 0;
-  } else if (med < but * 1.05 && D.depuis > D.essai) {
-    if (monte(J)) D.depuis = 0;
+  } else if (med < but * 1.05 && D.depuis > (gpu === null ? D.essai : 6) && (gpu === null || gpu < but * 0.6)) {
+    if (monte(J)) {
+      D.depuis = 0;
+      D.gpu?.oublie();
+    }
+  }
+  conseille(J, duree, med / but, gpu === null ? null : gpu / but);
+}
+
+/** Retient pour la prochaine partie un niveau plus haut (longtemps à l'aise) ou plus bas. En pleine partie, on ne change de niveau qu'une fois, et vers le bas. */
+function conseille(J, duree, retard, charge) {
+  const n = J.qualite.niveau,
+    plein = D.echelle === 1 && D.portee === 1;
+  D.aise = plein && charge !== null && charge < 0.35 && retard < 1.05 ? D.aise + duree : 0;
+  D.peine = D.echelle < 0.62 && D.portee < 0.55 && retard > 1.2 ? D.peine + duree : 0;
+  if (D.aise > 60 && n < (J.qualite.tactile ? 2 : 3)) {
+    conseil.ecris(n + 1);
+    D.aise = -1e9;
+  } else if (D.peine > 8 && n > 0 && !D.baisse) {
+    D.baisse = true;
+    conseil.ecris(n - 1);
+    regleQualite(J, n - 1);
   }
 }
-function descend(J, exces) {
-  if (D.echelle > 0.6) D.echelle = Math.max(0.58, D.echelle * (exces > 1.7 ? 0.75 : 0.87));
-  else if (D.portee > 0.5) {
+
+/** Mémoire de la carte graphique : au-delà de la limite on charge moins loin. Comptée toutes les cinq secondes. */
+function tientLaMemoire(J, dt) {
+  D.memoire += dt;
+  if (D.memoire < 5) return;
+  D.memoire = 0;
+  J.mesure.memoire = pese(J);
+  if (J.mesure.memoire > LIMITE_MEMOIRE[J.qualite.niveau] && D.poids > 0.5) {
+    D.poids = Math.max(0.5, D.poids * 0.85);
+    D.essaiPoids = Math.min(300, D.essaiPoids * 2);
+    portees(J);
+  }
+}
+export function pese(J) {
+  const vus = new Set();
+  let n = 0;
+  const texture = t => {
+    if (!t?.isTexture || vus.has(t) || !t.image) return;
+    vus.add(t);
+    n += (t.image.width || 1) * (t.image.height || 1) * (t.image.depth || 1) * (t.format === THREE.RedFormat ? 1 : 4) * (t.type === THREE.HalfFloatType ? 2 : 1) * 1.33;
+  };
+  const vois = o => {
+    const g = o.geometry;
+    if (!g || vus.has(g)) return;
+    vus.add(g);
+    n += g.userData.octets ?? Object.values(g.attributes).reduce((s, a) => s + (a.array?.byteLength || 0), g.index?.array.byteLength || 0);
+    for (const m of [].concat(o.material)) {
+      if (vus.has(m)) continue;
+      vus.add(m);
+      for (const t of [...Object.values(m), ...(m.userData.textures || [])]) texture(t);
+    }
+  };
+  J.scene.traverse(vois);
+  J.sceneLoin.traverse(vois);
+  for (const u of Object.values(J.uniformesBati || {})) texture(u.value);
+  const s = J.renderer.getDrawingBufferSize(new THREE.Vector2()),
+    ombre = J.soleil.shadow.mapSize.x ** 2 * 4 * (J.cascades || 0);
+  return n + s.x * s.y * (post.actif(J) ? 64 : 24) + ombre;
+}
+
+function descend(J, exces, processeur) {
+  if (D.echelle > 0.6 && !(processeur && D.portee > 0.5)) {
+    D.echelle = Math.max(0.58, D.echelle * (exces > 1.7 ? 0.75 : 0.87));
+    taille(J);
+  } else if (D.portee > 0.5) {
     D.portee = Math.max(0.45, D.portee * 0.8);
     portees(J);
-    return;
-  } else return;
-  taille(J);
+  }
+  D.gpu?.oublie();
 }
 function monte(J) {
   if (D.portee < 1) {
@@ -193,12 +299,14 @@ function plans(J, c) {
 
 export function rends(J, dt) {
   const { renderer: r, camera: c, cameraLoin: l } = J;
+  if (J.perdu) return;
   r.info.reset();
   adapte(J);
   enVol(J);
   plans(J, c);
   c.updateMatrixWorld();
-  ombres.maj(J);
+  plages.oeil(c.position);
+  exemplaires.maj(J, c, ombres.maj(J));
   l.position.copy(c.position);
   l.quaternion.copy(c.quaternion);
   if (l.fov !== c.fov || l.aspect !== c.aspect) {
@@ -208,6 +316,7 @@ export function rends(J, dt) {
   }
   l.updateMatrixWorld();
   cadreLointain(J, l);
+  D.gpu?.debut();
   const cible = post.debut(J);
   r.setRenderTarget(cible);
   r.clear();
@@ -216,9 +325,49 @@ export function rends(J, dt) {
   if (cible) cible.resolveDepthBuffer = true;
   r.render(J.scene, c);
   if (cible) post.fin(J, dt);
+  D.gpu?.fin();
   J.mesure.triangles = r.info.render.triangles;
   J.mesure.appels = r.info.render.calls;
   J.mesure.echelle = D.echelle;
   J.mesure.portee = D.portee;
   J.mesure.poids = D.poids;
+}
+
+/** Compile à l'avance les shaders d'un objet comme ils serviront : dans l'image interne quand il y a des finitions, droit à l'écran sinon (les deux donnent des shaders différents). */
+export function compile(J, objet, scene = J.scene) {
+  const r = J.renderer,
+    avant = r.getRenderTarget();
+  r.setRenderTarget(post.debut(J));
+  const p = r.compileAsync(objet, scene === J.sceneLoin ? J.cameraLoin : J.camera, scene);
+  r.setRenderTarget(avant);
+  return p;
+}
+
+/**
+ * Fin du chargement : shaders compilés, première image dessinée derrière l'écran d'attente, puis, hors essais, trois images chronométrées pour régler la finesse de départ.
+ */
+export async function chauffe(J, marque) {
+  const patience = ms => new Promise(f => setTimeout(f, ms));
+  await Promise.race([Promise.all([compile(J, J.scene), compile(J, J.sceneLoin, J.sceneLoin), post.compile(J)]), patience(12000)]);
+  marque('shaders compilés');
+  const gl = J.renderer.getContext(),
+    un = new Uint8Array(4),
+    image = () => {
+      const t = performance.now();
+      rends(J, 0);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, un);
+      return performance.now() - t;
+    };
+  image();
+  marque('première image');
+  if (J.prm.has('essai')) return;
+  await patience(0);
+  const L = [image(), image(), image(), image()].sort((a, b) => a - b),
+    but = J.qualite.niveau < 2 ? 1000 / 30 : 1000 / 50,
+    ms = L[1];
+  // départ prudent : la finesse qui devrait tenir, avec un peu de marge ; la suite remonte d'elle-même
+  D.echelle = Math.min(1, Math.max(0.58, Math.sqrt((but * 0.75) / ms)));
+  if (D.echelle > 0.93) D.echelle = 1;
+  else taille(J);
+  marque('essai de vitesse');
 }

@@ -1,0 +1,234 @@
+// Domaine Lointain et ciel : n'envoyer à la carte graphique que ce qui est dans le champ. Une tuile de 500 m compte jusqu'à 64 cases d'une soixantaine de mètres,
+// ses triangles sont rangés case par case (noyau/travailleur.js, ou `range` pour les maillages à indices) ; à chaque passe (vue, puis chaque carte d'ombre)
+// on ne dessine que les cases vues, en UN appel (WEBGL_multi_draw). Mêmes économies pour les objets répétés : voir exemplaires.js.
+import * as THREE from 'three';
+
+const MAX = 64;
+const plage = () => ({ n: 0, total: 0, debuts: new Int32Array(MAX), nombres: new Int32Array(MAX), octets: new Int32Array(MAX) });
+const E = { ombres: new Map(), oeil: new THREE.Vector3(), courant: null, J: null, ext: null };
+
+// ── ce qui porte ombre, et jusqu'où : [carte proche, carte lointaine], en m depuis la caméra (0 = jamais) ──
+const OMBRE = [
+  [/^(mobilier|objets)/, 90, 130],
+  [/^(piétons|trafic|voiture garée)/, 70, 0],
+  [/^plein/, 90, 260],
+];
+/** Au-delà de cette distance (m) une couche ne se voit plus : portée par niveau de qualité. */
+const PORTEE = { details: [110, 150, 240, 380], mobilier: [150, 210, 330, 460], trottoir: [260, 380, 700, 1100], marquage: [220, 320, 600, 900] };
+
+/** À appeler une fois le moteur créé : les appels de dessin d'une tuile découpée deviennent des appels à plusieurs plages. */
+export function init(J) {
+  E.J = J;
+  const gl = J.renderer.getContext(),
+    ext = (E.ext = gl.getExtension('WEBGL_multi_draw')),
+    tableaux = gl.drawArrays.bind(gl),
+    indices = gl.drawElements.bind(gl);
+  gl.drawArrays = (mode, debut, nombre) => {
+    const p = E.courant;
+    if (!p) return tableaux(mode, debut, nombre);
+    if (ext) return ext.multiDrawArraysWEBGL(mode, p.debuts, 0, p.nombres, 0, p.n);
+    for (let i = 0; i < p.n; i++) tableaux(mode, p.debuts[i], p.nombres[i]);
+  };
+  gl.drawElements = (mode, nombre, type, debut) => {
+    const p = E.courant;
+    if (!p) return indices(mode, nombre, type, debut);
+    const o = type === gl.UNSIGNED_INT ? 4 : 2;
+    for (let i = 0; i < p.n; i++) p.octets[i] = p.debuts[i] * o;
+    if (ext) return ext.multiDrawElementsWEBGL(mode, p.nombres, 0, type, p.octets, 0, p.n);
+    for (let i = 0; i < p.n; i++) indices(mode, p.nombres[i], type, p.octets[i]);
+  };
+}
+/** Déclare les cartes d'ombre : cadre de la caméra de lumière → rang de la cascade. */
+export const cascades = L => {
+  E.ombres.clear();
+  L.forEach((s, i) => E.ombres.set(s.shadow.getFrustum(0), i));
+};
+export const oeil = p => E.oeil.copy(p);
+export const rangOmbre = cadre => E.ombres.get(cadre);
+
+export const porteeOmbre = (nom, rang) => {
+  for (const [re, pres, loin] of OMBRE) if (re.test(nom)) return rang ? loin : pres;
+  return 1e9;
+};
+
+/** Boîte entièrement dehors (0), à cheval (1) ou dedans (2). Boîte en repère de la scène. */
+function situe(plans, x0, y0, z0, x1, y1, z1) {
+  let r = 2;
+  for (let i = 0; i < 6; i++) {
+    const p = plans[i],
+      n = p.normal,
+      a = n.x > 0,
+      b = n.y > 0,
+      c = n.z > 0;
+    if (n.x * (a ? x1 : x0) + n.y * (b ? y1 : y0) + n.z * (c ? z1 : z0) + p.constant < 0) return 0;
+    if (r === 2 && n.x * (a ? x0 : x1) + n.y * (b ? y0 : y1) + n.z * (c ? z0 : z1) + p.constant < 0) r = 1;
+  }
+  return r;
+}
+
+/** Choisit les cases vues par un cadre, et fond celles qui se suivent. Rend vrai s'il y en a. */
+function choisit(o, cadre) {
+  const C = o.userData.cases,
+    rang = E.ombres.get(cadre),
+    p = rang === undefined ? C.vue : C.ombre,
+    m = o.matrixWorld.elements,
+    ex = m[0],
+    ey = m[5],
+    ez = m[10],
+    tx = m[12],
+    ty = m[13],
+    tz = m[14],
+    B = C.boites,
+    n = C.debuts.length;
+  const loin = rang === undefined ? C.portee?.[E.J.qualite.niveau] || 1e9 : C.porteesOmbre[rang];
+  p.n = p.total = 0;
+  if (!loin) return false;
+  const l2 = loin * loin,
+    X = E.oeil.x,
+    Y = E.oeil.y,
+    Z = E.oeil.z;
+  let fin = -1;
+  for (let k = 0; k < n; k++) {
+    const q = k * 6,
+      x0 = tx + ex * B[q],
+      y0 = ty + ey * B[q + 1],
+      z0 = tz + ez * B[q + 2],
+      x1 = tx + ex * B[q + 3],
+      y1 = ty + ey * B[q + 4],
+      z1 = tz + ez * B[q + 5];
+    if (loin < 1e8) {
+      const dx = Math.max(x0 - X, 0, X - x1),
+        dy = Math.max(y0 - Y, 0, Y - y1),
+        dz = Math.max(z0 - Z, 0, Z - z1);
+      if (dx * dx + dy * dy + dz * dz > l2) continue;
+    }
+    if (!situe(cadre.planes, x0, y0, z0, x1, y1, z1)) continue;
+    const a = C.debuts[k],
+      b = C.fins[k];
+    if (a === fin) p.nombres[p.n - 1] += b - a;
+    else {
+      p.debuts[p.n] = a;
+      p.nombres[p.n++] = b - a;
+    }
+    fin = b;
+    p.total += b - a;
+  }
+  return p.n > 0;
+}
+
+const avant = (o, p, g) => {
+  E.courant = p;
+  g.drawRange.start = 0;
+  g.drawRange.count = p.total; // ce que three.js compte dans ses mesures
+};
+const apres = (o, g) => {
+  E.courant = null;
+  g.drawRange.count = Infinity;
+};
+const FONCTIONS = {
+  intersectsFrustum(cadre) {
+    return THREE.Mesh.prototype.intersectsFrustum.call(this, cadre) && choisit(this, cadre);
+  },
+  onBeforeRender(r, s, c, g) {
+    avant(this, this.userData.cases.vue, g);
+  },
+  onAfterRender(r, s, c, g) {
+    apres(this, g);
+  },
+  onBeforeShadow(r, o, c, sc, g) {
+    avant(this, this.userData.cases.ombre, g);
+  },
+  onAfterShadow(r, o, c, sc, g) {
+    apres(this, g);
+  },
+};
+
+/** Met un maillage au régime des cases. cases = { debuts, fins, boites }, boîtes dans le repère du maillage (6 nombres par case). */
+export function decoupe(o, cases) {
+  o.userData.cases = { ...cases, vue: plage(), ombre: plage(), portee: PORTEE[o.name], porteesOmbre: [porteeOmbre(o.name, 0), porteeOmbre(o.name, 1)] };
+  Object.assign(o, FONCTIONS);
+}
+
+export const CALQUE_LOIN = 5;
+/** Seuls les objets de ce calque passent dans la carte d'ombre lointaine : le décor des blocs, pas les véhicules ni les passants. */
+export const ombreLoin = o => {
+  if (o.castShadow && porteeOmbre(o.name, 1) > 0) o.layers.enable(CALQUE_LOIN);
+};
+
+/** Portée de l'ombre des petits objets entiers (sans cases) : à appeler sur un maillage qui porte ombre. */
+export function limiteOmbre(o) {
+  const L = [porteeOmbre(o.name, 0), porteeOmbre(o.name, 1)];
+  if (L[0] > 1e8 && L[1] > 1e8) return;
+  const base = o.intersectsFrustum;
+  o.intersectsFrustum = function (cadre) {
+    const rang = E.ombres.get(cadre);
+    if (rang !== undefined) {
+      if (!L[rang]) return false;
+      const s = this.geometry.boundingSphere,
+        m = this.matrixWorld.elements;
+      if (s && Math.hypot(m[12] + s.center.x - E.oeil.x, m[13] + s.center.y - E.oeil.y, m[14] + s.center.z - E.oeil.z) - s.radius > L[rang]) return false;
+    }
+    return base.call(this, cadre);
+  };
+}
+
+/**
+ * Range un maillage à indices par cases, sans figer le jeu : générateur, une étape = une à deux millisecondes. Pour les tuiles d'objets (mobilier, clôtures),
+ * dont les triangles arrivent dans le désordre.
+ */
+export function* range(o, cote = 31) {
+  const g = o.geometry,
+    I = g.index?.array,
+    P = g.attributes.position?.array;
+  if (!I || !P || g.isInstancedBufferGeometry || I.length < 1500 || g.groups.length || o.userData.cases) return;
+  if (!g.boundingBox) g.computeBoundingBox();
+  const b = g.boundingBox,
+    nx = Math.min(8, Math.max(1, Math.round((b.max.x - b.min.x) / cote))),
+    nz = Math.min(8, Math.max(1, Math.round((b.max.z - b.min.z) / cote)));
+  if (nx * nz < 2) return;
+  const nt = I.length / 3,
+    cas = new Uint8Array(nt),
+    nb = new Uint32Array(65),
+    B = new Float32Array(64 * 6),
+    kx = nx / (b.max.x - b.min.x + 1e-3),
+    kz = nz / (b.max.z - b.min.z + 1e-3);
+  for (let e = 0; e < B.length; e++) B[e] = e % 6 < 3 ? 1e9 : -1e9;
+  for (let t = 0; t < nt; t++) {
+    const a = I[t * 3] * 3,
+      i = ((P[a] - b.min.x) * kx) | 0,
+      j = ((P[a + 2] - b.min.z) * kz) | 0,
+      c = Math.min(63, rangZ(i, j));
+    cas[t] = c;
+    nb[c + 1]++;
+    for (let s = 0; s < 3; s++)
+      for (let k = 0, q = I[t * 3 + s] * 3; k < 3; k++) {
+        const v = P[q + k],
+          e = c * 6 + k;
+        if (v < B[e]) B[e] = v;
+        if (v > B[e + 3]) B[e + 3] = v;
+      }
+    if ((t & 16383) === 16383) yield;
+  }
+  yield;
+  for (let c = 0; c < 64; c++) nb[c + 1] += nb[c];
+  const va = nb.slice(0, 64),
+    R = new I.constructor(I.length);
+  for (let t = 0; t < nt; t++) {
+    const d = va[cas[t]]++ * 3;
+    R[d] = I[t * 3];
+    R[d + 1] = I[t * 3 + 1];
+    R[d + 2] = I[t * 3 + 2];
+  }
+  const debuts = [],
+    fins = [],
+    boites = [];
+  for (let c = 0; c < 64; c++)
+    if (nb[c + 1] > nb[c]) {
+      debuts.push(nb[c] * 3);
+      fins.push(nb[c + 1] * 3);
+      boites.push(...B.subarray(c * 6, c * 6 + 6));
+    }
+  g.setIndex(new THREE.BufferAttribute(R, 1));
+  decoupe(o, { debuts: Uint32Array.from(debuts), fins: Uint32Array.from(fins), boites: Float32Array.from(boites) });
+}
+const rangZ = (i, j) => (i & 1) | ((j & 1) << 1) | ((i & 2) << 1) | ((j & 2) << 2) | ((i & 4) << 2) | ((j & 4) << 3);

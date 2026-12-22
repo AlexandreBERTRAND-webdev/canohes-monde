@@ -1,18 +1,19 @@
 // Domaine Lointain et ciel : ombres du soleil en une ou deux cascades, stables (accrochées au quadrillage de la carte d'ombre) et cadrées devant la caméra.
 // La première lumière (J.soleil) éclaire ; la deuxième, d'intensité nulle, ne sert qu'à porter la carte d'ombre lointaine (voir brume.js).
 import * as THREE from 'three';
+import { CALQUE_LOIN, cascades } from './plages.js';
 
 // Par niveau de qualité : [demi-largeur en m, taille de la carte, rayon du flou en texels] de chaque cascade
 const CASCADES = [
   [],
   [[75, 2048, 1.1]],
   [
-    [42, 2048, 1.5],
-    [230, 2048, 1.1],
+    [40, 2048, 1.7],
+    [260, 2048, 1.1],
   ],
   [
-    [48, 4096, 2.2],
-    [330, 4096, 1.3],
+    [48, 4096, 2.4],
+    [420, 4096, 1.4],
   ],
 ];
 const RECUL = 900; // distance de la lumière au centre, en m : reliefs et tours compris
@@ -52,7 +53,10 @@ export function regle(J) {
     s.userData.base = c[0];
     s.userData.demi = 0;
     s.shadow.autoUpdate = false;
+    s.shadow.camera.userData.rang = i;
+    s.shadow.camera.layers.mask = i ? 1 << CALQUE_LOIN : 1; // la carte lointaine ne prend que le décor des blocs
   });
+  cascades(L.slice(0, plan.length));
   J.renderer.shadowMap.enabled = plan.length > 0;
   J.cascades = plan.length;
 }
@@ -63,9 +67,9 @@ function demiLargeur(base, h) {
   return base * 2 ** Math.ceil(Math.log2(k) - 0.01);
 }
 
-/** Recadre les cascades. À appeler à chaque image, avant le rendu. */
+/** Recadre les cascades. À appeler à chaque image, avant le rendu. Rend la lumière qui porte la carte proche. */
 export function maj(J) {
-  if (!J.cascades) return;
+  if (!J.cascades) return null;
   const S = J.joueur,
     F = J.monde.F,
     h = Math.max(0, S.hauteurSol || 0),
@@ -103,8 +107,10 @@ export function maj(J) {
     s.position.copy(centre).addScaledVector(d, RECUL);
     s.target.updateMatrixWorld();
     s.updateMatrixWorld();
+    o.updateMatrices(s);
     o.needsUpdate = true;
   }
+  return L[0];
 }
 
 /** Déplace le centre au multiple entier de texel le plus proche, compté depuis une origine fixe du monde (même quand l'origine flottante change). */

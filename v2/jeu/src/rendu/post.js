@@ -120,6 +120,19 @@ function prepare(J) {
   P.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 }
 
+/** Compile les passes de finition à l'avance. */
+export function compile(J) {
+  if (!P.quad) return null;
+  const L = [];
+  for (const m of Object.values(P.m)) {
+    P.quad.material = m;
+    J.renderer.setRenderTarget(m === P.m.net ? null : P.rt);
+    L.push(J.renderer.compileAsync(P.sc, P.cam));
+  }
+  J.renderer.setRenderTarget(null);
+  return Promise.all(L);
+}
+
 function libere() {
   for (const t of [P.rt, P.ao, P.ao2, ...P.halo])
     if (t) {
