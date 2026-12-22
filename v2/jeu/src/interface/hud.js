@@ -180,13 +180,24 @@ function majPilote() {
     H.pilote.dataset.a = animal;
     H.piloteIcone.innerHTML = dessin(animal);
   }
-  const nom = nomDe(A.destination),
-    etape = nom ? '' : nomDe(A.voiture?.P?.destination);
-  ecris(H.piloteNom, nom || 'Promenade');
-  ecris(
-    H.piloteReste,
-    nom && A.restant >= 0 ? 'encore ' + distance(A.restant) : etape && J.joueur.mode !== 'avion' ? 'vers ' + etape : 'pour regarder le pays',
-  );
+  ecris(H.piloteNom, nomDe(A.destination) || 'Promenade');
+  ecris(H.piloteReste, etatDuTrajet());
+}
+/** La petite ligne du pilote : ce qu'il attend, sinon la distance qui reste, sinon là où mène la promenade. */
+const ATTENTES = { feu: 'on attend au feu rouge', trafic: 'on laisse passer', chargement: 'je regarde la route' };
+function etatDuTrajet() {
+  const A = J.auto,
+    vol = J.joueur.mode === 'avion';
+  if (H.ralentit) return 'je ralentis, tu vas conduire';
+  if (!vol && ATTENTES[A.attente]) return ATTENTES[A.attente];
+  if (A.destination && A.restant >= 0) return 'encore ' + distance(A.restant);
+  const etape = !vol && nomDe(A.voiture?.P?.destination);
+  return etape ? 'vers ' + etape : 'pour regarder le pays';
+}
+/** Le pilote démarre, ralentit avant de rendre la main, ou s'arrête. */
+function changePilote({ actif, raison } = {}) {
+  H.ralentit = !!actif && raison === 'ralentit';
+  if (!actif && raison === 'joueur' && J.ui.enJeu) annonce('À toi de conduire !', { icone: 'volant', duree: 2600 });
 }
 
 // ── voiture perdue dans un champ ou bloquée ──
@@ -218,7 +229,7 @@ function majSecours(dt) {
 
 function changeMode() {
   const vers = J.joueur.mode === 'avion' ? 'voiture' : 'avion';
-  if (J.auto.actif) J.auto.arrete?.();
+  if (J.auto.actif) J.auto.arrete?.({ net: true });
   J.changeMode?.(vers);
 }
 function majMode() {
@@ -259,7 +270,7 @@ function majRue() {
   const S = J.joueur,
     q = S.mode === 'voiture' ? J.monde.routeEn(S.x, S.y, S.z, 6) : null,
     r = q && q.r;
-  H.v = r && r.v > 0 && r.n < 5 ? r.v : 0;
+  H.v = (J.auto.actif && S.mode === 'voiture' && J.auto.limite) || (r && r.v > 0 && r.n < 5 ? r.v : 0); // le pilote connaît la route qu'il suit
   if (H.limite.hidden === !!H.v) H.limite.hidden = !H.v;
   if (H.v) ecris(H.limite, String(H.v));
   const num = ((r && r.num) || '').replace(/^([A-Z]+)\s*/, '$1 ');
@@ -400,6 +411,7 @@ export function init(jeu) {
   construit();
   addEventListener('keydown', touche);
   J.bus.ecoute('mode', majMode);
+  J.bus.ecoute('auto', changePilote);
   J.bus.ecoute('arrivee', arrive);
 }
 /** Fin du trajet automatique (ou lieu atteint en avion : l'appareil tourne autour). */

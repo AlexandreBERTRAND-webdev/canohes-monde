@@ -110,12 +110,13 @@ const nomDe = d => (!d ? '' : typeof d === 'string' ? d : d.nom || '');
 let dernierMode = '',
   rendu = 0;
 function phrases() {
-  J.bus.ecoute('auto', ({ actif, destination } = {}) => {
-    if (!J.ui?.enJeu) return;
+  J.bus.ecoute('auto', ({ actif, destination, raison } = {}) => {
+    if (!J.ui?.enJeu || raison === 'ralentit') return;
     clearTimeout(rendu);
     if (!actif) {
       // l'arrêt précède de peu l'arrivée : on attend un instant pour savoir si le trajet est fini ou si le joueur reprend le volant
-      if (dernierMode) rendu = setTimeout(() => dit('À toi de conduire !', { priorite: 2, cle: 'main', silence: 8000 }), 400);
+      if (dernierMode && raison !== 'vehicule' && raison !== 'teleport')
+        rendu = setTimeout(() => dit('À toi de conduire !', { priorite: 2, cle: 'main', silence: 8000 }), 400);
       dernierMode = '';
       return;
     }

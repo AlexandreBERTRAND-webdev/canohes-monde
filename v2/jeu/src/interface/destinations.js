@@ -26,7 +26,7 @@ function enAuto(J, d, rapide) {
 /** Arrivée immédiate : rideau illustré pendant que le monde se charge autour du lieu. */
 export async function surPlace(J, d) {
   fermeTout(J);
-  if (J.auto.actif) J.auto.arrete?.();
+  if (J.auto.actif) J.auto.arrete?.({ net: true });
   const vol = J.joueur.mode === 'avion',
     dep = d.dep || [d.x, d.y, d.cap ?? J.joueur.cap];
   let [x, y, cap] = dep;
@@ -166,7 +166,9 @@ function panneauRecherche(J) {
       const i = cleRecherche(c.n)[0].toUpperCase();
       parLettre.set(i, [...(parLettre.get(i) || []), ligneCommune(c)]);
     }
-    return [...parLettre].map(([i, l]) => el('li', { class: 'groupe-lettre' }, el('span', { class: 'lettre', 'aria-hidden': 'true' }, i), el('ul', {}, l)));
+    return [...parLettre].map(([i, l]) =>
+      el('li', { class: 'groupe-lettre' }, el('span', { class: 'lettre', 'aria-hidden': 'true' }, i), el('ul', {}, l)),
+    );
   };
   const tape = () => {
     const q = cleRecherche(champ.value);
@@ -179,10 +181,7 @@ function panneauRecherche(J) {
     const parNom = D.lieux.filter(l => (' ' + cleRecherche(l.nom)).includes(' ' + q)),
       lieux = (parNom.length ? parNom : D.lieux.filter(l => (' ' + cleRecherche(l.enfant)).includes(' ' + q))).slice(0, 5),
       cs = communes.filter(c => (' ' + c.cle).includes(' ' + q)).slice(0, 8);
-    liste.replaceChildren(
-      ...lieux.map(l => ligne('ou', l.nom, 'À voir', () => fiche(J, l))),
-      ...cs.map(c => ligneCommune(c, 'Village ou ville')),
-    );
+    liste.replaceChildren(...lieux.map(l => ligne('ou', l.nom, 'À voir', () => fiche(J, l))), ...cs.map(c => ligneCommune(c, 'Village ou ville')));
   };
   const cherche = async () => {
     const q = champ.value.trim();
