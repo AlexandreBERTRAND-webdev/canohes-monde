@@ -4,6 +4,7 @@ Mesure, pour chaque bloc :
 - la régularité des profils : variation de pente par mètre, et secousse ressentie à la vitesse de la route ;
 - l'écart entre la hauteur donnée au jeu (meta.routes, dévers compris) et la chaussée dessinée, sur toute la largeur ;
 - le terrain qui perce la chaussée, ou qui laisse un vide au bord ;
+- la pente la plus forte du réseau roulable (les escaliers n'en font pas partie) ;
 - l'écart entre blocs voisins le long de leur bord commun (tracé, hauteur, relief).
 Sort en erreur (code 1) si un seuil est dépassé."""
 import gzip, json, os, struct, sys
@@ -143,6 +144,7 @@ def main():
         p = profils(b); s, pires, perces = surface(b)
         print(f"{n} profils : {dit(p)}\n{n} surface : {dit(s)}\n   pires écarts {pires.round(0).tolist()} ; terrain le plus haut {perces.round(0).tolist()}")
         if p["courbure_max"] > 0.03: rate.append(f"{n} courbure")
+        if p["pente_max"] > 0.40: rate.append(f"{n} pente")            # au-delà, la rue doit être un escalier (meta.escaliers), hors du réseau
         if s["ecart_p99"] > 0.05: rate.append(f"{n} écart surface")
         if s["perce_pct"] > 0.2: rate.append(f"{n} terrain")
     for n, a in B.items():
