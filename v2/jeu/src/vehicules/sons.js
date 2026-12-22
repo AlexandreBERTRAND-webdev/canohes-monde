@@ -24,6 +24,9 @@ export function init(J) {
       if (sortie) sortie.gain.value = v;
     },
     joue: n => joue(n),
+    get noeud() {
+      return sortie; // pour mesurer le niveau dans les essais
+    },
   };
   const demarre = () => {
     if (X) {
@@ -38,7 +41,9 @@ export function init(J) {
     }
   };
   for (const n of ['pointerdown', 'keydown', 'touchend']) addEventListener(n, demarre, { passive: true });
-  J.bus.ecoute('choc', ({ force }) => choc(borne(force / 9, 0.12, 0.8)));
+  J.bus.ecoute('choc', ({ force }) => {
+    if (J.options.son !== false) choc(borne(force / 9, 0.12, 0.8));
+  });
   document.addEventListener('visibilitychange', () => {
     if (X) document.hidden ? X.suspend() : X.resume();
   });
