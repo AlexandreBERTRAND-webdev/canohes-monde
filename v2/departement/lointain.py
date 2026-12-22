@@ -313,7 +313,8 @@ def code_relief(z, dz):
 
 
 def niveau(zone, z, rive, dz, pas_rive):
-    lisse = np.where(z > 1500, np.round(z / (2 * dz)) * 2 * dz, z)   # au-dessus de 1 500 m, le mètre suffit
+    q = np.where(z > 1000, 2.0, np.where(z > 300, 1.0, dz))        # le demi-mètre ne compte que dans la plaine
+    lisse = np.round(z / q) * q
     return dict(x0=zone["x0"], y0=zone["y0"], pas=zone["pas"], nx=z.shape[1], ny=z.shape[0], dz=dz, h=code_relief(np.maximum(lisse, 0), dz),
                 pas_rive=pas_rive, rive=np.clip(np.round(rive / pas_rive), -127, 127).astype(np.int8).ravel(), image=zone["image"])
 
@@ -335,8 +336,8 @@ def main():
     journal("relief", zp.shape, round(float(zp.max())), zl.shape, round(float(zl.max())))
     PRES["image"], LOIN["image"] = "lointain.webp", "lointain_loin.webp"
     im, ref = image_pres(dos, rp)
-    ecrit_image(im, os.path.join(sortie, PRES["image"]), 74)
-    ecrit_image(image_loin(dos, rl, ref), os.path.join(sortie, LOIN["image"]), 72)
+    ecrit_image(im, os.path.join(sortie, PRES["image"]), 85)
+    ecrit_image(image_loin(dos, rl, ref), os.path.join(sortie, LOIN["image"]), 80)
     ent = dict(v=2, sources="IGN RGE ALTI et BD ORTHO, Copernicus DEM GLO-30, Sentinel-2 cloudless 2016 par EOX (CC BY 4.0)",
                pres=niveau(PRES, zp, rp, 0.5, 10), loin=niveau(LOIN, zl, rl, 1.0, 50))
     f = os.path.join(sortie, "lointain.bin")

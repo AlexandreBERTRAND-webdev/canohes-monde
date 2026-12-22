@@ -1,15 +1,137 @@
-// Rendu : deux scènes (lointain puis proche), lumière, qualité. Version de départ ; domaine Lointain et ciel.
+// Domaine Lointain et ciel : moteur de rendu. Deux scènes dessinées l'une sur l'autre (lointain puis proche), ombres en cascades, qualité, résolution dynamique, mesures.
+// J.renderer, J.scene, J.sceneLoin, J.camera, J.cameraLoin, J.soleil, J.dirSoleil, J.mesure = { triangles, appels }, J.regleQualite(0..3).
 import * as THREE from 'three';
+import './brume.js';                                                       // à charger avant toute matière : remplace des morceaux de shader
+import * as ombres from './ombres.js';
+import * as post from './post.js';
+import { cadreLointain } from './lointain.js';
+
+// Réglages par niveau : 0 petite tablette, 1 tablette, 2 ordinateur, 3 ordinateur puissant
+const NIVEAUX = {
+  pixel: [1, 1.5, 1.75, 2],
+  rayon: [500, 700, 1100, 1500],
+  rayonLeger: [2500, 4000, 7000, 10000],
+};
+const D = { echelle: 1, portee: 1, liste: [], attente: 0, essai: 12, depuis: 0, taille: null };
+
 export function init(J) {
-  const canvas = document.getElementById('gl'), q = J.qualite;
-  const r = J.renderer = new THREE.WebGLRenderer({ canvas, antialias: q.niveau > 0, powerPreference: 'high-performance' });
-  r.setPixelRatio(q.pixel); r.shadowMap.enabled = q.ombres; r.shadowMap.type = THREE.PCFShadowMap; r.autoClear = false;
-  J.scene = new THREE.Scene(); J.sceneLoin = new THREE.Scene(); J.scene.fog = new THREE.Fog(0xcfe0ec, 1500, q.rayonLeger * 1.1 + 2000); J.sceneLoin.background = new THREE.Color(0x9cc4e4);
-  J.camera = new THREE.PerspectiveCamera(62, 1, 0.4, 16000); J.cameraLoin = new THREE.PerspectiveCamera(62, 1, 60, 200000);
-  J.scene.add(new THREE.HemisphereLight(0xdfeeff, 0xb9a98c, 1.6)); const s = J.soleil = new THREE.DirectionalLight(0xfff1dc, 2.6); J.dirSoleil = new THREE.Vector3(-0.35, 0.75, 0.55).normalize(); s.castShadow = q.ombres;
-  if (q.ombres) { s.shadow.mapSize.set(2048, 2048); Object.assign(s.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 1200 }); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.5; } J.scene.add(s, s.target);
-  const taille = () => { const w = innerWidth, h = innerHeight; r.setSize(w, h, false); for (const c of [J.camera, J.cameraLoin]) { c.aspect = w / h; c.fov = w < h ? 78 : 62; c.updateProjectionMatrix(); } }; addEventListener('resize', taille); taille();
+  const canvas = document.getElementById('gl'), q = J.qualite, r = (J.renderer = creeRendu(canvas, q));
+  r.autoClear = false;
+  r.info.autoReset = false;
+  r.toneMapping = THREE.CustomToneMapping;                                 // courbe définie dans brume.js
+  r.shadowMap.type = THREE.PCFShadowMap;
+  J.scene = new THREE.Scene();
+  J.sceneLoin = new THREE.Scene();
+  J.scene.fog = new THREE.Fog(0xcfe0ec, 1, 1e6);                           // sert à activer la brume (voir brume.js) et donne la couleur de l'horizon
+  J.sceneLoin.fog = new THREE.Fog(0xcfe0ec, 1, 1e6);
+  J.camera = new THREE.PerspectiveCamera(62, 1, 0.4, 16000);
+  J.cameraLoin = new THREE.PerspectiveCamera(62, 1, 60, 600000);
+  J.soleil = new THREE.DirectionalLight(0xffffff, 1);
+  J.dirSoleil = new THREE.Vector3(-0.35, 0.75, 0.55).normalize();
+  J.scene.add(J.soleil, J.soleil.target);
+  J.mesure = { triangles: 0, appels: 0, echelle: 1 };
+  J.regleQualite = n => regleQualite(J, n);
+  J.bus.ecoute('origine', ombres.invalide);
+  ombres.regle(J);
+  D.taille = () => taille(J);
+  addEventListener('resize', D.taille);
+  taille(J);
 }
-export function rends(J) { const { renderer: r, camera: c, cameraLoin: l, soleil: s } = J, p = J.monde.versScene(J.joueur.x, J.joueur.y, J.joueur.z);
-  const pas = 280 / 1024; p.x = Math.round(p.x / pas) * pas; p.z = Math.round(p.z / pas) * pas; s.target.position.copy(p); s.position.copy(p).addScaledVector(J.dirSoleil, 600);
-  l.position.copy(c.position); l.quaternion.copy(c.quaternion); l.fov = c.fov; l.updateProjectionMatrix(); r.clear(); r.render(J.sceneLoin, l); r.clearDepth(); r.render(J.scene, c); }
+
+/** Tampon de profondeur inversé quand la carte graphique le permet : pas de scintillement au loin. */
+function creeRendu(canvas, q) {
+  const opt = { canvas, antialias: q.niveau < 2, powerPreference: 'high-performance', stencil: false };
+  try { return new THREE.WebGLRenderer({ ...opt, reversedDepthBuffer: true }); } catch (e) { console.warn('rendu simple :', e.message); return new THREE.WebGLRenderer({ ...opt, antialias: false }); }
+}
+
+function taille(J) {
+  const w = innerWidth, h = innerHeight, r = J.renderer;
+  if (!w || !h) return;
+  r.setPixelRatio(J.qualite.pixel * (post.actif(J) ? 1 : D.echelle));      // avec post-traitement, seule l'image interne change de taille
+  r.setSize(w, h, false);
+  post.taille(J, D.echelle);
+  for (const c of [J.camera, J.cameraLoin]) { c.aspect = w / h; c.fov = w < h ? 78 : 62; c.updateProjectionMatrix(); }
+}
+
+/** Change le niveau de qualité en cours de jeu. */
+function regleQualite(J, n) {
+  n = Math.min(3, Math.max(0, Math.round(n)));
+  const q = J.qualite, change = q.niveau !== n;
+  q.niveau = n;
+  q.ombres = n > 0;
+  q.pixel = Math.min(devicePixelRatio || 1, NIVEAUX.pixel[n]);
+  D.echelle = D.portee = 1;
+  portees(J);
+  ombres.regle(J);
+  J.scene.traverse(o => {                                                  // blocs construits sans ombre au niveau 0
+    if (n && o.isMesh && ['murs', 'toits', 'ouvrage', 'mobilier', 'plein', 'chaussee', 'trottoir', 'relief', 'marquage'].includes(o.name)) { o.receiveShadow = true; if (!['chaussee', 'trottoir', 'relief', 'marquage'].includes(o.name)) o.castShadow = true; }
+  });
+  taille(J);
+  if (change) J.bus.emet('qualite', { niveau: n });
+}
+function portees(J) {
+  const q = J.qualite, n = q.niveau;
+  q.rayon = NIVEAUX.rayon[n] * Math.max(0.6, D.portee);
+  q.rayonLeger = NIVEAUX.rayonLeger[n] * D.portee;
+  q.echelleLoin = Math.max(0.5, D.portee);
+}
+
+/** Résolution dynamique : si l'image rame, on baisse la finesse, puis les distances ; on remonte prudemment, un palier à la fois. */
+function adapte(J) {
+  const dt = J.dtReel;
+  if (J.prm.has('essai') && !J.prm.has('dyn')) return;                     // captures : qualité fixe
+  if (!dt || dt > 0.3 || document.hidden || J.pause) { D.liste.length = 0; return; }
+  D.liste.push(dt);
+  if (D.liste.length < 45) return;
+  const L = D.liste.sort((a, b) => a - b), med = L[L.length >> 1], but = J.qualite.niveau < 2 ? 1 / 30 : 1 / 50, duree = L.reduce((a, b) => a + b, 0);
+  D.liste = [];
+  D.depuis += duree;
+  if (med > but * 1.2) {
+    if (D.depuis < 25) D.essai = Math.min(180, D.essai * 2);               // la remontée était de trop : on attendra plus longtemps avant de réessayer
+    descend(J, med / but);
+    D.depuis = 0;
+  } else if (med < but * 1.05 && D.depuis > D.essai) { if (monte(J)) D.depuis = 0; }
+}
+function descend(J, exces) {
+  if (D.echelle > 0.6) D.echelle = Math.max(0.58, D.echelle * (exces > 1.7 ? 0.75 : 0.87));
+  else if (D.portee > 0.5) { D.portee = Math.max(0.45, D.portee * 0.8); portees(J); return; }
+  else return;
+  taille(J);
+}
+function monte(J) {
+  if (D.portee < 1) { D.portee = Math.min(1, D.portee / 0.8); portees(J); return true; }
+  if (D.echelle < 1) { D.echelle = Math.min(1, D.echelle / 0.87); taille(J); return true; }
+  return false;
+}
+
+/** Plan proche : 40 cm au sol, plus loin en vol (rien n'est jamais si près), pour garder de la précision au loin. */
+function plans(J, c) {
+  const S = J.joueur, interieur = J.vue && /interieur|cockpit|capot/.test(J.vue.nom);
+  const pres = interieur ? 0.12 : S.mode === 'avion' && S.hauteurSol > 30 ? 1.5 : 0.4;
+  if (c.near !== pres) { c.near = pres; c.updateProjectionMatrix(); }
+}
+
+export function rends(J, dt) {
+  const { renderer: r, camera: c, cameraLoin: l } = J;
+  r.info.reset();
+  adapte(J);
+  plans(J, c);
+  c.updateMatrixWorld();
+  ombres.maj(J);
+  l.position.copy(c.position); l.quaternion.copy(c.quaternion);
+  if (l.fov !== c.fov || l.aspect !== c.aspect) { l.fov = c.fov; l.aspect = c.aspect; l.updateProjectionMatrix(); }
+  l.updateMatrixWorld();
+  cadreLointain(J, l);
+  const cible = post.debut(J);
+  r.setRenderTarget(cible);
+  r.clear();
+  r.render(J.sceneLoin, l);
+  r.clearDepth();
+  if (cible) cible.resolveDepthBuffer = true;
+  r.render(J.scene, c);
+  if (cible) post.fin(J, dt);
+  J.mesure.triangles = r.info.render.triangles;
+  J.mesure.appels = r.info.render.calls;
+  J.mesure.echelle = D.echelle;
+  J.mesure.portee = D.portee;
+}

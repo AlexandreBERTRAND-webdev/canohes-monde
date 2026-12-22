@@ -1,0 +1,95 @@
+// Domaine Lointain et ciel : cumulus qui dérivent avec le vent. Une carte par nuage, mais six éclairages précalculés (voir outils/nuages.py) :
+// le relief du nuage suit le soleil. Un seul appel de dessin par scène. Les nuages proches sont dans la scène proche (devant la terre vue d'avion), les autres au loin.
+import * as THREE from 'three';
+import { GLSL_BRUME, brume } from './brume.js';
+
+const NB = [0, 14, 30, 42], COTE = 64000, RATIO = 176 / 320, VENT = [9, -3.5];      // m/s, vent de nord-ouest
+const N = { geo: null, U: null, liste: [], meshes: [], suivant: 0 };
+
+const VS = /* glsl */ `
+attribute vec4 lieu; attribute vec4 forme;                                          // position et taille ; case de la planche, miroir, opacité
+uniform float uLimite; varying vec2 vUv2; varying vec4 vForme; varying vec3 vVers, vR, vH, vM;
+void main() {
+  vec3 vers = cameraPosition - lieu.xyz; float d = length(vers); vers /= d;
+  bool proche = d < uLimite;
+  #ifdef PROCHE
+    bool garde = proche;
+  #else
+    bool garde = !proche;
+  #endif
+  vec3 r = normalize(cross(vec3(0., 1., 0.), vers)), h = normalize(mix(vec3(0., 1., 0.), cross(vers, r), .65));
+  vec3 p = lieu.xyz + (r * position.x + h * (position.y + .15)) * vec3(lieu.w) * (garde ? 1. : 0.);
+  // de très près le nuage s'efface en nappe ; à la verticale il n'a pas de vue juste, on l'efface aussi
+  vForme = vec4(forme.xyz, forme.w * smoothstep(350., 1500., d) * (1. - smoothstep(.72, .93, abs(vers.y))));
+  vUv2 = uv; vVers = vers; vR = r * (forme.z > .5 ? -1. : 1.); vH = h; vM = p - cameraPosition;
+  gl_Position = garde && vForme.w > .003 ? projectionMatrix * viewMatrix * vec4(p, 1.) : vec4(2., 2., 2., 1.);
+}`;
+const FS = /* glsl */ `
+uniform sampler2D tNuages; uniform vec3 uLum, uCoul, uHaut, uBas; varying vec2 vUv2; varying vec4 vForme; varying vec3 vVers, vR, vH, vM;
+${GLSL_BRUME}
+vec3 bande(float b) { vec2 q = vec2(vForme.z > .5 ? 1. - vUv2.x : vUv2.x, vUv2.y); return texture2D(tNuages, vec2((vForme.x + q.x) / 3., 1. - (b + (vForme.y + 1. - q.y) * .5) / 3.)).rgb; }
+void main() {
+  float a = bande(2.).r * vForme.w; if (a < .004) discard;
+  vec3 A = bande(0.), B = bande(1.), l = vec3(dot(uLum, vR), dot(uLum, vH), dot(uLum, vVers)), k = l * l;
+  float dir = k.x * (l.x > 0. ? A.r : A.g) + k.y * (l.y > 0. ? A.b : B.r) + k.z * (l.z > 0. ? B.b : B.g);
+  float face = max(-l.z, 0.); dir *= 1. + 1.6 * pow(face, 10.) * (1. - a);
+  float moyen = (A.r + A.g + B.g + B.b) * .25;
+  vec3 c = uCoul * dir * .52 + uHaut * (A.b * .34 + moyen * .16) + uBas * B.r * .30;
+  vec3 T, v = brumeVoile(vM, cameraPosition.y, T); c = c * T + v;
+  gl_FragColor = vec4(c, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+const lit = url => new Promise((oui, non) => new THREE.TextureLoader().load(url, oui, undefined, non));
+
+export async function init(J) {
+  let t;
+  try { t = await lit('ciel/cumulus.webp'); } catch { console.warn('nuages absents'); return; }
+  t.anisotropy = 2;
+  const geo = (N.geo = new THREE.InstancedBufferGeometry()), base = new THREE.PlaneGeometry(1, RATIO), max = NB[3];
+  geo.index = base.index; geo.setAttribute('position', base.getAttribute('position')); geo.setAttribute('uv', base.getAttribute('uv'));
+  geo.setAttribute('lieu', new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('forme', new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage));
+  const c = () => ({ value: new THREE.Color() });
+  N.U = { tNuages: { value: t }, uLum: { value: new THREE.Vector3(0, 1, 0) }, uCoul: c(), uHaut: c(), uBas: c(), uLimite: { value: 4000 }, uBrume: { value: brume } };
+  for (const [scene, proche] of [[J.sceneLoin, false], [J.scene, true]]) {
+    const m = new THREE.ShaderMaterial({ uniforms: N.U, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, fog: false, defines: proche ? { PROCHE: '' } : {} });
+    m.userData.partage = true;
+    const o = new THREE.Mesh(geo, m);
+    o.name = 'nuages'; o.frustumCulled = false; o.renderOrder = 60;
+    scene.add(o); N.meshes.push(o);
+  }
+  let g = 5; const al = () => (g = (g * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < max; i++) {
+    const grand = al() ** 1.7;
+    N.liste.push({ x: al() * COTE, y: al() * COTE, z: 1500 + al() * 500 + grand * 250, l: 1100 + grand * 3000, i: Math.floor(al() * 6), miroir: al() > 0.5 ? 1 : 0, o: 0.72 + al() * 0.28 });
+  }
+  N.ordre = N.liste.map((_, i) => i);
+}
+
+export function lumiere(J, q) {
+  if (!N.U) return;
+  N.U.uLum.value.copy(q.direction); N.U.uCoul.value.copy(q.soleil); N.U.uHaut.value.copy(q.haut); N.U.uBas.value.copy(q.bas);
+}
+
+const tourne = (v, c) => ((v - c + COTE / 2) % COTE + COTE) % COTE - COTE / 2;       // le champ de nuages suit le joueur en se répétant
+
+export function maj(J, dt, t) {
+  if (!N.U) return;
+  const n = J.options.tramontane ? Math.round(NB[J.qualite.niveau] * 0.25) : NB[J.qualite.niveau];
+  for (const o of N.meshes) o.visible = n > 0;
+  if (!n) return;
+  const S = J.joueur, F = J.monde.F, P = N.geo.getAttribute('lieu'), Q = N.geo.getAttribute('forme'), k = t / 1000;
+  N.U.uLimite.value = Math.max(1500, J.qualite.rayonLeger - 800);
+  const lieux = N.liste.slice(0, n).map(c => {
+    const x = tourne(c.x + VENT[0] * k, S.x), y = tourne(c.y + VENT[1] * k, S.y);
+    return { c, x: x + S.x - F.x, y: y + S.y - F.y, d: Math.hypot(x, y), bord: Math.min(1, (COTE / 2 - Math.max(Math.abs(x), Math.abs(y))) / 5000) };
+  }).sort((a, b) => b.d - a.d);                                                        // du plus loin au plus près
+  lieux.forEach((q, i) => {
+    P.setXYZW(i, q.x, q.c.z, -q.y, q.c.l);
+    Q.setXYZW(i, q.c.i % 3, Math.floor(q.c.i / 3), q.c.miroir, q.c.o * q.bord);
+  });
+  N.geo.instanceCount = n;
+  P.needsUpdate = Q.needsUpdate = true;
+}
