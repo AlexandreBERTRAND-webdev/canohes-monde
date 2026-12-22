@@ -2,6 +2,7 @@
 // Les lignes longues sont dessinées ici à partir du code de marquage porté par chaque triangle (v2/generateur/routes_marquage.py) :
 // elles restent nettes de près, ne scintillent pas de loin et ne coûtent aucun triangle.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const NB_MATIERES = 8;                                             // couches de textures/routes.jpg, voir MATIERE
 const MATIERE = `
@@ -234,6 +235,45 @@ const CORPS_RAIL = `
   else if (k < 1.5) { teinte = vec3(.66, .66, .68); metal = .85; rugosite = .28; }                                                                                           // table de roulement polie
   else teinte = vec3(.36, .26, .20);                                                                                                        // rail rouillé`;
 
+// ── gares de péage : pièces de public/ouvrages/peage.glb (outils/blender/peage.py), réunies en un seul maillage par gare ──
+const PAS_AUVENT = 5.6, PROF_AUVENT = 13, H_AUVENT = 5.5, PRES_PEAGE = 220;
+let pieces = null;
+const chargePeage = () => pieces ||= new GLTFLoader().loadAsync('ouvrages/peage.glb').then(g => { const P = {};
+  g.scene.traverse(o => { if (o.isMesh) P[o.name] = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; }); return P; }).catch(e => { console.warn('péage', e.message); pieces = null; return null; });
+
+/** Liste [pièce, x (sens T), y (à gauche), z, demi-tour, échelle x, échelle y] d'une gare : L de large, nb voies, sens de chaque voie. */
+function planPeage([, , , L, , nb, prof, sens]) {
+  const pas = L / nb, l = [], y = i => i * pas - L / 2;
+  for (let i = 0; i <= nb; i++) { l.push(['ilot', 0, y(i), 0, 0]); if (i % 2 === 0 || i === nb) l.push(['poteau', 0, y(i), 0, 0]); }
+  for (let i = 0; i < nb; i++) { const s = sens[i] || 1, m = y(i + .5), g = s > 0 ? y(i + 1) : y(i), r = s < 0 ? 1 : 0;      // g : îlot à gauche du conducteur
+    l.push(['auvent', 0, m, H_AUVENT, 0, prof / PROF_AUVENT, pas / PAS_AUVENT], ['signal', -s * (prof / 2 - .4), m, H_AUVENT, r]);
+    l.push(['borne', -s * 2.1, g - s * .38, 0, r], ['barriere', s * 4.4, g - s * .45, 0, r]);
+    if (i % 3 === 1) l.push(['cabine', s * .9, g, 0, r]); }
+  return l;
+}
+
+/** Réunit les pièces dans une géométrie posée dans le repère du bloc. */
+function maillePeage(P, pg, suffixe) {
+  const l = planPeage(pg).map(q => [P[q[0] + suffixe] || P[q[0]], ...q.slice(1)]).filter(q => q[0]), n = l.reduce((s, q) => s + q[0].attributes.position.count, 0);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), sty = new Float32Array(n), m = new THREE.Matrix4(), base = new THREE.Matrix4(), v = new THREE.Vector3(), R = new THREE.Matrix3(); let k = 0;
+  base.makeRotationY(pg[2]).setPosition(pg[0], pg[4], -pg[1]);
+  for (const [g, x, y, z, demi, ex = 1, ey = 1] of l) { const a = g.attributes, c = a.color, st = a._sty;
+    m.makeRotationY(demi ? Math.PI : 0).scale(v.set(ex, 1, ey)).setPosition(x, z, -y).premultiply(base); R.getNormalMatrix(m);
+    for (let i = 0; i < a.position.count; i++, k++) { v.fromBufferAttribute(a.position, i).applyMatrix4(m).toArray(pos, k * 3); v.fromBufferAttribute(a.normal, i).applyMatrix3(R).normalize().toArray(nor, k * 3);
+      col[k * 3] = c.getX(i); col[k * 3 + 1] = c.getY(i); col[k * 3 + 2] = c.getZ(i); sty[k] = st.getX(i); } }
+  const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  G.setAttribute('color', new THREE.BufferAttribute(col, 3)); G.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); G.setAttribute('sty', new THREE.BufferAttribute(sty, 1)); return G;
+}
+
+/** Pose les gares du bloc quand les pièces sont lues : version détaillée de près, version légère au loin. */
+function* posePeages(J, b, mat) {
+  chargePeage().then(P => { if (!P || b.mort) return;
+    for (const pg of b.meta.peages) { const g = { x: b.x0 + pg[0], y: b.y0 + pg[1] };
+      for (const [cle, suffixe] of [['pres', ''], ['loin', '_loin']]) { const o = g[cle] = new THREE.Mesh(maillePeage(P, pg, suffixe), mat);
+        o.name = 'peage'; o.castShadow = J.qualite.ombres && !suffixe; o.receiveShadow = J.qualite.ombres; o.matrixAutoUpdate = false; o.updateMatrix(); b.groupe.add(o); }
+      g.loin.visible = false; (b.gares ||= []).push(g); } });
+}
+
 export async function init(J) {
   const [fx, fy] = J.monde.deScene({ x: 0, y: 0, z: 0 }); recale({ x: fx, y: fy }); J.bus.ecoute('origine', recale);
   const tex = await chargeMatieres(J), couche = (nom, o) => J.monde.couche(nom, o);
@@ -242,14 +282,16 @@ export async function init(J) {
   couche('chaussee', { materiau: fait(J, 'chaussee', tex, { corps: CORPS_CHAUSSEE, fonctions: LIGNES, plat: true, options: decale(1) }), ombre: false, recoit: true, ordre: 1 });
   couche('marquage', { materiau: fait(J, 'marquage', tex, { corps: CORPS_MARQUAGE, fonctions: LIGNES, plat: true, options: { ...decale(3), depthWrite: false } }), ombre: false, recoit: true, ordre: 2 });
   const matieres = fait(J, 'matieres', tex, { corps: CORPS_MATIERES, fonctions: LIGNES + SOLS_PIETONS, options: { side: THREE.DoubleSide } });
+  const lisse = fait(J, 'lisse', tex, { corps: CORPS_MATIERES, fonctions: LIGNES + SOLS_PIETONS, options: { flatShading: false } });       // modèles arrondis (péage)
   couche('trottoir', { materiau: matieres, ombre: false, recoit: true, ordre: 1 });
   couche('bordure', { materiau: matieres, ombre: false, recoit: true, ordre: 1 });       // petites faces : bordures, raccords, cachées au loin
   couche('ouvrage', { materiau: matieres, ombre: true, recoit: true, ordre: 0 });
+  J.monde.surBloc(function* (b) { if (b.meta.peages && b.meta.peages.length) yield* posePeages(J, b, lisse); });
   couche('rail', { materiau: fait(J, 'rail', tex, { corps: CORPS_RAIL, fonctions: LIGNES, options: decale(1) }), ombre: false, recoit: true, ordre: 1 });
 }
 
-// Portée d'affichage par couche, en m : au-delà, trottoirs et peinture font moins d'un pixel. [tablette, bureau]
-const PORTEE = { bordure: [160, 380], trottoir: [600, 1400], marquage: [450, 1000], rail: [1200, 2600] };
+// Portée d'affichage par couche, en m, comptée du bord de la tuile : au-delà, ces pièces font moins d'un pixel. [tablette, bureau]
+const PORTEE = { bordure: [110, 300], trottoir: [600, 1300], marquage: [400, 900], rail: [1200, 2600] };
 let tour = 0;
 
 /** Reflets du ciel dès que le domaine Lointain et ciel fournit J.envCiel (sinon scene.environment suffit), et portée des petites pièces. */
@@ -258,6 +300,7 @@ export function maj(J) {
   if (tour++ % 20) return;
   const S = J.joueur, h = S.hauteurSol || 0, k = J.qualite.tactile ? 0 : 1;
   for (const b of J.monde.blocs.values()) { if (!b.pret) continue;
-    if (!b.petites) b.petites = b.groupe.children.filter(o => PORTEE[o.name]).map(o => ({ o, x: b.x0 + o.position.x + o.scale.x / 2, y: b.y0 - o.position.z - o.scale.z / 2, r: Math.hypot(o.scale.x, o.scale.z) / 2, d: PORTEE[o.name][k] }));
-    for (const q of b.petites) q.o.visible = Math.hypot(q.x - S.x, q.y - S.y, h) - q.r < q.d; }
+    if (!b.petites) b.petites = b.groupe.children.filter(o => PORTEE[o.name]).map(o => ({ o, x: b.x0 + o.position.x + o.scale.x / 2, y: b.y0 - o.position.z - o.scale.z / 2, rx: Math.abs(o.scale.x) / 2, ry: Math.abs(o.scale.z) / 2, d: PORTEE[o.name][k] }));
+    for (const q of b.petites) q.o.visible = Math.hypot(Math.max(0, Math.abs(q.x - S.x) - q.rx), Math.max(0, Math.abs(q.y - S.y) - q.ry), h) < q.d;
+    for (const g of b.gares || []) { const loin = Math.hypot(g.x - S.x, g.y - S.y, h) > PRES_PEAGE; g.pres.visible = !loin; g.loin.visible = loin; } }
 }

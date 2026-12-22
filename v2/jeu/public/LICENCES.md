@@ -8,6 +8,7 @@
 ## Routes
 - `textures/routes.jpg` : huit matières assemblées et recolorées à partir de textures Poly Haven (https://polyhaven.com), licence CC0 :
   asphalt_04, gravel_floor_02, old_stone_wall, leafy_grass, rocky_trail, brushed_concrete_2, stone_wall, concrete_pavement.
+- `ouvrages/peage.glb` : gare de péage modelée par le projet dans Blender (v2/jeu/outils/blender/peage.py), aucun maillage extérieur, aucune marque.
 ## Lointain et ciel
 - `ciel/cumulus.webp` : nuages calculés par le projet (v2/jeu/outils/nuages.py), aucune image extérieure. Ciel, lune, étoiles : dessinés par le code.
 - `donnees/lointain.bin` (relief) : RGE ALTI de l'IGN (licence ouverte Etalab 2.0) dans le département ; ailleurs Copernicus DEM GLO-30 :
