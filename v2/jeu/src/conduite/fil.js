@@ -46,7 +46,7 @@ function axe(R, arcs, s0, s1) {
   return { X, Y, K };
 }
 
-// Construit le fil. o : { s0, s1 (positions sur la première et la dernière arête, depuis A), gare (se ranger à droite à la fin), rapide (calcule aussi la vitesse accélérée), facteur, wmax }
+// Construit le fil. o : { s0, s1 (positions sur la première et la dernière arête, depuis A), gare (se ranger à droite à la fin), rapide (calcule aussi la vitesse accélérée), facteur, wmax, voie (autre décalage : piétons) }
 export function construitFil(R, arcs, o) {
   const ax = axe(R, arcs, o.s0, o.s1), m = ax.X.length; if (m < 3) return null;
   const n = m + 2 * MARGE, x = new Float64Array(n), y = new Float64Array(n), rang = new Uint32Array(n);
@@ -56,7 +56,7 @@ export function construitFil(R, arcs, o) {
 
   // angle parcouru autour de chaque point, puis force du lissage : large sur les grandes routes droites, court dans les virages serrés
   const vir = new Float64Array(n + 1); for (let i = 1; i < n - 1; i++) vir[i + 1] = vir[i] + tour(Math.atan2(y[i + 1] - y[i], x[i + 1] - x[i]) - Math.atan2(y[i] - y[i - 1], x[i] - x[i - 1])); vir[n] = vir[n - 1];
-  const voies = arcs.map(a => voie(R, a)), base = arcs.map(a => { const e = a >> 1; return R.nat[e] === 4 ? 3.2 : R.lim[e] >= 110 ? 20 : R.nat[e] === 2 || R.nat[e] === 1 ? 14 : R.lim[e] >= 70 ? 8.5 : 6; });
+  const voies = arcs.map(a => (o.voie ? o.voie(R, a) : voie(R, a))), base = arcs.map(a => { const e = a >> 1; return R.nat[e] === 4 ? 3.2 : R.lim[e] >= 110 ? 20 : R.nat[e] === 2 || R.nat[e] === 1 ? 14 : R.lim[e] >= 70 ? 8.5 : 6; });
   const sig = new Float64Array(n), W = 8;
   for (let i = 0; i < n; i++) { const t = vir[Math.min(n, i + W)] - vir[Math.max(0, i - W)], a = Math.abs(t), court = t < 0 ? 4.6 : 4.4, b = base[rang[i]]; sig[i] = a < 0.2 ? b : Math.min(b, a > 1.1 ? court : 8 + (court - 8) * (a - 0.2) / 0.9); }
   for (let i = 1; i < n; i++) sig[i] = Math.min(sig[i], sig[i - 1] + 0.25 * DS); for (let i = n - 2; i >= 0; i--) sig[i] = Math.min(sig[i], sig[i + 1] + 0.25 * DS);
@@ -78,11 +78,22 @@ function pasConstant(x, y, k) {
   for (let i = 0; i < x.length - 1; i++) { const dx = x[i + 1] - x[i], dy = y[i + 1] - y[i], l = Math.hypot(dx, dy); let u = DS - reste; while (u <= l) { T.x.push(x[i] + dx * u / l); T.y.push(y[i] + dy * u / l); T.k.push(k[i + 1]); u += DS; } reste = l - (u - DS); }
   return T;
 }
+// Desserre les virages trop courts (rayon sous 5,5 m) : quelques passes de lissage, seulement là où il faut
+function desserre(x, y) {
+  const n = x.length, KMAX = 0.18;
+  for (let p = 0; p < 40; p++) {
+    let encore = false; const m = new Uint8Array(n);
+    for (let i = 2; i < n - 2; i++) { const a = Math.atan2(y[i] - y[i - 2], x[i] - x[i - 2]), b = Math.atan2(y[i + 2] - y[i], x[i + 2] - x[i]); if (Math.abs(tour(b - a)) > KMAX * 2 * DS) { encore = true; for (let j = Math.max(1, i - 3); j <= Math.min(n - 2, i + 3); j++) m[j] = 1; } }
+    if (!encore) return; const X = x.slice(), Y = y.slice(); for (let i = 1; i < n - 1; i++) if (m[i]) { x[i] = (X[i - 1] + 2 * X[i] + X[i + 1]) / 4; y[i] = (Y[i - 1] + 2 * Y[i] + Y[i + 1]) / 4; }
+  }
+}
 // Cap, courbure et vitesses d'une trajectoire
 function acheve(R, T, arcs, o) {
-  const N = T.x.length, F = { n: N, x: Float64Array.from(T.x), y: Float64Array.from(T.y), rang: Uint32Array.from(T.k), arcs, s0: o.s0, s1: o.s1, longueur: (N - 1) * DS, cap: new Float32Array(N), k: null, v: null, vr: null, arrets: [] };
+  desserre(T.x, T.y);
+  const N = T.x.length, F = { n: N, x: Float64Array.from(T.x), y: Float64Array.from(T.y), rang: Uint32Array.from(T.k), arcs, s0: o.s0, s1: o.s1, longueur: (N - 1) * DS, cap: new Float32Array(N), k: null, v: null, vr: null, arrets: [], cede: [] };
   for (let i = 0; i < N; i++) { const a = Math.max(0, i - 1), b = Math.min(N - 1, i + 1); F.cap[i] = Math.atan2(F.y[b] - F.y[a], F.x[b] - F.x[a]); }
   const k = new Float32Array(N); for (let i = 0; i < N; i++) { const a = Math.max(0, i - 1), b = Math.min(N - 1, i + 1); k[i] = tour(F.cap[b] - F.cap[a]) / ((b - a) * DS); } F.k = adoucit(k, 1);
+  F.u = new Float64Array(N); F.iu = new Float64Array(N); F.u[0] = F.cap[0]; for (let i = 1; i < N; i++) { F.u[i] = F.u[i - 1] + tour(F.cap[i] - F.cap[i - 1]); F.iu[i] = F.iu[i - 1] + (F.u[i] + F.u[i - 1]) * DS / 2; }   // cap déroulé et son intégrale
   vitesses(R, F, o); return F;
 }
 // Remplace le début du fil par un chemin lisse depuis la pose { x, y, cap } : rejoint la voie devant soi, fait demi-tour s'il le faut
@@ -106,8 +117,8 @@ function vitesses(R, F, o) {
 // Vitesse accélérée : 3 à 6 fois la normale, sans mal au coeur. Ce qui gêne, c'est la rotation de l'image : on borne la rotation de la caméra
 // (cap moyen sur une seconde de route, ce que voit la caméra lissée) et celle de la voiture. On ralentit dans les villages pour les voir.
 function accelere(R, F, o, va, limite) {
-  const N = F.n, f = o.facteur || 6, camera = o.wmax || 0.7, caisse = 1.5, r = new Float32Array(N), village = new Float32Array(N), T = new Float64Array(N);
-  for (let i = 0; i < N; i++) { { const e = F.arcs[F.rang[i]] >> 1; village[i] = (R.drap[e] & 1) && R.lim[e] <= 50 ? 1 : 0; } if (i) T[i] = T[i - 1] + tour(F.cap[i] - F.cap[i - 1]); } const ville = adoucit(village, 40), k3 = adoucit(F.k.map(Math.abs), 3);
+  const N = F.n, f = o.facteur || 6, camera = o.wmax || 0.7, caisse = 1.5, r = new Float32Array(N), village = new Float32Array(N), T = F.u;
+  for (let i = 0; i < N; i++) { { const e = F.arcs[F.rang[i]] >> 1; village[i] = (R.drap[e] & 1) && R.lim[e] <= 50 ? 1 : 0; } } const ville = adoucit(village, 40), k3 = adoucit(F.k.map(Math.abs), 5);
   for (let i = 0; i < N; i++) {
     const fm = R.nat[F.arcs[F.rang[i]] >> 1] === 4 ? 1.7 : f + (Math.min(f, 3) - f) * Math.min(1, ville[i] * 1.6), haut = Math.min(va[F.rang[i]] * fm, o.vmaxRapide || 130, caisse / Math.max(1e-5, k3[i])); let v = haut;
     for (let q = 0; q < 4; q++) { const w = Math.max(2, Math.min(60, Math.round(v * 0.55 / DS))), a = Math.max(0, i - w), b = Math.min(N - 1, i + w), k = Math.abs(T[b] - T[a]) / ((b - a) * DS); v = (v + Math.min(haut, camera / Math.max(1e-5, k))) / 2; }
@@ -131,10 +142,10 @@ function carrefours(R, F, v) {
   const croise = []; let vu = 0;
   for (const [i, k] of change) {
     for (let q = vu + 1; q <= k; q++) { const a = arcs[q - 1], b = arcs[q], noeud = a & 1 ? R.A[a >> 1] : R.B[a >> 1]; if (R.degre[noeud] < 3) continue; croise.push(i);
-      if (R.nat[b >> 1] === 4 && R.nat[a >> 1] !== 4) { borne(Math.max(0, i - 3), 5, 2); continue; }
+      if (R.nat[b >> 1] === 4 && R.nat[a >> 1] !== 4) { borne(Math.max(0, i - 3), 5, 2); F.cede.push({ s: Math.max(0, i * DS - 5), x: R.X[noeud], y: R.Y[noeud], rond: true }); continue; }
       if (R.nat[a >> 1] === 4 || R.nat[b >> 1] >= 2 && R.nat[b >> 1] !== 5) continue;
       let autre = 9, egal = false; for (let s = R.S0[noeud]; s < R.S0[noeud + 1]; s++) { const e = R.S[s] >> 1; if (e === a >> 1 || e === b >> 1 || R.nat[e] === 5) continue; if (R.imp[e] < autre) autre = R.imp[e]; if (R.imp[e] === R.imp[a >> 1]) egal = true; }
-      if (autre < R.imp[a >> 1]) borne(Math.max(0, i - 3), 3.6, 1); else if (egal && R.imp[a >> 1] >= 4) borne(i, 9.5, 3); }
+      if (autre < R.imp[a >> 1]) { borne(Math.max(0, i - 3), 3.6, 1); F.cede.push({ s: Math.max(0, i * DS - 6), x: R.X[noeud], y: R.Y[noeud], rond: false }); } else if (egal && R.imp[a >> 1] >= 4) borne(i, 9.5, 3); }
     vu = k;
   }
   if (!R.signaux.length) return;
@@ -156,6 +167,11 @@ export function lit(F, s, r = {}) {
   const u = Math.max(0, Math.min(F.n - 1.001, s / DS)), i = u | 0, f = u - i, a = F.cap[i], d = tour(F.cap[i + 1] - a);
   r.i = i; r.x = F.x[i] + (F.x[i + 1] - F.x[i]) * f; r.y = F.y[i] + (F.y[i + 1] - F.y[i]) * f; r.cap = a + d * f; r.k = F.k[i] + (F.k[i + 1] - F.k[i]) * f; r.v = F.v[i] + (F.v[i + 1] - F.v[i]) * f; r.vr = F.vr ? F.vr[i] + (F.vr[i + 1] - F.vr[i]) * f : r.v;
   r.arc = F.arcs[F.rang[i]]; return r;
+}
+// Cap moyen du fil entre s0 et s1 (m) : varie toujours en douceur
+export function capMoyen(F, s0, s1) {
+  const I = s => { const u = Math.max(0, Math.min(F.n - 1.001, s / DS)), i = u | 0, f = u - i; return F.iu[i] + (F.u[i] * f + (F.u[i + 1] - F.u[i]) * f * f / 2) * DS + (s < 0 ? s * F.u[0] : s > F.longueur ? (s - F.longueur) * F.u[F.n - 1] : 0); };
+  return (I(s1) - I(s0)) / (s1 - s0);
 }
 // Projection d'un point sur le fil, autour de s (fenêtre en m) : { s, d, lateral (gauche positif) }
 export function projetteFil(F, x, y, s, fenetre = 60) {

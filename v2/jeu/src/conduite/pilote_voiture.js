@@ -1,6 +1,6 @@
 // Pilote automatique de la voiture : suit le fil (voir fil.js), règle la vitesse, s'arrête aux feux et derrière les autres, se gare à l'arrivée.
 // Il pose directement J.joueur (x, y, z, cap, v) ; voiture.js ne fait que poser et animer le modèle quand J.auto.actif est vrai. Sans rendu : utilisable dans Node.
-import { construitFil, raccorde, lit, projetteFil, DS } from './fil.js';
+import { construitFil, raccorde, lit, projetteFil, capMoyen, DS } from './fil.js';
 import { creePromenade } from './promenade.js';
 
 const NORMAL = { acc: 2.2, frein: 3.2, secousse: 6, anticipe: 0.35 }, RAPIDE = { acc: 11, frein: 15, secousse: 40, anticipe: 0.3 };
@@ -62,10 +62,11 @@ export function creePiloteVoiture(J) {
   function vitesse(dt, t) {
     const F = P.fil, rapide = J.auto.rapide && !P.rend; P.mixte = borne(P.mixte + (rapide ? dt / 2.2 : -dt / 1.6), 0, 1);
     const m = P.mixte * P.mixte * (3 - 2 * P.mixte), c = { acc: NORMAL.acc + (RAPIDE.acc - NORMAL.acc) * m, frein: NORMAL.frein + (RAPIDE.frein - NORMAL.frein) * m, secousse: NORMAL.secousse + (RAPIDE.secousse - NORMAL.secousse) * m }; if (P.v > 45 && c.frein < 15) c.frein = 15;
-    lit(F, P.s + P.v * NORMAL.anticipe, q); const vmax = Math.max(30, J.options && J.options.vmax || 130) / 3.6; let vT = Math.min(q.v, vmax); if (m > 0) vT += (Math.max(q.vr, vT) - vT) * m;
+    lit(F, P.s, q); const v0 = q.v, r0 = q.vr; lit(F, P.s + P.v * NORMAL.anticipe, q); q.v = Math.min(q.v, v0); q.vr = Math.min(q.vr, r0); const vmax = Math.max(30, J.options && J.options.vmax || 130) / 3.6; let vT = Math.min(q.v, vmax); if (m > 0) vT += (Math.max(q.vr, vT) - vT) * m;
     P.cause = ''; const lim = distancePrete(); if (lim !== Infinity) { const v = Math.sqrt(2 * (m > 0.5 ? 7 : 1.8) * Math.max(0, lim - P.s - 30)); if (v < vT) { vT = v; P.cause = 'chargement'; } }
     let a = borne((vT - P.v) * 2.4, -c.frein, c.acc / (1 + P.v / (m > 0.5 ? 120 : 30)));
     const feu = feuDevant(t); if (feu < 90) { a = Math.min(a, Math.max(-4.5, suitIDM(P.v, vT, feu, 0, c))); P.cause = P.v < 0.4 ? 'feu' : P.cause; P.attente = P.v < 0.4 ? P.attente + dt : P.attente; } else P.attente = 0;
+    if (J.trafic && J.trafic.cede && P.ignore <= 0 && m < 0.3) { const d = J.trafic.cede(F, P.s, P.v, null, dt); if (d !== Infinity) a = Math.min(a, Math.max(-4, suitIDM(P.v, Math.max(vT, 1), d, 0, c))); }
     if (J.trafic && J.trafic.devant && P.ignore <= 0) { const d = J.trafic.devant(F, P.s, Math.max(40, P.v * 4), m > 0.3); if (d) { const f = Math.max(-7, suitIDM(P.v, Math.max(vT, 1), d.ecart, d.v, c)); if (f < a) { a = f; if (P.v < 0.5) P.cause = 'trafic'; } } }
     // jamais bloqué : au bout de 5 s immobile sans raison, les gêneurs s'écartent et on repart
     P.ignore -= dt; if (P.v < 0.3 && vT > 1 && P.cause !== 'feu') { P.bloque += dt; if (P.bloque > 5) { if (J.trafic && J.trafic.ecarte) J.trafic.ecarte(S.x, S.y, 30); P.ignore = 6; P.bloque = 0; } } else P.bloque = 0;
@@ -82,8 +83,8 @@ export function creePiloteVoiture(J) {
     const F = P.fil; vitesse(dt, t); const ds = P.v * dt; P.s = Math.min(F.longueur, P.s + ds);
     // retour en douceur sur la voie (écart latéral amorti selon la distance parcourue)
     if (P.dep || P.pente) { const n = Math.max(1, Math.ceil(ds / 0.5)), h = ds / n, l = Math.max(4.5, P.v * 0.8); for (let i = 0; i < n; i++) { P.pente += (-2 / l * P.pente - P.dep / (l * l)) * h; P.pente = borne(P.pente, -0.7, 0.7); P.dep += P.pente * h; } if (Math.abs(P.dep) < 0.005 && Math.abs(P.pente) < 0.002) P.dep = P.pente = 0; }
-    lit(F, P.s, q); const cap = q.cap + Math.atan(P.pente);
-    S.x = q.x - Math.sin(q.cap) * P.dep; S.y = q.y + Math.cos(q.cap) * P.dep; S.cap += tour(cap - S.cap); S.v = P.v; S.dir = borne(Math.atan(q.k * 2.7) / 0.55, -1, 1); if (J.monde.hauteurEn) S.z = J.monde.hauteurEn(S.x, S.y, S.z);
+    lit(F, P.s, q); const h = Math.max(1, P.v * 0.13), cap = capMoyen(F, P.s - h, P.s + h) + Math.atan(P.pente);   // cap moyen sur un quart de seconde : ni tremblement ni saccade
+    S.x = q.x - Math.sin(q.cap) * P.dep; S.y = q.y + Math.cos(q.cap) * P.dep; { const e = tour(cap - S.cap), m = 2.4 * dt; S.cap += borne(e, -m, m); } S.v = P.v; S.dir = borne(Math.atan(q.k * 2.7) / 0.55, -1, 1); if (J.monde.hauteurEn) S.z = J.monde.hauteurEn(S.x, S.y, S.z);
     S.courbure = q.k;                                              // utile au roulis de la caisse et à la caméra
     if (P.rend && P.v <= P.vRend) return 'rendu';
     return F.longueur - P.s < 0.6 || (F.longueur - P.s < 4 && P.v < 0.15 && !P.promene) ? (P.promene ? 'rendu' : 'arrive') : '';
@@ -96,7 +97,7 @@ export function creePiloteVoiture(J) {
   function vise() { const F = P.fil, r = []; if (!F) return r; const v = Math.max(P.v, 12); for (const u of [3, 7, 12, 18, 25]) { const s = P.s + Math.min(3600, Math.max(u * v, u * 22)); if (s > F.longueur) { r.push([F.x[F.n - 1], F.y[F.n - 1]]); break; } const i = Math.round(s / DS); r.push([F.x[Math.min(F.n - 1, i)], F.y[Math.min(F.n - 1, i)]]); } return r; }
 
   // Direction du regard : un point devant sur la route, lissé, pour une caméra qui ne tremble pas
-  function regard() { const F = P.fil, d = borne(P.v * 1.1, 8, 90), r = lit(F, P.s + d, {}); return { x: r.x, y: r.y, cap: Math.atan2(r.y - S.y, r.x - S.x) }; }
+  function regard() { const F = P.fil, d = borne(P.v * 1.1, 6, 140), r = lit(F, P.s + d, {}); return { x: r.x, y: r.y, cap: capMoyen(F, P.s - d * 0.1, P.s + d) }; }
 
   const restant = () => (P.fil ? Math.max(0, P.fil.longueur - P.s) : 0);
   function duree() { const F = P.fil; if (!F) return 0; if (!F.tps) { F.tps = cumule(F.v); F.tpsR = cumule(F.vr || F.v); } const i = Math.min(F.n - 1, Math.floor(P.s / DS)), T = J.auto.rapide ? F.tpsR : F.tps; return T[F.n - 1] - T[i]; }

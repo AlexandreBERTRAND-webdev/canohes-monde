@@ -1,6 +1,6 @@
 // Domaine Conduite automatique : J.auto, pour la voiture et l'avion. Voir v2/CONTRAT.md.
 // J.auto = { actif, rapide, destination, restant (m), duree (s), prochaine (étape), regard ({ x, y, cap } pour la caméra), attente ('chargement' | 'feu' | 'trafic' | ''),
-//            lance({ destination?, rapide? }) → vrai si le trajet part, accelere(vrai|faux), arrete() }
+//            lance({ destination?, rapide? }) → vrai si le trajet part, faux s'il n'y a pas de route (ou une promesse, si la carte n'est pas encore lue), accelere(vrai|faux), arrete() }
 // Quand J.auto.actif est vrai, le pilote pose lui-même J.joueur (x, y, z, cap, v, dir) : voiture.js et avion.js ne calculent plus la position, ils posent et animent le modèle.
 import { creePiloteVoiture } from './pilote_voiture.js';
 import { creePiloteAvion } from './pilote_avion.js';
@@ -21,15 +21,15 @@ export function init(J) {
   auto.lance = (o = {}) => {
     const S = J.joueur, d = resout(o.destination), p = S.mode === 'avion' ? avion : voiture; auto.rapide = !!o.rapide;
     if (p === voiture && !J.reseau.pret) {                          // carte pas encore lue : on part dès qu'elle arrive
-      const n = ++demande; J.ui?.annonce?.('Je regarde la carte…', { icone: 'carte', duree: 3 }); J.reseau.charge?.then(r => { if (r && n === demande && !auto.actif) auto.lance(o); }); return false; }
-    if (!p.lance({ destination: d })) { J.ui?.annonce?.('Je ne trouve pas de route pour y aller.', { icone: 'carte', duree: 4 }); return false; }
+      const n = ++demande; return J.reseau.charge ? J.reseau.charge.then(r => (n !== demande || auto.actif ? undefined : r ? auto.lance(o) : false)) : false; }
+    if (!p.lance({ destination: d })) return false;
     pilote = p; auto.actif = true; auto.destination = d; auto.survol = false; ecrit = null; appui = 0; prochainPoint = 0; etat(0); signale(); return true;
   };
   auto.accelere = b => { auto.rapide = b === undefined ? !auto.rapide : !!b; if (auto.actif) signale(); };
   // Rend la main. En accéléré, la voiture ralentit d'abord en douceur (1 à 4 s), puis le joueur conduit.
-  auto.arrete = (o = {}) => { demande++; if (!auto.actif) return; auto.rapide = false; if (!o.net && !pilote.rend()) { signale(); return; } fin(); };
-  function fin() { auto.actif = false; auto.rapide = false; auto.destination = null; auto.restant = 0; auto.duree = 0; auto.prochaine = null; auto.regard = null; auto.attente = ''; pilote = null; J.monde.vise = null; Object.assign(J.entrees, { gaz: 0, frein: 0, dir: 0, monte: 0 }); J.joueur.dir = 0; signale(); }
-  const signale = () => J.bus.emet('auto', { actif: auto.actif, vitesse: auto.rapide ? 'rapide' : 'normale', rapide: auto.rapide, destination: auto.destination });
+  auto.arrete = (o = {}) => { demande++; if (!auto.actif) return; auto.rapide = false; if (!o.net && !pilote.rend()) { signale('ralentit'); return; } fin('joueur'); };
+  function fin(raison) { auto.actif = false; auto.rapide = false; auto.destination = null; auto.restant = 0; auto.duree = 0; auto.prochaine = null; auto.regard = null; auto.attente = ''; pilote = null; J.monde.vise = null; Object.assign(J.entrees, { gaz: 0, frein: 0, dir: 0, monte: 0 }); J.joueur.dir = 0; signale(raison); }
+  const signale = raison => J.bus.emet('auto', { raison, actif: auto.actif, vitesse: auto.rapide ? 'rapide' : 'normale', rapide: auto.rapide, destination: auto.destination });
   function etat(t) { auto.restant = pilote.restant(); auto.duree = pilote.duree(); auto.regard = pilote.regard(); auto.prochaine = pilote.prochaine ? pilote.prochaine() : null; auto.attente = pilote.P.cause || ''; if (t >= prochainPoint) { prochainPoint = t + 400; J.monde.vise = pilote.vise(); } }
 
   // Le joueur touche la direction ou le frein : il reprend la main. On ignore ce que nous avons écrit nous-mêmes à l'image précédente.
@@ -38,15 +38,15 @@ export function init(J) {
     appui = dir > 0.3 || frein > 0.3 || main > 0.5 || monte > 0.3 ? appui + dt : 0; return appui > 0.12;
   }
   auto.maj = (dt, t) => {
-    if (!auto.actif) return; const S = J.joueur; if ((S.mode === 'avion') !== (pilote === avion)) { fin(); return; }          // changement de véhicule en route
+    if (!auto.actif) return; const S = J.joueur; if ((S.mode === 'avion') !== (pilote === avion)) { fin('vehicule'); return; }          // changement de véhicule en route
     if (!auto.rendu && reprise(dt)) { auto.arrete(); if (!auto.actif) return; }
     const v0 = S.v, r = pilote.maj(dt, t), a = dt > 0 ? (S.v - v0) / dt : 0, e = J.entrees;
     e.gaz = Math.max(0, Math.min(1, 0.15 + a / 3)) * (S.v > 0.1 || a > 0 ? 1 : 0); e.frein = a < -0.8 ? Math.min(1, -a / 6) : 0; e.dir = S.dir; e.main = 0; if (S.mode === 'avion') e.monte = Math.max(-1, Math.min(1, S.tangage * 4)); ecrit = { ...e };
-    if (r === 'rendu') { fin(); return; }
-    if (r === 'arrive') { const d = auto.destination || pilote.P.destination; S.v = 0; fin(); J.bus.emet('arrivee', { destination: d }); return; }
+    if (r === 'rendu') { fin('joueur'); return; }
+    if (r === 'arrive') { const d = auto.destination || pilote.P.destination; S.v = 0; fin('arrivee'); J.bus.emet('arrivee', { destination: d }); return; }
     if (r === 'survol') { auto.survol = true; J.bus.emet('arrivee', { destination: auto.destination, survol: true }); }
     etat(t); const c = pilote.annonce(); if (c && (!auto.rapide || c.type !== 'droite' && c.type !== 'gauche')) J.ui?.annonce?.(c.texte, { icone: c.icone, type: 'etape', duree: 4, voix: true, etape: c });
   };
-  J.bus.ecoute('teleport', () => { if (auto.actif) fin(); });
+  J.bus.ecoute('teleport', () => { if (auto.actif) fin('teleport'); });
 }
 export const maj = (J, dt, t) => J.auto.maj?.(dt, t);
