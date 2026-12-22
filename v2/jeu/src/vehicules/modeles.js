@@ -8,7 +8,7 @@ import { Piece } from './forge.js';
 import { ROUTIERS, COULEURS } from './carrosseries.js';
 import { VOLANTS } from './aeronefs.js';
 import { creeMatieres, creeEnvironnement, TEINTES } from './materiaux.js';
-import { litGlb, pourTrafic, creeMatieresGlb, ombreContact } from './glb.js';
+import { litGlb, pourTrafic, creeMatieresGlb, enLots, ombreContact } from './glb.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function creeModeles(renderer, detail = 1, ombres = true) {
@@ -45,7 +45,12 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
   function complet(id, couleur) {
     const plan = cache.get(id) || PLANS[id]({ leger: false });
     cache.set(id, plan);
-    const mat = M.pour(couleur ?? COULEURS[id] ?? 0xc8161f, undefined, !!VOLANTS[id]),
+    // deux-roues : le cavalier se cache pièce par pièce, il garde une matière par nom ; les autres passent par les lots des modèles Blender
+    const parPiece = id === 'moto' || id === 'velo',
+      ancien = M.pour(couleur ?? COULEURS[id] ?? 0xc8161f, undefined, !!VOLANTS[id]),
+      feu = parPiece ? null : MG.feux(),
+      lots = parPiece ? {} : { peinture: MG.peinture(couleur ?? COULEURS[id] ?? 0xc8161f), divers: MG.divers, dedans: MG.dedans, verre: MG.verre, feux: feu.matiere },
+      mat = m => lots[m] || ancien(m),
       G = new THREE.Group(),
       caisse = new THREE.Group(),
       roues = [],
@@ -57,14 +62,14 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     caisse.rotation.order = 'YZX';
     if (!plan.geo) plan.geo = new Map();
     const pose = (piece, dans, cle) => {
-      if (!plan.geo.has(cle)) plan.geo.set(cle, new Map([...piece.lots.keys()].map(m => [m, piece.geometrie(m)])));
+      if (!plan.geo.has(cle)) plan.geo.set(cle, new Map(parPiece ? [...piece.lots.keys()].map(m => [m, piece.geometrie(m)]) : enLots(piece, /^(roue|helice)/.test(cle))));
       for (const [m, g] of plan.geo.get(cle)) {
         if (!g.attributes.position.count) continue;
         g.userData.partage = true;
         const o = new THREE.Mesh(g, mat(m));
         o.name = m;
-        o.castShadow = ombres && !/^(verre|lueur|image)/.test(m);
-        o.receiveShadow = ombres && /^(peinture|blanc|pneu|noir)/.test(m);
+        o.castShadow = ombres && !/^(verre|lueur|image|feux|dedans)/.test(m);
+        o.receiveShadow = ombres && /^(peinture|blanc|pneu|noir|divers)/.test(m);
         if (/^verre$/.test(m)) o.renderOrder = 3;
         dans.add(o);
       }
@@ -119,7 +124,12 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
       tri += 12;
     }
     // feux : { stop, recul, gauche, droite, gyro, phares } de 0 à 1
+    if (!VOLANTS[id]) {
+      const b = new THREE.Box3().setFromObject(caisse);
+      G.add(ombreContact(b.max.x - b.min.x, b.max.z - b.min.z, (b.max.x + b.min.x) / 2));
+    }
     const feux = e => {
+      if (feu) return regleFeux(feu, e);
       const r = (n, v) => {
         mat(n).emissiveIntensity = v;
       };
@@ -144,6 +154,17 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     };
     return G;
   }
+  // feux par numéro (palette.js) : stop, recul, clignotants, jour, phares, gyrophare
+  function regleFeux(feu, e) {
+    feu.regle(0, 0.5 + 3 * (e.stop || 0) + 0.7 * (e.phares || 0));
+    feu.regle(1, 2 * (e.recul || 0));
+    feu.regle(2, 3 * (e.gauche || 0));
+    feu.regle(3, 3 * (e.droite || 0));
+    feu.regle(4, 1.5 + (e.phares || 0));
+    feu.regle(5, 0.05 + 3 * (e.phares || 0));
+    feu.regle(6, 0.15 + 5 * (e.gyro || 0));
+  }
+
   // ── modèle Blender ──
   /** Lit public/vehicules/<id>.glb. Tant qu'il n'est pas lu, fabrique() rend la version calculée sur place. */
   async function chargeGlb(id, tampon) {
@@ -246,15 +267,7 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     }
     const b = parts.get('leger').boundingBox;
     G.add(ombreContact(b.max.x - b.min.x, b.max.z - b.min.z, (b.max.x + b.min.x) / 2));
-    const feux = e => {
-      feu.regle(0, 0.5 + 3 * (e.stop || 0) + 0.7 * (e.phares || 0));
-      feu.regle(1, 2 * (e.recul || 0));
-      feu.regle(2, 3 * (e.gauche || 0));
-      feu.regle(3, 3 * (e.droite || 0));
-      feu.regle(4, 1.5 + (e.phares || 0));
-      feu.regle(5, 0.05 + 3 * (e.phares || 0));
-      feu.regle(6, 0.15 + 5 * (e.gyro || 0));
-    };
+    const feux = e => regleFeux(feu, e);
     feux({});
     G.userData = { id, blender: true, caisse, roues, feux, helices: [], volets: [], pivot: fiche.pivot || 0, triangles: Math.round(tri), matieres: M.commune, reflets: refletsDe(G) };
     return G;

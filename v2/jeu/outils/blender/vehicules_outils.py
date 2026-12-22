@@ -22,6 +22,7 @@ class Maille:
         self.F = np.zeros((0, 3), int)
         self.M = np.zeros(0, int)
         self.mats = []
+        self.joints = []  # lignes entre panneaux : (points, normales)
 
     def mat(self, nom):
         if nom not in self.mats:
@@ -220,15 +221,49 @@ def trait(f, l=0.0035):
     return lambda V: np.abs(f(V)) - l
 
 
-def trace_joint(M, f, sur, nom="joint", l=0.0035, prof=0.009):
-    """Jeu entre deux panneaux : deux coupes nettes de part et d'autre du bord, fond noir en retrait."""
-    M.coupe(f(M.V) - l)
-    z = M.coupe(f(M.V) + l)
-    ext = f(M.V)[M.F].mean(1)
-    z = (np.abs(ext) < l) & np.isin(M.M, [M.mat(s) for s in sur])
-    M.M[z] = M.mat(nom)
-    if z.any():
-        M.enfonce(z, prof, nom)
+def trace_joint(M, f, sur):
+    """Jeu entre deux panneaux : relève le bord de la zone sur la tôle. Le trait noir est posé après l'allègement (vehicules_glb.mjs), de largeur constante."""
+    z = M.coupe(f(M.V))
+    permis = np.isin(M.M, [M.mat(s) for s in sur])
+    n = len(M.V) + 1
+    cotes = lambda G: np.concatenate([G[:, [0, 1]], G[:, [1, 2]], G[:, [2, 0]]])
+    dedans, dehors = cotes(M.F[z & permis]), cotes(M.F[~z & permis])
+    ar = dedans[np.isin(dedans[:, 0] * n + dedans[:, 1], dehors[:, 1] * n + dehors[:, 0])]
+    suite, vus = dict(ar.tolist()), set()
+    suivants = set(suite.values())
+    for depart in [a for a in suite if a not in suivants] + list(suite):
+        ligne, v = [], depart
+        while v is not None and v not in vus:
+            vus.add(v)
+            ligne.append(v)
+            v = suite.get(v)
+        if v == depart:
+            ligne.append(v)
+        P = M.V[ligne]
+        if len(ligne) > 2 and np.linalg.norm(np.diff(P, axis=0), axis=1).sum() > 0.04:
+            k = _epure(P, 0, len(P) - 1)
+            M.joints.append((P[k], M.N[ligne][k]))
+
+
+def _epure(P, a, b, tol=0.0012, pas=0.07):
+    """Points utiles d'une ligne brisée : écart au tracé sous 1,2 mm, jamais plus de 7 cm entre deux points."""
+    pile, garde = [(a, b)], {a, b}
+    while pile:
+        a, b = pile.pop()
+        if b - a < 2:
+            continue
+        e = P[b] - P[a]
+        l = np.linalg.norm(e)
+        w = P[a + 1 : b] - P[a]
+        d = np.linalg.norm(w - np.outer(w @ e / max(l * l, 1e-12), e), axis=1) if l > 1e-6 else np.linalg.norm(w, axis=1)
+        k = a + 1 + int(d.argmax())
+        if d.max() < tol:
+            if l < pas:
+                continue
+            k = (a + b) // 2
+        garde.add(k)
+        pile += [(a, k), (k, b)]
+    return sorted(garde)
 
 
 # ── carrosserie ──

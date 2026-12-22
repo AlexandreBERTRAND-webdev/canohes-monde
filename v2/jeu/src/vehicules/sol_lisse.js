@@ -87,7 +87,9 @@ export function creeSolLisse(monde) {
     const s = a + (e.distance - origine) * (e.v < 0 ? -1 : 1),
       z = entre(net, s);
     // roue sur la chaussée (hauteur proche du profil lu) : on suit le profil lissé ; roue sur le bas-côté : on garde le vrai sol
-    return Math.abs(h - entre(brut, s)) < 0.45 ? z + borne(h - entre(brut, s), -0.06, 0.06) : h;
+    const ecart = h - entre(brut, s);
+    if (Math.abs(ecart) < 0.45) return z + borne(ecart, -0.06, 0.06);
+    return ecart < 0 ? Math.max(h, z - 0.4) : h; // route en remblai : tant que la voiture est sur la chaussée, une roue au bord ne tombe pas dans le vide
   }
   return { prepare, corrige };
 }

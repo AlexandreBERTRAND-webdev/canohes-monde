@@ -2,7 +2,8 @@
 // Peu d'appels de dessin : un maillage par lot (peinture, divers, dedans, feux, verre) ; couleur, rugosité, métal, occlusion et numéro de feu sont portés par les sommets.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { PALETTE } from './palette.js';
+import { PALETTE, LOTS } from './palette.js';
+import { TEINTES } from './materiaux.js';
 
 const FEUX = Object.values(PALETTE).filter(m => m.f !== undefined),
   NB_FEUX = 1 + Math.max(...FEUX.map(m => m.f));
@@ -50,6 +51,56 @@ function deplie(o, palette, roue) {
   g.computeBoundingBox();
   g.userData.partage = true;
   g.userData.peint = peint;
+  return g;
+}
+
+// ── anciens modèles (calculés sur place) : mêmes lots, pour trois à dix fois moins d'appels de dessin ──
+const DEDANS = /^(peau|habit|cheveux|casquette|siege|interieur)$/,
+  lotAncien = m => (m === 'peinture' ? m : DEDANS.test(m) ? 'dedans' : /^verre/.test(m) ? 'verre' : /^(lueur|phare)/.test(m) ? 'feux' : 'divers');
+/** piece : carrosserie de forge.js. Rend une liste [nom, géométrie] : les lots, puis les images telles quelles. roue : sans poussière de bas de caisse. */
+export function enLots(piece, roue = false) {
+  const tas = new Map(),
+    seules = [];
+  for (const m of piece.lots.keys()) {
+    const g = piece.geometrie(m);
+    if (!g.attributes.position.count) continue;
+    if (m.startsWith('image')) seules.push([m, g]);
+    else {
+      const l = lotAncien(m);
+      tas.has(l) ? tas.get(l).push([m, g]) : tas.set(l, [[m, g]]);
+    }
+  }
+  return [...LOTS.filter(l => tas.has(l)).map(l => [l, fond(tas.get(l), roue)]), ...seules];
+}
+function fond(L, roue) {
+  const n = L.reduce((t, [, g]) => t + g.attributes.position.count, 0),
+    pos = new Float32Array(n * 3),
+    nor = new Float32Array(n * 3),
+    coul = new Uint16Array(n * 4),
+    asp = new Uint8Array(n * 4),
+    ind = [];
+  let k = 0;
+  for (const [m, g] of L) {
+    const p = PALETTE[m] || { c: TEINTES[m] ?? 0x888888, r: 0.45, m: 0.05 },
+      t = new THREE.Color(m === 'peinture' ? 0xffffff : (TEINTES[m] ?? p.c)),
+      N = g.attributes.normal,
+      nb = g.attributes.position.count;
+    pos.set(g.attributes.position.array.subarray(0, nb * 3), k * 3);
+    nor.set(N.array.subarray(0, nb * 3), k * 3);
+    for (let i = 0; i < nb; i++) {
+      coul.set([t.r * 65535, t.g * 65535, t.b * 65535, (p.a ?? 1) * 65535], (k + i) * 4);
+      asp.set([p.r * 255, p.m * 255, roue ? 9 : (p.f ?? 0), 255 * (0.62 + 0.38 * Math.min(1, Math.max(0, N.getY(i) + 0.75)))], (k + i) * 4); // dessous assombri
+    }
+    if (g.index) for (const i of g.index.array) ind.push(i + k);
+    else for (let i = 0; i < nb; i++) ind.push(i + k);
+    k += nb;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(coul, 4, true));
+  g.setAttribute('aspect4', new THREE.BufferAttribute(asp, 4));
+  g.setIndex(ind);
   return g;
 }
 

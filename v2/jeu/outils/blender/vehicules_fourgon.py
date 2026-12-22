@@ -147,7 +147,7 @@ class Fourgon(Voiture):
         M = self.M
         M.fusionne(doublure(self.rangs, self.faite, carrosserie, [self.zc, self.zp, self.zl]))
         boite(M, "interieur", (1.9, 1.8, 0.05), (1.0, 0, 0.62), biseau=0)
-        boite(M, "interieur", (0.04, 1.84, 1.7), (0.16, 0, 1.45), biseau=0)
+        boite(M, "interieur", (0.04, 1.7, 1.45), (0.16, 0, 1.36), biseau=0)
         souple(M, "interieur", (0.55, 1.62, 0.30), (1.55, 0, 1.22), forme=lambda a, b, c: (a, b, c * (1 - 0.35 * max(0, a))))
         for y in (-0.46, 0.42):
             siege(M, 0.62, y, 0.92)

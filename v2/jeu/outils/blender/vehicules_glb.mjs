@@ -12,7 +12,7 @@ await S.ready;
 const SORTIE = join(dirname(fileURLToPath(import.meta.url)), '../../public/vehicules');
 mkdirSync(SORTIE, { recursive: true });
 const NOMS = Object.keys(PALETTE);
-const BUTS = { caisse: 8200, roue: 900, moyen: 2600, tablette: 1400, leger: 800 };
+const BUTS = { caisse: 6900, roue: 900, moyen: 2600, tablette: 1400, leger: 800 };
 const DEDANS = /^(siege|interieur|peau|habit|cheveux|casquette|bleu|miroir)$/;
 
 // ── lecture ──
@@ -64,14 +64,6 @@ function maille(o, garde = () => true, dans = null, T = null) {
   return M;
 }
 
-// Les jeux entre panneaux sont presque plats : l'allègement les déformait. Pour lui seul, on les enfonce de cinq centimètres vers l'axe de la voiture.
-const JOINT = NOMS.indexOf('joint');
-function enterre(p, i) {
-  const v = [Math.max(-1.2, Math.min(1.2, p[i])) - p[i], 0.8 - p[i + 1], -p[i + 2]],
-    l = Math.hypot(...v) || 1;
-  for (let k = 0; k < 3; k++) p[i + k] += (v[k] / l) * 0.05;
-}
-
 // ── allègement : la matière pèse très lourd, une vitre ne bave jamais sur la tôle ──
 function allege(M, but, erreur, poids = 0.35) {
   const n = M.coul.length,
@@ -80,7 +72,6 @@ function allege(M, but, erreur, poids = 0.35) {
   for (let i = 0; i < n; i++) {
     for (let k = 0; k < 3; k++) att[i * 4 + k] = M.nor[i * 3 + k];
     att[i * 4 + 3] = M.coul[i];
-    if (M.coul[i] === JOINT) enterre(pos, i * 3);
   }
   let I = new Uint32Array(M.ind);
   for (const drapeaux of [['Prune'], ['Prune', 'Permissive']]) {
@@ -110,6 +101,70 @@ const colle = (A, B) => {
   for (const i of B.ind) A.ind.push(i + k);
   return A;
 };
+
+// ── jeux entre panneaux : un trait noir de largeur constante, collé sur la tôle déjà allégée ──
+const JOINT = NOMS.indexOf('joint'),
+  TOLE = new Set(['peinture', 'toit', 'cadre', 'noirmat', 'bleu'].map(n => NOMS.indexOf(n)));
+/** Hauteur de la tôle au-dessus du point p, le long de la normale n (à 2 cm près) ; 0 si rien. */
+function hauteurTole(M, p, n) {
+  let h = null;
+  for (let t = 0; t < M.ind.length; t += 3) {
+    if (!TOLE.has(M.coul[M.ind[t]])) continue;
+    const [a, b, c] = [0, 1, 2].map(k => M.ind[t + k] * 3),
+      P = M.pos;
+    if (Math.abs(P[a] - p[0]) > 1 || Math.abs(P[a + 2] - p[2]) > 1) continue;
+    const e1 = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]],
+      e2 = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]],
+      q = [n[1] * e2[2] - n[2] * e2[1], n[2] * e2[0] - n[0] * e2[2], n[0] * e2[1] - n[1] * e2[0]],
+      det = e1[0] * q[0] + e1[1] * q[1] + e1[2] * q[2];
+    if (Math.abs(det) < 1e-10) continue;
+    const w = [p[0] - P[a], p[1] - P[a + 1], p[2] - P[a + 2]],
+      u = (w[0] * q[0] + w[1] * q[1] + w[2] * q[2]) / det;
+    if (u < -0.001 || u > 1.001) continue;
+    const r = [w[1] * e1[2] - w[2] * e1[1], w[2] * e1[0] - w[0] * e1[2], w[0] * e1[1] - w[1] * e1[0]],
+      v = (n[0] * r[0] + n[1] * r[1] + n[2] * r[2]) / det;
+    if (v < -0.001 || u + v > 1.001) continue;
+    const d = (e2[0] * r[0] + e2[1] * r[1] + e2[2] * r[2]) / det;
+    if (Math.abs(d) < 0.02 && (h === null || d > h)) h = d;
+  }
+  return h ?? 0;
+}
+function traits(M, lignes, demi = 0.0036, saillie = 0.0013) {
+  const R = { pos: [], nor: [], coul: [], ind: [] },
+    milieu = (a, b) => a.map((v, k) => (v + b[k]) / 2),
+    pose = q => {
+      const h = hauteurTole(M, q.slice(0, 3), q.slice(3));
+      return q.map((v, k) => (k < 3 ? v + q[k + 3] * h : v));
+    };
+  for (const L of lignes) {
+    let P = L.map(([x, y, z, nx, ny, nz]) => pose([x, z, y, nx, nz, ny]));
+    for (let tour = 0; tour < 2; tour++)
+      P = P.flatMap((a, i) => {
+        // la tôle dépasse-t-elle du trait entre deux points ?
+        const b = P[i + 1];
+        if (!b) return [a];
+        const m = milieu(a, b),
+          q = pose(m);
+        return Math.hypot(q[0] - m[0], q[1] - m[1], q[2] - m[2]) > 0.0006 ? [a, q] : [a];
+      });
+    const k = R.coul.length;
+    P.forEach((p, i) => {
+      const a = P[Math.max(0, i - 1)],
+        b = P[Math.min(P.length - 1, i + 1)],
+        t = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+        n = p.slice(3),
+        s = [n[1] * t[2] - n[2] * t[1], n[2] * t[0] - n[0] * t[2], n[0] * t[1] - n[1] * t[0]],
+        l = Math.hypot(...s) || 1;
+      for (const c of [1, -1]) {
+        for (let j = 0; j < 3; j++) R.pos.push(p[j] + n[j] * saillie + (s[j] / l) * demi * c);
+        R.nor.push(...n);
+        R.coul.push(JOINT);
+      }
+      if (i) R.ind.push(k + 2 * i - 2, k + 2 * i - 1, k + 2 * i, k + 2 * i, k + 2 * i - 1, k + 2 * i + 1);
+    });
+  }
+  return R;
+}
 
 // ── occlusion ambiante : rayons contre une hiérarchie de boîtes ──
 function arbre(tri) {
@@ -314,8 +369,11 @@ for (const f of readdirSync(brut).filter(f => f.endsWith('.json'))) {
     { fiche } = E,
     buts = { ...BUTS, ...(fiche.buts || {}) },
     caisse = allege(maille(E.objets.caisse), buts.caisse, 0.006),
+    jeux = traits(caisse, fiche.joints || []),
     roues = {};
   for (const nom in E.objets) if (nom !== 'caisse') roues[nom] = allege(maille(E.objets[nom]), buts.roue, 0.02, 0.2);
+  delete fiche.joints;
+  colle(caisse, jeux);
   // obstacles de l'occlusion : tout ce qui est opaque, plus le sol
   const opaque = M => garde(M, M.ind.filter((_, k) => lot(NOMS[M.coul[M.ind[k - (k % 3)]]]) !== 'verre')),
     tout = opaque(caisse);
@@ -376,5 +434,5 @@ for (const f of readdirSync(brut).filter(f => f.endsWith('.json'))) {
     compte[niveau] = A.ind.length / 3;
   }
   const poids = G.ecris(join(SORTIE, id + '.glb'), { fiche, palette: NOMS });
-  console.log(id, (poids / 1024).toFixed(0), 'ko', JSON.stringify(compte));
+  console.log(id, (poids / 1024).toFixed(0), 'ko', JSON.stringify(compte), 'traits', jeux.ind.length / 3);
 }
