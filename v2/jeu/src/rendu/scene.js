@@ -11,10 +11,12 @@ const NIVEAUX = {
   pixel: [1, 1.5, 1.75, 2],
   rayon: [500, 700, 1100, 1500],
   rayonLeger: [2500, 4000, 7000, 10000],
+  triangles: [0.9e6, 1.2e6, 2.4e6, 3.2e6], // budget par image, ombres comprises
+  appels: [280, 350, 700, 900],
 };
 const SOLS = ['chaussee', 'trottoir', 'relief', 'marquage'],
   VOLUMES = ['murs', 'toits', 'ouvrage', 'mobilier', 'plein'];
-const D = { echelle: 1, portee: 1, vol: 1, liste: [], attente: 0, essai: 12, depuis: 0, taille: null };
+const D = { echelle: 1, portee: 1, vol: 1, poids: 1, exces: 0, essaiPoids: 20, stable: 0, liste: [], essai: 12, depuis: 0, taille: null };
 
 export function init(J) {
   const canvas = document.getElementById('gl'),
@@ -76,7 +78,7 @@ function regleQualite(J, n) {
   q.niveau = n;
   q.ombres = n > 0;
   q.pixel = Math.min(devicePixelRatio || 1, NIVEAUX.pixel[n]);
-  D.echelle = D.portee = 1;
+  D.echelle = D.portee = D.poids = 1;
   portees(J);
   ombres.regle(J);
   // les blocs construits sans ombre (niveau 0) en reçoivent
@@ -91,8 +93,8 @@ function regleQualite(J, n) {
 function portees(J) {
   const q = J.qualite,
     n = q.niveau;
-  q.rayon = NIVEAUX.rayon[n] * Math.max(0.6, D.portee) * D.vol;
-  q.rayonLeger = NIVEAUX.rayonLeger[n] * D.portee;
+  q.rayon = NIVEAUX.rayon[n] * Math.max(0.6, D.portee) * Math.min(D.vol, D.poids);
+  q.rayonLeger = NIVEAUX.rayonLeger[n] * D.portee * D.poids;
   q.echelleLoin = Math.max(0.5, D.portee);
 }
 
@@ -107,10 +109,30 @@ function enVol(J) {
   portees(J);
 }
 
+/**
+ * Budget de triangles et d'appels : une ville dense vue d'avion peut le dépasser. Après deux secondes de dépassement, on charge un peu moins loin ;
+ * on ne revient qu'avec une bonne marge, et de moins en moins vite, pour ne pas décharger et recharger sans fin les mêmes blocs.
+ */
+function tientLeBudget(J) {
+  const n = J.qualite.niveau,
+    dt = Math.min(0.1, J.dtReel || 0),
+    part = Math.max(J.mesure.triangles / NIVEAUX.triangles[n], J.mesure.appels / NIVEAUX.appels[n]);
+  D.exces = part > 1.05 ? D.exces + dt : 0;
+  D.stable = part < 0.7 ? D.stable + dt : 0;
+  if (D.exces > 2 && D.poids > 0.6) {
+    D.poids = Math.max(0.6, D.poids * 0.85);
+    D.essaiPoids = Math.min(120, D.essaiPoids * 1.5);
+  } else if (D.stable > D.essaiPoids && D.poids < 1) D.poids = Math.min(1, D.poids / 0.85);
+  else return;
+  D.exces = D.stable = 0;
+  portees(J);
+}
+
 /** Résolution dynamique : si l'image rame, on baisse la finesse, puis les distances ; on remonte prudemment, un palier à la fois. */
 function adapte(J) {
   const dt = J.dtReel;
   if (J.prm.has('essai') && !J.prm.has('dyn')) return; // captures : qualité fixe
+  tientLeBudget(J);
   if (!dt || dt > 0.3 || document.hidden || J.pause) {
     D.liste.length = 0;
     return;
@@ -198,4 +220,5 @@ export function rends(J, dt) {
   J.mesure.appels = r.info.render.calls;
   J.mesure.echelle = D.echelle;
   J.mesure.portee = D.portee;
+  J.mesure.poids = D.poids;
 }

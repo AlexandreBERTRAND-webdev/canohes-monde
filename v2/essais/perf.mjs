@@ -1,6 +1,6 @@
 // Mesures de fluidité : node perf.mjs <url> [secondes] [x:y:cap] [options]
 //   q=N     niveau de qualité ; avion ; tactile ; ecL_H taille d'écran (ec1180_820) ; glisse=N : le joueur avance tout droit à N m/s, à travers tout
-//   cpu     les appels de dessin ne font rien : mesure le temps du processeur (jeu, chargement des blocs), seul chiffre utile sans carte graphique
+//   cpu     les appels de dessin ne font rien : mesure le temps du processeur (jeu, chargement des blocs), seul chiffre utile sans carte graphique (réglages automatiques actifs)
 //   lent    fait croire au jeu que chaque image dure 50 ms : la résolution puis les distances doivent baisser
 // Rend : temps de chargement et de construction par bloc, triangles et appels de dessin, mémoire, image la plus longue, images par seconde.
 // Sans carte graphique (serveur, GitHub Actions) les images par seconde du mode normal ne valent RIEN pour un vrai appareil.
@@ -14,7 +14,7 @@ const ec = option(/^ec\d/, 'ec1280_720').split('_').map(Number), glisse = +optio
 
 /** Installé dans la page avant le jeu : chronomètre les images, les blocs et le temps passé dans chaque image. */
 function espion({ cpu, glisse }) {
-  const P = (window.__perf = { images: [], js: [], blocs: {}, pic: { triangles: 0, appels: 0 } }), raf = window.requestAnimationFrame.bind(window);
+  const P = (window.__perf = { images: [], js: [], blocs: {}, pic: { triangles: 0, appels: 0 }, trop: 0 }), raf = window.requestAnimationFrame.bind(window);
   if (cpu) for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[n] = () => {};
   let avant = 0;
   const avance = dt => {
@@ -33,6 +33,7 @@ function espion({ cpu, glisse }) {
       P.js.push(b - a);
       const m = window.__J?.mesure;
       if (m) P.pic = { triangles: Math.max(P.pic.triangles, m.triangles), appels: Math.max(P.pic.appels, m.appels) };
+      if (m && m.triangles > (window.__J.qualite.tactile ? 1.2e6 : 2.4e6)) P.trop++;
     }
     avant = a;
   });
@@ -54,7 +55,7 @@ ctx.on('requestfinished', async r => {
 });
 await p.addInitScript(espion, { cpu: A.includes('cpu'), glisse });
 const t0 = Date.now();
-await p.goto(`${url}?x=${lieu[0]}&y=${lieu[1]}&cap=${lieu[2] || 0}&essai=1${q ? '&q=' + q : ''}${A.includes('lent') ? '&dyn=1' : ''}`, { waitUntil: 'load', timeout: 120000 });
+await p.goto(`${url}?x=${lieu[0]}&y=${lieu[1]}&cap=${lieu[2] || 0}&essai=1${q ? '&q=' + q : ''}${A.includes('lent') || A.includes('cpu') ? '&dyn=1' : ''}`, { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 });
 console.log(`démarrage : ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 await p.waitForTimeout(3000);
@@ -78,9 +79,9 @@ const r = await p.evaluate(() => {
     mesures: {
       images: I.length, 'images par seconde (médiane)': I.length ? Math.round(10000 / part(I, 0.5)) / 10 : null,
       'image la plus longue (ms)': part(I, 1), 'js médian (ms)': part(S, 0.5), 'js 95 % (ms)': part(S, 0.95), 'js 99 % (ms)': part(S, 0.99), 'js le plus long (ms)': part(S, 1),
-      'triangles (pic)': P.pic.triangles, 'appels (pic)': P.pic.appels, géométries: R.geometries, textures: R.textures,
+      'triangles (pic)': P.pic.triangles, 'appels (pic)': P.pic.appels, 'part des images au-dessus du budget de triangles': Math.round((100 * P.trop) / (I.length || 1)) + ' %', géométries: R.geometries, textures: R.textures,
       'mémoire js (Mo)': performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null,
-      'résolution interne': J.mesure.echelle, 'distances de vue': J.mesure.portee, rayon: J.qualite.rayon, 'rayon léger': J.qualite.rayonLeger,
+      'résolution interne': J.mesure.echelle, 'distances de vue': J.mesure.portee, 'réduction pour tenir le budget': J.mesure.poids, rayon: J.qualite.rayon, 'rayon léger': J.qualite.rayonLeger,
       parcouru: Math.round(Math.hypot(J.joueur.x - J.depart.x, J.joueur.y - J.depart.y)) + ' m',
     },
   };
