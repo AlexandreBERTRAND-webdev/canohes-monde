@@ -1,5 +1,5 @@
 precision highp sampler2DArray;
-uniform sampler2DArray tMat, tMatN, tTravC, tTravM, tTravN;
+uniform sampler2DArray tMat, tMatN, tTravC, tTravM, tTravN, tTravH;
 uniform vec3 uMenuiseries[16];
 uniform float uTailles[16];
 uniform vec2 uTravees[25];
@@ -9,11 +9,12 @@ varying vec3 vLoc;
 varying vec2 vBati;
 flat varying vec4 vInfo;
 flat varying vec3 vTeinte;
+varying vec3 vNuance;                 // même couleur, interpolée : l'écart avec vTeinte donne la distance au débord du toit
 
 // partagé entre les trois étapes (couleur, relief, éclat)
 vec3 bN, bT;                          // normale et tangente dans le monde
 vec2 bRelief;                         // pente locale (matière + travée)
-float bVitre, bAlea, bMetal;
+float bVitre, bAlea, bMetal, bRugosite, bMiroir;
 vec3 bEclat;
 
 float hacheB(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -46,10 +47,40 @@ float imageTravee(int type, float h, float hb) {
   return v.x + floor(h * v.y * 0.999);
 }
 
+#ifdef PARALLAXE_BATI
+/* Creuse la travée : le regard entre dans la carte de hauteur (fenêtres et portes en retrait, volets et appuis en saillie). Renvoie la position touchée dans la travée. */
+vec2 creuse(vec2 f, float couche, vec2 dx, vec2 dy) {
+  float loin = length(vViewPosition), force = 1.0 - smoothstep(24.0, 42.0, loin);
+  if (force <= 0.0) return f;
+  vec3 V = inverseTransformDirection(normalize(vViewPosition), viewMatrix);
+  float face = dot(V, bN);
+  if (face < 0.12) return f;
+  float s = dot(vLoc, bT);
+  vec2 ds = vec2(dFdx(s), dFdy(s)), dz = vec2(dFdx(vLoc.y), dFdy(vLoc.y)), du = vec2(dFdx(vBati.x), dFdy(vBati.x)), dv = vec2(dFdx(vBati.y), dFdy(vBati.y));
+  vec2 parMetre = vec2(dot(du, ds) / max(dot(ds, ds), 1e-12), dot(dv, dz) / max(dot(dz, dz), 1e-12));
+  vec2 pente = vec2(dot(V, bT), V.y) / max(face, 0.3) * parMetre * force;
+  const float HAUT = 0.13, FOND = 0.78, PAS = 13.0;
+  float d = -HAUT, h = 0.0, avant = 0.0;
+  for (float i = 0.0; i <= PAS; i += 1.0) {
+    float t = i / PAS;
+    d = mix(-HAUT, FOND, t * t * 0.55 + t * 0.45);                                             // pas serrés près du nu du mur
+    vec2 p = f - pente * d;
+    h = p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 ? 0.0 : textureGrad(tTravH, vec3(p.x, 1.0 - p.y, couche), dx, dy).r * 1.2 - 0.85;
+    if (h >= -d) {
+      float a = h + d, b = i > 0.0 ? avant : 0.0;
+      if (i > 0.0) { float t0 = (i - 1.0) / PAS, d0 = mix(-HAUT, FOND, t0 * t0 * 0.55 + t0 * 0.45); d = mix(d0, d, clamp(b / max(a + b, 1e-4), 0.0, 1.0)); }
+      break;
+    }
+    avant = -(h + d);
+  }
+  return clamp(f - pente * d, 0.002, 0.998);
+}
+#endif
+
 void composeBati(inout vec3 couleur) {
   float type = vInfo.x, mat = vInfo.y;
   bN = normalize(cross(dFdx(vLoc), dFdy(vLoc)));
-  bRelief = vec2(0.0); bVitre = 0.0; bEclat = vec3(0.0); bMetal = 0.0;
+  bRelief = vec2(0.0); bVitre = 0.0; bEclat = vec3(0.0); bMetal = 0.0; bMiroir = 0.0; bRugosite = 0.92;
   float hb = fract(dot(vTeinte, vec3(127.1, 311.7, 74.7)) * 43.7);
   bAlea = hb;
   vec3 teinte = lineaireB(vTeinte);
@@ -57,10 +88,18 @@ void composeBati(inout vec3 couleur) {
   bT = plat > 0.05 ? vec3(bN.z, 0.0, -bN.x) / plat : vec3(1.0, 0.0, 0.0);
   float taches = bruitB(vLoc.xz * 0.35 + vLoc.y * vec2(0.21, 0.33)) * 0.6 + bruitB(vLoc.xz * 1.3 + vLoc.yy * 0.9) * 0.4;
 
+  if (type > 29.5 && type < 30.5) {                        // miroirs du four solaire : facettes d'un demi-mètre, chacune un peu de travers
+    vec2 c = vBati * 2.0, j = fract(c), l = fwidth(c);
+    float joint = clamp(1.0 - max(l.x, l.y) * 1.5, 0.0, 1.0) * (1.0 - step(0.05, min(min(j.x, 1.0 - j.x), min(j.y, 1.0 - j.y))));
+    bAlea = hacheB(floor(c)); bRelief = (vec2(bAlea, hacheB(floor(c) + 7.0)) - 0.5) * 0.05;
+    bMiroir = 0.85 - 0.6 * joint; bRugosite = 0.3; couleur = vec3(0.05);
+    return;
+  }
   if (type > 30.5) {                                       // toit
     float couche = 8.0 + mat;
     vec3 a = matiereB(couche, vBati, mat < 1.5 ? 1.25 : 0.8);
-    bMetal = step(3.5, mat) * step(mat, 4.5);
+    bMetal = step(3.5, mat) * step(mat, 4.5) * 0.35;
+    bRugosite = mat < 0.5 ? 0.86 : mat < 1.5 ? 0.74 : mat < 2.5 ? 0.52 : mat < 3.5 ? 0.82 : mat < 4.5 ? 0.42 : mat > 5.5 && mat < 6.5 ? 0.12 : 0.92;
     float usure = mat < 3.5 ? 0.34 : 0.14;
     couleur = teinte * a * (1.0 - usure * 0.5 + usure * taches);
     if (mat < 3.5) couleur = mix(couleur, couleur * vec3(0.80, 0.86, 0.70), smoothstep(0.62, 0.9, taches) * 0.5 * hb);   // mousse et lichen
@@ -76,6 +115,7 @@ void composeBati(inout vec3 couleur) {
   float rude = mat < 0.5 ? 0.35 : mat < 1.5 ? 0.9 : 1.1;
   vec3 a = matiereB(mat, metres, rude);
   bool enduit = mat < 1.5;
+  bRugosite = mat > 4.5 && mat < 5.5 ? 0.46 : mat > 6.5 ? 0.72 : 0.93;
   vec3 mur = teinte * a * (enduit ? 0.92 + 0.13 * taches : 0.88 + 0.2 * taches);
 
   if (type > 24.5) {
@@ -93,7 +133,12 @@ void composeBati(inout vec3 couleur) {
       if (mat > 6.5) plein = plein || fract(vBati.x / 0.14) < 0.72;
       if (!plein) discard;
     } else if (type < 27.5) {                              // garde-corps vitré
-      if (vBati.y < 0.95) { mur = vec3(0.16, 0.21, 0.23); bVitre = 0.7; }
+      if (vBati.y < 0.95) { mur = vec3(0.16, 0.21, 0.23); bVitre = 0.7; bRugosite = 0.08; }
+    } else if (type > 28.5) {                              // bord de toit : bouts ronds des tuiles canal
+      vec2 q = vec2(abs(fract(vBati.x / 0.21) - 0.5) * 0.21, vBati.y - 0.015);
+      float d = length(q), net = clamp(1.6 - fwidth(vBati.x) * 10.0, 0.0, 1.0);
+      if (net > 0.6 && d > 0.105 && vBati.y > 0.06) discard;
+      mur = mix(mur * 0.8, d < 0.082 ? mur * 0.16 : mur * (0.8 + 2.0 * (d - 0.08)), net);
     }
 #endif
     couleur = mur;
@@ -106,10 +151,15 @@ void composeBati(inout vec3 couleur) {
   vec2 k = floor(vBati), f = fract(vBati);
   if (socle && vBati.y < 0.26) mur = mix(mur, mur * vec3(0.72, 0.68, 0.64), 0.85);
   if (type < 21.5 && vBati.y < 0.9) mur *= 1.0 - 0.17 * (1.0 - smoothstep(-0.1, 0.30, vBati.y + 0.25 * taches)) * float(vBati.y > -1.9);   // éclaboussures au pied du mur
+  vec2 pente = vec2(dFdx(vNuance.g), dFdy(vNuance.g));
+  if (dot(pente, pente) > 1e-13) mur *= 1.0 - 0.42 * exp(-max(0.0, (vTeinte.g - vNuance.g) * 29.0) * 3.2);     // ombre douce sous le débord du toit
   if (type > 0.5 && k.x >= 0.0 && k.x < nb && k.y >= 0.0) {
     float h = hacheB(k + floor(hb * 977.0) + nb * 3.7 + floor(vInfo.z) * 11.0 + floor(bN.xz * 5.0 + 0.5) * 17.0);
     float couche = imageTravee(int(type + 0.5), h, hb);
     vec2 dx = dFdx(vBati), dy = dFdy(vBati);
+#ifdef PARALLAXE_BATI
+    f = creuse(f, couche, dx, dy);
+#endif
     vec3 p = vec3(f.x, 1.0 - f.y, couche);
     vec3 c = textureGrad(tTravC, p, dx, dy).rgb, m = textureGrad(tTravM, p, dx, dy).rgb, n = textureGrad(tTravN, p, dx, dy).rgb;
     if (cadres) mur = mix(mur, vec3(0.74, 0.66, 0.54) * (0.6 + 0.4 * a), n.b * 0.9);
@@ -120,6 +170,7 @@ void composeBati(inout vec3 couleur) {
     bRelief = bRelief * m.r + (n.rg * 2.0 - 1.0) * 1.1 * (cadres ? 1.0 : 1.0 - n.b);
 #endif
     bVitre = m.b;
+    bRugosite = mix(mix(bRugosite, 0.55, 1.0 - m.r), 0.07, m.b);
     bAlea = h;
     float allume = step(0.58, fract(h * 13.7)) * uNuit;                                        // le soir, une fenêtre sur deux ou trois s'allume
     bEclat = m.b * allume * vec3(1.0, 0.68, 0.34) * (0.35 + 1.5 * c);
@@ -137,11 +188,17 @@ vec3 reliefBati(vec3 n) {
 
 /* Reflet du ciel et du soleil dans les vitres et sur les tôles, fenêtres éclairées la nuit. */
 vec3 eclatBati(vec3 n) {
-  if (bVitre < 0.02 && bMetal < 0.5) return bEclat;
+  if (bVitre + bMiroir + bMetal < 0.02) return bEclat;
   vec3 V = normalize(vViewPosition), W = inverseTransformDirection(reflect(-V, normalize(n + (bAlea - 0.5) * 0.03)), viewMatrix);
   float rasant = pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 4.0);
   vec3 ciel = mix(uCielBas, uCielHaut, clamp(W.y * 1.4, 0.0, 1.0)) * smoothstep(-0.25, 0.12, W.y) + vec3(0.16, 0.15, 0.13) * (1.0 - smoothstep(-0.25, 0.12, W.y));
-  float eclat = pow(max(dot(W, uSoleilMonde), 0.0), 180.0) * 2.2;
-  float jour = 1.0 - 0.93 * uNuit;
-  return bEclat + (bVitre * (0.16 + 0.62 * rasant) * ciel + bVitre * eclat * vec3(1.0, 0.92, 0.8) + bMetal * 0.10 * ciel) * jour;
+  float jour = 1.0 - 0.93 * uNuit, eclat = 0.0;
+#ifdef STANDARD
+#ifdef USE_ENVMAP
+  ciel = getIBLRadiance(V, normalize(n + (bAlea - 0.5) * 0.03), 0.05); jour = 1.0;             // vrai ciel du domaine Lointain
+#endif
+#else
+  eclat = pow(max(dot(W, uSoleilMonde), 0.0), 180.0) * 2.2;                                    // sans matériau physique, le soleil se reflète ici
+#endif
+  return bEclat + (bMiroir * ciel + bVitre * (0.16 + 0.62 * rasant) * ciel + bVitre * eclat * vec3(1.0, 0.92, 0.8) + bMetal * 0.28 * ciel) * jour;
 }

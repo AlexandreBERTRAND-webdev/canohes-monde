@@ -41,7 +41,7 @@
   "abri": { "facades": ["#a98660", "#8f6f4e", "#b89a75", "#7f6a52"], "matieres": [["bois", 1]], "volets": ["brun", "bois"] }
  },
  "communes": {
-  "66136": { "nom": "Perpignan", "facades": ["#d8a07a", "#e3b88e", "#cf8a68", "#ecd0aa", "#e6b5a0", "#f0dcb8", "#c26e52", "#efe3cf", "#dfae6a", "#e9c79b", "#b9614b"] },
+  "66136": { "nom": "Perpignan", "facades": ["#d8a07a", "#e3b88e", "#cf8a68", "#ecd0aa", "#e6b5a0", "#f0dcb8", "#c26e52", "#efe3cf", "#dfae6a", "#e9c79b", "#dcc29c"] },
   "66053": { "nom": "Collioure", "facades": ["#f2c46f", "#e9978a", "#9fc3d6", "#f0d9a0", "#e7a873", "#c9d9a6", "#f3e0c4", "#e58f6c", "#f6ead6", "#d9786a", "#efb7a6"], "volets": ["bleu", "vert", "turquoise", "rouge", "ocre", "blanc", "bois"] },
   "66016": { "nom": "Banyuls-sur-Mer", "facades": ["#f0c98a", "#e8a58f", "#efdcb6", "#b8cfd9", "#f4ead8", "#e6b277"], "volets": ["bleu", "vert", "rouge", "blanc", "bleu_gris"] },
   "66148": { "nom": "Port-Vendres", "facades": ["#efc883", "#e3a58f", "#f2e0bf", "#bccfd6", "#f3ebdc"], "volets": ["bleu", "vert", "blanc", "bois"] },
@@ -51,11 +51,14 @@
   "66117": { "nom": "Mont-Louis", "facades": ["#c5b8a6", "#d9ccb6", "#b7aa99", "#e3d8c5"], "matieres": [["pierre", 5], ["rustique", 5]], "volets": ["bois", "brun", "vert"] }
  },
  "monuments": {
-  "66136": { "matiere": "brique", "teintes": ["#c08468", "#b87a60", "#c98f72"], "eglise": { "matiere": "cayrou", "teintes": ["#cfa886", "#c69c7a"] } },
+  "66136": { "matiere": "brique", "teintes": ["#c08468", "#b87a60", "#c98f72"], "eglise": { "matiere": "cayrou", "teintes": ["#c3a98a", "#b99e7e"] } },
   "66053": { "matiere": "pierre", "teintes": ["#b59d80", "#a99276"], "eglise": { "matiere": "pierre", "teintes": ["#d9c6a4", "#cdb893"] } },
-  "66190": { "matiere": "cayrou", "teintes": ["#cfa680", "#c79c76"] },
-  "66223": { "matiere": "pierre", "teintes": ["#c4a591", "#b99a86"] },
+  "66190": { "matiere": "cayrou", "teintes": ["#c0a382", "#b79a78"] },
+  "66223": { "matiere": "pierre", "teintes": ["#bda897", "#b19c8c"] },
   "66117": { "matiere": "pierre", "teintes": ["#a89e92", "#b3a89b"] }
  },
- "hauteurs": {}
+ "hauteurs": {
+  "_source": "estimations d'après photos et plans publics : palais des rois de Majorque et citadelle de Perpignan, masqués dans le relevé laser de l'IGN et sans hauteur dans la BD TOPO",
+  "BATIMENT0000000340646206": 11, "BATIMENT0000000340646205": 20, "BATIMENT0000000340642342": 13, "BATIMENT0000000340642343": 11, "BATIMENT0000000340642532": 8
+ }
 }

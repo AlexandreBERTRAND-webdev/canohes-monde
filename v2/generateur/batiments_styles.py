@@ -176,12 +176,12 @@ def matiere_toit(b):
 
 def couleur_toit(b, r):
     """Teinte de la couverture : la photo donne la nuance, une couleur de référence évite les toits noirs d'ombre ou blancs de soleil."""
-    ref = dict(canal=[0.66, 0.45, 0.33], mecanique=[0.65, 0.41, 0.30], ardoise=[0.36, 0.38, 0.42], lauze=[0.50, 0.48, 0.45], bac=[0.62, 0.65, 0.67],
+    ref = dict(canal=[0.65, 0.45, 0.30], mecanique=[0.64, 0.41, 0.28], ardoise=[0.36, 0.38, 0.42], lauze=[0.50, 0.48, 0.45], bac=[0.62, 0.65, 0.67],
                gravier=[0.70, 0.69, 0.66], verre=[0.80, 0.88, 0.88], dalle=[0.72, 0.62, 0.53])[b.toit]
     c, ref = np.clip(b.photo, 0.04, 1), np.array(ref)
     cible = 0.6 * ref.mean() + 0.4 * min(0.88, float(c.mean()))
     c = c / c.mean() * cible
-    k = 0.62
+    k = 0.5 if b.toit in ("canal", "mecanique") else 0.25             # tôles et graviers restent gris : la photo les voit souvent rosés
     return np.clip((c * k + ref / ref.mean() * cible * (1 - k)) * r.uniform(0.94, 1.05), 0.05, 0.98)
 
 
@@ -198,7 +198,7 @@ def habille(ctx, b):
         mon = mon.get("eglise", mon) if b.type == "eglise" else mon
         b.mur, b.col = mon["matiere"], hexa(mon["teintes"][b.graine % len(mon["teintes"])])
     if b.mur in ("pierre", "cayrou", "brique") and not mon:      # la teinte d'enduit deviendrait criarde sur un mur apparent
-        b.col = 0.35 * b.col + 0.65 * np.array([0.74, 0.65, 0.53] if b.mur != "brique" else [0.72, 0.50, 0.38])
+        b.col = 0.18 * b.col + 0.82 * np.array([0.71, 0.64, 0.53] if b.mur != "brique" else [0.70, 0.49, 0.37])
     b.col = np.clip(b.col * r.uniform(0.955, 1.03) + r.uniform(-0.012, 0.012, 3), 0, 1)
     vol = com.get("volets") or t["volets"]
     b.volets = S["volets"][vol[r.integers(len(vol))]]

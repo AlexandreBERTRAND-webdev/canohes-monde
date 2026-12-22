@@ -7,6 +7,7 @@ from batiments_styles import MUR
 
 def pose(M, b, site, liste, ctx):
     for d in liste:
+        M.marque = d[0]
         globals()["fait_" + d[0]](M, b, site, ctx, *d[1:])
 
 

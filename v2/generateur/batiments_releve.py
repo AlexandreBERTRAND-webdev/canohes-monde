@@ -7,6 +7,7 @@ from shapely.geometry import Polygon
 from shapely.strtree import STRtree
 import batiments_formes as F
 import batiments_monuments as M
+from batiments_styles import S
 
 BORD = 60                                                      # on traite aussi les voisins à moins de 60 m du bloc : façades mitoyennes justes au bord
 MONUMENTS = ("Eglise", "Chapelle", "Château", "Fort, blockhaus, casemate", "Tour, donjon", "Tour, donjon, moulin", "Monument", "Arène ou théâtre antique", "Arc de triomphe")
@@ -135,7 +136,7 @@ def points(ctx, sl, m):
 
 def sans_mesure(ctx, b):
     """Toit déduit des seuls attributs quand le laser ne voit rien (bâtiment plus récent que le relevé, ou trop petit)."""
-    h = float(b.p.get("hauteur") or 0) or 3.0
+    h = float(b.p.get("hauteur") or 0) or S["hauteurs"].get(b.p.get("cleabs")) or (6.0 if b.g.area > 300 else 3.0)
     z = b.sol + max(2.3, min(h, 30))
     x0, y0, x1, y1 = b.g.bounds
     if 40 < b.g.area < 260 and b.p.get("usage_1") == "Résidentiel" and F.convexe(b.g) and len(b.g.exterior.coords) == 5:

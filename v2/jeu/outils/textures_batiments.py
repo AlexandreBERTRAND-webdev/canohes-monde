@@ -4,7 +4,8 @@ Usage : python v2/jeu/outils/textures_batiments.py <dossier de travail> [matiere
 - matieres.webp, matieres_n.webp : 16 matières de 512 px (4 x 4), photos CC0 de Poly Haven ramenées à une moyenne grise pour prendre la couleur
   du bâtiment, et leurs reliefs. Ordre = MUR puis TOIT de v2/generateur/batiments_styles.py.
 - travees_c.webp (couleur et ombre), travees_m.webp (masques : rouge = mur, vert = menuiserie teintée, bleu = vitre), travees_n.webp (relief ;
-  bleu = encadrement) : 40 travées de façade de 256 px (8 x 5), dessinées ici. Une travée = 3,0 m x 2,9 m."""
+  bleu = encadrement) : 40 travées de façade de 384 px (8 x 5), dessinées ici. Une travée = 3,0 m x 2,9 m, soit 130 pixels par mètre.
+- travees_h.webp : hauteur (0 = -0,85 m, 1 = +0,35 m par rapport au mur), 192 px par travée, pour creuser les fenêtres vues de près."""
 import io, json, math, os, sys, urllib.request
 import numpy as np
 from PIL import Image
@@ -58,8 +59,9 @@ def matieres(dos):
 
 
 # ---------- travées ----------
-SS = 3                                                         # suréchantillonnage
-N = 256 * SS
+SS = 2                                                         # suréchantillonnage
+PX = 384                                                       # pixels d'une travée
+N = PX * SS
 L, H = 3.0, 2.9
 X, Y = np.meshgrid((np.arange(N) + .5) / N * L - L / 2, H - (np.arange(N) + .5) / N * H)          # x centré, y depuis le plancher
 BOIS, BLANC, ALU, PIERRE, FER = [.46, .31, .20], [.88, .87, .83], [.62, .64, .66], [.80, .74, .63], [.12, .12, .13]
@@ -166,8 +168,8 @@ class Travee:
         gy, gx = np.gradient(g, px)
         n = np.stack([-gx, gy], -1) * .55
         n = n / np.sqrt(1 + (n ** 2).sum(-1, keepdims=True))
-        red = lambda a: a.reshape(256, SS, 256, SS, -1).mean((1, 3))
-        return red(c), red(self.m), np.dstack([red(n) * .5 + .5, red(self.e[..., None])])
+        red = lambda a, p=PX: a.reshape(p, N // p, p, N // p, -1).mean((1, 3))
+        return red(c), red(self.m), np.dstack([red(n) * .5 + .5, red(self.e[..., None])]), red((np.clip(self.h, -.85, .35) + .85) / 1.2, PX // 2)[..., 0]
 
 
 def t_aveugle(t): pass
@@ -304,7 +306,6 @@ def t_vitrine(t, k):
     t.rect(-1.46, 0, 1.46, 2.34, .03, [.92] * 3, "teinte")                                  # devanture
     t.rect(-1.5, 2.34, 1.5, 2.86, .06, [.96] * 3, "teinte")                                 # bandeau d'enseigne, laissé libre
     t.rect(-1.5, 2.82, 1.5, 2.88, .12, [1.0] * 3, "teinte")
-    fond = lambda: None
     if k == 0:
         t.vitrage(-1.36, .42, 1.36, 2.26, 2, 1, -.06, [.92] * 3, .05, masque="teinte")
     elif k == 1:
@@ -314,17 +315,28 @@ def t_vitrine(t, k):
         t.rect(.28, .9, .31, 1.3, -.28, ALU)
     else:
         t.vitrage(-1.36, .12, 1.36, 2.26, 3, 1, -.05, [.35, .36, .38], .045)
-    z = t.m[..., 2] > .5                                          # intérieur éclairé et étalages
+    interieur(t, k)
+
+
+def interieur(t, k):
+    """Boutique vue à travers la vitrine : fond éclairé, étagères et articles aux teintes sages."""
+    z = t.m[..., 2] > .5
     y = np.clip(Y / 2.3, 0, 1)
-    c = np.stack([.26 + .30 * y, .24 + .27 * y, .20 + .21 * y], -1)
+    c = np.stack([.30 + .26 * y, .27 + .24 * y, .22 + .19 * y], -1) * (.86 + .14 * np.cos(X * 2.1 + k))[..., None]
+    c[np.abs(Y - 2.12) < .035] = [.95, .88, .72]                                              # rampe lumineuse
     rg = np.random.default_rng(7 + k)
-    for _ in range(26):
-        x0, w, h0 = rg.uniform(-1.3, 1.2), rg.uniform(.06, .24), rg.uniform(.1, .5)
-        b = .42 + .5 * rg.integers(3)
-        q = z & (X > x0) & (X < x0 + w) & (Y > b) & (Y < b + h0)
-        c[q] = rg.uniform(.25, .7) * np.array([[1, .92, .8], [1, .75, .55], [.8, .9, 1], [1, .55, .45], [.7, .9, .65], [.95, .95, .92]][rg.integers(6)])
+    sages = np.array([[.55, .47, .37], [.62, .40, .30], [.42, .47, .44], [.66, .60, .48], [.36, .40, .47], [.50, .30, .27], [.70, .66, .58]])
+    for etagere in ((.50, 1.02, 1.54) if k != 2 else (.30, .92, 1.50)):
+        c[z & (np.abs(Y - etagere) < .018)] = [.20, .16, .13]
+        x = -1.34
+        while x < 1.3:
+            w, h0 = rg.uniform(.05, .17), rg.uniform(.12, .36)
+            if rg.random() < .72:
+                q = z & (X > x) & (X < x + w) & (Y > etagere + .018) & (Y < etagere + h0)
+                u = (X - x) / w
+                c[q] = (sages[rg.integers(7)] * rg.uniform(.75, 1.1) * (.7 + 1.2 * u * (1 - u))[..., None])[q]
+            x += w + rg.uniform(.01, .10)
     t.c[z] = c[z]
-    fond()
 
 
 def t_immeuble(t, k):
@@ -481,14 +493,15 @@ DESSINS = [t_aveugle, *[lambda t, a=a: t_volets(t, *a) for a in (("persienne", "
 
 def travees():
     assert len(DESSINS) == 40, len(DESSINS)
-    A = [np.zeros((5 * 256, 8 * 256, 3), np.float32) for _ in range(3)]
+    A = [np.zeros((5 * PX, 8 * PX, 3), np.float32) for _ in range(3)] + [np.zeros((5 * PX // 2, 8 * PX // 2), np.float32)]
     for k, f in enumerate(DESSINS):
         t = Travee(100 + k)
         f(t)
-        y, x = (k // 8) * 256, (k % 8) * 256
         for a, r in zip(A, t.rendu()):
-            a[y:y + 256, x:x + 256] = r
-    for a, nom in zip(A, ("c", "m", "n")):                       # sans perte : une compression ferait baver une travée sur sa voisine
+            p = len(r)
+            y, x = (k // 8) * p, (k % 8) * p
+            a[y:y + p, x:x + p] = r
+    for a, nom in zip(A, ("c", "m", "n", "h")):                  # sans perte : une compression ferait baver une travée sur sa voisine
         Image.fromarray((np.clip(a, 0, 1) * 255).round().astype("uint8")).save(os.path.join(SORTIE, f"travees_{nom}.webp"), lossless=True, method=6)
 
 

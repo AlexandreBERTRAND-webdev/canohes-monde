@@ -18,7 +18,7 @@ import numpy as np
 import shapely
 from scipy import ndimage as ndi
 from batiments_maille import Maille, T
-import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
+import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
 
 _G = None
 
@@ -133,7 +133,7 @@ def intervalles(b, a, t, n, L, prof, site):
     return net
 
 
-def sauts_internes(b, M):
+def sauts_internes(b):
     """Murs entre deux volumes d'un même bâtiment, là où l'un dépasse l'autre. Renvoie des murs à habiller."""
     if len({j for _, _, j in b.pans}) < 2:
         return []
@@ -170,13 +170,12 @@ def murs(M, b, site, ctx, details):
         for s0, s1, zv in intervalles(b, a, t, n, L, prof, site):
             if s1 - s0 < 0.05:
                 continue
-            w = FA.Mur()
-            w.A, w.t, w.n, w.L, w.profil, w.s0, w.s1 = a, t, n, L, prof, s0, s1
+            w = FA.Mur(a, t, n, L, prof, s0, s1)
             zg = ctx.z(a + t * np.linspace(s0, s1, max(2, int((s1 - s0) / 2.5) + 2))[:, None] + n * 0.15)
             w.sol = (float(zg.min()), float(zg.max()))
             w.zb, w.face = w.sol[0] - 0.45, face
             if zv is not None:
-                if zv > max(w.haut(s0), w.haut(s1)) - 0.1 and zv > max(q[1] for q in prof if s0 <= q[0] <= s1) - 0.1 if any(s0 <= q[0] <= s1 for q in prof) else zv > max(w.haut(s0), w.haut(s1)) - 0.1:
+                if zv > max([w.haut(s0), w.haut(s1)] + [z for s, z in prof if s0 <= s <= s1]) - 0.1:
                     continue                                    # caché par le voisin
                 w.zb = max(w.zb, zv - 0.3)
                 if min(w.haut(s0), w.haut(s1)) - w.zb < 3.4:
@@ -187,18 +186,27 @@ def murs(M, b, site, ctx, details):
             if s1 - s0 < 1.7:
                 w.face = "aveugle"
             FA.facade(M, b, w, site, details)
-    for a, t, n, s0, s1, za, ze, va, ve in sauts_internes(b, M):
-        w = FA.Mur()
-        w.A, w.t, w.n, w.L, w.profil, w.s0, w.s1 = a, t, n, s1, [(s0, za), (s1, ze)], s0, s1
-        w.zb, w.sol, w.face = min(va, ve) - 0.05, (b.z0, b.z0), "cote" if b.type in ("immeuble", "hlm", "ville_ancien", "villa", "pavillon", "contemporain", "chalet", "eglise") else "aveugle"
-        if min(za, ze) - max(va, ve) < 1.9 or b.monument and b.type != "eglise":
-            w.face = "aveugle"
-        if za > va - 0.02 and ze > ve - 0.02 and w.face == "aveugle":
-            q = [w.p(s0, va - 0.05), w.p(s1, ve - 0.05), w.p(s1, ze), w.p(s0, za)]
-            f = [FA.uv_mur(u, max(0, (z - b.z0) / FA.ETAGE) % 1 + (z2 - z) / FA.ETAGE if False else min(5.9, max(0, (z2 - min(va, ve)) / FA.ETAGE)), 31, b.volets) for u, z, z2 in ((0, va, va), ((s1 - s0) / FA.CEL, ve, ve), ((s1 - s0) / FA.CEL, va, ze), (0, va, za))]
-            M.quad("murs", *q, *f, b.col, T["AVEUGLE"] + 32 * ST.MUR[b.mur])
-        else:
-            FA.facade(M, b, w, site, details)
+    for saut in sauts_internes(b):
+        mur_interne(M, b, site, details, *saut)
+
+
+HABITES = ("immeuble", "hlm", "ville_ancien", "villa", "pavillon", "contemporain", "chalet", "eglise")
+
+
+def mur_interne(M, b, site, details, a, t, n, s0, s1, za, ze, va, ve):
+    """Mur visible au-dessus d'un volume plus bas du même bâtiment : fenêtres s'il est assez haut, sinon simple bande."""
+    w = FA.Mur(a, t, n, s1, [(s0, za), (s1, ze)], s0, s1)
+    w.zb, w.sol = min(va, ve) - 0.05, (b.z0, b.z0)
+    haut = min(za, ze) - max(va, ve)
+    w.face = "cote" if b.type in HABITES and haut >= 1.9 and (not b.monument or b.type == "eglise") else "aveugle"
+    if w.face == "cote" or za < va - 0.02 or ze < ve - 0.02:
+        FA.facade(M, b, w, site, details)
+        return
+    larg, bas = (s1 - s0) / FA.CEL, min(va, ve)
+    q = [w.p(s0, va - 0.05), w.p(s1, ve - 0.05), w.p(s1, ze), w.p(s0, za)]
+    f = [FA.uv_mur(u, max(0, z - bas) / FA.ETAGE, 31, b.volets) for u, z in ((0, va), (larg, ve), (larg, ze), (0, za))]
+    M.marque = "interne"
+    M.quad("murs", *q, *f, b.col, T["AVEUGLE"] + 32 * ST.MUR[b.mur])
 
 
 def orientation(b, P, site):
@@ -268,7 +276,8 @@ def passage(M, b, ctx):
     for c in b.passages:
         q = c["poly"]
         t = triangule(q)[:, ::-1]
-        M.tri("murs", np.dstack([t, np.full(t.shape[:2], c["z"])]), np.dstack([np.vectorize(lambda x: x % 20 - 509)(t[..., 0]), np.vectorize(lambda y: 31 * 8 - 510 + (y % 5))(t[..., 1])]), b.col * 0.8, T["AVEUGLE"] + 32 * ST.MUR[b.mur])
+        uv = np.dstack([t[..., 0] % 20 - 509, 31 * 8 - 510 + t[..., 1] % 5])
+        M.tri("murs", np.dstack([t, np.full(t.shape[:2], c["z"])]), uv, b.col * 0.8, T["AVEUGLE"] + 32 * ST.MUR[b.mur])
         r = np.asarray(shapely.geometry.polygon.orient(q, 1.0).exterior.coords)[:, :2]
         for a, e in zip(r[:-1], r[1:]):
             L = float(np.hypot(*(e - a)))
@@ -294,6 +303,7 @@ def batit(ctx, b, site):
         murs(M, b, site, ctx, details)
         passage(M, b, ctx)
         batiments_details.pose(M, b, site, details, ctx)
+    b.compte = M.compte
     return M.rendu()
 
 
@@ -308,7 +318,7 @@ def _paquet(a):
             if os.environ.get("BATI_STRICT"):
                 raise
             d = dict(souci=f"{b.p.get('cleabs')} {e!r}")
-        res.append((i, d, b.vitrines if hasattr(b, "vitrines") else [], getattr(b, "rue", None), getattr(b, "z0", None), getattr(b, "ouvert", False)))
+        res.append((i, d, b.vitrines if hasattr(b, "vitrines") else [], getattr(b, "rue", None), getattr(b, "z0", None), getattr(b, "ouvert", False), getattr(b, "compte", {})))
     return res
 
 
@@ -371,11 +381,14 @@ def construire(ctx):
     ctx._bati_lab = lab
     _G = (ctx, tous, Site(ctx, lab, Z))
     vitrines, entrees, occ, soucis = [], [], [], []
-    for i, d, vit, rue, z0, ouvert in en_parallele(R.processus(), len(tous), _paquet):
+    ouvrages = {}
+    for i, d, vit, rue, z0, ouvert, compte in en_parallele(R.processus(), len(tous), _paquet):
         b = tous[i]
         if not ctx.dedans(b.x, b.y):
             continue
         L.append(b)
+        for k, v in compte.items():
+            ouvrages[k] = ouvrages.get(k, 0) + v
         if "souci" in d:
             soucis.append(d["souci"])
             continue
@@ -392,7 +405,11 @@ def construire(ctx):
             entrees.append([round(float(rue[0][0]), 2), round(float(rue[0][1]), 2), round(z0, 2), round(math.atan2(rue[1][1], rue[1][0]), 3), k])
     _G = None
     ctx.occ |= ctx.plateau(occ)
+    n = batiments_four.construire(ctx)
+    if n:
+        ctx.journal("four solaire d'Odeillo :", n, "héliostats")
     ctx.meta["bati"] = dict(vitrines=vitrines, entrees=entrees)
+    ctx.journal("triangles par ouvrage :", dict(sorted(ouvrages.items(), key=lambda t: -t[1])))
     genres = {}
     for b in L:
         genres[b.type] = genres.get(b.type, 0) + 1

@@ -54,6 +54,7 @@ def surface(M, b, q, pl, couche="murs", dz=0.0):
     v = (t @ e) * math.sqrt(1 + s * s)
     u = t @ np.array([e[1], -e[0]])
     P = np.dstack([t, zp(pl, t) + dz])
+    M.marque = "pan"
     M.tri(couche, P, np.dstack([u - math.floor(u.min()), v - v.min()]), b.coltoit, T["TOIT"] + 32 * TOIT[b.toit])
 
 
@@ -79,7 +80,8 @@ def couvre(M, b, site):
     deja = {}
     for j, m in enumerate(b.modeles):
         libre = aretes_libres(b, m, site)
-        if m.genre == "plat" and b.type not in ("serre",) and (m.Q.area > 22 or b.libre):
+        petit = b.type in ("ville_ancien", "annexe", "abri", "villa", "pavillon", "mas") and m.Q.area < 40
+        if m.genre == "plat" and b.type != "serre" and not petit and (m.Q.area > 22 or b.libre):
             acro.append(0.55 if b.type in ("immeuble", "hlm", "hangar", "commerce", "ecole") else 0.9 if b.creneaux else 0.4)
             continue
         acro.append(0.0)
@@ -127,6 +129,7 @@ def toit_plat(M, b, m, h, site):
     i = q.buffer(-ep, join_style="mitre")
     if i.geom_type != "Polygon" or i.is_empty or i.interiors or q.interiors or q.area < 14:
         return
+    M.marque = "terrasse"
     e = Polygon(q.exterior)
     haut = shapely.difference(e, i)
     t = triangule(haut)
@@ -155,6 +158,7 @@ def bordure(M, b, m, P, d, egout):
     """Rives, gouttières et dessous de toit le long des arêtes qui débordent."""
     c, t, n, l = F.aretes(m.Q)
     c, t, n = F.tourne(c, -m.ang), F.tourne(t, -m.ang), F.tourne(n, -m.ang)
+    M.marque = "debord"
     genoise = b.type in ("ville_ancien", "mas", "grange_plaine", "ecole") and b.toit == "canal"
     zinc = {"villa": [0.86, 0.85, 0.82], "pavillon": [0.88, 0.87, 0.84], "contemporain": [0.30, 0.31, 0.33]}.get(b.type, [0.60, 0.62, 0.62])
     dessous = [0.36, 0.25, 0.17] if b.type in ("chalet", "montagne_ancien", "montagne_enduit", "grange") else np.clip(b.col * 0.5 + 0.45, 0, 1)
@@ -171,11 +175,12 @@ def bordure(M, b, m, P, d, egout):
                 za, ze = float(zp(pl, a)), float(zp(pl, e))
                 plat = abs(za - ze) < 0.06 * L
                 ga = genoise and plat
-                bas = EP if not ga else 0.10
+                bas = EP if not ga else 0.11
                 col = np.array(zinc) if plat and not genoise else b.coltoit * 0.86
                 if b.type in ("annexe", "abri", "hangar", "commerce") or d[k] < 0.12:      # petit débord : la rive suffit
                     bas = 0.14
-                M.quad("details", [*a, za - bas], [*e, ze - bas], [*e, ze], [*a, za], (0, 0), (L, 0), (L, bas), (0, bas), col, T["UNI"] + 32 * MUR["enduit"])
+                bout = "ONDE" if ga else "UNI"                   # bouts de tuiles visibles le long de l'égout des toits canal
+                M.quad("details", [*a, za - bas], [*e, ze - bas], [*e, ze], [*a, za], (0, 0), (L, 0), (L, bas), (0, bas), col, T[bout] + 32 * MUR["enduit"])
                 if bas == 0.14:
                     break
                 ia, ie = a + n[k] * d[k], e + n[k] * d[k]
@@ -198,6 +203,7 @@ def note_faitages(F_, q, pl):
 
 def pose_faitages(M, b, faitages):
     """Rangée de tuiles faîtières sur les faîtages et les arêtiers."""
+    M.marque = "faitage"
     col = b.coltoit * (0.9 if b.toit != "ardoise" else 1.25)
     for v in faitages.values():
         if len(v) != 2:
@@ -227,12 +233,13 @@ def cheminee(M, b, x, y, z):
     zt = b.z_toit(np.array([[x, y]]))[0]
     if not np.isfinite(zt):
         return
-    h = float(np.clip(z - zt, 0.7, 1.7))
+    M.marque = "cheminee"
+    h = float(np.clip(z - zt, 0.6, 1.25))
     g = b.graine + int(x * 7)
     lx, ly = (0.55, 0.45) if g % 3 else (0.85, 0.45)
     brique = b.type in ("ville_ancien", "mas", "grange_plaine") and g % 3 == 0
     col = np.array([0.66, 0.42, 0.31]) if brique else b.col
     M.boite("details", (x, y, zt + (h - 0.6) / 2), (lx, ly, h + 0.6), b.ang, col, T["UNI"] + 32 * MUR["brique" if brique else "enduit"], 8)
     M.boite("details", (x, y, zt + h + 0.04), (lx + 0.14, ly + 0.14, 0.09), b.ang, np.clip(col * 0.85, 0, 1), T["UNI"] + 32 * MUR["beton"])
-    if g % 5 < 2:
+    if g % 5 == 0:
         M.boite("details", (x, y, zt + h + 0.2), (0.24, 0.24, 0.26), b.ang, [0.62, 0.36, 0.25], T["UNI"] + 32 * MUR["enduit"])

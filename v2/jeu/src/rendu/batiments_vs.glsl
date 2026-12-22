@@ -3,12 +3,14 @@ varying vec3 vLoc;                    // position dans la tuile, en mètres
 varying vec2 vBati;                   // travées et étages (mur) ou mètres (toit)
 flat varying vec4 vInfo;              // type, matière, couleur des menuiseries, drapeau
 flat varying vec3 vTeinte;            // couleur du bâtiment (sRGB)
+varying vec3 vNuance;                 // la même, interpolée
 
 void decodeBati() {
   float type = mod(sty, 32.0), matiere = floor(sty / 32.0);
   vec2 q = uv / 64.0;
   vLoc = position * vec3(modelMatrix[0][0], modelMatrix[1][1], modelMatrix[2][2]);
   vTeinte = color;
+  vNuance = color;
   vInfo = vec4(type, matiere, 0.0, 0.0);
   vBati = q;
   if (type < 24.5) {
