@@ -254,8 +254,14 @@ function pyramide(q, graine, o) {
       ao = (0.42 + 0.58 * t) * r(0.88, 1.08) * (0.6 + 0.8 * R);
     f.carte(
       V(d.x * R, o.base + (1 - o.base) * t, d.z * R),
-      e.clone().multiplyScalar(Math.cos(w) * g).addScaledVector(h, Math.sin(w) * g),
-      h.clone().multiplyScalar(Math.cos(w) * g).addScaledVector(e, -Math.sin(w) * g),
+      e
+        .clone()
+        .multiplyScalar(Math.cos(w) * g)
+        .addScaledVector(h, Math.sin(w) * g),
+      h
+        .clone()
+        .multiplyScalar(Math.cos(w) * g)
+        .addScaledVector(e, -Math.sin(w) * g),
       V(d.x, 0.55, d.z).normalize(),
       o.tuile,
       ton.map(k => k * Math.min(1.1, ao + 0.25)),
@@ -523,7 +529,12 @@ const TABLE = [
   ['platane', 0.8, rond, { base: 0.27, lobes: 11, lobe: 0.52, tuile: F.platane, carte: 0.1, cartes: 380, tronc: 0.027, bois: pale }],
   ['olivier', 1, rond, { base: 0.26, lobes: 8, lobe: 0.52, creux: 0.68, tuile: F.olivier, carte: 0.13, cartes: 230, tronc: 0.05, bois: gris, penche: 0.05, ombre: 0.5 }],
   ['pin d’Alep', 0.7, rond, { base: 0.36, lobes: 11, lobe: 0.42, creux: 0.72, tuile: F.pin, carte: 0.095, cartes: 330, tronc: 0.021, bois: rouge, penche: 0.04 }],
-  ['pin parasol', 1, rond, { base: 0.55, lobes: 12, lobe: 0.42, creux: 0.82, plat: 0.95, coeur: 0.55, tuile: F.pin, carte: 0.09, cartes: 360, tronc: 0.024, bois: rouge }],
+  [
+    'pin parasol',
+    1,
+    rond,
+    { base: 0.55, lobes: 12, lobe: 0.42, creux: 0.82, plat: 0.95, coeur: 0.55, tuile: F.pin, carte: 0.09, cartes: 360, tronc: 0.024, bois: rouge },
+  ],
   ['cyprès', 0.2, colonne, { base: 0.03, cartes: 64, carte: 0.34, haut: 0.085, tuile: F.cypres, tronc: 0.06, bois: gris }],
   ['palmier', 0.7, palmier, {}],
   ['sapin', 0.4, etages, { base: 0.06, etages: 15, par: 9, profil: 0.85, pente: 0.42, tuile: F.sapin, tronc: 0.035, bois: gris }],
@@ -531,7 +542,12 @@ const TABLE = [
   ['hêtre', 0.7, rond, { base: 0.2, lobes: 10, lobe: 0.56, tuile: F.feuillu, carte: 0.1, cartes: 370, tronc: 0.02, bois: pale }],
   ['peuplier', 0.35, colonne, { base: 0.12, cartes: 200, carte: 0.115, libre: true, tuile: F.feuillu, tronc: 0.05, bois: pale }],
   ['fruitier', 1, rond, { base: 0.24, lobes: 7, lobe: 0.54, creux: 0.62, tuile: F.fruitier, carte: 0.14, cartes: 180, tronc: 0.034, bois: brun, ombre: 0.5 }],
-  ['eucalyptus', 0.6, rond, { base: 0.32, lobes: 11, lobe: 0.4, creux: 0.75, tuile: F.longue, carte: 0.1, cartes: 280, tronc: 0.02, bois: pale, etire: 1.25, souple: 0.9 }],
+  [
+    'eucalyptus',
+    0.6,
+    rond,
+    { base: 0.32, lobes: 11, lobe: 0.4, creux: 0.75, tuile: F.longue, carte: 0.1, cartes: 280, tronc: 0.02, bois: pale, etire: 1.25, souple: 0.9 },
+  ],
   ['mimosa', 0.9, rond, { base: 0.24, lobes: 9, lobe: 0.52, tuile: F.longue, carte: 0.12, cartes: 220, tronc: 0.024, bois: gris, fleurs: [1.75, 1.45, 0.35, 0.4] }],
   ['buisson', 1.1, buisson, { lobes: 3, cartes: 84, carte: 0.2, tuile: F.chene }],
   ['canne', 0.8, q => touffe(28, F.canne, q ? 6 : 3, { souple: 0.5, pied: 0.5 }), {}],

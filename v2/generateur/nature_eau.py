@@ -121,8 +121,19 @@ def preparer(ctx):
         ctx.Z[ok & ~riviere] = np.minimum(ctx.Z, cible)[ok & ~riviere]
         ctx.Z[ok & riviere] = np.minimum(ctx.Z, np.maximum(cible, ctx.Z - 1.6))[ok & riviere]
         e["Wp"] = Wp
+        rehausse_rives(ctx, e, w, ~dedans & libre)
     natures(ctx, e)
     return e
+
+
+def rehausse_rives(ctx, e, w, permis):
+    """Au bord de la mer et des étangs, un terrain plus bas que l'eau est relevé de quelques centimètres : la rive est nette."""
+    calme = ndi.binary_dilation(e["masque"] & (e["T"] != RIVIERE), iterations=7) & ~e["masque"]
+    if not calme.any():
+        return
+    gx, gy = ctx.gx.ravel(), ctx.gy.ravel()
+    pres = (lis(ctx, calme.astype(np.uint8), gx, gy, 2.0, 0).reshape(N, N) > 0) & permis
+    ctx.Z[pres] = np.maximum(ctx.Z, w + 0.18)[pres]
 
 
 def protege(ctx):
@@ -177,6 +188,7 @@ def nappes(ctx):
     W = lis(ctx, e["Wp"], gx, gy, 2.0).reshape(N, N); D = lis(ctx, dist, gx, gy, 2.0).reshape(N, N)
     W = np.where(typ == RIVIERE, W, np.round(W, 2))
     P = np.maximum(W - ctx.Z, 0)
+    P[m & ~ndi.binary_erosion(m, np.ones((3, 3)), border_value=1)] = 0                  # la nappe finit toujours transparente
     plein = m[:-1, :-1] & m[1:, :-1] & m[:-1, 1:] & m[1:, 1:]
     calme = (D >= DIST_MAX - 2) & (P >= 3.9)                                           # au large : grandes mailles
     libre = plein.copy()

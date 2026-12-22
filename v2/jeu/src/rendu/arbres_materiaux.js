@@ -121,7 +121,13 @@ export function materiauFeuillage(atlas, fondu) {
       .replace('#include <begin_vertex>', PLACE);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTeinte;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= vTeinte;')
+      .replace(
+        '#include <map_fragment>',
+        // un feuillage collé à la caméra s'efface en pointillé : la voiture reste visible sous les arbres
+        `#include <map_fragment>
+        if (length(vViewPosition) < 1.5 + 4. * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))))) discard;
+        diffuseColor.rgb *= vTeinte;`,
+      )
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); float faceDirection = 1.; vec3 nonPerturbedNormal = normal;')
       // lumière qui traverse les feuilles : le côté à l'ombre n'est jamais noir
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse += diffuseColor.rgb * .10;');

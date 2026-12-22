@@ -158,6 +158,16 @@ def montagne(ctx, x, y, h, z):
     return ok, np.where(z > 1900, np.minimum(h, np.interp(z, [1900, 2350], [22, 5])), h)
 
 
+def dans_l_eau(ctx, x, y, h):
+    """Dans l'eau : rien en mer ni au large des étangs ; des roseaux près du bord ; un grand arbre seulement s'il penche depuis la berge."""
+    eau = ctx.eau["masque"]
+    if not eau.any():
+        return np.zeros(len(x), bool), np.ones(len(x), bool)
+    dedans = lis(ctx, eau.astype(np.uint8), x, y, 2.0, 0) > 0
+    bord = lis(ctx, ndi.distance_transform_edt(eau) * 2, x, y, 2.0); mer = lis(ctx, ctx.eau["T"], x, y, 2.0, 0) == 0
+    return dedans, ~dedans | (~mer & (bord < np.where(h < 6, 22, 4)))
+
+
 def lum_jaune(ph, r, k):
     """Teinte sur un octet : clarté (4 bits hauts) et part de jaune (4 bits bas), relevées au sommet éclairé de l'arbre."""
     m = ndi.uniform_filter(ph, (5, 5, 1))[r, k]
@@ -175,15 +185,17 @@ def construire(ctx):
     sol = lis(ctx, ctx._nature_sol.astype(np.uint8), x, y, 2.0, 0); z = ctx.zsol(np.column_stack([x, y]))
     ok, teinte = vegetal(ctx, x, y, h, l, dict(sol=sol, z=z))
     ok2, h = montagne(ctx, x, y, h, z); ok &= ok2
+    mouille, ok2 = dans_l_eau(ctx, x, y, h); ok &= ok2
     dr = lis(ctx, d_route, x, y, 2.0)
     i = np.flatnonzero(ok & (h > 1.25))
     g, serre = eclaircit(x[i], y[i], h[i], l[i], dr[i]); i = i[g]
     dans = (x[i] >= 0) & (x[i] < COTE) & (y[i] >= 0) & (y[i] < COTE); i = i[dans]
-    x, y, h, l, dr, teinte = x[i], y[i], h[i], l[i], dr[i], teinte[i]
+    x, y, h, l, dr, teinte, mouille = x[i], y[i], h[i], l[i], dr[i], teinte[i], mouille[i]
     X8, Y8 = np.round((x + ctx.XO) * 2).astype(np.int64), np.round((y + ctx.YO) * 2).astype(np.int64)
     u = hasard(X8, Y8, 1); u2 = hasard(X8, Y8, 2)
     d = contexte_arbres(ctx, x, y)
     e = essences(ctx, x, y, h, l, dr, d, u, u2)
+    e = np.where(mouille & (h < 6), CANNE, e).astype(np.uint8)
     espace = np.clip((dr - 45) / 150, 0, 1) * 0.8 * serre + serre                      # là où l'on a éclairci, les arbres gardés remplissent le vide
     l = np.clip(l * np.where(d["conif"] | d["feuil"] | d["mixte"], np.minimum(1.0 + 0.45 * (espace - 1), 1.7), 1.0) * 1.08, FORME[e, 0] * h, FORME[e, 1] * h)
     l = np.where(e == PALMIER, np.clip(l, 3.2, 5.5), l); h = np.where(e == CANNE, np.clip(h, 2.2, 5), h)

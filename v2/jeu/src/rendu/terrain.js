@@ -21,8 +21,8 @@ const HERBE = 0,
 
 // Par nature de sol (numéros du contrat) : couche, taille du motif en m (diviseur de 2000 / 5), part de la photo dans la teinte, relief du grain, couleur moyenne.
 const NATURES = [
-  [SECHE, 4, 0.5, 1.0, '#a39a62'], // 0 herbe rase
-  [MAIGRE, 5, 0.5, 1.1, '#8f8c58'], // 1 friche, garrigue
+  [SECHE, 4, 0.5, 0.6, '#a39a62'], // 0 herbe rase
+  [MAIGRE, 5, 0.5, 0.8, '#8f8c58'], // 1 friche, garrigue
   [TERRE, 4, 0.45, 1.2, '#a5825c'], // 2 terre nue
   [TERRE, 4, 0.35, 1.2, '#a58760'], // 3 vigne
   [SECHE, 4, 0.35, 1.0, '#8d9156'], // 4 verger
@@ -32,11 +32,11 @@ const NATURES = [
   [SABLE, 4, 0.25, 0.8, '#d9c8a2'], // 8 sable
   [GRAVIER, 4, 0.25, 0.8, '#b5ac9b'], // 9 cour, gravier, dallage
   [BITUME, 4, 0.2, 0.6, '#77777a'], // 10 bitume
-  [ALPAGE, 8, 0.6, 1.1, '#8f9160'], // 11 pelouse alpine
-  [HERBE, 4, 0.4, 0.9, '#7d9449'], // 12 prairie
+  [ALPAGE, 8, 0.6, 0.8, '#8f9160'], // 11 pelouse alpine
+  [HERBE, 4, 0.4, 0.5, '#7d9449'], // 12 prairie
   [GALETS, 2, 0.15, 1.3, '#a39c8c'], // 13 fond d'eau
-  [HERBE, 4, 0.12, 0.6, '#6f9a45'], // 14 terrain de sport
-  [HERBE, 4, 0.22, 0.8, '#7c9550'], // 15 jardin
+  [HERBE, 4, 0.12, 0.4, '#6f9a45'], // 14 terrain de sport
+  [HERBE, 4, 0.22, 0.5, '#7c9550'], // 15 jardin
   [TERRE, 4, 0.2, 0.5, '#b8794f'], // 16 terre battue
   [GALETS, 1, 0.1, 1.2, '#8d867c'], // 17 ballast
 ];
@@ -166,13 +166,14 @@ const COULEUR_DETAIL = /* glsl */ `
   if (d < 2200. && nature(ivec2(vLoc.x / 2., (2000. - vLoc.y) / 2.)) == 3) rangs(c, 3, vLoc.xy, vLoc.xy, dxp.xy, dyp.xy, d);   // les vignes gardent leur vert de loin
   if (proche > .004) {
     vec3 floue = corrige(textureLod(tPhoto, uvb, mix(4.6, 2.2, smoothstep(60., uLim.x, d))).rgb);
-    vec3 s = solProche(vLoc.xy, d, floue, dxp, dyp);
+    vec3 s = solProche(vLoc.xy, d, floue, dxp * 1.5, dyp * 1.5);              // un peu plus doux que la netteté maximale : pas de grain qui scintille
     float r = smoothstep(.26, .40, 1. - n.y + (gHaut - .5) * .12);
     if (r > .01) { float h = gHaut; vec3 t = rocheTri(vLoc, n, dxp, dyp) * mix(vec3(.30, .28, .255), floue * 1.1, .55); s = mix(s, t, r); gHaut = mix(h, gHaut, r); gRelief = mix(gRelief, 1.8, r); }
     c = mix(c, s, proche);
   }
   diffuseColor.rgb = neige(c, vLoc.z, n, gHaut - .5);
-  gRelief *= proche * (1. - smoothstep(25., 90., d));
+  // le relief du grain n'existe que si un pixel couvre moins d'un grain ; au-delà ce ne serait que du bruit
+  gRelief *= proche * (1. - smoothstep(.012, .045, max(length(dxp.xy), length(dyp.xy))));
 }
 `;
 
