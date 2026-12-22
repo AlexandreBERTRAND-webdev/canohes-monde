@@ -94,12 +94,14 @@ export function maj(J) {
   const bouge = dernierSoleil.distanceToSquared(d) > 1e-8;
   dernierSoleil.copy(d);
   tour++;
+  const enAir = J.cascades > 1 && h > 120; // en vol, la carte lointaine suffit au sol ; la proche ne sert plus qu'à l'avion, qui se fait de l'ombre à lui-même
   for (let i = 0; i < J.cascades; i++) {
     const s = L[i],
       o = s.shadow;
     // la cascade lointaine est refaite une image sur trois : son contenu bouge à peine
     if (i && !bouge && !o.needsUpdate && s.userData.demi && tour % 3) continue;
-    const demi = demiLargeur(s.userData.base, i ? Math.min(h, 900) * 1.7 : h), // vue d'avion : la ville entière garde ses ombres
+    const autour = enAir && !i,
+      demi = autour ? s.userData.base : demiLargeur(s.userData.base, i ? Math.min(h, 900) * 1.7 : h), // vue d'avion : la ville entière garde ses ombres
       c = o.camera;
     if (demi !== s.userData.demi) {
       s.userData.demi = demi;
@@ -110,8 +112,8 @@ export function maj(J) {
       o.bias = -(0.02 + texel * 0.35) / (RECUL * 2 + demi);
     }
     // centre : un peu devant le regard, au niveau du sol sous l'avion
-    J.monde.versScene(S.x, S.y, (S.z || 0) - h, centre);
-    const av = demi * (i ? 0.55 : 0.5),
+    J.monde.versScene(S.x, S.y, (S.z || 0) - (autour ? 0 : h), centre);
+    const av = autour ? 0 : demi * (i ? 0.55 : 0.5),
       n = Math.hypot(avant.x, avant.z) || 1;
     centre.x += (avant.x / n) * av;
     centre.z += (avant.z / n) * av;

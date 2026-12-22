@@ -164,9 +164,9 @@ export function init(J) {
   });
 }
 
-/** Avance les constructions en attente, deux millisecondes par image au plus. */
+/** Avance les constructions en attente : deux millisecondes par image, davantage quand l'image est déjà lente (la ville lointaine arrive aussi vite). */
 export function construis(J) {
-  const fin = performance.now() + (J.charge ? 30 : 2);
+  const fin = performance.now() + (J.charge ? 30 : Math.min(200, Math.max(2, (J.dtReel || 0) * 60)));
   while (attente.length && performance.now() < fin) if (attente[0].b.mort || attente[0].it.next().done) attente.shift();
 }
 
