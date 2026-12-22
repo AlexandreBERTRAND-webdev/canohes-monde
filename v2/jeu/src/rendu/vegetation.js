@@ -372,7 +372,7 @@ class Semis {
         }
       this.file.sort((a, b) => a[0] - b[0]);
     }
-    const fin = performance.now() + (this.J.charge ? 20 : 1.2);
+    const fin = performance.now() + (this.J.charge ? 20 : 1.2 + Math.min(10, (this.J.dtReel || 0) * 50)); // un appareil lent garde le même rythme par seconde
     while (this.file.length && performance.now() < fin) {
       const [, k, i, j] = this.file.shift(),
         x0 = i * T,
@@ -480,8 +480,9 @@ function semeHerbe(J, c, T, al) {
       d = al(),
       v = al(),
       t = al(),
-      w = HERBES[m.natureEn(x, y)];
-    if (!w) continue;
+      nat = m.natureEn(x, y),
+      w = HERBES[nat];
+    if (!w || d * 1.8 > w[0] * 1.5 + 0.4 || (nat === 8 && m.solEn(x, y) < 0.5)) continue; // pas de touffes sur le sable sous la mer
     const r = m.routeEn(x, y, undefined, 5);
     let dens = w[0],
       h = w[2] + (w[3] - w[2]) * t;

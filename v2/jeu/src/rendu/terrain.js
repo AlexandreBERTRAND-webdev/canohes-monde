@@ -26,8 +26,8 @@ const NATURES = [
   [TERRE, 4, 0.45, 1.2, '#a5825c'], // 2 terre nue
   [TERRE, 4, 0.35, 1.2, '#a58760'], // 3 vigne
   [SECHE, 4, 0.35, 1.0, '#8d9156'], // 4 verger
-  [FEUILLES, 2.5, 0.12, 1.2, '#6d6243'], // 5 sous-bois feuillu
-  [AIGUILLES, 4, 0.12, 1.0, '#75694a'], // 6 sous-bois résineux
+  [FEUILLES, 2.5, 0.35, 1.2, '#62613d'], // 5 sous-bois feuillu
+  [AIGUILLES, 4, 0.35, 1.0, '#676343'], // 6 sous-bois résineux
   [ROCHE, 8, 0.5, 1.6, '#96918a'], // 7 roche
   [SABLE, 4, 0.25, 0.8, '#d9c8a2'], // 8 sable
   [GRAVIER, 4, 0.25, 0.8, '#b5ac9b'], // 9 cour, gravier, dallage
