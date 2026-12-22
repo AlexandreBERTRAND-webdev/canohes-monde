@@ -11,7 +11,8 @@ from nature_sol import BATTUE, SPORT, VERGER, VIGNE, vegetation
 (FEUILLU, CHENE_VERT, LIEGE, PLATANE, OLIVIER, PIN, PARASOL, CYPRES, PALMIER, SAPIN, CROCHETS, HETRE, PEUPLIER, FRUITIER, EUCALYPTUS, MIMOSA, BUISSON, CANNE, LAURIER) = range(19)
 PLAFOND = 52000                                                 # arbres par bloc
 # largeur / hauteur admise pour chaque essence
-FORME = np.array([(.5, 1.1), (.55, 1.2), (.6, 1.2), (.55, 1.1), (.7, 1.3), (.45, .95), (.75, 1.3), (.12, .3), (.45, .9), (.28, .5), (.35, .75), (.5, 1.0), (.2, .5), (.8, 1.3), (.4, .8), (.7, 1.2), (.8, 1.6), (.5, 1.2), (.8, 1.3)])
+FORME = np.array([(.5, 1.1), (.55, 1.2), (.6, 1.2), (.55, 1.1), (.7, 1.3), (.45, .95), (.75, 1.3), (.12, .3), (.45, .9), (.28, .5),
+                  (.35, .75), (.5, 1.0), (.2, .5), (.8, 1.3), (.4, .8), (.7, 1.2), (.8, 1.6), (.5, 1.2), (.8, 1.3)])
 
 
 def sommets(ctx):
@@ -107,9 +108,13 @@ def essences(ctx, x, y, h, l, dr, d, u, u2):
     e = np.where((z >= 1050) & (z < 1600), tire(m, [(HETRE, 45), (SAPIN, 30), (CROCHETS, 25)]), e)
     e = np.where(z >= 1600, tire(m, [(CROCHETS, 78), (SAPIN, 22)]), e)
     cf = tire(m, [(PIN, 78), (PARASOL, 22)])
-    cf = np.where(z > 450, tire(m, [(CROCHETS, 45), (PIN, 40), (SAPIN, 15)]), cf); cf = np.where(z > 900, tire(m, [(SAPIN, 55), (CROCHETS, 45)]), cf); cf = np.where(z > 1600, tire(m, [(CROCHETS, 80), (SAPIN, 20)]), cf)
+    cf = np.where(z > 450, tire(m, [(CROCHETS, 45), (PIN, 40), (SAPIN, 15)]), cf)
+    cf = np.where(z > 900, tire(m, [(SAPIN, 55), (CROCHETS, 45)]), cf)
+    cf = np.where(z > 1600, tire(m, [(CROCHETS, 80), (SAPIN, 20)]), cf)
     e = np.where(d["conif"] | (d["mixte"] & (u2 < 0.5)), cf, e)
-    fe = np.where(z < 750, np.where(albera, tire(m, [(LIEGE, 45), (CHENE_VERT, 40), (FEUILLU, 15)]), tire(m, [(CHENE_VERT, 60), (FEUILLU, 40)])), np.where(z < 1050, tire(m, [(FEUILLU, 70), (HETRE, 30)]), tire(m, [(HETRE, 80), (FEUILLU, 20)])))
+    fe = np.where(albera, tire(m, [(LIEGE, 45), (CHENE_VERT, 40), (FEUILLU, 15)]), tire(m, [(CHENE_VERT, 60), (FEUILLU, 40)]))
+    fe = np.where(z >= 750, tire(m, [(FEUILLU, 70), (HETRE, 30)]), fe)
+    fe = np.where(z >= 1050, tire(m, [(HETRE, 80), (FEUILLU, 20)]), fe)
     e = np.where(d["feuil"] & (z < 1700), fe, e)
     # plaine cultivée : haies coupe-vent de cyprès, chênes et frênes ; ripisylve ; cannes
     plaine = (z < 350) & ~d["conif"] & ~d["feuil"] & ~d["mixte"] & ~d["ville"]
@@ -122,7 +127,9 @@ def essences(ctx, x, y, h, l, dr, d, u, u2):
     cote = (X > 688000) & (z < 90)
     v = d["ville"]
     e = np.where(v & (h < 3.2), tire(u, [(BUISSON, 42), (OLIVIER, 20), (LAURIER, 26), (FRUITIER, 12)]), e)
-    moyen = np.where(cote, tire(u, [(OLIVIER, 22), (CHENE_VERT, 12), (PIN, 14), (PALMIER, 18), (MIMOSA, 10), (FRUITIER, 10), (FEUILLU, 14)]), tire(u, [(OLIVIER, 22), (CHENE_VERT, 16), (PIN, 12), (PALMIER, 5), (MIMOSA, 9), (FRUITIER, 14), (FEUILLU, 22)]))
+    mer = tire(u, [(OLIVIER, 22), (CHENE_VERT, 12), (PIN, 14), (PALMIER, 18), (MIMOSA, 10), (FRUITIER, 10), (FEUILLU, 14)])
+    terre = tire(u, [(OLIVIER, 22), (CHENE_VERT, 16), (PIN, 12), (PALMIER, 5), (MIMOSA, 9), (FRUITIER, 14), (FEUILLU, 22)])
+    moyen = np.where(cote, mer, terre)
     e = np.where(v & (h >= 3.2) & (h < 8.5) & (z < 700), moyen, e)
     e = np.where(v & (h >= 8.5) & (z < 700), tire(u, [(PLATANE, 38), (PIN, 20), (PARASOL, 14), (FEUILLU, 14), (EUCALYPTUS, 8), (PALMIER, 6 if ctx.XO > 686000 else 1)]), e)
     e = np.where((elance > 2.7) & (h > 4.5) & (z < 700) & (v | d["haie"] | plaine), np.where(u < 0.85, CYPRES, PEUPLIER), e)
@@ -221,7 +228,9 @@ def exporte(ctx, x, y, h, l, e, c):
     n = min(len(x), 1500)
     s = np.argsort(-(h * 0.6 + l) * (0.55 + 0.45 * hasard(np.round(x * 7).astype(np.int64), np.round(y * 7).astype(np.int64), 3)))[:n]; s = s[np.argsort(y[s])]
     k = float(np.clip(np.sqrt(len(x) / max(1, n)) * 0.6, 1.0, 2.6))
-    ctx.leger["arbres"] = dict(n=n, k=k, x=np.round(x[s] * 8).astype("u2"), y=np.round(y[s] * 8).astype("u2"), h=np.clip(np.round(h[s] * 5), 0, 255).astype("u1"), l=np.clip(np.round(l[s] * 10 * k), 0, 255).astype("u1"), e=e[s], c=c[s])
+    q = lambda a, f, m: np.clip(np.round(a[s] * f), 0, m)
+    ctx.leger["arbres"] = dict(n=n, k=k, x=q(x, 8, 15999).astype("u2"), y=q(y, 8, 15999).astype("u2"),
+                               h=q(h, 5, 255).astype("u1"), l=q(l, 10 * k, 255).astype("u1"), e=e[s], c=c[s])
 
 
 def troncs(ctx, x, y, h, dr):

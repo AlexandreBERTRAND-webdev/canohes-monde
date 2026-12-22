@@ -284,13 +284,16 @@ def bassin(ctx, x, y, L_, l_, cap):
     c = np.asarray(m.exterior.coords)[:-1]
     z = float(ctx.z(c).max()) + 0.10; bas = float(ctx.z(c).min()) - 0.3
     centre = np.array([x, y]); pts = np.asarray(p.exterior.coords)[:, :2]
-    tri = np.stack([np.tile(centre, (len(pts) - 1, 1)), pts[:-1], pts[1:]], 1) if p.exterior.is_ccw else np.stack([np.tile(centre, (len(pts) - 1, 1)), pts[1:], pts[:-1]], 1)
-    col = np.stack([code([1.7] * len(tri), [l_ / 2] * len(tri), PISCINE), code([1.2] * len(tri), [0] * len(tri), PISCINE), code([1.2] * len(tri), [0] * len(tri), PISCINE)], 1)
+    a, b = (pts[:-1], pts[1:]) if p.exterior.is_ccw else (pts[1:], pts[:-1])
+    n = len(a); tri = np.stack([np.tile(centre, (n, 1)), a, b], 1)
+    bord = code([1.2] * n, [0] * n, PISCINE)
+    col = np.stack([code([1.7] * n, [l_ / 2] * n, PISCINE), bord, bord], 1)
     ctx.ajoute("eau", np.dstack([tri, np.full(tri.shape[:2], z - 0.05)]), col, ancre=(x, y))
     A = triangule(m.difference(p)); gris = np.array([0.86, 0.83, 0.77])
     ctx.ajoute("plein", np.dstack([A, np.full(A.shape[:2], z)]), gris, ancre=(x, y))
     q = c if m.exterior.is_ccw else c[::-1]; q2 = np.roll(q, -1, 0); un = np.ones(len(q))
-    ctx.ajoute("plein", quads(np.column_stack([q, un * bas]), np.column_stack([q2, un * bas]), np.column_stack([q2, un * z]), np.column_stack([q, un * z])), gris * 0.85, ancre=(x, y))
+    mur = lambda c, h: np.column_stack([c, un * h])
+    ctx.ajoute("plein", quads(mur(q, bas), mur(q2, bas), mur(q2, z), mur(q, z)), gris * 0.85, ancre=(x, y))
 
 
 def leger(ctx):

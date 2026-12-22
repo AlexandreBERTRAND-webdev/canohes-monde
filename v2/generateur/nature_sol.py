@@ -6,7 +6,8 @@ from nature_outils import actif, coeur, majorite, plaque, reduit, valeurs, lis, 
 
 HERBE, GARRIGUE, TERRE, VIGNE, VERGER, SB_FEUILLU, SB_RESINEUX, ROCHE, SABLE, GRAVIER, BITUME, ALPINE, PRAIRIE, FOND, SPORT, JARDIN, BATTUE, BALLAST = range(18)
 # groupes de cultures du RPG (champ code_group), plus sûrs que les codes de culture : VRG = verger (groupe 20), VRC = vigne de cuve (groupe 21)
-GROUPES = {"11": HERBE, "14": TERRE, "15": TERRE, "16": PRAIRIE, "17": GARRIGUE, "18": PRAIRIE, "19": PRAIRIE, "20": VERGER, "21": VIGNE, "22": VERGER, "23": VERGER, "24": TERRE, "25": TERRE, "28": GARRIGUE}
+GROUPES = {"11": HERBE, "14": TERRE, "15": TERRE, "16": PRAIRIE, "17": GARRIGUE, "18": PRAIRIE, "19": PRAIRIE,
+           "20": VERGER, "21": VIGNE, "22": VERGER, "23": VERGER, "24": TERRE, "25": TERRE, "28": GARRIGUE}
 CODES = {"VRN": TERRE, "BOP": SB_FEUILLU, "BFS": HERBE, "SNE": GARRIGUE, "JAC": HERBE}
 
 
@@ -19,7 +20,8 @@ def indices(ctx):
     som = r + g + b + 1e-3
     mnt = reduit(ctx.mnt_s, 2)
     gy, gx = np.gradient(ndi.gaussian_filter(mnt, 1.5), 2.0)
-    d = dict(photo=ph, clarte=som / 3, vert=(2 * g - r - b) / som, bleu=(b - r) / som, sat=(ph.max(-1) - ph.min(-1)) / (ph.max(-1) + 1e-3), haut=reduit(ctx.mnh, 4), mnt=mnt, pente=np.degrees(np.arctan(np.hypot(gx, gy))))
+    d = dict(photo=ph, clarte=som / 3, vert=(2 * g - r - b) / som, bleu=(b - r) / som, 
+             sat=(ph.max(-1) - ph.min(-1)) / (ph.max(-1) + 1e-3), haut=reduit(ctx.mnh, 4), mnt=mnt, pente=np.degrees(np.arctan(np.hypot(gx, gy))))
     d["ombre"] = (d["clarte"] < 0.26) & (d["bleu"] > -0.02)
     ctx._nature_ind = d
     return d
@@ -51,14 +53,17 @@ def sol_photo(ctx, I):
     return a
 
 
+ACTIVITES = ("Zone industrielle", "Centre commercial", "Marché", "Espace public", "Aire d'accueil des gens du voyage", "Station-service")
+
+
 def urbain(ctx, I, a):
     """Villes et villages : jardins, cours, parkings d'après la photo, près des bâtiments et des zones d'activités."""
     bat = [g for g, _ in ctx.couche("batiment")]
     d_bat = ndi.distance_transform_edt(~plaque(bat)) * 2
     ctx._nature_dbat = d_bat
     parc = plaque([g for g, _ in ctx.couche("cadastre") if g.area < 2500 and g.intersects(ctx.cadre_m)])
-    act = plaque([g for g, p in ctx.couche("zone_d_activite_ou_d_interet", True) if p.get("nature") in ("Zone industrielle", "Centre commercial", "Marché", "Espace public", "Aire d'accueil des gens du voyage", "Station-service")
-                  or p.get("categorie") in ("Industriel et commercial", "Santé", "Science et enseignement")])
+    act = plaque([g for g, p in ctx.couche("zone_d_activite_ou_d_interet", True)
+                  if p.get("nature") in ACTIVITES or p.get("categorie") in ("Industriel et commercial", "Santé", "Science et enseignement")])
     ville = ((d_bat < 28) & (parc | (d_bat < 9))) | (act & (d_bat < 60))
     dense = ndi.uniform_filter((d_bat < 1).astype(np.float32), 41)                     # part de bâti à 40 m à la ronde
     ville |= (dense > 0.13) & (d_bat < 25)
@@ -127,7 +132,11 @@ def sports(ctx, a):
         n, d = p.get("nature") or "", p.get("nature_detaillee") or ""
         if not actif(p):
             continue
-        k = SPORT if n.startswith("Grand terrain") or "golf" in d.lower() else BATTUE if "tennis" in n.lower() or "pétanque" in d.lower() or "équitation" in d.lower() else BITUME
+        k = BITUME
+        if n.startswith("Grand terrain") or "golf" in d.lower():
+            k = SPORT
+        elif "tennis" in n.lower() or "pétanque" in d.lower() or "équitation" in d.lower():
+            k = BATTUE
         if n == "Bassin de natation":
             continue
         a[plaque([g])] = k
