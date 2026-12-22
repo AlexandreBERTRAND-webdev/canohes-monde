@@ -90,22 +90,25 @@ function glisse(src, dst, debut, pas, n, r) {
   }
 }
 
-/** Image du sol, réduite sur tablette. */
+/** Image du sol, réduite sur tablette. Décodée hors du fil principal (l'écran d'attente reste vivant), puis oubliée une fois sur la carte graphique. */
 export async function texImage(J, nom, max) {
-  const im = await new THREE.ImageLoader().loadAsync('donnees/' + nom);
+  const blob = await (await fetch('donnees/' + nom)).blob(),
+    lien = URL.createObjectURL(blob),
+    im = await new THREE.ImageLoader().loadAsync(lien);
   let src = im;
-  if (im.width > max && 'createImageBitmap' in window) {
-    const taille = { resizeWidth: max, resizeHeight: Math.round((im.height * max) / im.width) };
-    try {
-      src = await createImageBitmap(im, { ...taille, resizeQuality: 'high', imageOrientation: 'flipY' });
-    } catch {
-      src = im;
-    }
+  try {
+    const reduit = im.width > max && { resizeWidth: max, resizeHeight: Math.round((im.height * max) / im.width), resizeQuality: 'high' };
+    src = await createImageBitmap(blob, { ...reduit, imageOrientation: 'flipY' });
+  } catch {
+    /* navigateur ancien : l'image telle quelle */
   }
+  URL.revokeObjectURL(lien);
   const t = new THREE.Texture(src);
   t.flipY = src === im;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = J.qualite.niveau > 1 ? 8 : 4;
+  t.userData.octets = src.width * src.height * 4 * 1.33;
+  t.onUpdate = () => src.close?.();
   t.needsUpdate = true;
   return t;
 }

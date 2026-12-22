@@ -5,6 +5,10 @@ import { compile } from '../rendu/scene.js';
 import { limiteOmbre, ombreLoin, range } from '../rendu/plages.js';
 
 const E = { scene: null, cam: null, rt: null, mat: null, maille: null };
+// ce qui est déjà parti (hors de userData, que three.js recopie quand on duplique un objet)
+const geometries = new WeakSet(),
+  textures = new WeakMap(),
+  sortes = new WeakMap();
 function prepare() {
   E.scene = new THREE.Scene();
   E.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -17,8 +21,8 @@ function prepare() {
 
 /** Dessine un seul triangle de la géométrie dans une image de 2 pixels : three.js envoie alors tous ses tableaux. */
 function envoieGeometrie(r, g) {
-  if (g.userData.envoyee || !g.attributes.position) return;
-  g.userData.envoyee = true;
+  if (geometries.has(g) || !g.attributes.position) return;
+  geometries.add(g);
   if (!E.scene) prepare();
   let o = g.index ? g.index.array.byteLength : 0;
   for (const a of Object.values(g.attributes)) o += a.array.byteLength;
@@ -34,6 +38,29 @@ function envoieGeometrie(r, g) {
 }
 
 const texturesDe = m => [...Object.values(m), ...(m.userData.textures || [])].filter(t => t && t.isTexture);
+
+/** Une photo arrivée dans une balise image serait décodée sur le fil principal au moment de l'envoi (jusqu'à 200 ms) : on la fait décoder à part, puis on l'oublie. */
+function* decodeAPart(t) {
+  const im = t.image;
+  if (!(im instanceof HTMLImageElement) || !/^http/.test(im.src)) return;
+  let fini = false,
+    tard = false;
+  const pose = bit => {
+    if (tard || t.image !== im) return bit.close();
+    t.image = bit;
+    t.flipY = false;
+    t.userData.octets = bit.width * bit.height * 4 * 1.33;
+    t.onUpdate = () => bit.close();
+  };
+  fetch(im.src)
+    .then(r => r.blob())
+    .then(b => createImageBitmap(b, { premultiplyAlpha: 'none', ...(t.flipY && { imageOrientation: 'flipY' }) }))
+    .then(pose)
+    .catch(() => {}) // tant pis : l'image part telle quelle
+    .finally(() => (fini = true));
+  for (const t0 = performance.now(); !fini && performance.now() - t0 < 3000; ) yield 'attend';
+  tard = true;
+}
 
 /**
  * Prépare un objet et ses enfants : range les gros maillages à indices, envoie géométries et textures, compile les shaders nouveaux.
@@ -54,8 +81,9 @@ export function* envoie(J, racine) {
   }
   for (const m of matieres)
     for (const t of texturesDe(m)) {
-      if (t.userData.envoyee === t.version || !t.image || (t.image.complete === false)) continue;
-      t.userData.envoyee = t.version;
+      if (textures.get(t) === t.version || !t.image || t.image.complete === false) continue;
+      yield* decodeAPart(t);
+      textures.set(t, t.version);
       r.initTexture(t);
       yield;
     }
@@ -70,9 +98,9 @@ const signature = o =>
 function* prepareShaders(J, L) {
   for (const o of L) {
     const s = signature(o),
-      neuves = [].concat(o.material).filter(m => !(m.userData.compilee ||= new Set()).has(s));
+      neuves = [].concat(o.material).filter(m => !sortes.get(m)?.has(s));
     if (!neuves.length) continue;
-    for (const m of neuves) m.userData.compilee.add(s);
+    for (const m of neuves) sortes.has(m) ? sortes.get(m).add(s) : sortes.set(m, new Set([s]));
     const avant = J.renderer.info.programs.length;
     let pret = false;
     compile(J, o).then(() => (pret = true));

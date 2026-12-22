@@ -237,7 +237,7 @@ export function pese(J) {
   const texture = t => {
     if (!t?.isTexture || vus.has(t) || !t.image) return;
     vus.add(t);
-    n += (t.image.width || 1) * (t.image.height || 1) * (t.image.depth || 1) * (t.format === THREE.RedFormat ? 1 : 4) * (t.type === THREE.HalfFloatType ? 2 : 1) * 1.33;
+    n += t.userData.octets ?? (t.image.width || 1) * (t.image.height || 1) * (t.image.depth || 1) * (t.format === THREE.RedFormat ? 1 : 4) * (t.type === THREE.HalfFloatType ? 2 : 1) * 1.33;
   };
   const vois = o => {
     const g = o.geometry;

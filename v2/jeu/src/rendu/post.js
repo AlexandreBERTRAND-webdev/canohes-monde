@@ -136,7 +136,7 @@ void main() {
   float o = mix(ao, 1., .45 * smoothstep(.30, 1., l));
   c *= vec3(o, o * mix(.97, 1., o), o * mix(.93, 1., o));
   c += texture2D(tHalo, vUv).rgb * vec3(.150, .135, .115);
-  c *= clamp(pow(.17 / max(texture2D(tOeil, vec2(.5)).r, 1e-3), .42), .84, 1.5);
+  c *= clamp(pow(.17 / max(texture2D(tOeil, vec2(.5)).r, 1e-3), .42), .84, 1.4);
   c = CustomToneMapping(c);
   vec2 v = vUv - .5; c *= 1. - .20 * smoothstep(.22, .80, dot(v, v) * 1.7);  // coins un rien plus sombres
   c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(.41666)) - .055, step(vec3(.0031308), c));
