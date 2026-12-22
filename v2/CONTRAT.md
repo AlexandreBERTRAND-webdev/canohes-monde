@@ -12,6 +12,28 @@ Consignes d'alex déjà données, toujours valables :
 - Comptes : compte obligatoire après 5 minutes de jeu, stats, routes des autres (API https://bertrand.al/jeu-api). On garde. Crédit auteur en bas à gauche et nom « Jumeau numérique de la France », projet personnel non officiel : on garde.
 - Textes et commentaires en français, sans tiret long ni demi-cadratin. Aucune IA pendant le jeu. Zéro euro : données ouvertes, GitHub Actions, GitHub Pages.
 
+## Direction visuelle (alex, 22/12/2026, en cours de construction) : prime sur le reste
+Mots d'alex : « moins style Minecraft et pixelisé, mais plus de la vraie 3D, genre GTA. Dans la mesure du possible bien sûr. »
+Référence : le rendu d'un GTA (volumes pleins, lumière chaude, matières, reflets, vie dans la rue), tenu dans un navigateur et sur tablette. L'ambiance reste celle d'un jeu pour enfant : ni violence, ni armes, ni marque ou élément copié de GTA.
+
+Refusé à la relecture, pour tous les domaines :
+- Cube ou boîte brute visible à moins de 60 m : véhicule, meuble, arbre, rocher, piéton, bâtiment sans détail. Les formes courbes sont lissées (normales douces), les arêtes vues de près sont adoucies ou bordées.
+- Pixels ou carrés visibles : `NearestFilter` interdit ; mipmaps et anisotropie (8 sur bureau, 4 sur tablette) partout ; pas de carrés de 1, 2 ou 5 m au sol, pas de bord de route ni de rivage en escalier.
+- Matière trop grossière : à moins de 10 m, viser 200 pixels par mètre sur la route et le sol, 100 sur les façades (texture répétée plus variation à grande échelle, jamais la photo aérienne).
+- Aplat uni sans matière, ou façade peinte à plat. Le relief compte : fenêtres en retrait, volets, débords de toit, bordures de trottoir, glissières en vraie géométrie de près ; normal map au-delà.
+- Répétition visible du même motif, du même arbre ou de la même maison côte à côte.
+
+Attendu, par domaine :
+- Tous : matériaux `MeshStandardMaterial` (couleur, rugosité, normales) qui réagissent à la même lumière et à `J.envCiel`. Teintes naturelles du Roussillon, jamais fluo.
+- Lointain et ciel : ombres douces et stables, occlusion ambiante (GTAO ou équivalent sur bureau, version peu coûteuse ou précalculée sur tablette), anticrénelage, étalonnage des couleurs chaud, léger halo du soleil. Tout ce qui est post-traitement est coupé aux niveaux 0 et 1 de `J.qualite` et mesuré.
+- Véhicules : carrosseries galbées, vernis et reflets, vitres, jantes, intérieur visible ; caméra basse et dynamique.
+- Bâtiments : occlusion au pied des murs et sous les toits (couleur de sommet suffit), vitres qui reflètent le ciel.
+- Nature : feuillages en cartes découpées à normales arrondies, jamais des polyèdres ; herbe et buissons au bord de la route ; eau avec reflets.
+- Routes : grain, usure, réparations, traces, bas-côtés sales, marquage net.
+- Panneaux, décor, trafic : piétons et voitures garées crédibles, rues habitées, câbles, terrasses, lampadaires.
+
+Arbitrage : la fluidité passe avant l'effet (30 images par seconde sur tablette, 60 sur bureau). Une matière et une lumière justes valent mieux que plus de triangles.
+
 ## Règles de travail entre agents
 - Un agent = un domaine = ses fichiers. On ne modifie pas les fichiers d'un autre domaine ; besoin d'un changement ailleurs : le noter dans son compte rendu (ou petit correctif évident et signalé).
 - Dossier de travail : le sien (worktree git indiqué dans la mission), branche `v2-<domaine>`. Commits fréquents. `git push -u origin v2-<domaine>` est autorisé (aucune mise en ligne ne part de ces branches). JAMAIS de push sur `main`, JAMAIS de lancement des workflows « Jeu », « Zone », « Publier la zone K », jamais de publication.
