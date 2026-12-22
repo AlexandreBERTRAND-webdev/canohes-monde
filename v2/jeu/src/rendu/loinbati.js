@@ -48,98 +48,109 @@ const COINS = [
   [-1, 1],
 ];
 const DEBORD = 0.35; // avancée du toit, en m
+const PAR_IMAGE = 150; // boîtes traitées avant de rendre la main
 
-function maille(b, B) {
-  const [x, y, a, l, w, z, h, m, toit, mur] = ['x', 'y', 'a', 'l', 'w', 'z', 'h', 'm', 'toit', 'mur'].map(k => b.tab(B[k]));
-  const n = B.n,
-    P = new Float32Array(n * 16 * 3),
-    C = new Uint8Array(n * 16 * 3),
-    I = n * 16 > 65535 ? new Uint32Array(n * 42) : new Uint16Array(n * 42);
-  const fin = []; // indices écrits après chaque boîte
-  let v = 0,
-    q = 0,
-    zmin = 1e9,
-    zmax = -1e9;
-  const sommet = (X, Y, Z, coul, k) => {
-    P[v * 3] = X;
-    P[v * 3 + 1] = Z;
-    P[v * 3 + 2] = -Y;
-    C[v * 3] = coul[k * 3];
-    C[v * 3 + 1] = coul[k * 3 + 1];
-    C[v * 3 + 2] = coul[k * 3 + 2];
-    return v++;
-  };
-  const tri = (i, j, k) => {
-    I[q++] = i;
-    I[q++] = j;
-    I[q++] = k;
-  };
-  for (let k = 0; k < n; k++) {
-    const an = (a[k] / 256) * Math.PI,
-      c = Math.cos(an),
-      s = Math.sin(an),
-      L = l[k] / 4,
-      W = w[k] / 4,
-      X = x[k] / 4,
-      Y = y[k] / 4;
-    const zb = z[k] / 5,
-      zh = zb + h[k] / 4,
-      pans = m[k] & 16,
-      d = pans ? W * 0.15 : 0;
-    const coin = (i, dl, dw, Z, coul) => {
-      const u = COINS[i][0] * (L + dl),
-        t = COINS[i][1] * (W + dw);
-      return sommet(X + c * u - s * t, Y + s * u + c * t, Z, coul, k);
-    };
-    const p = v;
-    for (let i = 0; i < 4; i++) coin(i, 0, 0, zb, mur);
-    for (let i = 0; i < 4; i++) coin(i, 0, 0, zh - d, mur);
-    for (let i = 0; i < 4; i++)
-      if (m[k] & (1 << i)) {
-        const j = (i + 1) & 3;
-        tri(p + i, p + j, p + 4 + j);
-        tri(p + i, p + 4 + j, p + 4 + i);
-      }
-    const faite = (sens, dl, coul) => sommet(X + c * sens * (L + dl), Y + s * sens * (L + dl), zh + d, coul, k);
-    if (pans) {
-      const g0 = faite(-1, 0, mur),
-        g1 = faite(1, 0, mur);
-      tri(p + 5, p + 6, g1);
-      tri(p + 7, p + 4, g0);
+/** Ce qu'il faut pour remplir un maillage : tampons, positions courantes. */
+function chantier(b, B) {
+  const D = Object.fromEntries(['x', 'y', 'a', 'l', 'w', 'z', 'h', 'm', 'toit', 'mur'].map(k => [k, b.tab(B[k])])),
+    n = B.n;
+  const Index = n * 16 > 65535 ? Uint32Array : Uint16Array;
+  return { D, n, P: new Float32Array(n * 48), C: new Uint8Array(n * 48), I: new Index(n * 42), v: 0, q: 0, zmin: 1e9, zmax: -1e9, fin: [] };
+}
+function sommet(E, x, y, z, coul, k) {
+  const o = E.v * 3;
+  E.P[o] = x;
+  E.P[o + 1] = z;
+  E.P[o + 2] = -y;
+  for (let i = 0; i < 3; i++) E.C[o + i] = coul[k * 3 + i];
+  return E.v++;
+}
+function tri(E, i, j, k) {
+  E.I[E.q++] = i;
+  E.I[E.q++] = j;
+  E.I[E.q++] = k;
+}
+
+/** Ajoute la boîte k : murs visibles, puis toit à deux pans ou plat. */
+function boite(E, k) {
+  const { D } = E,
+    an = (D.a[k] / 256) * Math.PI,
+    c = Math.cos(an),
+    s = Math.sin(an),
+    L = D.l[k] / 4,
+    W = D.w[k] / 4,
+    X = D.x[k] / 4,
+    Y = D.y[k] / 4;
+  const zb = D.z[k] / 5,
+    zh = zb + D.h[k] / 4,
+    pans = D.m[k] & 16,
+    d = pans ? W * 0.15 : 0,
+    bord = pans ? DEBORD : 0;
+  const tour = (plus, z, coul) => {
+    const p = E.v;
+    for (const [i, j] of COINS) {
+      const u = i * (L + plus),
+        t = j * (W + plus);
+      sommet(E, X + c * u - s * t, Y + s * u + c * t, z, coul, k);
     }
-    const t = v,
-      bord = pans ? DEBORD : 0;
-    for (let i = 0; i < 4; i++) coin(i, bord, bord, zh - d - bord * 0.3 + (pans ? 0.05 : 0), toit);
-    if (pans) {
-      const f0 = faite(-1, bord, toit),
-        f1 = faite(1, bord, toit);
-      tri(t, t + 1, f1);
-      tri(t, f1, f0);
-      tri(t + 2, t + 3, f0);
-      tri(t + 2, f0, f1);
-    } else {
-      tri(t, t + 1, t + 2);
-      tri(t, t + 2, t + 3);
+    return p;
+  };
+  const faite = (sens, plus, coul) => sommet(E, X + c * sens * (L + plus), Y + s * sens * (L + plus), zh + d, coul, k);
+  const p = tour(0, zb, D.mur);
+  tour(0, zh - d, D.mur);
+  for (let i = 0; i < 4; i++)
+    if (D.m[k] & (1 << i)) {
+      const j = (i + 1) & 3;
+      tri(E, p + i, p + j, p + 4 + j);
+      tri(E, p + i, p + 4 + j, p + 4 + i);
     }
-    zmin = Math.min(zmin, zb);
-    zmax = Math.max(zmax, zh + d);
-    fin.push(q);
+  if (pans) {
+    tri(E, p + 5, p + 6, faite(1, 0, D.mur));
+    tri(E, p + 7, p + 4, faite(-1, 0, D.mur));
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(P.slice(0, v * 3), 3));
-  g.setAttribute('color', new THREE.BufferAttribute(C.slice(0, v * 3), 3, true));
-  g.setIndex(new THREE.BufferAttribute(I.slice(0, q), 1));
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(1000, (zmin + zmax) / 2, -1000), Math.hypot(1420, (zmax - zmin) / 2) + 40);
+  const t = tour(bord, zh - d - bord * 0.25, D.toit);
+  if (pans) {
+    const f0 = faite(-1, bord, D.toit),
+      f1 = faite(1, bord, D.toit);
+    tri(E, t, t + 1, f1);
+    tri(E, t, f1, f0);
+    tri(E, t + 2, t + 3, f0);
+    tri(E, t + 2, f0, f1);
+  } else {
+    tri(E, t, t + 1, t + 2);
+    tri(E, t, t + 2, t + 3);
+  }
+  E.zmin = Math.min(E.zmin, zb);
+  E.zmax = Math.max(E.zmax, zh + d);
+  E.fin.push(E.q);
+}
+
+/** Construit le maillage d'un bloc, quelques boîtes à la fois. */
+function* maille(b) {
+  const E = chantier(b, b.meta.boites),
+    g = new THREE.BufferGeometry(),
+    { D, n } = E;
+  for (let k = 0; k < n; k++) {
+    boite(E, k);
+    if (k % PAR_IMAGE === PAR_IMAGE - 1) yield;
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(E.P.slice(0, E.v * 3), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(E.C.slice(0, E.v * 3), 3, true));
+  g.setIndex(new THREE.BufferAttribute(E.I.slice(0, E.q), 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(1000, (E.zmin + E.zmax) / 2, -1000), Math.hypot(1420, (E.zmax - E.zmin) / 2) + 40);
   const o = new THREE.Mesh(g, matiereBatiments());
   o.name = 'bati';
   // nombre d'indices à dessiner pour chaque palier de distance
   o.userData.paliers = PALIERS.map(([, s]) => {
     let k = 0;
-    while (k < n && (l[k] * w[k]) / 4 >= s) k++;
-    return k ? fin[k - 1] : 0;
+    while (k < n && (D.l[k] * D.w[k]) / 4 >= s) k++;
+    return k ? E.fin[k - 1] : 0;
   });
-  return o;
+  b.boites = o;
+  b.groupe.add(o);
 }
+
+const attente = [];
 
 export function init(J) {
   J.monde.couche('bati', { materiau: matiereBatiments(), ombre: false, recoit: false, ordre: 0 });
@@ -149,10 +160,14 @@ export function init(J) {
   J.bus.ecoute('heure', heure);
   if (J.lumiere) heure(J.lumiere);
   J.bus.ecoute('bloc', b => {
-    if (!b.leger || !b.meta.boites || b.boites) return;
-    b.boites = maille(b, b.meta.boites);
-    b.groupe.add(b.boites);
+    if (b.leger && b.meta.boites) attente.push({ b, it: maille(b) });
   });
+}
+
+/** Avance les constructions en attente, deux millisecondes par image au plus. */
+export function construis(J) {
+  const fin = performance.now() + (J.charge ? 30 : 2);
+  while (attente.length && performance.now() < fin) if (attente[0].b.mort || attente[0].it.next().done) attente.shift();
 }
 
 /** Règle ce qui est dessiné selon la distance du bloc. */
@@ -164,8 +179,8 @@ export function maj(J) {
     const dx = Math.max(0, Math.abs(b.x0 + 1000 - S.x) - 1000),
       dy = Math.max(0, Math.abs(b.y0 + 1000 - S.y) - 1000);
     const d = Math.hypot(dx, dy, (S.hauteurSol || 0) * 0.7) * k,
-      i = PALIERS.findIndex(([m]) => d < m);
-    b.boites.geometry.setDrawRange(0, b.boites.userData.paliers[i]);
-    b.boites.visible = b.boites.userData.paliers[i] > 0;
+      n = b.boites.userData.paliers[PALIERS.findIndex(([m]) => d < m)];
+    b.boites.geometry.setDrawRange(0, n);
+    b.boites.visible = n > 0;
   }
 }

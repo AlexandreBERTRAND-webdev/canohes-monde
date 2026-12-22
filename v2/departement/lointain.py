@@ -171,11 +171,13 @@ def bloc_stat(a, k, f):
 
 
 def aux_noeuds(a, k):
-    """Raster fin (k mailles par pas, ligne 0 = nord) vers les noeuds de la grille (ligne 0 = sud). Les crêtes gardent leur hauteur : moyenne tirée vers le maximum."""
+    """Raster fin (k mailles par pas, ligne 0 = nord) vers les noeuds de la grille (ligne 0 = sud).
+    Les crêtes gardent leur hauteur : moyenne tirée vers le maximum, presque entièrement aux sommets."""
     b = np.pad(a, k // 2, mode="edge")
     moy, haut = bloc_stat(b, k, np.mean), bloc_stat(b, k, np.max)
     pente = np.clip((haut - moy) / 60, 0, 1)
-    return (moy + (haut - moy) * 0.45 * pente)[::-1]
+    sommet = moy >= ndi.maximum_filter(moy, 3)
+    return (moy + (haut - moy) * np.where(sommet, 0.95, 0.45) * pente)[::-1]
 
 
 def distance_rive(eau, res):
@@ -345,9 +347,17 @@ def code_relief(z, dz):
     return np.concatenate([(v & 255).ravel(), (v >> 8).ravel()]).astype(np.uint8)
 
 
+def allege(z):
+    """Hors du département, on ne voit le relief que de loin : un peu lissé, il pèse deux fois moins."""
+    dep = departement(z.shape, PRES["pas"])[::-1]
+    p = np.clip((ndi.distance_transform_edt(~dep) * PRES["pas"] - 1000) / 5000, 0, 1)
+    return z * (1 - p) + ndi.gaussian_filter(z, 1.0) * p
+
+
 def niveau(zone, z, rive, dz, pas_rive):
     q = np.where(z > 1000, 2.0, np.where(z > 300, 1.0, dz))        # le demi-mètre ne compte que dans la plaine
     lisse = np.round(z / q) * q
+    rive = np.clip(rive, -80 * pas_rive, 80 * pas_rive)
     return dict(x0=zone["x0"], y0=zone["y0"], pas=zone["pas"], nx=z.shape[1], ny=z.shape[0], dz=dz, h=code_relief(np.maximum(lisse, 0), dz),
                 pas_rive=pas_rive, rive=np.clip(np.round(rive / pas_rive), -127, 127).astype(np.int8).ravel(), image=zone["image"])
 
@@ -367,6 +377,7 @@ def main():
     zp, rp = relief_pres(dos)
     zl, rl = relief_loin(dos)
     journal("relief", zp.shape, round(float(zp.max())), zl.shape, round(float(zl.max())))
+    zp = allege(zp)
     PRES["image"], LOIN["image"] = "lointain.webp", "lointain_loin.webp"
     im, ref = image_pres(dos, rp)
     ecrit_image(im, os.path.join(sortie, PRES["image"]), 85)

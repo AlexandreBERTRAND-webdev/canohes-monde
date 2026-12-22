@@ -165,6 +165,7 @@ export async function init(J) {
 }
 
 export function maj(J, dt, t) {
+  loinbati.construis(J);
   if (t > G.suivant) {
     G.suivant = t + 200;
     loinbati.maj(J);

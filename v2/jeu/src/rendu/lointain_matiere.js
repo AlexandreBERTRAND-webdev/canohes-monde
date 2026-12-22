@@ -102,6 +102,7 @@ const FS_COULEUR = /* glsl */ `
   gNorm.y = sqrt(max(.02, 1. - dot(gNorm.xz, gNorm.xz)));
   gNorm = normalize(gNorm);
   vec4 g1 = texture2D(tGrain, w / 900.);
+  c = max(mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.15), vec3(.004));        // la photo réduite est plus terne que le sol des blocs
   c *= clamp(1. + detail(w, gNorm, vAlt) * 1.5, .35, 1.9);
   c *= mix(1., .55 + .45 * n.a / .72, .8); // creux des vallées
   float roche = smoothstep(.80, .62, gNorm.y);

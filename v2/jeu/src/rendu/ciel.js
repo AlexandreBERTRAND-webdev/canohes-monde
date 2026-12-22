@@ -8,7 +8,8 @@ import * as nuages from './nuages.js';
 const HEURE = 10.75; // fin de matinée d'été
 const FORCE = 3.3; // éclairement du soleil hors atmosphère
 const CIEL = 3.4; // le ciel est rendu plus clair que la physique du modèle simple : l'oeil s'adapte
-const BLANC = [1, 1.07, 1.22]; // balance des blancs : soleil haut presque blanc
+const BLANC = [1, 1.06, 1.15]; // balance des blancs : soleil haut presque blanc, un rien doré
+const COUCHANT = [1.05, 0.9, 1.0]; // ciel du soir : l'orange plutôt que le jaune verdâtre
 const POUSSIERES = { normal: 6e-6, tramontane: 2.2e-6 };
 const LUNE = new THREE.Vector3(-0.42, 0.62, 0.45).normalize(); // au sud-ouest, assez haute
 
@@ -204,7 +205,9 @@ function pose(J, heure, reflets) {
   const r = calcule(Math.max(s.el, -0.6 / 57.3), mie),
     gain = FORCE * CIEL * jour,
     im = r.image;
-  for (let i = 0; i < NA * NE; i++) for (let k = 0; k < 3; k++) im[i * 4 + k] *= gain * BLANC[k];
+  const soir = lisse(13, 1, deg),
+    teinte = BLANC.map((v, k) => gain * v * mele(1, COUCHANT[k], soir));
+  for (let i = 0; i < NA * NE; i++) for (let k = 0; k < 3; k++) im[i * 4 + k] *= teinte[k];
   const d = U.tCiel.value.image.data;
   for (let i = 0; i < im.length; i++) d[i] = THREE.DataUtils.toHalfFloat(im[i]);
   U.tCiel.value.needsUpdate = true;
@@ -246,7 +249,7 @@ function pose(J, heure, reflets) {
   U.uSol.value.copy(bas).multiplyScalar(0.32);
 
   regleBrume(J, im, mie, s, nuit);
-  J.renderer.toneMappingExposure = mele(1, 2.0, lisse(20, 3, deg)) * mele(1, 1.12, nuit);
+  J.renderer.toneMappingExposure = 1.06 * mele(1, 1.9, lisse(20, 3, deg)) * mele(1, 1.12, nuit);
   J.lumiere = { heure, hauteur: deg, nuit, soleil: coul.clone(), haut: haut.clone(), bas: bas.clone(), direction: J.dirSoleil };
   nuages.lumiere(J, J.lumiere);
   if (reflets) refletsCiel(J);

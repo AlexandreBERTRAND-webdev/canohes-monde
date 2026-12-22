@@ -87,7 +87,7 @@ export const GLSL_COURBE = /* glsl */ `
 vec3 CustomToneMapping(vec3 c) {
   c *= toneMappingExposure;
   float l = dot(c, vec3(.2126, .7152, .0722));
-  c = max(mix(vec3(l), c, 1.10), vec3(0.));
+  c = max(mix(vec3(l), c, 1.14), vec3(0.));
   c = c * (c * 2.391 + .968) / (c * (c * 2.383 + .796) + 1.165); // 0,18 reste 0,18 ; 1 donne 0,77 ; 2,5 donne 0,96
   l = dot(c, vec3(.2126, .7152, .0722));
   c *= mix(vec3(.985, 1., 1.025), vec3(1.018, 1.002, .972), smoothstep(.05, .75, l));   // ombres un rien bleues, clairs un rien dorés
