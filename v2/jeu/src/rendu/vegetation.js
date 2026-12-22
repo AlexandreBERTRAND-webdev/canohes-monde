@@ -33,13 +33,13 @@ export async function init(J) {
   const fins = ESSENCES.map(e => e.fait(1)), simples = ESSENCES.map(e => e.fait(0)), photo = photographie(J, atlas, fins, niv > 0 ? 128 : 96);
   const groupe = new THREE.Group(); groupe.name = 'végétation proche'; J.scene.add(groupe);
   const ombre = J.qualite.ombres, mFin = materiauFeuillage(atlas, [0, 1, R1, R1 * .25]), mSimple = materiauFeuillage(atlas, [R1, R1 * .25, R2, R2 * .18]), mImp = materiauImposteur(photo, [R2, R2 * .18, 1e6, 1]), mLeger = materiauImposteur(photo, [0, 1, 1e6, 1]);
-  const mVigne = materiauFeuillage(atlas, [0, 1, V1, 14]), mRang = materiauFeuillage(atlas, [V1, 14, V2, 40]), mHerbe = materiauFeuillage(atlas, [0, 1, RH, RH * .35]), mBuisson = materiauFeuillage(atlas, [0, 1, RH * 2.6, RH * .7]);
+  const mVigne = materiauFeuillage(atlas, [0, 1, V1, 14]), mRang = materiauFeuillage(atlas, [V1, 14, V2, 40]), mHerbe = materiauFeuillage(atlas, [0, 1, RH, RH * .35]), mBuisson = materiauFeuillage(atlas, [0, 1, RH * 2.6, RH * .7]), mRocher = materiauFeuillage(J.nature.roche, [0, 1, RH * 2.6, RH * .7]);
   G = { J, R1, R2, V1, V2, RH, groupe, ancre: { x: J.monde.F.x, y: J.monde.F.y }, fins: fins.map(g => new Lot(g, mFin, ombre, groupe)), simples: simples.map(g => new Lot(g, mSimple, ombre, groupe)), mImp, mLeger, vu: { x: 1e9, y: 1e9 }, blocs: new Set() };
   const lot = (n, m, o = ombre) => new Lot(PETITS[n](), m, o, groupe);
   G.semis = [
     new Semis(J, 40, V1 + 12, { vigne: lot('vigne', mVigne) }, semeVigne(1.25)), new Semis(J, 80, V2 + 5, { rang: lot('rang', mRang, false) }, semeVigne(4)),
     new Semis(J, 16, RH, { herbe: lot('herbe', mHerbe, false), seche: lot('seche', mHerbe, false) }, semeHerbe),
-    new Semis(J, 40, RH * 2.6, { romarin: lot('romarin', mBuisson), genet: lot('genet', mBuisson), rocher: lot('rocher', mBuisson) }, semeGarrigue)];
+    new Semis(J, 40, RH * 2.6, { romarin: lot('romarin', mBuisson), genet: lot('genet', mBuisson), rocher: lot('rocher', mRocher) }, semeGarrigue)];
   J.nature = Object.assign(J.nature || {}, { arbresLegers: b => arbresLegers(J, b), photo, regle: (r1, r2) => { G.R1 = r1; G.R2 = r2; } });
   J.monde.surBloc(function* (b) { yield* prepareArbres(J, b); G.blocs.add(b); G.vu.x = 1e9; });
   J.monde.surDecharge(b => { G.blocs.delete(b); G.vu.x = 1e9; });
@@ -118,13 +118,13 @@ const semeVigne = pas => (J, c, T, al) => {
 };
 
 // herbe par nature de sol : [brins par m2, part d'herbe verte, hauteur mini, maxi]
-const HERBES = { 0: [.45, .15, .22, .45], 1: [.5, .25, .25, .6], 3: [.06, .5, .15, .3], 4: [.3, .6, .15, .35], 5: [.08, .8, .2, .4], 6: [.05, .7, .2, .4], 7: [.05, .5, .15, .3], 8: [.02, .2, .3, .6], 11: [.45, .5, .12, .3], 12: [.8, .85, .22, .5], 13: [.03, .8, .3, .7], 15: [.12, .95, .1, .2] };
+const HERBES = { 0: [1.1, .15, .16, .36], 1: [1.2, .25, .2, .5], 3: [.06, .5, .15, .3], 4: [.8, .6, .14, .32], 5: [.25, .8, .2, .4], 6: [.18, .7, .2, .4], 7: [.05, .5, .15, .3], 8: [.02, .2, .3, .6], 11: [1.1, .5, .1, .26], 12: [1.7, .85, .18, .42], 13: [.03, .8, .3, .7], 15: [.5, .95, .08, .16] };
 function semeHerbe(J, c, T, al) {
-  const m = J.monde, n = Math.round(T * T * .95);
+  const m = J.monde, n = Math.round(T * T * 1.8);
   for (let k = 0; k < n; k++) { const x = c.x0 + al() * T, y = c.y0 + al() * T, d = al(), v = al(), t = al(), w = HERBES[m.natureEn(x, y)]; if (!w) continue;
     const r = m.routeEn(x, y, undefined, 5); let dens = w[0], h = w[2] + (w[3] - w[2]) * t;
-    if (r) { const e = r.d - r.r.l / 2; if (e < .7 && r.r.niv >= 0) continue; if (!r.r.urb && e < 4) { dens = Math.min(1, dens * 1.9 + .25); h *= 1.35; } }
-    if (d > dens || m.obstacleEn(x, y)) continue;
+    if (r) { const e = r.d - r.r.l / 2; if (e < .7 && r.r.niv >= 0) continue; if (!r.r.urb && e < 4) { dens = Math.min(1.8, dens * 1.5 + .4); h *= 1.35; } }
+    if (d * 1.8 > dens || m.obstacleEn(x, y)) continue;
     pose(v < w[1] ? c.t.herbe : c.t.seche, x, y, m.solEn(x, y) - .03, t * 6.28 * 7, h, h * (1.1 + .5 * v), 96 + (t * 5 | 0) * 16 + (v * 9 | 0)); }
 }
 // garrigue : [buissons, genêts, rochers par are] par nature de sol

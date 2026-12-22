@@ -7,17 +7,18 @@ const F = { feuillu: 0, chene: 1, platane: 2, olivier: 3, pin: 4, sapin: 5, cypr
 const hasard = g => { let s = g * 48271 % 2147483647 || 1; return (a = 0, b = 1) => { s = s * 48271 % 2147483647; return a + (b - a) * s / 2147483647; }; };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-/** Accumulateur de triangles : position, normale, coordonnées dans l'atlas, teinte et souplesse au vent. */
+/** Accumulateur de triangles : position, normale, coordonnées dans l'atlas, teinte, et couple (souplesse au vent, rang de la carte dans le fondu). */
 class Forme {
-  constructor(graine) { this.p = []; this.n = []; this.u = []; this.c = []; this.s = []; this.i = []; this.r = hasard(graine); this.nb = 0; }
-  sommet(p, n, u, v, c, s) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.u.push(u, v); this.c.push(c[0], c[1], c[2]); this.s.push(s); return this.nb++; }
+  constructor(graine) { this.p = []; this.n = []; this.u = []; this.c = []; this.s = []; this.i = []; this.r = hasard(graine); this.nb = 0; this.grain = .5; }
+  sommet(p, n, u, v, c, s) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.u.push(u, v); this.c.push(c[0], c[1], c[2]); this.s.push(s, this.grain); return this.nb++; }
   uv(t, u, v) { const m = 0.004; return [((t % 4) + m + u * (1 - 2 * m)) / 4, 1 - ((t / 4 | 0) + 1 - m - v * (1 - 2 * m)) / 4]; }
 
   /** Carte de feuillage : centre c, axes a (droite) et b (haut) en demi-largeurs, normale douce n. */
   carte(c, a, b, n, tuile, teinte, souple) {
+    this.grain = this.r(.02, .98);                                  // chaque carte apparaît et disparaît à son tour : pas de trame de points dans les fondus
     const k = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => { const q = V(c.x + a.x * x + b.x * y, c.y + a.y * x + b.y * y, c.z + a.z * x + b.z * y), [u, v] = this.uv(tuile, (x + 1) / 2, (y + 1) / 2);
       const nn = n.clone().addScaledVector(a, x * .9 / (a.length() + 1e-6) * .35).addScaledVector(b, y * .35 / (b.length() + 1e-6)).normalize(); return this.sommet(q, nn, u, v, teinte, souple); });
-    this.i.push(k[0], k[1], k[2], k[0], k[2], k[3]);
+    this.i.push(k[0], k[1], k[2], k[0], k[2], k[3]); this.grain = .5;
   }
 
   /** Cylindre effilé le long d'une ligne de points, écorce répétée en hauteur. */
@@ -42,8 +43,8 @@ class Forme {
   }
 
   geometrie() {
-    const g = new THREE.InstancedBufferGeometry(), f = (a, n) => new THREE.BufferAttribute(new Float32Array(a), n);
-    g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('uv', f(this.u, 2)); g.setAttribute('teinte', f(this.c, 3)); g.setAttribute('souple', f(this.s, 1));
+    const g = new THREE.BufferGeometry(), f = (a, n) => new THREE.BufferAttribute(new Float32Array(a), n);
+    g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('uv', f(this.u, 2)); g.setAttribute('teinte', f(this.c, 3)); g.setAttribute('souple', f(this.s, 2));
     g.setIndex(this.i); g.userData.partage = true; return g;
   }
 }
@@ -103,7 +104,7 @@ function palmier(q, graine) {
 function touffe(graine, tuile, n, o = {}) {
   const f = new Forme(graine);
   for (let k = 0; k < n; k++) { const a = Math.PI * k / n + f.r(-.2, .2), d = n > 2 ? .16 : 0, c = V(Math.cos(a + 1.57) * d * (k % 2 ? 1 : -1), .5, Math.sin(a + 1.57) * d * (k % 2 ? 1 : -1)), b0 = f.nb; f.carte(c, V(Math.cos(a) * .5, 0, Math.sin(a) * .5), V(0, .5, 0), V(0, 1, 0), tuile, [1, 1, 1], 0);
-    for (let j = 0; j < 4; j++) { const h = j > 1; f.s[b0 + j] = h ? (o.souple ?? 1) : 0; for (let e = 0; e < 3; e++) f.c[(b0 + j) * 3 + e] = h ? 1 : (o.pied ?? .62); f.n[(b0 + j) * 3] = 0; f.n[(b0 + j) * 3 + 1] = 1; f.n[(b0 + j) * 3 + 2] = 0; } }
+    for (let j = 0; j < 4; j++) { const h = j > 1; f.s[(b0 + j) * 2] = h ? (o.souple ?? 1) : 0; for (let e = 0; e < 3; e++) f.c[(b0 + j) * 3 + e] = h ? 1 : (o.pied ?? .62); f.n[(b0 + j) * 3] = 0; f.n[(b0 + j) * 3 + 1] = 1; f.n[(b0 + j) * 3 + 2] = 0; } }
   return f.geometrie();
 }
 
@@ -117,11 +118,11 @@ function vigne(q, graine) {
   return f.geometrie();
 }
 
-/** Rocher arrondi : boule bosselée. */
+/** Rocher arrondi : boule bosselée, coordonnées pour la texture de roche répétée. */
 function rocher(graine) {
-  const g = new THREE.IcosahedronGeometry(.5, 2).toNonIndexed(), p = g.attributes.position, f = new Forme(graine), r = f.r, ondes = Array.from({ length: 6 }, () => [V(r(-1, 1), r(-1, 1), r(-1, 1)).multiplyScalar(7), r(0, 6)]);
+  const g = new THREE.IcosahedronGeometry(.5, 2), p = g.attributes.position, f = new Forme(graine), r = f.r, ondes = Array.from({ length: 6 }, () => [V(r(-1, 1), r(-1, 1), r(-1, 1)).multiplyScalar(7), r(0, 6)]);
   const b = v => { const d = v.clone().normalize(); let k = 1; for (const [w, h] of ondes) k += .055 * Math.sin(d.dot(w) + h); d.multiplyScalar(.5 * k); d.y = d.y * .8 + .22; return d; };
-  for (let i = 0; i < p.count; i += 3) { const t = [0, 1, 2].map(j => b(V(p.getX(i + j), p.getY(i + j), p.getZ(i + j)))), n = t[1].clone().sub(t[0]).cross(t[2].clone().sub(t[0])).normalize(); const k = t.map(q => { const m = q.clone().sub(V(0, .22, 0)).normalize().multiplyScalar(1.2).add(n).normalize(), a = .75 + .5 * Math.max(0, q.y), [u, v] = f.uv(F.ecorce, .5 + q.x * .45 + q.z * .1, .5 + q.y * .3 + q.z * .3); return f.sommet(q, m, u, v, [1.32 * a, 1.42 * a, 1.55 * a], 0); }); f.i.push(...k); }
+  for (let i = 0; i < p.count; i += 3) { const t = [0, 1, 2].map(j => b(V(p.getX(i + j), p.getY(i + j), p.getZ(i + j)))), n = t[1].clone().sub(t[0]).cross(t[2].clone().sub(t[0])).normalize(); const k = t.map(q => { const m = q.clone().sub(V(0, .22, 0)).normalize().multiplyScalar(1.2).add(n).normalize(), a = .72 + .5 * Math.max(0, q.y); return f.sommet(q, m, q.x * .7 + q.z * .35, q.y * .8 + q.z * .6, [1.28 * a, 1.24 * a, 1.16 * a], 0); }); f.i.push(...k); }
   return f.geometrie();
 }
 

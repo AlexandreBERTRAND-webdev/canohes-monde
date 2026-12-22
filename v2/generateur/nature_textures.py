@@ -9,10 +9,10 @@ from scipy import ndimage as ndi
 ICI = os.path.dirname(os.path.abspath(__file__))
 DEST = os.path.join(os.path.dirname(ICI), "jeu", "public", "textures", "nature")
 COTE = 512
-# ordre = numéro de couche dans le jeu (voir COUCHES dans terrain.js) : (site, nom, contraste)
-COUCHES = [("acg", "Grass004", 0.75), ("ph", "withered_grass", 1.0), ("ph", "dry_ground_rocks", 1.0), ("ph", "forest_leaves_03", 0.75),
-           ("ph", "forrest_ground_01", 0.9), ("ph", "rock_face_03", 1.0), ("acg", "Ground054", 0.9), ("ph", "floor_pebbles_01", 0.9),
-           ("acg", "Asphalt031", 0.9), ("acg", "Ground037", 0.9), ("ph", "ganges_river_pebbles", 0.8), ("ph", "aerial_grass_rock", 1.0)]
+# ordre = numéro de couche dans le jeu (voir NATURES dans terrain.js) : (site, nom, contraste, part de la couleur d'origine gardée)
+COUCHES = [("acg", "Grass004", 0.75, 0.5), ("ph", "withered_grass", 1.0, 0.5), ("ph", "dry_ground_rocks", 1.0, 0.6), ("ph", "forest_leaves_03", 0.75, 0.6),
+           ("ph", "forrest_ground_01", 0.9, 0.3), ("ph", "rock_face_03", 1.0, 0.45), ("acg", "Ground054", 0.9, 0.5), ("ph", "gravel_ground_01", 0.95, 0.35),
+           ("acg", "Asphalt031", 0.9, 0.2), ("acg", "Ground037", 0.9, 0.18), ("ph", "ganges_river_pebbles", 0.8, 0.45), ("ph", "aerial_grass_rock", 1.0, 0.08)]
 
 
 def lit(url, f):
@@ -46,13 +46,14 @@ def main():
     tmp = sys.argv[1]
     os.makedirs(tmp, exist_ok=True); os.makedirs(DEST, exist_ok=True)
     couleurs, hauteurs = [], []
-    for site, nom, contraste in COUCHES:
+    for site, nom, contraste, chroma in COUCHES:
         c, h = source(site, nom, tmp)
         c = np.asarray(c.resize((COTE, COTE), Image.LANCZOS), np.float32) / 255
         h = np.asarray(h).astype(np.float32)
         h = np.asarray(Image.fromarray(h if h.ndim == 2 else h[..., 0]).resize((COTE, COTE), Image.LANCZOS))
         c = aplanit(np.maximum(c, 0.01) ** 2.2, COTE / 7, 0.85)                        # en lumière linéaire
         r = np.clip(c / c.mean((0, 1)), 0.05, 6) ** contraste
+        gris = (r @ np.array([0.3, 0.59, 0.11], np.float32))[..., None]; r = gris + (r - gris) * chroma   # sinon des taches roses ou jaunes apparaissent
         r = r / r.mean((0, 1)) * 0.25                                                 # moyenne 0,25 linéaire : le jeu multiplie par 4
         couleurs.append(np.clip(r, 0, 1) ** (1 / 2.2) * 255)
         h = aplanit(h[..., None] + 1, COTE / 7, 0.85)[..., 0]

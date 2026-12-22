@@ -17,7 +17,7 @@ const NATURES = [
   [AIGUILLES, 4, 0.12, 1.0, '#75694a'], // 6 sous-bois résineux
   [ROCHE, 8, 0.5, 1.6, '#96918a'],      // 7 roche
   [SABLE, 4, 0.25, 0.8, '#d9c8a2'],     // 8 sable
-  [GRAVIER, 2.5, 0.25, 0.8, '#b8ae9c'], // 9 cour, gravier
+  [GRAVIER, 4, 0.25, 0.8, '#b5ac9b'],   // 9 cour, gravier, dallage
   [BITUME, 4, 0.2, 0.6, '#77777a'],     // 10 bitume
   [ALPAGE, 8, 0.6, 1.1, '#8f9160'],     // 11 pelouse alpine
   [HERBE, 2.5, 0.4, 1.0, '#7d9449'],    // 12 prairie
@@ -25,7 +25,7 @@ const NATURES = [
   [HERBE, 2, 0.12, 0.7, '#6f9a45'],     // 14 terrain de sport
   [HERBE, 2.5, 0.22, 0.9, '#7c9550'],   // 15 jardin
   [TERRE, 4, 0.2, 0.5, '#b8794f'],      // 16 terre battue
-  [GRAVIER, 2, 0.1, 1.2, '#8d867c'],    // 17 ballast
+  [GALETS, 1, 0.1, 1.2, '#8d867c'],     // 17 ballast
 ];
 
 const partage = t => { t.userData.partage = true; return t; };
@@ -46,7 +46,10 @@ async function tableauSols(J) {
   const t = new THREE.DataArrayTexture(d, TAILLE, TAILLE, NB_COUCHES);
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = J.qualite.niveau > 1 ? 8 : 4; t.needsUpdate = true;
-  return partage(t);
+  // la couche de roche seule, pour les rochers posés au sol
+  const o = ROCHE * TAILLE * TAILLE * 4, r = new Uint8Array(d.buffer.slice(o, o + TAILLE * TAILLE * 4)); for (let i = 3; i < r.length; i += 4) r[i] = 255;
+  const tr = new THREE.DataTexture(r, TAILLE, TAILLE); tr.colorSpace = THREE.SRGBColorSpace; tr.wrapS = tr.wrapT = THREE.RepeatWrapping; tr.generateMipmaps = true; tr.minFilter = THREE.LinearMipmapLinearFilter; tr.magFilter = THREE.LinearFilter; tr.needsUpdate = true; tr.userData.opaque = true;
+  return { sols: partage(t), roche: partage(tr) };
 }
 
 const COMMUN = /* glsl */`
@@ -169,12 +172,12 @@ function chargePhoto(b, cote, u, mat, attente) {
 }
 
 export async function init(J) {
-  const sols = await tableauSols(J), beige = uni(150, 142, 105), riche = J.qualite.niveau > 1;
+  const { sols, roche } = await tableauSols(J), beige = uni(150, 142, 105), riche = J.qualite.niveau > 1;
   const uMat = NATURES.map(n => new THREE.Vector4(n[0], n[1], n[2], n[3])), uTeinte = NATURES.map(n => { const c = new THREE.Color(n[4]); return new THREE.Vector3(c.r, c.g, c.b); });
   // limites : début et fin du fondu vers la photo, distance où les rangs dessinés remplacent les rangs plantés
   const uLim = { value: new THREE.Vector4(...[[120, 260], [200, 420], [280, 600], [320, 700]][J.qualite.niveau], [60, 120, 190, 240][J.qualite.niveau], 0) };
   const uNeige = { value: 1e5 }; const regle = () => { uNeige.value = J.options.neige ? 1500 : 1e5; }; regle(); J.bus.ecoute('option', regle);
-  J.nature = Object.assign(J.nature || {}, { uLim, sols });
+  J.nature = Object.assign(J.nature || {}, { uLim, sols, roche });
   J.monde.relief(b => {
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff }), u = { uOrg: { value: b.groupe.position }, tPhoto: { value: beige }, uNeige, uLim };
     m.userData.textures = [];

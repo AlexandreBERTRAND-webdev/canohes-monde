@@ -45,7 +45,7 @@ def sol_photo(ctx, I):
     a[v5 > 0.075] = PRAIRIE
     haut = z > 1650                                                                   # étage alpin : pelouse, éboulis clairs, rocher
     a[haut] = ALPINE
-    a[haut & (v5 < 0.02) & (c5 > 0.44)] = ROCHE
+    a[haut & (v5 < 0.03) & (c5 > 0.42)] = ROCHE
     a[(I["pente"] > 43) & (v5 < 0.06)] = ROCHE
     a[(z > 700) & (z <= 1650) & (a == TERRE)] = HERBE
     return a
@@ -65,10 +65,16 @@ def urbain(ctx, I, a):
     ctx._nature_ville = ville; ctx._nature_dense = dense
     v, c, s = (ndi.uniform_filter(I[k], 3) for k in ("vert", "clarte", "sat"))
     gris = (s < 0.17) & (v < 0.045)
+    # jardin par défaut autour des maisons ; dallage ou gravier seulement où la photo est vraiment claire et neutre
     a[ville] = JARDIN
-    a[ville & gris & (c > 0.50)] = GRAVIER
-    a[ville & gris & (c <= 0.50) & (c > 0.27)] = BITUME
-    a[ville & ~gris & (v < 0.02) & (c > 0.52)] = GRAVIER
+    a[ville & (v < 0.03) & (c > 0.56) & (s < 0.24)] = GRAVIER
+    coeur_ville = ville & (dense > 0.42) & (v < 0.05)                                 # vieux centres : tout est dallé
+    a[coeur_ville] = GRAVIER
+    pro = act & ville                                                                 # zones d'activités, écoles, places : béton et bitume
+    a[pro & gris & (c > 0.50)] = GRAVIER
+    a[pro & gris & (c <= 0.50) & (c > 0.27)] = BITUME
+    grand = plaque([g for g, _ in ctx.couche("cadastre") if g.area >= 2500 and g.intersects(ctx.cadre_m)])
+    a[grand & (d_bat < 45) & gris & (c > 0.27) & (c <= 0.5) & (dense > 0.04)] = BITUME      # parkings
     return d_bat
 
 

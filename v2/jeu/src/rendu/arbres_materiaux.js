@@ -31,23 +31,19 @@ varying vec3 vTeinte; varying vec2 vPart;
 float passe(float d, float b, float l) { return smoothstep(b - l, b, d); }
 vec3 couleurArbre(float c) { float a = floor(c / 16.) / 15., b = mod(c, 16.) / 15.; return vec3(1. + .30 * (b - .45), 1. + .05 * (b - .45), 1. - .30 * (b - .45)) * (.80 + .46 * a); }
 `;
-const TRAME = 'float trame = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (trame < vPart.x || trame >= vPart.y) discard;\n';
+// imposteurs : fondu par petits paquets de feuilles, fixés sur l'arbre
+const TRAME = 'float trame = fract(sin(dot(floor(vImp * vec2(224., 280.)), vec2(12.9898, 78.233))) * 43758.5453); if (trame < vPart.x || trame >= vPart.y) discard;\n';
 
 const SOMMET_PROCHE = /* glsl */`
 float ca = cos(aP.w), sa = sin(aP.w); mat2 tour = mat2(ca, -sa, sa, ca);
-vec3 pied = (modelMatrix * vec4(aP.xyz, 1.)).xyz; float dOeil = distance(pied, uOeil);
-vPart = vec2(uFondu.x > 0. ? 1. - passe(dOeil, uFondu.x, uFondu.y) : 0., 1. - passe(dOeil, uFondu.z, uFondu.w));
+vec3 pied = (modelMatrix * vec4(aP.xyz, 1.)).xyz; float dOeil = distance(pied, uOeil), rang = fract(souple.y + fract(aP.x * .371 + aP.z * .737));
+bool cache = (uFondu.x > 0. && rang >= passe(dOeil, uFondu.x, uFondu.y)) || rang < passe(dOeil, uFondu.z, uFondu.w);
 `;
 const PLACE = /* glsl */`
-#ifdef OMBRE
-bool cache = (uFondu.x > 0. && dOeil < uFondu.x - uFondu.y * .5) || dOeil >= uFondu.z - uFondu.w * .5;
-#else
-bool cache = vPart.x >= 1. || vPart.y <= 0.;
-#endif
 vec3 transformed = vec3(position.x * aQ.y, position.y * aQ.x, position.z * (aQ.w > 0. ? aQ.w : aQ.y));
 transformed.xz = tour * transformed.xz;
 float phase = pied.x * .11 + pied.z * .07; float vent = (sin(uT * 1.1 + phase) + .5 * sin(uT * 2.7 + phase * 2.3)) * .012 * aQ.x + sin(uT * 4.3 + phase * 5. + position.x * 23. + position.y * 17.) * .012;
-transformed.x += vent * souple; transformed.z += vent * .6 * souple;
+transformed.x += vent * souple.x; transformed.z += vent * .6 * souple.x;
 transformed += aP.xyz; if (cache) transformed = vec3(0., -9999., 0.);
 vTeinte = teinte * couleurArbre(aQ.z);
 `;
@@ -55,18 +51,18 @@ vTeinte = teinte * couleurArbre(aQ.z);
 /** Matériau de feuillage instancié, et son double pour les ombres. fondu = [début, largeur, fin, largeur]. */
 export function materiauFeuillage(atlas, fondu) {
   const uFondu = { value: new THREE.Vector4(...fondu) }, u = { ...U, uFondu };
-  const attr = '#include <common>\nattribute vec4 aP, aQ; attribute vec3 teinte; attribute float souple;\n' + OUTILS;
-  const m = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: .5, side: THREE.DoubleSide }); m.userData.partage = true; m.userData.uFondu = uFondu; m.customProgramCacheKey = () => 'feuillage';
+  const attr = '#include <common>\nattribute vec4 aP, aQ; attribute vec3 teinte; attribute vec2 souple;\n' + OUTILS;
+  const decoupe = !atlas.userData.opaque, m = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: decoupe ? .5 : 0, side: decoupe ? THREE.DoubleSide : THREE.FrontSide }); m.userData.partage = true; m.userData.uFondu = uFondu; m.customProgramCacheKey = () => 'feuillage' + decoupe;
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', attr)
       .replace('#include <beginnormal_vertex>', SOMMET_PROCHE + 'vec3 objectNormal = vec3(normal.x / aQ.y, normal.y / aQ.x, normal.z / aQ.y); objectNormal.xz = tour * objectNormal.xz; objectNormal = normalize(objectNormal);')
       .replace('#include <begin_vertex>', PLACE);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTeinte; varying vec2 vPart;')
-      .replace('#include <map_fragment>', TRAME + '#include <map_fragment>\n diffuseColor.rgb *= vTeinte;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTeinte;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= vTeinte;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); float faceDirection = 1.; vec3 nonPerturbedNormal = normal;')
       // lumière qui traverse les feuilles : le côté à l'ombre n'est jamais noir
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse += diffuseColor.rgb * .10;'); };
-  const o = new THREE.MeshDepthMaterial({ map: atlas, alphaTest: .5, side: THREE.DoubleSide }); o.userData.partage = true; o.defines = { OMBRE: '' }; o.customProgramCacheKey = () => 'feuillage-ombre';
+  const o = new THREE.MeshDepthMaterial({ map: atlas, alphaTest: decoupe ? .5 : 0, side: THREE.DoubleSide }); o.userData.partage = true; o.customProgramCacheKey = () => 'feuillage-ombre' + decoupe;
   o.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', attr).replace('#include <begin_vertex>', SOMMET_PROCHE + PLACE); };
   m.userData.ombre = o; return m;
 }

@@ -6,7 +6,7 @@ from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 from contexte import COTE, MARGE, TS
 from nature_outils import lis, niveau, plaque, routes
-from nature_sol import VERGER, VIGNE, vegetation
+from nature_sol import BATTUE, SPORT, VERGER, VIGNE, vegetation
 
 (FEUILLU, CHENE_VERT, LIEGE, PLATANE, OLIVIER, PIN, PARASOL, CYPRES, PALMIER, SAPIN, CROCHETS, HETRE, PEUPLIER, FRUITIER, EUCALYPTUS, MIMOSA, BUISSON, CANNE, LAURIER) = range(19)
 PLAFOND = 52000                                                 # arbres par bloc
@@ -142,6 +142,7 @@ def vegetal(ctx, x, y, h, l, d):
     ok = (c < 0.47) | (v > 0.05)
     ok &= ~((h < 4.6) & (v < 0.0) & (c > 0.33))                                        # voitures, camions, caravanes
     ok &= ~((d["sol"] == VIGNE) & (h < 2.6))
+    ok &= ~(np.isin(d["sol"], (SPORT, BATTUE)) & (h < 7))                             # buts, poteaux, filets
     ok &= ~((d["sol"] == 7) & (h < 2.5)) & ~((d["z"] > 1800) & (h < 1.6))
     ok &= h < 42
     ok &= ~((l < 1.1) & (h > 5))                                                       # poteaux et pylônes

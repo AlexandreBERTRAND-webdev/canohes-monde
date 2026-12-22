@@ -152,7 +152,7 @@ def natures(ctx, e):
         bon = np.unique(lab[m_mer & (lab > 0)])
         plage = np.isin(lab, bon) & plage & (pres < 170)
         # pas de sable au pied des rochers ni sur les quais : il faut une vraie largeur
-        t = ndi.binary_opening(plage, iterations=3); t = ndi.binary_propagation(t, mask=plage)
+        t = ndi.binary_opening(plage, iterations=5); t = ndi.binary_dilation(t, iterations=5) & plage
         e["plage"] = t
         e["sable"] = [t, m_mer]
     else:
