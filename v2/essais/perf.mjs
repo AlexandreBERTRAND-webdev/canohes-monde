@@ -2,6 +2,11 @@
 //   q=N     niveau de qualité ; avion ; tactile ; ecL_H taille d'écran (ec1180_820) ; glisse=N : le joueur avance tout droit à N m/s, à travers tout
 //   cpu     les appels de dessin ne font rien : mesure le temps du processeur (jeu, chargement des blocs), seul chiffre utile sans carte graphique (réglages automatiques actifs)
 //   lent    fait croire au jeu que chaque image dure 50 ms : la résolution puis les distances doivent baisser
+//   couches répartition de l'image la plus lourde par couche et par passe (toujours affichée ; « couches=N » : N lignes au lieu de 14)
+//   coupe   profil du processeur pendant le chargement : les fonctions les plus longues
+// Lire la répartition : « direct » = scène proche, « ombre » = même objet redessiné dans les cartes d'ombre, « loin » = relief et ciel de l'arrière-plan.
+// Le total est celui de J.mesure. Un objet qui coûte autant en ombre qu'en direct doit être allégé dans ombres.js ou marqué castShadow = false ; un objet dont le nombre
+// d'appels approche son nombre de triangles / 1000 doit être fusionné. Les triangles comptés sont ceux envoyés à la carte graphique, même hors de l'écran.
 // Rend : temps de chargement et de construction par bloc, triangles et appels de dessin, mémoire, image la plus longue, images par seconde.
 // Sans carte graphique (serveur, GitHub Actions) les images par seconde du mode normal ne valent RIEN pour un vrai appareil.
 import { createRequire } from 'node:module';
@@ -15,7 +20,39 @@ const ec = option(/^ec\d/, 'ec1280_720').split('_').map(Number), glisse = +optio
 /** Installé dans la page avant le jeu : chronomètre les images, les blocs et le temps passé dans chaque image. */
 function espion({ cpu, glisse }) {
   const P = (window.__perf = { images: [], js: [], blocs: {}, pic: { triangles: 0, appels: 0 }, trop: 0 }), raf = window.requestAnimationFrame.bind(window);
-  if (cpu) for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[n] = () => {};
+  if (cpu) {
+    for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[n] = () => {};
+    const ext = WebGL2RenderingContext.prototype.getExtension;
+    WebGL2RenderingContext.prototype.getExtension = function (n) {
+      const e = ext.call(this, n);
+      return n === 'WEBGL_multi_draw' && e ? { multiDrawArraysWEBGL() {}, multiDrawElementsWEBGL() {} } : e;
+    };
+  }
+  // compte chaque appel de dessin sous le nom de l'objet (ou de son groupe) et la passe
+  const DOMAINES = [
+    [/^(murs|toits|details)/, 'Bâtiments'], [/^(chaussee|marquage|trottoir|ouvrage|rail|petit)/, 'Routes'], [/^(relief|arbres|eau|cultures|végétation)/, 'Nature'],
+    [/^(mobilier|objets|garées|fils|enseigne|vitrine|lumi|monument)/, 'Panneaux et décor'], [/^(lointain|ciel|nuages|boites|bati)/, 'Lointain'],
+  ];
+  const nomDe = o => {
+    let n = o.name || '', p = o;
+    while (p && !/^(bloc |léger )/.test(p.name) && p.parent && !(n && DOMAINES.some(d => d[0].test(n)))) { p = p.parent; if (p.name && p.name !== 'monde' && !/^(bloc |léger )/.test(p.name)) n = p.name + (o.name && o.name !== p.name ? '/' + o.name : ''); }
+    let leger = false;
+    for (p = o; p; p = p.parent) if (/^léger /.test(p.name)) leger = true;
+    return (leger ? 'léger ' : '') + (n || 'sans nom ' + (o.material?.type || ''));
+  };
+  P.espionne = J => {
+    const r = J.renderer, dessine = r.renderBufferDirect, I = r.info.render;
+    P.couches = new Map();
+    r.renderBufferDirect = function (cam, scene, geo, mat, o, groupe) {
+      const t0 = I.triangles, a0 = I.calls;
+      dessine.call(r, cam, scene, geo, mat, o, groupe);
+      const n = nomDe(o), passe = scene === null ? 'ombre' : scene === J.sceneLoin ? 'loin' : 'direct', c = P.couches.get(n) || { direct: 0, ombre: 0, loin: 0, appels: 0, appelsOmbre: 0 };
+      c[passe] += I.triangles - t0;
+      c[passe === 'ombre' ? 'appelsOmbre' : 'appels'] += I.calls - a0;
+      P.couches.set(n, c);
+    };
+  };
+  P.domaine = n => (DOMAINES.find(d => d[0].test(n.replace(/^léger /, ''))) || [0, 'Véhicules, trafic et divers'])[1];
   let avant = 0;
   const avance = dt => {
     const S = window.__J.joueur;
@@ -26,12 +63,14 @@ function espion({ cpu, glisse }) {
   window.requestAnimationFrame = f => raf(t => {
     const a = performance.now();
     if (P.actif && glisse) avance(Math.min(0.1, (a - avant) / 1000));
+    P.couches?.clear();
     f(t);
     const b = performance.now();
     if (P.actif) {
       P.images.push(a - avant);
       P.js.push(b - a);
       const m = window.__J?.mesure;
+      if (m && P.couches && m.triangles > P.pic.triangles) P.pire = [...P.couches].map(([n, c]) => [n, { ...c }]);
       if (m) P.pic = { triangles: Math.max(P.pic.triangles, m.triangles), appels: Math.max(P.pic.appels, m.appels) };
       if (m && m.triangles > (window.__J.qualite.tactile ? 1.2e6 : 2.4e6)) P.trop++;
     }
@@ -43,6 +82,22 @@ function espion({ cpu, glisse }) {
     clearInterval(guette);
     J.bus.ecoute('bloc', b => { P.blocs[b.url.split('/').slice(-2)[0] + (b.leger ? '/l.bin' : '/d.bin')] = Date.now(); });
   }, 20);
+}
+
+/** Répartition de l'image la plus lourde : par domaine, puis par couche. */
+function tableau(C) {
+  if (!C.length) return;
+  const nb = +option(/^couches=\d/, '14').replace('couches=', ''), k = v => String(Math.round(v / 1000)).padStart(6), total = c => c.direct + c.ombre + c.loin, D = {};
+  for (const c of C) {
+    const d = (D[c.d] ||= { n: c.d, direct: 0, ombre: 0, loin: 0, appels: 0, appelsOmbre: 0 });
+    for (const x of ['direct', 'ombre', 'loin', 'appels', 'appelsOmbre']) d[x] += c[x];
+  }
+  const ligne = c => console.log(`  ${c.n.slice(0, 34).padEnd(34)} ${k(total(c))} ${k(c.direct)} ${k(c.ombre)} ${k(c.loin)} ${String(c.appels).padStart(7)} ${String(c.appelsOmbre).padStart(7)}`),
+    trie = L => L.sort((a, b) => total(b) - total(a));
+  console.log(`  ${'image la plus lourde, en milliers'.padEnd(34)}  total direct  ombre   loin  appels  ombres`);
+  trie(Object.values(D)).forEach(ligne);
+  console.log('  ' + '-'.repeat(80));
+  trie(C).slice(0, nb).forEach(ligne);
 }
 
 const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info'];
@@ -67,6 +122,7 @@ await p.evaluate(avion => {
     S.z = J.monde.solEn(S.x, S.y) + 300;
     S.hauteurSol = 300;
   }
+  window.__perf.espionne(J);
   window.__perf.actif = true;
 }, A.includes('avion'));
 await p.waitForTimeout(duree * 1000);
@@ -75,6 +131,7 @@ const r = await p.evaluate(() => {
   const P = window.__perf, J = window.__J, tri = v => [...v].sort((a, c) => a - c), I = tri(P.images), S = tri(P.js), R = J.renderer.info.memory;
   const part = (v, k) => (v.length ? Math.round(v[Math.min(v.length - 1, (v.length * k) | 0)] * 10) / 10 : null);
   return {
+    couches: (P.pire || []).map(([n, c]) => ({ n, d: P.domaine(n), ...c })), etapes: J.etapes || null,
     pretA: P.blocs,
     mesures: {
       images: I.length, 'images par seconde (médiane)': I.length ? Math.round(10000 / part(I, 0.5)) / 10 : null,
@@ -87,6 +144,8 @@ const r = await p.evaluate(() => {
   };
 });
 for (const [k, v] of Object.entries(r.mesures)) console.log(`${k} : ${v}`);
+if (r.etapes) console.log('étapes du démarrage (ms) : ' + r.etapes.map(([n, t]) => `${n} ${t}`).join(' | '));
+tableau(r.couches);
 for (const [nom, fin] of [['détaillés', 'd.bin'], ['légers', 'l.bin']]) {
   const L = Object.entries(r.pretA).filter(([k]) => k.endsWith(fin) && recus[k]).map(([k, pret]) => ({ ko: recus[k].ko, recu: recus[k].responseEnd, bati: pret - recus[k].fin }));
   const moy = c => Math.round(L.reduce((a, v) => a + v[c], 0) / L.length);
