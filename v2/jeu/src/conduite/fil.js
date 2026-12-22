@@ -9,6 +9,7 @@ const PI2 = 2 * Math.PI,
   };
 
 // ── voie suivie sur un arc : décalage à droite de l'axe et largeur de la voie, en m ──
+// Mêmes règles que le marquage peint par v2/generateur/routes_marquage.py (nb_voies, _axe).
 export function voie(R, a) {
   const e = a >> 1,
     w = R.larg[e] / 10,
@@ -16,11 +17,12 @@ export function voie(R, a) {
     n = R.voies[e];
   if (R.sens[e] === 1) {
     // double sens : milieu de la moitié droite, sans mordre le bord
+    if (n === 3 && w >= 8.5) return { dec: w / 3, file: w / 3 }; // trois voies : celle de droite
     const file = n >= 4 ? w / n : w / 2;
     return { dec: Math.max(0.25, Math.min(w / 2 - file / 2, w / 2 - 1.2)), file };
   }
   if (nat === 2) return { dec: Math.max(0, w / 2 - 4.75), file: 3.5 }; // autoroute : bande d'arrêt d'urgence de 3 m, puis la voie de droite
-  const files = nat === 4 ? (w >= 7.5 ? 2 : 1) : Math.max(1, n || Math.round(w / 3.5)); // sens unique : file de droite
+  const files = nat === 4 ? (w >= 7.5 ? 2 : 1) : w >= 6.2 ? Math.min(3, n || 1) : 1; // sens unique : file de droite
   return { dec: files > 1 ? w / 2 - w / (2 * files) : 0, file: w / files };
 }
 

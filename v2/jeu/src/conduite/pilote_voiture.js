@@ -225,6 +225,7 @@ export function creePiloteVoiture(J) {
     if (J.trafic && J.trafic.cede && P.ignore <= 0 && m < 0.3) {
       const d = J.trafic.cede();
       if (d < 80) a = Math.min(a, Math.max(-4, suitIDM(P.v, Math.max(vT, 1), d, 0, c)));
+      if (d < 6 && P.v < 0.5) P.cause = 'trafic'; // « on laisse passer »
     }
     let serre = 0;
     if (J.trafic && J.trafic.devant && P.ignore <= 0) {
