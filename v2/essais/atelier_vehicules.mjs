@@ -1,10 +1,10 @@
 // Photographie les modèles de véhicules seuls, sans le monde : node v2/essais/atelier_vehicules.mjs <dossier> [id[:angle[:hauteur[:zoom]]] ...] [--leger] [--nuit]
-// --moyen et --leger : versions du trafic ; --vignette : image détourée 320 x 200 en webp pour le menu (dossier public/vehicules).
+// --moyen, --tablette et --leger : versions du trafic ; --vignette : image détourée 320 x 200 en webp pour le menu (dossier public/vehicules).
 // Sert à juger la carrosserie en quelques secondes. Une image par véhicule demandé (par défaut : tous).
 import { createRequire } from 'node:module'; import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
 const ICI = dirname(fileURLToPath(import.meta.url)), JEU = join(ICI, '../jeu'), { build } = await import(pathToFileURL(join(JEU, 'node_modules/esbuild/lib/main.js')).href);
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || '/home/alex/projets/customs-toolbox-transport/node_modules/playwright');
-const args = process.argv.slice(2), [dos, ...vues] = args.filter(a => !a.startsWith('--')), leger = args.includes('--moyen') ? 'moyen' : args.includes('--leger') ? 'leger' : false, vignette = args.includes('--vignette'), nuit = args.includes('--nuit'); mkdirSync(dos, { recursive: true });
+const args = process.argv.slice(2), [dos, ...vues] = args.filter(a => !a.startsWith('--')), leger = args.includes('--moyen') ? 'moyen' : args.includes('--tablette') ? 'tablette' : args.includes('--leger') ? 'leger' : false, vignette = args.includes('--vignette'), nuit = args.includes('--nuit'); mkdirSync(dos, { recursive: true });
 const code = `import * as THREE from 'three'; import { creeModeles } from './src/vehicules/modeles.js'; import { fiche } from './src/vehicules/catalogue.js';
 const r = new THREE.WebGLRenderer({ antialias: true, alpha: ${vignette}, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; document.body.append(r.domElement);
 const M = creeModeles(r, 2), S = new THREE.Scene(); S.background = new THREE.Color(${nuit ? '0x0d1422' : '0xa9cbe4'}); S.fog = new THREE.Fog(${nuit ? '0x0d1422' : '0xcfdfe8'}, 40, 160);

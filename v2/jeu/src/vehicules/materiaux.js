@@ -11,7 +11,7 @@ export const TEINTES = {
 // Reflets : petit ciel dessiné une fois (dégradé, soleil, horizon de collines), transformé en carte d'environnement.
 export function creeEnvironnement(renderer) {
   const s = new THREE.Scene(), n = 128, c = document.createElement('canvas'); c.width = 256; c.height = n; const k = c.getContext('2d'), g = k.createLinearGradient(0, 0, 0, n);
-  for (const [t, v] of [[0, '#3f7fc4'], [0.3, '#86b7e2'], [0.46, '#e3eef6'], [0.5, '#f4f1e6'], [0.505, '#7f8b6c'], [0.62, '#6f6d5c'], [1, '#4c4a45']]) g.addColorStop(t, v);
+  for (const [t, v] of [[0, '#3f7fc4'], [0.3, '#86b7e2'], [0.46, '#c3d6e4'], [0.5, '#cfd3cd'], [0.505, '#7f8b6c'], [0.62, '#6f6d5c'], [1, '#4c4a45']]) g.addColorStop(t, v);
   k.fillStyle = g; k.fillRect(0, 0, 256, n); k.fillStyle = '#71836a'; for (let x = 0; x < 256; x += 4) { const h = 3 + 3 * Math.sin(x * 0.11) + 2 * Math.sin(x * 0.29 + 1); k.fillRect(x, n / 2 - h, 4, h + 1); }
   k.fillStyle = 'rgba(255,255,255,.75)'; for (const [x, y, w, h] of [[30, 30, 46, 6], [120, 22, 60, 5], [190, 40, 40, 5], [70, 44, 40, 3]]) { k.beginPath(); k.ellipse(x, y, w / 2, h / 2, 0, 0, 7); k.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide })));
@@ -71,9 +71,9 @@ export function creeMatieres(env, detail) {
     partagees.set(n, m); return m;
   }
   const verni = detail >= 2, Peint = verni ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
-  function pour(couleur, couleur2) {                                                                     // jeu de matières d'un véhicule
+  function pour(couleur, couleur2, satine = false) {                                                                     // jeu de matières d'un véhicule
     const propres = new Map(), faire = {
-      peinture: () => new Peint({ color: couleur, roughness: verni ? 0.5 : 0.3, metalness: 0.2, envMap: env, envMapIntensity: 0.7, ...(verni ? { clearcoat: 0.8, clearcoatRoughness: 0.05 } : {}) }),
+      peinture: () => new Peint({ color: couleur, roughness: verni ? 0.52 : 0.34, metalness: 0.12, envMap: env, envMapIntensity: 0.6, ...(verni ? { clearcoat: satine ? 0.22 : 0.75, clearcoatRoughness: satine ? 0.35 : 0.06 } : {}) }),
       peinture2: () => new P({ color: couleur2 ?? 0xf2f2ee, roughness: 0.3, metalness: 0.12, envMap: env, envMapIntensity: 0.9 }),
       phare: () => new P({ color: 0x59636b, roughness: 0.08, metalness: 0.6, envMap: env, envMapIntensity: 1.2, emissive: 0xfff3cf, emissiveIntensity: 0.05 }),
       lueurjour: () => new P({ color: 0xffffff, emissive: 0xf4f8ff, emissiveIntensity: 1.1, roughness: 0.3 }),

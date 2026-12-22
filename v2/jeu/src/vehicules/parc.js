@@ -63,7 +63,7 @@ export function creeParc(J) {
   function oeil() { const f = P.fiche; if (f.oeil) return [f.oeil[0], f.oeil[1], -f.oeil[2]]; return f.id === 'helico' ? [1.75, 1.95, 0] : f.id === 'canadair' ? [8.3, 4.35, 0] : [0.3, 1.98, 0]; }
   /** Vue intérieure : cache le conducteur et les sièges, montre l'habitacle détaillé. */
   function aBord(oui) {
-    const f = P.fiche, c = P.G.userData.caisse, liste = f.penche ? CAVALIER : CACHES; for (const o of c.children) if (o.isMesh && (CACHES.test(o.name) || CAVALIER.test(o.name))) o.visible = !(oui && liste.test(o.name));
+    const f = P.fiche, c = P.G.userData.caisse, cache = f.mode === 'avion' ? () => true : n => (f.penche ? CAVALIER : CACHES).test(n); for (const o of c.children) if (o.isMesh) o.visible = !(oui && cache(o.name));
     if (bord && bord.groupe.parent !== c) bord.groupe.visible = false; bord = null; const cle = P.id; if (!oui || f.penche) { if (cockpits.has(cle)) cockpits.get(cle).groupe.visible = false; return; }
     if (!cockpits.has(cle)) cockpits.set(cle, creeCockpit(J, f, oeil())); bord = cockpits.get(cle); if (bord.groupe.parent !== c) c.add(bord.groupe); bord.groupe.visible = true;
   }

@@ -35,7 +35,7 @@ export function creeVoiture(monde) {
   let pasSol = 2 * PAS;
   // Un pneu enveloppe une marche isolée (bord de chaussée, trottoir) : la hauteur lue ne varie jamais plus vite qu'une forte pente parcourue à cette vitesse.
   function lisSol(net) {
-    const vif = (0.9 + Math.abs(e.v) * 0.42) * pasSol;
+    const vif = (0.7 + Math.abs(e.v) * (e.surRoute ? 0.24 : 0.4)) * pasSol;
     const c = Math.cos(e.cap), s = Math.sin(e.cap), av = F.av, ar = F.empattement - F.av, d = F.voie / 2;
     for (let i = 0; i < 4; i++) {
       const a = i < 2 ? av : -ar, b = i & 1 ? -d : d;                          // 0 avant gauche, 1 avant droite, 2 arrière gauche, 3 arrière droite
@@ -150,7 +150,7 @@ export function creeVoiture(monde) {
     if (ecart > 0.5 || (e.enLair && ecart > 0.03)) { e.enLair = true; e.vz -= G * dt; }           // la voiture décolle d'une bosse et retombe
     else {
       if (e.enLair) { e.enLair = false; const chute = vSol - e.vz; if (chute > 4) e.choc = Math.max(e.choc, chute * 0.35); }
-      e.vz += borne(w * w * borne(h - e.z, -0.4, 0.4) + 1.8 * w * (vSol - e.vz), -9.8, 34) * dt;   // vers le bas, jamais plus fort que la gravité
+      e.vz += borne(w * w * borne(h - e.z, -0.4, 0.4) + 1.8 * w * (vSol - e.vz), -9.8, h - e.z > 0.14 ? 90 : 34) * dt;   // vers le bas, jamais plus fort que la gravité
     }
     e.z += e.vz * dt; if (e.z < h - 0.3) { e.z = h - 0.3; e.vz = Math.max(e.vz, vSol); }            // butée de suspension
     const rude = e.surface.rude * Math.min(1, Math.abs(e.v) / 9) * 0.011, t = e.distance;       // hors-piste : balancement lent, jamais de vibration

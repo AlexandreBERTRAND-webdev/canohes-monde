@@ -79,7 +79,7 @@ function aBord(J, S, f, dt, nom) {
   if (nom === 'capot') point.set(f.long > 5 || f.haut > 2 ? f.long / 2 + 0.05 : f.penche ? 0.55 : y0[0] + 0.62, f.penche ? y0[1] - 0.25 : f.haut > 2 ? y0[1] : f.haut - 0.12, 0); else point.set(...y0);
   E.tangage += ((S.tangage || 0) - E.tangage) * vers(dt, 7); E.penche += ((S.roulis || 0) * (vol ? 0.85 : 0.5) - E.penche) * vers(dt, 7); if (nom === 'interieur' && f.penche) point.applyAxisAngle(new THREE.Vector3(1, 0, 0), E.penche);
   eul.set(S.roulis || 0, S.cap, S.tangage || 0); G.updateMatrixWorld(); if (vol || f.penche) point.applyEuler(eul).add(G.position); else G.localToWorld(point); J.camera.position.copy(point);
-  E.regard += (borne(E.taux * (vol ? 0.35 : 0.42), -0.4, 0.4) - E.regard) * vers(dt, 3); eul.set(E.penche, S.cap + E.regard + libre.a, E.tangage * (vol ? 0.8 : 1) - (vol ? 0.09 : 0.035) - libre.b); q.setFromEuler(eul).multiply(tourneCam); J.camera.quaternion.copy(q);
+  E.regard += (borne(E.taux * (vol ? 0.35 : 0.42), -0.4, 0.4) - E.regard) * vers(dt, 3); eul.set(E.penche, S.cap + E.regard + libre.a, E.tangage * (vol ? 0.8 : 1) - (vol ? 0.1 : 0.075) - libre.b); q.setFromEuler(eul).multiply(tourneCam); J.camera.quaternion.copy(q);
 }
 
 function dessus(J, S, f, dt) {

@@ -12,7 +12,7 @@ export function creeVol(monde, altitudeLointaine) {
   function solSur(x, y) {
     if (monde.blocEn(x, y)) return Math.max(monde.solEn(x, y), monde.hauteurEn(x, y));
     const l = monde.legers && monde.legers.get(monde.cle(x, y)); if (l && l.donnees) return monde.solEn(x, y);
-    return altitudeLointaine ? altitudeLointaine(x, y) : undefined;
+    const loin = altitudeLointaine ? altitudeLointaine(x, y) : undefined; return loin === undefined && x > 706500 ? 0 : loin;            // à l'est de la côte, sans données : la mer
   }
   // Hauteur à éviter : sol, plus une marge là où il y a des bâtiments.
   const haut = (x, y) => { const s = solSur(x, y); return s === undefined ? undefined : s + (monde.obstacleEn(x, y) ? 14 : 0); };

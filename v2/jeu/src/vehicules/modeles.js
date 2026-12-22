@@ -1,7 +1,7 @@
 // J.modeles : fabrique des véhicules. fabrique(id, { leger, couleur }) → THREE.Group, avant vers +X, posé à y = 0.
 // userData : roues (chaque roue tourne par rotation.z ; son parent braque par rotation.y si userData.dirige), caisse (partie suspendue), feux(etat), helices, volets, pivot, triangles.
 // Version légère pour le trafic : modeles.geometrieLegere(id) → { geometrie, materiau } prêts pour un InstancedMesh, couleur par instance (setColorAt) appliquée à la peinture seule.
-// Ces maillages viennent de public/vehicules/trafic.bin (outils/vehicules_trafic.mjs) : 2 600 triangles sur bureau, moins de 800 sur tablette ; secours fabriqué sur place si le fichier manque.
+// Ces maillages viennent de public/vehicules/trafic.bin (outils/vehicules_trafic.mjs) : 2 600 triangles sur bureau, 1 400 sur tablette. Au niveau 0, ou si le fichier manque : version fabriquée sur place, moins de 800.
 import * as THREE from 'three';
 import { Piece } from './forge.js';
 import { ROUTIERS, COULEURS } from './carrosseries.js';
@@ -20,7 +20,7 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
 
   function complet(id, couleur) {
     const plan = cache.get(id) || PLANS[id]({ leger: false }); cache.set(id, plan);
-    const mat = M.pour(couleur ?? COULEURS[id] ?? 0xc8161f), G = new THREE.Group(), caisse = new THREE.Group(), roues = [], helices = [], volets = []; let tri = plan.P.triangles;
+    const mat = M.pour(couleur ?? COULEURS[id] ?? 0xc8161f, undefined, !!VOLANTS[id]), G = new THREE.Group(), caisse = new THREE.Group(), roues = [], helices = [], volets = []; let tri = plan.P.triangles;
     G.name = 'véhicule ' + id; G.rotation.order = 'YZX'; caisse.rotation.order = 'YZX'; if (!plan.geo) plan.geo = new Map();
     const pose = (piece, dans, cle) => { if (!plan.geo.has(cle)) plan.geo.set(cle, new Map([...piece.lots.keys()].map(m => [m, piece.geometrie(m)]))); for (const [m, g] of plan.geo.get(cle)) { if (!g.attributes.position.count) continue; g.userData.partage = true; const o = new THREE.Mesh(g, mat(m)); o.name = m; o.castShadow = ombres && !/^(verre|lueur|image)/.test(m); o.receiveShadow = ombres && /^(peinture|blanc|pneu|noir)/.test(m); if (/^verre$/.test(m)) o.renderOrder = 3; dans.add(o); } };
     pose(plan.P, caisse, 'caisse'); G.add(caisse);
@@ -55,7 +55,7 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
   }
 
   // Une seule géométrie, couleurs par sommet ; l'attribut « aspect » dit où appliquer la couleur du véhicule et la rugosité de la matière.
-  function geometrieLegere(id, niveau = detail >= 2 ? 'moyen' : 'leger') {
+  function geometrieLegere(id, niveau = detail >= 2 ? 'moyen' : detail >= 1 ? 'tablette' : 'leger') {
     const cle = id + niveau; if (legeres.has(cle)) return legeres.get(cle); const toute = prepare(id, niveau);
     if (toute) { const r = { geometrie: toute, materiau: matLeger(), triangles: toute.index.count / 3, couleur: COULEURS[id] }; toute.userData.partage = true; toute.computeBoundingSphere(); legeres.set(cle, r); return r; }
     const plan = PLANS[id]({ leger: true }), P = new Piece(); P.fusionne(plan.P);
