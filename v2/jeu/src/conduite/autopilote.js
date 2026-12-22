@@ -123,6 +123,7 @@ export function init(J) {
     auto.regard = pilote.regard();
     auto.prochaine = pilote.prochaine ? pilote.prochaine() : null;
     auto.attente = pilote.P.cause || '';
+    auto.limite = pilote.limite ? pilote.limite() : 0; // vitesse autorisée sur la route suivie, en km/h
     if (t >= prochainPoint) {
       prochainPoint = t + 400;
       J.monde.vise = pilote.vise();

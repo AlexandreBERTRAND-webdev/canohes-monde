@@ -386,6 +386,12 @@ export function fabriqueReseau(R) {
     return null;
   }
 
+  // Vitesse autorisée ici, en km/h (route la plus proche à moins de 15 m, dans le sens de la marche), ou 0
+  function limiteEn(x, y, cap, z) {
+    const r = plusProche(x, y, { rayon: 15, cap, z });
+    return r ? R.lim[r.e] : 0;
+  }
+
   // Dessin pour les cartes. boite = [x0, y0, x1, y1] (ou objet) ;
   // fn(points [x, y, x, y, ...], { e, imp, nat, urb, num, nom, larg }) ;
   // importance : ne garde que les routes de cette importance ou plus grandes
@@ -433,6 +439,7 @@ export function fabriqueReseau(R) {
     plusProche,
     itineraire,
     dessine,
+    limiteEn,
     tourne,
     capA,
     trace,

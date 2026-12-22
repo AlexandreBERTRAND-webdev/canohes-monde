@@ -362,5 +362,17 @@ export function creePiloteVoiture(J) {
     e.dit = true;
     return e;
   }
-  return { P, lance, maj, rend, vise, regard, restant, duree, annonce, prochaine: () => P.etapes[P.nEtape] || null };
+  return {
+    P,
+    lance,
+    maj,
+    rend,
+    vise,
+    regard,
+    restant,
+    duree,
+    annonce,
+    prochaine: () => P.etapes[P.nEtape] || null,
+    limite: () => (P.fil ? reseau().R.lim[lit(P.fil, P.s, q).arc >> 1] : 0),
+  };
 }
