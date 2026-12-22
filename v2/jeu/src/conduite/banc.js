@@ -1,6 +1,7 @@
 // Banc d'essai du pilote automatique : conduit un trajet complet le plus vite possible et mesure tout ce qui compte.
 // Sert dans Node (v2/essais/test_autopilote.mjs) et dans le jeu, sur les vrais blocs, avec ?essai=1 : __J.auto.banc(numero).
 import { voie, lit, DS } from './fil.js';
+import { majCameraRapide } from './camera_rapide.js';
 
 const ecart = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const COINS = [
@@ -70,6 +71,7 @@ function releve(J, hote, dt, nom) {
       verif: 0,
       hors: 0,
       coin: 0,
+      coinNet: 0,
       lat: 0,
       marche: 0,
       marcheSol: 0,
@@ -77,6 +79,7 @@ function releve(J, hote, dt, nom) {
       contact: 0,
       arret: 0,
     },
+    perdu: {}, // secondes perdues sur la vitesse du fil, par raison
     ...{ aMax: 0, fMax: 0, latMax: 0, wMax: 0, wCam: 0, saut: 0, demi: 0, sensInterdit: 0, bouchon: 0 },
   };
   const ici = () => `${S.x | 0} ${S.y | 0}`;
@@ -114,6 +117,7 @@ function releve(J, hote, dt, nom) {
       M.ouLat = `${ici()} à ${(S.v * 3.6) | 0} km/h`;
     }
     if (S.v < 0.3) M.arret += dt;
+    if (P.voulue > 1 && S.v < P.voulue) M.perdu[P.retient || 'élan'] = (M.perdu[P.retient || 'élan'] || 0) + dt * (1 - S.v / P.voulue);
     // caméra lissée comme dans le jeu
     const g = J.auto.regard,
       c0 = camera;
@@ -124,8 +128,12 @@ function releve(J, hote, dt, nom) {
     }
     avant = { v: S.v, cap: S.cap, x: S.x, y: S.y };
   }
+  // Au ras du bord d'un bloc, le jeu ne connaît que les routes du bloc où tombe le point : on n'y mesure rien
+  const auBord = v => ((v % 2000) + 2000) % 2000;
   function chaussee(duree) {
-    if (!J.monde.blocEn(S.x, S.y)) {
+    const bx = auBord(S.x),
+      by = auBord(S.y);
+    if (!J.monde.blocEn(S.x, S.y) || Math.min(bx, by) < 4 || Math.max(bx, by) > 1996) {
       z0 = sol0 = undefined;
       return;
     }
@@ -140,7 +148,11 @@ function releve(J, hote, dt, nom) {
       horsDepuis = null;
       const c = Math.cos(S.cap),
         s = Math.sin(S.cap);
-      if (COINS.some(([u, l]) => !J.monde.routeEn(S.x + c * u - s * l, S.y + s * u + c * l, sol, 0))) M.coin += duree;
+      const dehors = marge => COINS.some(([u, l]) => !J.monde.routeEn(S.x + c * u - s * l, S.y + s * u + c * l, sol, marge));
+      if (dehors(0)) {
+        M.coin += duree;
+        if (dehors(0.35)) M.coinNet += duree; // assez pour que cela se voie
+      }
     }
     const seuil = Math.max(0.35, S.v * duree * 0.35); // marche : ce que voit l'enfant (caisse) et ce que fait le sol des blocs
     if (z0 != null && Math.abs(S.z - z0) > seuil) M.marche++;
@@ -204,11 +216,12 @@ export function ligne(M, detail) {
   return [
     `${M.nom} : ${M.arrive ? 'arrivé' : 'ÉCHEC ' + M.raison}, ${f1(M.km)} km en ${f1(M.min)} min (${f0((M.m / M.min / 60) * 3.6)} km/h)`,
     `écart à la voie ${f2(M.lat)} m${ou(M.pire)}`,
-    `hors chaussée ${f1(M.hors)} s (coin ${f1(M.coin)} s) sur ${f1(M.verif / 1000)} km vérifiés, marches ${M.marche} (sol ${M.marcheSol})`,
+    `hors chaussée ${f1(M.hors)} s (un coin ${f1(M.coin)} s, dont ${f1(M.coinNet)} s de plus de 35 cm) sur ${f1(M.verif / 1000)} km vérifiés, marches ${M.marche} (sol ${M.marcheSol})`,
     `accélération ${f1(M.aMax)} / ${f1(M.fMax)}, freinages secs ${M.sec}, latérale ${f1(M.latMax)} m/s²${ou(M.ouLat)}`,
     `rotation ${f2(M.wMax)}, caméra ${f2(M.wCam)} rad/s${ou(M.ouCam)}`,
     `arrêts ${f0(M.arret)} s, sauts ${M.saut}${ou(M.ouSaut)}, demi-tours ${M.demi}, sens interdits ${M.sensInterdit}`,
     `contacts ${f1(M.contact)} s, trafic bloqué ${f0(M.bouchon)} s`,
+    `temps perdu : ${Object.entries(M.perdu || {}).filter(q => q[1] >= 1).map(q => `${q[0]} ${f0(q[1])} s`).join(', ') || 'aucun'}`,
   ].join(', ');
 }
 export function bilan(titre, res) {
@@ -219,7 +232,7 @@ export function bilan(titre, res) {
     `BILAN ${titre} : ${res.filter(m => m.arrive).length}/${res.length} arrivées`,
     `${f0(som('km'))} km en ${f0(som('min'))} min (${f0((som('km') / som('min')) * 60)} km/h)`,
     `écart maximal à la voie ${f2(max('lat'))} m`,
-    `hors chaussée ${f1(som('hors'))} s (un coin dehors ${f1(som('coin'))} s) sur ${f0(som('verif') / 1000)} km vérifiés`,
+    `hors chaussée ${f1(som('hors'))} s (un coin dehors ${f1(som('coin'))} s, dont ${f1(som('coinNet'))} s de plus de 35 cm) sur ${f0(som('verif') / 1000)} km vérifiés`,
     `marches ${som('marche')} (sol ${som('marcheSol')}), freinages secs ${som('sec')}`,
     `accélération max ${f1(max('aMax'))}, freinage max ${f1(Math.min(...ok.map(m => m.fMax)))}, latérale max ${f1(max('latMax'))} m/s²`,
     `rotation max ${f2(max('wMax'))}, caméra ${f2(max('wCam'))} rad/s`,
@@ -330,6 +343,10 @@ export function outilsEssai(J, auto) {
     await prepare(J, h, t.dep);
     auto.lance({ destination: { nom: t.nom.split('→').pop().trim(), ...t.arr }, rapide: numero >= 5 });
     for (let k = 0; k < secondes * 20 && auto.actif; k++) await h.avance(0.05);
+    for (let k = 0; k < 60; k++) {
+      J.monde.maj(0.05, heure());
+      majCameraRapide(J, 0.05); // la caméra haute a le temps de se placer
+    }
     J.pause = false;
   };
   const camera = place => {

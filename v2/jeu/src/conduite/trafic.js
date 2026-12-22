@@ -1,7 +1,7 @@
 // Domaine Conduite automatique : les autres. Voitures, bus et camions qui roulent sur les vraies routes autour du joueur, piétons, trains.
 // J.trafic = { vehicules, devant(fil, s, portee), cede() (mètres avant l'arrêt pour laisser passer, ou Infinity),
 //              feu(x, y, cap, t) → 'vert'|'orange'|'rouge', ecarte(x, y, r), touche(x, y, cap), proche(x, y, r) }
-import { lit, projetteFil, capMoyen, DS } from './fil.js';
+import { lit, voie, projetteFil, capMoyen, DS } from './fil.js';
 import { creeNaissances, GENRES } from './naissances.js';
 import { creeVue } from './vue.js';
 import { creeStationnement } from './stationne.js';
@@ -44,7 +44,8 @@ export function init(J) {
 
   // ── qui est devant ? Sert au trafic et au pilote automatique du joueur ──
   // `dep` : écart latéral de celui qui regarde par rapport au fil
-  function gene(F, s, moi, long, loin, x, y, cap, dep = 0) {
+  // `presse` : en accéléré, ceux qui roulent dans le même sens se rangent d'eux-mêmes ; on ne freine que pour celui qui n'a pas eu le temps
+  function gene(F, s, moi, long, loin, x, y, cap, dep = 0, presse = false) {
     let ecart = Infinity,
       v = 0,
       qui = null,
@@ -63,7 +64,7 @@ export function init(J) {
           lim = c > 0.7 ? demi + ow / 2 + 0.25 : c < -0.7 ? 0.7 : (ol / 2) * Math.sqrt(1 - c * c) + demi + 0.2;
         // croisement serré : chacun se décale un peu à droite
         if (c < -0.7 && r.lateral > -0.3 && r.s - s < (ov + 8) * 2.5) serre = Math.max(serre, demi + ow / 2 + 0.35 - r.lateral);
-        if (Math.abs(r.lateral) > lim) return;
+        if (Math.abs(r.lateral) > lim || (presse && c > 0.2 && r.s - s > 12 + S.v * 0.55)) return;
         const e = r.s - s - long / 2 - (Math.abs(c) > 0.7 ? ol / 2 : 1.2),
           travers = ov * Math.sqrt(1 - c * c);
         if (travers > 1.5 && Math.abs(c) < 0.7 && (2 * lim) / travers + 0.5 < e / Math.max(3, moi ? moi.v : S.v)) return; // il sera passé avant nous
@@ -79,9 +80,9 @@ export function init(J) {
     serre = borne(serre * 0.6, 0, 1);
     return qui || serre ? { ecart, v, vehicule: qui, serre } : null;
   }
-  T.devant = (F, s, loin) => {
+  T.devant = (F, s, loin, presse) => {
     const S = J.joueur;
-    return gene(F, s, null, 4.4, Math.min(loin, 140), S.x, S.y, S.cap, J.auto.voiture?.P?.dep || 0);
+    return gene(F, s, null, 4.4, Math.min(loin, 140), S.x, S.y, S.cap, J.auto.voiture?.P?.dep || 0, presse);
   };
 
   // Priorités aux croisements : distance où le joueur doit s'arrêter pour laisser passer, sinon Infinity
@@ -157,13 +158,15 @@ export function init(J) {
   // un peu à droite pour un croisement serré
   function decalage(o, arc) {
     const S = J.joueur,
-      w = R.larg[arc >> 1] / 10;
+      w = R.larg[arc >> 1] / 10,
+      files = R.sens[arc >> 1] === 1 ? 1 : voie(R, arc).files;
     let range = o.range > 0;
     if (!range && J.auto.actif && J.auto.rapide) {
       const c = Math.cos(S.cap - o.cap),
         devant = (o.x - S.x) * Math.cos(S.cap) + (o.y - S.y) * Math.sin(S.cap);
       range = (c > 0.2 && devant > -12) || (c < -0.2 && w < 5.6 && devant > -4 && devant < 160);
     }
+    if (range && files > 1) return o.gauche ? -voie(R, arc).file : 0; // deux files : il suffit de libérer celle de gauche
     return range ? -(w / 2 + 1.35 + (o.larg - 1.8) * 0.7 - borne(w / 4, 0.3, 4)) : (o.place?.bord || 0) - o.serre;
   }
   // Dernière sécurité : un véhicule dont la caisse mord sur la trajectoire du joueur s'en écarte de côté, franchement quand le joueur est en
@@ -173,7 +176,7 @@ export function init(J) {
       vite = J.auto.rapide || !!(P && P.ignore > 0), // pressé, ou décidé à sortir d'un embouteillage
       m = P && P.fil && !(Math.abs(o.z - J.joueur.z) > 4) ? empiete(o, P, vite) : null,
       but = m ? [-Math.sin(m.cap) * m.ecart, Math.cos(m.cap) * m.ecart] : [0, 0],
-      pas = (vite ? 5 : 1.4) * dt;
+      pas = (vite ? 6.5 : 1.4) * dt;
     for (const k of [0, 1]) f[k] += borne(but[k] - f[k], -pas, pas);
   }
   // De combien (en mètres, signé) o doit se pousser pour laisser passer le joueur, ou null
@@ -218,7 +221,8 @@ export function init(J) {
     let a = accelere(o, dt, t);
     if (o.range > 0) o.range -= dt;
     const bord = decalage(o, lit(F, o.s, r0).arc);
-    const presse = bord < -1 && !o.place;
+    if (!o.age && J.auto.rapide) o.dep = bord; // né pendant l'accéléré : déjà rangé
+    const presse = bord < -1 && !o.place && !(o.gauche && bord > -3.6);
     if (presse) a = Math.min(a, (6 - o.v) * 1.2);
     o.a += borne(a - o.a, -14 * dt, 5 * dt);
     o.v = Math.max(0, o.v + o.a * dt);

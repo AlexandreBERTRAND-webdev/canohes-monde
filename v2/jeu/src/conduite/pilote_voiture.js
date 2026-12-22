@@ -208,17 +208,20 @@ export function creePiloteVoiture(J) {
     let vT = Math.min(q.v, vmax);
     if (m > 0) vT += (Math.max(q.vr, vT) - vT) * m;
     P.cause = '';
+    P.voulue = vT; // vitesse du fil, avant tout ce qui la réduit ; P.retient dit quoi (mesures du banc)
+    P.retient = '';
     const lim = distancePrete();
     if (lim !== Infinity) {
       const v = Math.sqrt(2 * (m > 0.5 ? 7 : 1.8) * Math.max(0, lim - P.s - 30));
       if (v < vT) {
         vT = v;
-        P.cause = 'chargement';
+        P.cause = P.retient = 'chargement';
       }
     }
     let a = borne((vT - P.v) * 2.4, -c.frein, c.acc / (1 + P.v / (m > 0.5 ? 120 : 30)));
     const feu = feuDevant(t);
     if (feu < 90) {
+      P.retient = 'feu';
       a = Math.min(a, Math.max(-4.5, suitIDM(P.v, vT, feu, 0, c)));
       P.cause = P.v < 0.4 ? 'feu' : P.cause;
       P.attente = P.v < 0.4 ? P.attente + dt : P.attente;
@@ -227,10 +230,12 @@ export function creePiloteVoiture(J) {
       // en accéléré, on ne laisse passer qu'à petite allure (rond-point déjà occupé)
       const d = J.trafic.cede();
       if (d < 80) a = Math.min(a, Math.max(-4, suitIDM(P.v, Math.max(vT, 1), d, 0, c)));
+      if (d < 80) P.retient = 'priorité';
       if (d < 6 && P.v < 0.5) P.cause = 'trafic'; // « on laisse passer »
     }
     const passage = m < 0.3 && P.ignore <= 0 && J.trafic && J.trafic.passage ? J.trafic.passage(F, P.s, P.v) : Infinity;
     if (passage < 90) {
+      P.retient = 'piéton';
       a = Math.min(a, Math.max(-4.5, suitIDM(P.v, vT, passage, 0, c)));
       if (P.v < 0.6) P.cause = 'pieton'; // quelqu'un traverse
     }
@@ -244,6 +249,7 @@ export function creePiloteVoiture(J) {
           f = Math.max(-7, -Math.max(3.5, utile * 1.3), suitIDM(P.v, Math.max(vT, 1), d.ecart, d.v, c));
         if (f < a) {
           a = f;
+          P.retient = 'véhicule';
           if (P.v < 0.5) P.cause = 'trafic';
         }
       }

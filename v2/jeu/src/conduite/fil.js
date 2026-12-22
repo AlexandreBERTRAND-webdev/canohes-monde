@@ -180,7 +180,7 @@ function fourches(R, arcs) {
 function serreFourches(R, arcs, rang, dec) {
   const F = fourches(R, arcs),
     n = dec.length,
-    voulu = d => (d < 14 ? 1.15 : 1.15 * Math.max(0, 1 - (d - 14) / 22));
+    voulu = d => (d < 14 ? 1 : Math.max(0, 1 - (d - 14) / 22));
   for (let i = 0; i < n; i++) {
     const f = F[rang[i]];
     if (!f) continue;
@@ -194,6 +194,21 @@ function serreFourches(R, arcs, rang, dec) {
         dec[i] = Math.max(dec[i], voulu(d * DS));
         break;
       }
+  }
+}
+
+// La route se rétrécit (fourche, îlot, sens séparés) : on se recentre avant d'y entrer, et on attend d'en être sorti pour se rabattre,
+// pour que les roues ne mordent pas le bord.
+function resteDedans(R, arcs, rang, dec) {
+  const n = dec.length,
+    W = 12,
+    droite = Float64Array.from(rang, r => Math.max(0, R.larg[arcs[r] >> 1] / 20 - 1.05));
+  for (let i = 1; i < n; i++) {
+    if (droite[i] === droite[i - 1]) continue;
+    const pas = droite[i] < droite[i - 1] ? -1 : 1,
+      large = arcs[rang[pas < 0 ? i - 1 : i]] >> 1,
+      etroit = Math.max(Math.min(droite[i], droite[i - 1]), R.sens[large] === 1 ? 1 : 0); // à double sens, on laisse la place à ceux d'en face
+    for (let k = 0, j = pas < 0 ? i - 1 : i; k < W && j >= 0 && j < n; k++, j += pas) dec[j] = Math.min(dec[j], etroit);
   }
 }
 
@@ -256,7 +271,10 @@ export function construitFil(R, arcs, o) {
   // décalage vers la voie de droite, changé en douceur
   let dec = new Float64Array(n);
   for (let i = 0; i < n; i++) dec[i] = voies[rang[i]].dec;
-  if (!o.voie) serreFourches(R, arcs, rang, dec);
+  if (!o.voie) {
+    resteDedans(R, arcs, rang, dec);
+    serreFourches(R, arcs, rang, dec);
+  }
   if (o.gare) {
     const l = R.larg[arcs[arcs.length - 1] >> 1] / 20,
       g = Math.max(voies[arcs.length - 1].dec, l - 1.0);

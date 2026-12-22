@@ -146,11 +146,13 @@ export function creeNaissances(J, V, vue, hasard = Math.random) {
     }
     return e < 0 ? -1 : 2 * e + (R.sens[e] === 1 ? (hasard() < 0.5 ? 0 : 1) : R.sens[e] === 2 ? 0 : 1);
   }
+  /** Le joueur file en accéléré : ni bus ni camion sur sa route, et la file de gauche reste libre. */
+  const presse = () => J.auto.actif && J.auto.rapide;
   function tire(e) {
     const c = ambiance.ville ? 0 : 1,
       large = R.larg[e] >= 56 && R.imp[e] <= 4,
       champs = R.nat[e] === 0 && R.imp[e] >= 3 && !(R.drap[e] & 1),
-      L = GENRES.filter(g => g.part[c] > 0 && (large || !g.large) && (champs || !g.champs));
+      L = GENRES.filter(g => g.part[c] > 0 && ((large && !presse()) || !g.large) && (champs || !g.champs));
     let t = hasard() * L.reduce((s, g) => s + g.part[c], 0);
     for (const g of L) if ((t -= g.part[c]) <= 0) return g;
     return L[0];
@@ -172,7 +174,7 @@ export function creeNaissances(J, V, vue, hasard = Math.random) {
         m = { x: (R.X[R.A[e]] + R.X[R.B[e]]) / 2, y: (R.Y[R.A[e]] + R.Y[R.B[e]]) / 2 };
       if (R.L[e] < 90 && !libre(m, premier)) continue; // tronçon court : son milieu suffit pour l'écarter, sans calculer de trajectoire
       const genre = tire(e),
-        gauche = !genre.large && !genre.champs && hasard() < 0.35, // sur l'autoroute, un sur trois double par la gauche
+        gauche = !genre.large && !genre.champs && !presse() && hasard() < 0.35, // sur l'autoroute, un sur trois double par la gauche
         arcs = errance(a, 650, genre.large),
         F = arcs && trajet(arcs, debut(a), gauche);
       if (!F || F.longueur < 60) continue;
