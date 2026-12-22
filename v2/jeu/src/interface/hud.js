@@ -1,2 +1,175 @@
-// Domaine Interface enfant : affichage en jeu. Emplacement réservé, à remplir.
-export function init(J) {}
+// Domaine Interface enfant : affichage en jeu. Mini-carte et cadran en haut, gros boutons ronds, plaque de rue, panneau de commune, annonces.
+// Tout tient dans #interface (transparent aux touchers sauf les boutons) ; le bas de l'écran reste aux commandes de conduite (#commandes).
+import { el, ecris, classe, distance, nomPropre } from './dom.js';
+import { dessin } from './dessins.js';
+import { vignette } from './vignettes.js';
+import { communeEn, maison } from './donnees.js';
+import { fiche, ouvreDestinations } from './destinations.js';
+import { ouvrePause } from './reglages.js';
+import { ouvreCarte } from './carte.js';
+import { ouverte } from './fenetres.js';
+
+let J, H = {}, prochain = 0, prochainLent = 0, horsRoute = 0;
+const nomDe = d => !d ? '' : typeof d === 'string' ? d : d.nom || '';
+
+// ── construction ──
+const rond = (id, icone, mot, action, classe_ = '') => {
+  const b = el('button', { id, class: 'bouton ' + classe_, 'aria-label': mot }, el('span', { class: 'disque', html: dessin(icone) }), el('span', { class: 'mot' }, mot));
+  b.addEventListener('click', e => { action(); if (e.detail) document.getElementById('gl').focus({ preventScroll: true }); });   // toucher ou souris : le clavier revient à la conduite
+  return b;
+};
+
+function cadran() {
+  const arc = (r, d) => `M${60 + r * Math.cos(d[0])} ${60 + r * Math.sin(d[0])}A${r} ${r} 0 1 1 ${60 + r * Math.cos(d[1])} ${60 + r * Math.sin(d[1])}`;
+  const bornes = [Math.PI * .75, Math.PI * 2.25], d = arc(50, bornes);
+  let traits = '';
+  for (let i = 0; i <= 10; i++) { const a = bornes[0] + (bornes[1] - bornes[0]) * i / 10; traits += `<path d="M${60 + 39 * Math.cos(a)} ${60 + 39 * Math.sin(a)}L${60 + (i % 5 ? 36 : 33) * Math.cos(a)} ${60 + (i % 5 ? 36 : 33) * Math.sin(a)}"/>`; }
+  return `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="58" fill="#fffdf7"/><g stroke="#1d2b4f" stroke-width="2.4" stroke-linecap="round" opacity=".4">${traits}</g>
+    <path d="${d}" fill="none" stroke="#e3ddcd" stroke-width="9" stroke-linecap="round"/><path id="arc" d="${d}" pathLength="100" fill="none" stroke="#2a9d8f" stroke-width="9" stroke-linecap="round" stroke-dasharray="0 200"/></svg>`;
+}
+
+function construit() {
+  const mini = el('button', { id: 'mini', 'aria-label': 'Ouvrir la carte du département', on: { click: () => ouvreCarte(J) } }, el('canvas', { width: 300, height: 300 }), el('span', { id: 'nord', 'aria-hidden': 'true' }, 'N'));
+  const plaque = el('div', { id: 'plaque' }, H.num = el('span', { id: 'numero', hidden: true }), H.rue = el('b', { id: 'rue' }), H.ville = el('span', { id: 'ville' }), H.passage = el('span', { id: 'passage', hidden: true }));
+  const choixAuto = el('div', { class: 'groupe duo', role: 'group', 'aria-label': 'Conduite automatique' },
+    H.auto = rond('b-auto', 'tortue', 'Automatique', () => pilote(false), 'auto'), H.vite = rond('b-vite', 'lievre', 'Accéléré', () => pilote(true), 'vite'));
+  const boutons = el('nav', { id: 'boutons', 'aria-label': 'Choix du jeu' },
+    el('div', { class: 'groupe g1' }, choixAuto, rond('b-ou', 'ou', 'Où aller ?', () => ouvreDestinations(J), 'ou')),
+    el('div', { class: 'groupe g2' }, H.mode = rond('b-mode', 'avion', 'Avion', changeMode), rond('b-vue', 'vue', 'Vue', () => J.vueSuivante?.()), rond('b-maison', 'maison', 'Maison', () => fiche(J, maison())), rond('b-pause', 'pause', 'Pause', () => ouvrePause(J), 'pause')));
+  const compteur = el('div', { id: 'cadran', role: 'img', 'aria-label': 'Vitesse' }, el('span', { html: cadran() }), el('div', { class: 'chiffre' }, H.kmh = el('b', {}, '0'), el('small', {}, 'km/h')), H.limite = el('span', { id: 'limite', hidden: true }), H.alt = el('span', { id: 'altitude', hidden: true }));
+  H.fil = el('div', { id: 'fil' }, H.pilote = etatPilote(), H.secours = secours(), H.commune = el('div', { id: 'commune', hidden: true }), H.annonce = el('div', { id: 'annonce', role: 'status', 'aria-live': 'polite', hidden: true }));
+  J.ui.cadre = el('div', { id: 'interface', hidden: true }, mini, plaque, boutons, compteur, H.fil, credit());
+  document.body.append(J.ui.cadre);
+  H.mini = mini; H.arc = compteur.querySelector('#arc'); H.nord = mini.querySelector('#nord'); H.disqueMode = H.mode.querySelector('.disque'); H.motMode = H.mode.querySelector('.mot');
+}
+
+function credit() {
+  const lien = (href, t) => J.qualite.tactile ? t : el('a', { href, target: '_blank', rel: 'noopener' }, t);   // sur tablette, pas de lien : un doigt d'enfant ne doit pas quitter le jeu
+  return el('footer', { id: 'credit' }, el('span', { class: 'sources' }, 'Données : IGN (BD TOPO, LiDAR HD, BD ORTHO), RPG, cadastre, Copernicus, © contributeurs OpenStreetMap'),
+    el('span', {}, 'Jumeau numérique de la France, projet personnel non officiel créé par Alexandre BERTRAND', el('span', { class: 'contact' }, ' · ', lien('mailto:alexandre@bertrand.al', 'alexandre@bertrand.al'), ' · ', lien('https://bertrand.al/exandre/', 'bertrand.al/exandre'))));
+}
+
+// ── pilote automatique ──
+export function pilote(rapide, destination) {
+  const A = J.auto;
+  if (!A.lance) { annonce('Le pilote automatique n’est pas encore là.', { icone: 'tortue' }); return; }
+  if (!destination && A.actif) { if (!!A.rapide === rapide) A.arrete?.(); else A.accelere?.(rapide); return; }
+  const r = A.lance({ rapide, destination });
+  Promise.resolve(r).then(ok => { if (ok === false) annonce('Je ne trouve pas de route pour y aller.', { icone: 'route', voix: true }); }).catch(e => console.error('pilote', e));
+}
+function etatPilote() {
+  const croix = el('button', { class: 'rond stop', 'aria-label': 'Arrêter la conduite automatique', html: dessin('croix'), on: { click: () => J.auto.arrete?.() } });
+  return el('div', { id: 'pilote', hidden: true }, H.piloteIcone = el('span', { class: 'animal' }), el('span', { class: 'texte' }, H.piloteNom = el('b'), H.piloteReste = el('small')), croix);
+}
+function majPilote() {
+  const A = J.auto, actif = !!A.actif;
+  if (H.pilote.hidden === actif) H.pilote.hidden = !actif;
+  classe(H.auto, 'actif', actif && !A.rapide); classe(H.vite, 'actif', actif && !!A.rapide);
+  H.auto.setAttribute('aria-pressed', actif && !A.rapide); H.vite.setAttribute('aria-pressed', actif && !!A.rapide);
+  if (!actif) return;
+  const animal = A.rapide ? 'lievre' : 'tortue'; if (H.pilote.dataset.a !== animal) { H.pilote.dataset.a = animal; H.piloteIcone.innerHTML = dessin(animal); }
+  const nom = nomDe(A.destination); ecris(H.piloteNom, nom ? 'Vers ' + nom : 'Promenade'); ecris(H.piloteReste, nom && A.restant >= 0 ? 'encore ' + distance(A.restant) : 'par les belles routes');
+}
+
+// ── voiture perdue dans un champ ou bloquée ──
+const secours = () => el('button', { id: 'secours', hidden: true, on: { click: () => { J.remetSurRoute?.(); horsRoute = 0; H.secours.hidden = true; } } }, el('span', { html: dessin('route') }), 'Retour sur la route');
+function majSecours(dt) {
+  const S = J.joueur, q = S.mode === 'voiture' && !J.auto.actif && J.monde.routeEn(S.x, S.y, S.z, 3), perdu = S.mode === 'voiture' && !J.auto.actif && !!J.remetSurRoute && (!q || (Math.abs(S.v) < .4 && J.entrees.gaz > .5));
+  horsRoute = perdu ? horsRoute + dt : 0;
+  const montre = horsRoute > 6; if (H.secours.hidden === montre) H.secours.hidden = !montre;
+}
+
+function changeMode() {
+  const vers = J.joueur.mode === 'avion' ? 'voiture' : 'avion';
+  if (J.auto.actif) J.auto.arrete?.();
+  J.changeMode?.(vers);
+}
+function majMode() {
+  const a = J.joueur.mode === 'avion'; if (H.mode.dataset.m === String(a)) return;
+  H.mode.dataset.m = String(a); H.disqueMode.innerHTML = dessin(a ? 'voiture' : 'avion'); ecris(H.motMode, a ? 'Voiture' : 'Avion'); H.mode.setAttribute('aria-label', a ? 'Reprendre la voiture' : 'Prendre l’avion');
+  J.ui.cadre.classList.toggle('vol', a);
+}
+
+// ── vitesse, limitation, altitude ──
+function majCadran() {
+  const S = J.joueur, k = Math.round(Math.abs(S.v) * 3.6), vol = S.mode === 'avion', haut = vol ? 320 : Math.max(60, (J.options.vmax || 90) * 1.05);
+  ecris(H.kmh, String(k));
+  const p = Math.min(100, k / haut * 100).toFixed(1); if (H.p !== p) { H.p = p; H.arc.setAttribute('stroke-dasharray', p + ' 200'); }
+  const vite = !vol && H.v && k > H.v + 5; if (H.trop !== vite) { H.trop = vite; H.arc.setAttribute('stroke', vite ? '#e8743b' : '#2a9d8f'); }
+  if (H.alt.hidden === vol) H.alt.hidden = !vol;
+  if (vol) ecris(H.alt, Math.round((S.z || 0) / 10) * 10 + ' m');
+}
+
+// ── rue, commune, lieu au passage ──
+const CARTOUCHE = n => /^A/.test(n) ? 'autoroute' : /^N/.test(n) ? 'nationale' : /^D/.test(n) ? 'departementale' : 'autre';
+function majRue() {
+  const S = J.joueur, q = S.mode === 'voiture' ? J.monde.routeEn(S.x, S.y, S.z, 6) : null, r = q && q.r;
+  H.v = r && r.v > 0 && r.n < 5 ? r.v : 0;
+  if (H.limite.hidden === !!H.v) H.limite.hidden = !H.v; if (H.v) ecris(H.limite, String(H.v));
+  const num = (r && r.num || '').replace(/^([A-Z]+)\s*/, '$1 '); if (H.num.hidden === !!num) H.num.hidden = !num;
+  if (num) { ecris(H.num, num); H.num.className = CARTOUCHE(num); }
+  ecris(H.rue, r ? nomPropre(r.nom) || (num ? '' : r.n === 4 ? 'Rond-point' : r.n === 5 ? 'Chemin' : 'Petite route') : S.mode === 'avion' ? 'En vol' : 'Hors de la route');
+}
+function majCommune() {
+  const S = J.joueur, c = communeEn(S.x, S.y), nom = c ? c.n : J.monde.communeEn?.(S.x, S.y) || '';
+  if (nom === J.ui.commune) return;
+  const premiere = J.ui.commune === undefined; J.ui.commune = nom; J.ui.insee = c?.i;
+  ecris(H.ville, nom || 'Pyrénées-Orientales');
+  if (nom) J.bus.emet('commune', { nom, insee: c?.i, premiere });
+}
+/** Panneau d'entrée de ville ; `nouvelle` = ligne dorée quand la commune entre dans la collection. */
+export function panneauCommune(nom, nouvelle) {
+  H.commune.replaceChildren(el('span', { class: 'eb10' }, nom), nouvelle ? el('span', { class: 'nouvelle' }, el('span', { html: dessin('etoile') }), nouvelle) : '');
+  montre(H.commune, nouvelle ? 5200 : 3600);
+}
+function majPassage() {
+  const q = J.objets?.lieuProche?.(J.joueur.x, J.joueur.y), nom = q ? q.nom : ''; if (H.passage.dataset.n === nom) return;
+  H.passage.dataset.n = nom; H.passage.hidden = !nom; if (!nom) return;
+  const texte = q.lien && !J.qualite.tactile ? el('a', { href: q.lien, target: '_blank', rel: 'noopener' }, nom) : nom;
+  H.passage.replaceChildren(el('i', { style: { background: q.couleur || '#f7c42d' } }), texte);
+}
+
+// ── annonces : une seule à la fois, deux en attente au plus ──
+const attente = []; let finAnnonce = 0;
+function montre(e, duree) { clearTimeout(e.__m); e.hidden = false; e.classList.remove('part'); void e.offsetWidth; e.classList.add('vient'); e.__m = setTimeout(() => { e.classList.remove('vient'); e.classList.add('part'); e.__m = setTimeout(() => { e.hidden = true; }, 260); }, duree); }
+function suivante() {
+  const q = attente.shift(); if (!q) return;
+  const image = q.scene ? el('span', { class: 'image', html: vignette(q.scene) }) : q.icone && el('span', { class: 'icone', html: dessin(q.icone) });
+  H.annonce.className = 'type-' + (q.type || 'info'); H.annonce.replaceChildren(...[image, el('span', {}, el('b', {}, q.texte), q.sous && el('small', {}, q.sous))].filter(Boolean));
+  montre(H.annonce, q.duree); finAnnonce = performance.now() + q.duree + 300; setTimeout(suivante, q.duree + 320);
+  if (q.voix) J.voix?.dit(q.voix === true ? q.texte : q.voix, { priorite: q.priorite ?? 1 });
+}
+/** J.ui.annonce(texte, { icone, scene, sous, duree (ms ou s), voix (vrai ou phrase), type : info | etoile | medaille | pilote, priorite }) */
+export function annonce(texte, o = {}) {
+  let duree = o.duree || 3400; if (duree < 60) duree *= 1000;
+  if (attente.some(q => q.texte === texte)) return;
+  attente.push({ ...o, texte, duree }); if (attente.length > 2) attente.splice(0, attente.length - 2);
+  if (performance.now() > finAnnonce) suivante();
+}
+
+// ── clavier : chiffres dans l'ordre des boutons, M pour la carte, P ou Échap pour la pause ──
+function touche(e) {
+  if (!J.ui.enJeu || ouverte() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const b = { Digit1: 'b-auto', Digit2: 'b-vite', Digit3: 'b-ou', Digit4: 'b-mode', Digit5: 'b-vue', Digit6: 'b-maison', Digit7: 'b-pause', KeyP: 'b-pause', Escape: 'b-pause', KeyM: 'mini' }[e.code];
+  if (b) { e.preventDefault(); document.getElementById(b).click(); }
+}
+
+export function init(jeu) {
+  J = jeu;
+  document.body.classList.toggle('tactile', J.qualite.tactile);
+  J.ui = Object.assign(J.ui || {}, { enJeu: false, annonce, panneauCommune, pilote, commune: undefined, H });
+  construit(); addEventListener('keydown', touche);
+  J.bus.ecoute('mode', majMode);
+}
+
+/** Montre l'interface de jeu et lance la partie. */
+export function commence() { J.ui.enJeu = true; J.ui.cadre.hidden = false; document.body.classList.add('en-jeu'); document.getElementById('gl').focus({ preventScroll: true }); J.bus.emet('commence'); }
+
+export function maj(jeu, dt, t) {
+  if (!J.ui.enJeu || t < prochain) return;
+  prochain = t + (J.qualite.tactile ? 120 : 80);
+  majCadran(); majPilote(); majMode();
+  if (t < prochainLent) return;
+  const pas = Math.min(1, (t - prochainLent + 400) / 1000); prochainLent = t + 400;
+  majRue(); majCommune(); majPassage(); majSecours(pas);
+}

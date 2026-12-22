@@ -1,0 +1,109 @@
+// « Où aller ? » : destinations en images rangées par thème, recherche d'adresse (géocodage IGN), liste des 226 communes, et la fiche « comment y aller ».
+import { el, cleRecherche, memoire, attends } from './dom.js';
+import { dessin } from './dessins.js';
+import { vignette } from './vignettes.js';
+import { D, versCommune, communeEn, maison, metsMaison } from './donnees.js';
+import { ouvre, fermeTout, gros } from './fenetres.js';
+import { aEtoile } from './collection.js';
+
+const THEMES = [['mer', 'La mer', 'mer'], ['montagne', 'La montagne', 'montagne'], ['chateaux', 'Les châteaux', 'chateau'], ['villes', 'Les villes', 'ville'], ['rigolo', 'Rigolo', 'rigolo'], ['chercher', 'Chercher', 'loupe']];
+
+// ── aller quelque part ──
+const cible = d => ({ id: d.id, nom: d.nom, x: d.x, y: d.y, cap: d.cap });
+function enAuto(J, d, rapide) { fermeTout(J); J.ui.commenceSiBesoin?.(); J.ui.pilote(rapide, cible(d)); }
+
+/** Arrivée immédiate : rideau illustré pendant que le monde se charge autour du lieu. */
+export async function surPlace(J, d) {
+  fermeTout(J); if (J.auto.actif) J.auto.arrete?.();
+  const vol = J.joueur.mode === 'avion', dep = d.dep || [d.x, d.y, d.cap ?? J.joueur.cap];
+  let [x, y, cap] = dep;
+  if (vol && d.cx) { cap = Math.atan2(d.cy - y, d.cx - x) || cap; x = d.cx - Math.cos(cap) * 900; y = d.cy - Math.sin(cap) * 900; }   // en avion : face au lieu, à 900 m
+  const rideau = el('div', { id: 'rideau', role: 'status' }, el('div', { class: 'cadre', html: vignette(d.icone) }), el('p', {}, d.nom));
+  document.body.append(rideau); J.voix?.dit(d.nom, { priorite: 3 });
+  await attends(60);
+  try { await (J.teleporte ? J.teleporte(x, y, cap) : teleporteSecours(J, x, y, cap)); } catch (e) { console.error('téléportation', e); }
+  const t0 = performance.now();
+  while (performance.now() - t0 < 25000 && (!J.monde.pret(J.joueur.x, J.joueur.y) || performance.now() - t0 < 900)) await attends(80);
+  rideau.classList.add('part'); setTimeout(() => rideau.remove(), 450);
+  J.ui.commenceSiBesoin?.(); J.bus.emet('surplace', d);
+}
+/** Tant que le domaine Véhicules n'a pas livré J.teleporte. */
+async function teleporteSecours(J, x, y, cap) {
+  const S = J.joueur; Object.assign(S, { x, y, cap: cap ?? S.cap, v: 0 }); J.monde.recale(x, y);
+  for (let k = 0; k < 200 && !J.monde.pret(x, y); k++) await attends(100);
+  S.z = J.monde.hauteurEn(x, y) + (S.mode === 'avion' ? 250 : 0); J.bus.emet('teleport', { x, y });
+}
+
+/** Fiche d'une destination : grande image, une phrase, trois façons d'y aller. */
+export function fiche(J, d) {
+  const chezMoi = d.id === 'maison';
+  const ici = chezMoi && el('button', { class: 'simple', on: { click: () => { const m = metsMaison(J); f.ferme(); J.ui.annonce('Ta maison est ici maintenant.', { icone: 'maison', sous: m.ou || '', voix: 'Voilà, ta maison est ici.' }); } } }, el('span', { class: 'mini-icone', html: dessin('maison') }), 'Mettre ma maison ici');
+  const texte = J.options.simple === false ? d.texte || d.enfant : d.enfant;
+  const f = ouvre(J, { id: 'fiche', titre: d.nom, icone: chezMoi ? 'maison' : 'ou', classe: 'fiche', focus: '.gros', contenu: [
+    el('div', { class: 'fiche-image', html: vignette(d.icone) }, aEtoile(d.id) && el('span', { class: 'gagnee', html: dessin('etoile') })),
+    el('p', { class: 'phrase' }, texte, d.texte && J.options.simple !== false && !chezMoi && el('small', {}, d.texte), chezMoi && el('small', {}, d.texte)),
+    el('div', { class: 'trois' },
+      gros('tortue', 'Y aller', () => enAuto(J, d, false), { sous: 'conduite automatique', classe: 'auto' }),
+      gros('lievre', 'Y aller vite', () => enAuto(J, d, true), { sous: 'automatique accélérée', classe: 'vite' }),
+      gros('etoile', 'Y être', () => surPlace(J, d), { sous: 'tout de suite', classe: 'or' })),
+    ici] });
+  if (texte) J.voix?.dit(texte, { priorite: 3 });
+  return f;
+}
+
+// ── grille par thème ──
+function carteLieu(J, d) {
+  return el('button', { class: 'lieu', on: { click: () => fiche(J, d) } }, el('span', { class: 'lieu-image', html: vignette(d.icone) }), el('span', { class: 'lieu-nom' }, d.nom), aEtoile(d.id) && el('span', { class: 'gagnee', html: dessin('etoile') }));
+}
+
+// ── recherche ──
+const DEP66 = f => String(f.properties.citycode || f.properties.postcode || '').startsWith('66');
+let demande = 0;
+async function adresses(q) {
+  const n = ++demande, r = await fetch('https://data.geopf.fr/geocodage/search?limit=12&lat=42.63&lon=2.65&q=' + encodeURIComponent(q)), j = await r.json();
+  return n === demande ? (j.features || []).filter(DEP66).slice(0, 8) : null;
+}
+const ligne = (icone, nom, sous, action) => el('li', {}, el('button', { class: 'ligne', on: { click: action } }, el('span', { class: 'mini-icone', html: dessin(icone) }), el('span', {}, nom, sous && el('small', {}, sous))));
+
+function panneauRecherche(J) {
+  const champ = el('input', { type: 'search', id: 'champ', placeholder: 'Ma rue, un village, un château…', autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Chercher une adresse, un village ou un lieu' }), liste = el('ul', { class: 'resultats' }), message = el('p', { class: 'message', role: 'status' });
+  const communes = [...D.communes].sort((a, b) => a.n.localeCompare(b.n, 'fr')), visites = new Set(memoire.lis('communes', []));
+  const montre = (cs) => {
+    let lettre = ''; const l = [];
+    for (const c of cs) { const i = cleRecherche(c.n)[0].toUpperCase(); if (i !== lettre) l.push(el('li', { class: 'lettre', 'aria-hidden': 'true' }, lettre = i)); l.push(ligne(visites.has(c.i) ? 'etoile' : 'ville', c.n, null, () => fiche(J, versCommune(c)))); }
+    return l;
+  };
+  const tape = () => {
+    const q = cleRecherche(champ.value); message.textContent = ''; liste.classList.toggle('tout', !q);
+    if (!q) { liste.replaceChildren(...montre(communes)); return; }
+    const lieux = D.lieux.filter(l => cleRecherche(l.nom + ' ' + l.enfant).includes(q)).slice(0, 5), cs = communes.filter(c => c.cle.startsWith(q) || c.cle.includes(' ' + q)).slice(0, 8);
+    liste.replaceChildren(...lieux.map(l => ligne('ou', l.nom, 'À voir', () => fiche(J, l))), ...cs.map(c => ligne(visites.has(c.i) ? 'etoile' : 'ville', c.n, 'Village ou ville', () => fiche(J, versCommune(c)))));
+  };
+  const cherche = async () => {
+    const q = champ.value.trim(); if (q.length < 3) return; message.textContent = 'Je cherche…';
+    try {
+      const f = await adresses(q); if (!f) return;
+      message.textContent = f.length || liste.children.length ? '' : 'Je ne trouve pas cette adresse dans les Pyrénées-Orientales.';
+      for (const a of f) { const p = a.properties; liste.append(ligne('maison', p.label, 'Adresse', () => fiche(J, { id: 'adresse', nom: p.label, x: p.x, y: p.y, icone: 'adresse', enfant: p.label + '. On y va ?', texte: communeEn(p.x, p.y)?.n || '' }))); }
+    } catch { message.textContent = 'La recherche d’adresse ne répond pas. Les villages et les lieux marchent quand même.'; }
+  };
+  let minuterie = 0;
+  champ.addEventListener('input', () => { tape(); clearTimeout(minuterie); if (champ.value.trim().length > 4) minuterie = setTimeout(cherche, 700); });
+  tape();
+  return el('div', { class: 'recherche' }, el('form', { on: { submit: e => { e.preventDefault(); clearTimeout(minuterie); tape(); cherche(); } } }, champ, el('button', { type: 'submit', class: 'simple plein-or' }, el('span', { class: 'mini-icone', html: dessin('loupe') }), 'Chercher')), message, liste);
+}
+
+/** Fenêtre « Où aller ? », ouverte sur le dernier thème regardé. */
+export function ouvreDestinations(J, theme = memoire.lis('theme', 'mer')) {
+  const zone = el('div', { class: 'zone', role: 'tabpanel', tabindex: '-1' }), onglets = el('div', { class: 'onglets', role: 'tablist' });
+  const montre = t => {
+    memoire.ecris('theme', t); for (const b of onglets.children) b.setAttribute('aria-selected', String(b.dataset.t === t));
+    zone.replaceChildren(t === 'chercher' ? panneauRecherche(J) : el('div', { class: 'grille' }, D.lieux.filter(l => l.type === t).map(l => carteLieu(J, l)))); zone.scrollTop = 0;
+  };
+  for (const [t, mot, icone] of THEMES) onglets.append(el('button', { role: 'tab', 'data-t': t, on: { click: () => { montre(t); J.voix?.dit(mot, { priorite: 3 }); } } }, el('span', { class: 'onglet-icone', html: dessin(icone) }), mot));
+  if (!THEMES.some(q => q[0] === theme)) theme = 'mer';
+  const f = ouvre(J, { id: 'destinations', titre: 'Où aller ?', icone: 'ou', classe: 'large destinations', contenu: [onglets, zone], focus: '[role=tab]' });
+  montre(theme);
+  return f;
+}
+export { maison };

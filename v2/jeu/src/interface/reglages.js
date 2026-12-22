@@ -1,0 +1,90 @@
+// Pause, réglages pour les parents, aide de jeu.
+import { el } from './dom.js';
+import { dessin } from './dessins.js';
+import { ouvre, fermeTout, gros, choix, ouverte } from './fenetres.js';
+import { imageVehicule } from './vignettes.js';
+import { maison, metsMaison } from './donnees.js';
+import { fiche } from './destinations.js';
+import { ouvreTresors } from './collection.js';
+import { regle } from './options.js';
+
+// ── véhicules : les images viennent du domaine Véhicules (SVG, adresse d'image) ou d'un dessin de secours ──
+const REPLI = [{ id: 'voiture', nom: 'Voiture', mode: 'voiture' }, { id: 'avion', nom: 'Avion', mode: 'avion' }];
+export const vehicules = J => J.vehicules?.length ? J.vehicules : REPLI;
+export function imageDe(v) {
+  const i = v.icone || ''; if (/^\s*<svg/.test(i)) return i;
+  return /\.(png|webp|jpg|svg)$|^data:/.test(i) ? `<img src="${i}" alt="">` : imageVehicule(v.mode);
+}
+export function rangeeVehicules(J, mode, courant, action) {
+  const r = el('div', { class: 'vehicules', role: 'radiogroup', 'aria-label': 'Choisir le véhicule' });
+  for (const v of vehicules(J).filter(q => !mode || q.mode === mode)) {
+    const b = el('button', { class: 'vehicule', role: 'radio', 'aria-checked': String(v.id === courant), on: { click: () => { for (const q of r.children) q.setAttribute('aria-checked', String(q === b)); action(v); } } }, el('span', { class: 'vehicule-image', html: imageDe(v) }), el('span', {}, v.nom));
+    r.append(b);
+  }
+  return r;
+}
+
+// ── plein écran ──
+export const pleinEcranPossible = () => !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+export function pleinEcran() {
+  const d = document, e = d.documentElement;
+  if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+  else Promise.resolve((e.requestFullscreen || e.webkitRequestFullscreen)?.call(e, { navigationUI: 'hide' })).catch(() => {});
+}
+
+// ── pause ──
+export function ouvrePause(J) {
+  if (ouverte('pause')) return;
+  const reprise = () => fermeTout(J);
+  const veh = J.joueur.vehicule?.id ?? J.joueur.vehicule ?? vehicules(J).find(v => v.mode === J.joueur.mode)?.id;
+  ouvre(J, { id: 'pause', titre: 'Pause', icone: 'pause', classe: 'large pause', focus: '.reprendre', contenu: [el('div', { class: 'zone' },
+    el('button', { class: 'reprendre', on: { click: reprise } }, el('span', { html: dessin('jouer') }), 'Continuer'),
+    rangeeVehicules(J, null, veh, v => { reprise(); if (v.mode !== J.joueur.mode) J.changeMode?.(v.mode); J.choisitVehicule?.(v.id); }),
+    el('div', { class: 'actions-pause' },
+      gros('medaille', 'Mes trésors', () => ouvreTresors(J)),
+      gros('maison', 'Maison', () => fiche(J, maison())),
+      gros('vue', 'Vue', () => { reprise(); J.vueSuivante?.(); }),
+      J.remetSurRoute && J.joueur.mode === 'voiture' && gros('route', 'Sur la route', () => { reprise(); J.remetSurRoute(); }),
+      gros('aide', 'Comment jouer', () => ouvreAide(J)),
+      gros('reglages', 'Réglages', () => ouvreReglages(J)),
+      J.comptes && gros('joueurs', J.comptes.connecte() ? 'Mes stats' : 'Mon compte', () => J.comptes.ouvre()),
+      pleinEcranPossible() && gros('plein', 'Plein écran', () => { pleinEcran(); reprise(); })),
+    el('button', { class: 'simple', on: { click: e => { const m = metsMaison(J); e.currentTarget.lastChild.textContent = 'C’est fait : ta maison est ' + (m.ou ? 'à ' + m.ou : 'ici'); J.voix?.dit('Voilà, ta maison est ici.', { priorite: 3 }); } } }, el('span', { class: 'mini-icone', html: dessin('maison') }), el('span', {}, 'Mettre ma maison ici')),
+    sources())] });
+}
+const sources = () => el('p', { class: 'sources-texte' }, 'Jumeau numérique de la France, projet personnel non officiel et sans but lucratif, créé par Alexandre BERTRAND. ',
+  el('a', { href: 'mailto:alexandre@bertrand.al' }, 'alexandre@bertrand.al'), ' · ', el('a', { href: 'https://bertrand.al/exandre/', target: '_blank', rel: 'noopener' }, 'bertrand.al/exandre'),
+  el('br'), 'Sources : IGN (BD TOPO, LiDAR HD, BD ORTHO), RPG, cadastre, © contributeurs OpenStreetMap, Copernicus, textures CC0. Police Baloo 2 (SIL OFL).');
+
+// ── réglages ──
+const OUINON = [[true, 'Oui'], [false, 'Non']];
+export function ouvreReglages(J) {
+  const O = J.options, ligne = (icone, titre, detail, g) => el('div', { class: 'reglage' }, el('span', { class: 'reglage-icone', html: dessin(icone) }), el('span', { class: 'reglage-texte' }, el('b', {}, titre), el('small', {}, detail)), g);
+  const r = (cle, valeurs, titre, courant = O[cle]) => choix(titre, valeurs, courant, v => regle(J, cle, v));
+  const heure = O.heure === null || O.heure === undefined ? null : [9, 13, 19, 22].reduce((a, b) => Math.abs(b - O.heure) < Math.abs(a - O.heure) ? b : a);
+  ouvre(J, { id: 'reglages', titre: 'Réglages', icone: 'reglages', classe: 'large reglages', focus: '[role=radio]', contenu: [el('div', { class: 'zone' },
+    ligne('volant', 'Aide à la conduite', 'La voiture suit la route quand on lâche tout.', r('aide', OUINON, 'Aide à la conduite')),
+    ligne('vitesse', 'Vitesse maximale', 'En kilomètres par heure.', r('vmax', [[50, '50'], [90, '90'], [130, '130'], [200, '200']], 'Vitesse maximale')),
+    ligne('midi', 'Heure du jour', 'La lumière dehors.', r('heure', [[9, 'Matin', 'matin'], [13, 'Midi', 'midi'], [19, 'Soir', 'soir'], [22, 'Nuit', 'nuit']], 'Heure du jour', heure)),
+    ligne('son', 'Sons', 'Moteur, klaxon, étoiles.', r('son', OUINON, 'Sons')),
+    ligne('voix', 'Voix', J.voix?.dispo === false ? 'Cet appareil n’a pas de voix française.' : 'Elle lit les noms et guide le trajet.', r('voix', OUINON, 'Voix')),
+    ligne('aide', 'Phrases simples', 'Des mots courts pour les petits.', r('simple', OUINON, 'Phrases simples')),
+    ligne('trafic', 'Autres voitures', 'Des voitures qui roulent autour de toi.', r('trafic', OUINON, 'Autres voitures')),
+    J.comptes?.actif && ligne('joueurs', 'Routes des joueurs', 'Sur la petite carte.', r('joueurs', OUINON, 'Routes des joueurs')),
+    ligne('montagne', 'Beauté des images', 'À baisser si le jeu saccade.', r('qualite', [[0, 'Légère'], [1, 'Moyenne'], [2, 'Belle'], [3, 'Très belle']], 'Beauté des images', O.qualite ?? J.qualite.niveau)))] });
+}
+
+// ── comment jouer ──
+export function ouvreAide(J) {
+  const t = J.qualite.tactile, carte = (icone, titre, texte) => el('div', { class: 'conseil' }, el('span', { html: dessin(icone) }), el('b', {}, titre), el('small', {}, texte));
+  const touches = [['Conduire', 'Flèches ou ZQSD'], ['Freiner', 'Espace'], ['Automatique', '1'], ['Accéléré', '2'], ['Où aller', '3'], ['Avion ou voiture', '4'], ['Vue', '5'], ['Maison', '6'], ['Carte', 'M'], ['Pause', 'P']];
+  ouvre(J, { id: 'aide', titre: 'Comment jouer', icone: 'aide', classe: 'large', contenu: [el('div', { class: 'zone' }, el('div', { class: 'conseils' },
+    carte('volant', 'Conduire', t ? 'Les gros boutons en bas : tourner à gauche, avancer et freiner à droite.' : 'Les flèches du clavier.'),
+    carte('tortue', 'Automatique', 'La voiture roule toute seule. Regarde le paysage !'),
+    carte('lievre', 'Accéléré', 'Pareil, mais très vite.'),
+    carte('etoile', 'Les étoiles', 'Une étoile dorée t’attend près de chaque lieu.'),
+    carte('ou', 'Où aller ?', 'Choisis une image, le jeu t’y emmène.'),
+    carte('avion', 'Voler', 'Appuie sur Avion pour voir le pays d’en haut.')),
+    !t && el('dl', { class: 'touches' }, touches.map(([a, b]) => el('div', {}, el('dt', {}, a), el('dd', {}, b)))))] });
+  J.voix?.dit('Appuie sur la tortue, et la voiture roule toute seule.', { priorite: 3 });
+}

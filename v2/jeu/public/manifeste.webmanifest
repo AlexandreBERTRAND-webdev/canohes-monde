@@ -1,0 +1,2 @@
+{ "name": "Jumeau numérique de la France", "short_name": "Jumeau 66", "lang": "fr", "start_url": "./", "display": "fullscreen", "background_color": "#aee3f5", "theme_color": "#aee3f5",
+  "icons": [{ "src": "icones/icone.svg", "sizes": "any", "type": "image/svg+xml" }, { "src": "icones/icone-180.png", "sizes": "180x180", "type": "image/png" }] }

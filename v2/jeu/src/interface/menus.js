@@ -1,2 +1,34 @@
-// Domaine Interface enfant : menus. Emplacement réservé, à remplir.
-export function init(J) {}
+// Domaine Interface enfant : chef d'orchestre des écrans. Accueil, départs directs par l'adresse, pause automatique.
+// Adresse : ?x=&y=&cap= (lieu) ; &mode=avion ; &auto=1 ; &rapide=1 ; &q=0..3 (qualité) ; &essai=1 (aucun appel réseau, pas d'accueil sauf &accueil=1).
+import * as accueil from './accueil.js';
+import { commence } from './hud.js';
+import { charge } from './donnees.js';
+import { ouvreDestinations, fiche } from './destinations.js';
+import { ouvrePause, ouvreReglages, ouvreAide } from './reglages.js';
+import { ouvreTresors } from './collection.js';
+import { ouverte } from './fenetres.js';
+
+let J;
+/** Départ demandé par l'adresse, ou null pour montrer l'accueil. */
+function departDirect(p) {
+  if (p.has('rapide') && p.get('rapide') !== '0') return 'vite';
+  if (p.has('auto') && p.get('auto') !== '0') return 'auto';
+  if (p.get('mode') === 'avion') return 'vol';
+  return p.has('essai') && !p.has('accueil') ? 'conduis' : null;
+}
+function demarre() {
+  accueil.montre(J);
+  const d = departDirect(J.prm); if (d) accueil.pars(d);
+  document.getElementById('chargement')?.remove();
+}
+
+export async function init(jeu) {
+  J = jeu; await charge(J);
+  Object.assign(J.ui, { commenceSiBesoin: () => { if (!J.ui.enJeu) commence(); }, ouvreDestinations: t => ouvreDestinations(J, t), ouvrePause: () => ouvrePause(J), ouvreReglages: () => ouvreReglages(J), ouvreAide: () => ouvreAide(J), ouvreTresors: () => ouvreTresors(J), fiche: d => fiche(J, d) });
+  J.bus.ecoute('pret', demarre);
+  // onglet quitté : le jeu attend au lieu de rouler tout seul
+  document.addEventListener('visibilitychange', () => { if (document.hidden && J.ui.enJeu && !ouverte() && !J.prm.has('essai')) ouvrePause(J); });
+  // pas de zoom par erreur (deux doigts, double toucher), pas de menu au toucher long
+  for (const n of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(n, e => e.preventDefault(), { passive: false });
+}
+export function maj(jeu, dt, t) { accueil.maj(jeu, t); }
