@@ -29,7 +29,7 @@ export class Tas {
       let nx = f.nor[i * 3], ny = f.nor[i * 3 + 1]; const nz = f.nor[i * 3 + 2]; if (penche) { const t = nx * ct - ny * st; ny = nx * st + ny * ct; nx = t; }
       N[q + i * 4] = (nx * c + nz * s) * 127; N[q + i * 4 + 1] = ny * 127; N[q + i * 4 + 2] = (-nx * s + nz * c) * 127;
     }
-    if (this.col) { const k = this.col.place(n * 4), C = this.col.a; C.set(f.col, k); if (teinte) for (let i = 0; i < n; i++) if (f.tein[i]) for (let j = 0; j < 3; j++) C[k + i * 4 + j] = C[k + i * 4 + j] * teinte[j] / 255; this.mat.a.set(f.mat, (this.mat.place(n * 4))); }
+    if (this.col) { const k = this.col.place(n * 4), C = this.col.a; C.set(f.col, k); if (teinte) for (let i = 0; i < n; i++) if (f.tein[i]) for (let j = 0; j < 3; j++) C[k + i * 4 + j] = C[k + i * 4 + j] * teinte[j] / 255; const r = this.mat.place(n * 4); this.mat.a.set(f.mat, r); }
     else this.uv.place(n * 2);
     const m = this.idx.place(f.idx.length), I = this.idx.a; for (let i = 0; i < f.idx.length; i++) I[m + i] = f.idx[i] + b;
     return b;
@@ -38,7 +38,7 @@ export class Tas {
   quad(a, b, c, d, n, uv, col, mat) {
     const k = this.sommets, p = this.pos.place(12), q = this.nor.place(16), P = this.pos.a, N = this.nor.a; [a, b, c, d].forEach((v, i) => { P[p + i * 3] = v[0]; P[p + i * 3 + 1] = v[2]; P[p + i * 3 + 2] = -v[1]; N[q + i * 4] = n[0] * 127; N[q + i * 4 + 1] = n[2] * 127; N[q + i * 4 + 2] = -n[1] * 127; });
     if (this.uv) { const t = this.uv.place(8), U = this.uv.a, [u0, v0, u1, v1] = uv; U.set([u0, v0, u1, v0, u1, v1, u0, v1], t); } else { const t = this.col.place(16), m = this.mat.place(16); for (let i = 0; i < 4; i++) { this.col.a.set(col, t + i * 4); this.mat.a.set(mat, m + i * 4); } }
-    this.idx.a.set([k, k + 1, k + 2, k, k + 2, k + 3], (this.idx.place(6))); return k;
+    const r = this.idx.place(6); this.idx.a.set([k, k + 1, k + 2, k, k + 2, k + 3], r); return k;
   }
   geometrie() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos.coupe(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.nor.coupe(), 4, true));
@@ -88,7 +88,7 @@ export function tuiles(J) {
   api.maj = (dt, t) => {
     if (t > prochain) { prochain = t + 200; planifie(); }
     if (!file.length) return;
-    const fin = performance.now() + (J.prm.has('essai') || !derniere || t - derniere < 4000 ? 40 : J.qualite.tactile ? 2 : 4); derniere ||= t;
+    derniere ||= t; const fin = performance.now() + (J.prm.has('essai') ? 400 : t - derniere < 4000 ? 40 : J.qualite.tactile ? 2 : 4);                  // large au démarrage, puis quelques millisecondes par image
     while (file.length && performance.now() < fin) { const q = file[0]; if (q.t.mort) { file.shift(); continue; } try { if (q.it.next().done) file.shift(); } catch (e) { console.error('objets de la tuile', q.t.x0, q.t.y0, e); file.shift(); } }
   };
   return api;

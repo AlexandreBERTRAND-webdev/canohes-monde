@@ -1,0 +1,113 @@
+"""Commerces et lieux publics : bandeau d'enseigne posé sur la façade (emplacements calculés par Bâtiments quand ils existent), terrasses, pharmacies, tabacs, stations-service."""
+import math
+import numpy as np
+from shapely.geometry import Point
+
+CLES = ("shop", "amenity", "tourism", "office", "craft", "leisure", "healthcare")
+# lieux qui ont une enseigne ou une plaque sur leur façade
+AMENITES = {"restaurant", "cafe", "bar", "pub", "fast_food", "ice_cream", "pharmacy", "bank", "post_office", "townhall", "school", "kindergarten", "college", "library", "cinema", "theatre", "police", "fire_station",
+            "doctors", "dentist", "clinic", "hospital", "veterinary", "driving_school", "community_centre", "marketplace", "nightclub", "casino", "music_school", "public_bath", "social_centre", "arts_centre", "car_wash", "car_rental", "fuel"}
+TOURISME = {"hotel", "guest_house", "museum", "gallery", "information", "motel", "hostel"}
+TERRASSE = {"restaurant", "cafe", "bar", "pub", "fast_food", "ice_cream"}
+
+
+def genre(t):
+    if t.get("shop") and t["shop"] not in ("no", "vacant"):
+        return "shop:" + t["shop"]
+    if t.get("amenity") in AMENITES:
+        return "amenity:" + t["amenity"]
+    if t.get("tourism") in TOURISME:
+        return "tourism:" + t["tourism"]
+    if t.get("office") in ("estate_agent", "insurance", "notary", "lawyer", "travel_agent"):
+        return "office:" + t["office"]
+    if t.get("craft") and t.get("name"):
+        return "craft:" + t["craft"]
+    if t.get("leisure") in ("fitness_centre", "bowling_alley"):
+        return "leisure:" + t["leisure"]
+    return None
+
+
+def commerces(D):
+    B, ctx = D.B, D.ctx
+    V = {int(v[6]): v for v in ctx.meta.get("bati", {}).get("vitrines", []) if v[6] >= 0}
+    for k, (x, y, t) in enumerate(D.osm):
+        g = genre(t)
+        if not g or not ctx.dedans(x, y) or t.get("disused") == "yes":
+            continue
+        nom = (t.get("name") or t.get("brand") or "").strip()[:42]
+        if g == "amenity:fuel":
+            station(D, x, y, nom or t.get("operator", ""))
+            continue
+        if not nom and g.split(":")[1] not in ("pharmacy", "tobacco", "townhall", "post_office", "school", "bakery"):
+            continue
+        v = V.get(k)
+        if v:
+            px, py, z, cap, l, h = v[:6]
+        else:
+            f = _facade(B, x, y)
+            if not f:
+                continue
+            (px, py), (nx, ny), L = f
+            px, py = px + nx * 0.04, py + ny * 0.04
+            z, cap, l, h = ctx.z1(px + nx, py + ny) + 2.95, math.atan2(ny, nx), min(L - 0.5, 5.5), 0.5
+            if l < 1.2:
+                continue
+        D.commerces.append([round(float(px), 2), round(float(py), 2), round(float(z), 2), round(float(cap), 3), round(float(l), 2), round(float(h), 2), g, nom, round(x, 1), round(y, 1)])
+        if t.get("amenity") in TERRASSE and t.get("outdoor_seating") != "no":
+            terrasse(D, float(px), float(py), float(cap), float(l))
+
+
+def _facade(B, x, y):
+    """Façade tournée vers la rue la plus proche du point : (point, normale, longueur du mur)."""
+    q = B.route(x, y, r=45)
+    if not q:
+        return None
+    a = B.lignes[q[0]].interpolate(q[1])
+    d = math.hypot(x - a.x, y - a.y)
+    if d < 1:
+        return None
+    m = B.mur(a.x, a.y, (x - a.x) / d, (y - a.y) / d, portee=d + 14)
+    return m if m and m[2] > 1.8 else None
+
+
+def terrasse(D, x, y, cap, l):
+    """Tables, chaises et parasols devant la façade, là où il y a la place."""
+    B, ctx = D.B, D.ctx
+    n, u = np.array([math.cos(cap), math.sin(cap)]), np.array([-math.sin(cap), math.cos(cap)])
+    k = 0
+    for rang in (1.5, 3.6):
+        for s in np.arange(-l / 2 + 0.6, l / 2 + 0.1, 2.15):
+            p = np.array([x, y]) + n * rang + u * s
+            if B.libre(p[0], p[1], 0.7, 0.8, 1.5) and k < 8:
+                B.occupe(p[0], p[1])
+                D.pose("terrasse", p[0], p[1], None, cap + (k % 3) * 0.5, k % 2)
+                k += 1
+
+
+def station(D, x, y, nom):
+    """Station-service : auvent, pompes et totem, dans l'axe de la route la plus proche."""
+    B, ctx = D.B, D.ctx
+    q = B.route(x, y, r=60)
+    cap = B.cap(q[0], q[1]) if q else 0.0
+    n = np.array([math.sin(cap), -math.cos(cap)])
+    a = B.lignes[q[0]].interpolate(q[1]) if q else Point(x, y)
+    s = 1 if (np.array([x - a.x, y - a.y]) @ n) > 0 else -1
+    for d in (0, 4, 8, 12, 16):
+        p = np.array([x, y]) + n * s * d
+        r = Point(*p).buffer(6.0)
+        if not any(B.bati[i].area > 90 and B.bati[i].intersects(r) for i in (B.arbre_b.query(r) if B.arbre_b else [])) and (not q or Point(*p).distance(B.lignes[q[0]]) > 8 + B.R[q[0]]["l"] / 2):
+            break
+    abri = any(B.bati[i].intersects(Point(*p).buffer(5)) for i in (B.arbre_b.query(Point(*p).buffer(5)) if B.arbre_b else []))
+    D.pose("pompes" if abri else "station", p[0], p[1], None, cap, 0)
+    t = np.array([a.x, a.y]) + n * s * ((B.R[q[0]]["l"] / 2 + 2.6) if q else 8)
+    D.commerces.append([round(float(t[0]), 2), round(float(t[1]), 2), round(ctx.z1(*t), 2), round(cap, 3), 1.6, 4.2, "amenity:fuel", nom or "Station-service", round(x, 1), round(y, 1)])
+
+
+def drapeaux(D):
+    """Drapeaux et plaques des mairies, devise au-dessus des écoles : entrées repérées par Bâtiments."""
+    for x, y, z, cap, g in D.ctx.meta.get("bati", {}).get("entrees", []):
+        if g in (0, 1):
+            D.pose("mairie" if g == 0 else "ecole", x, y, z, cap)
+
+
+ETAPES = [commerces, drapeaux]
