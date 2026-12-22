@@ -372,7 +372,7 @@ def _tete(ctx, v, bout, trous):
     e = hw + 0.1; c0, zr = z - 0.14, z + 5.75
     coin = lambda u, d: p + n * u + t * d
     ecart = lambda m: np.maximum(np.abs((m - p) @ n) - e, 0)
-    dessus = lambda m: np.maximum(triangle(ctx, m), zr - 2.0 * ecart(m))
+    dessus = lambda m: np.maximum(triangle(ctx, m) + 0.03, zr - 2.0 * ecart(m))      # 3 cm au-dessus du relief resté en place
     devant = lambda m: np.minimum(triangle(ctx, m), c0 + 1.2 * ecart(m))
     for d0, d1, fz, M in ((0.0, 40.0, dessus, couvre), (-40.0, 0.0, devant, mailles)):
         for u0, u1 in ((-40.0, -e), (-e, e), (e, 40.0)):
