@@ -28,7 +28,7 @@ function enAuto(J, d, rapide) {
 // ── les longs trajets : la voiture très vite, ou l'avion ──
 const LOIN = 25000, // au-delà, on propose l'avion à côté de la voiture
   DETOUR = 1.32, // la route est plus longue que le vol d'oiseau
-  VITE = 72, // vitesse moyenne mesurée au banc, en m/s : voiture accélérée, avion accéléré
+  VITE = 67, // vitesse moyenne mesurée au banc, en m/s : voiture accélérée, avion accéléré
   VOL = 205;
 const minutes = s => (s < 90 ? 'une minute environ' : `${Math.round(s / 60)} minutes environ`);
 function enAvion(J, d) {

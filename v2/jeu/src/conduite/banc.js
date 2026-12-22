@@ -24,16 +24,17 @@ export async function mesureTrajet(J, hote, { nom, dep, arr, rapide, ips = 20, m
     return { nom, arrive: false, raison: 'pas de route' };
   }
   const M = releve(J, hote, dt, nom),
-    t0 = hote.heure(),
-    limite = t0 + (minutes || (rapide ? 45 : 200)) * 60000;
-  while (!arrive && hote.heure() < limite && J.auto.actif) {
+    limite = (minutes || (rapide ? 45 : 200)) * 60;
+  let duree = 0; // temps du jeu, en secondes ; l'horloge de la page compterait aussi le temps de calcul
+  while (!arrive && duree < limite && J.auto.actif) {
     await hote.avance(dt);
+    duree += dt;
     if (J.auto.actif) M.note();
   }
   oter?.();
   const r = M.resultat;
   r.arrive = arrive;
-  r.min = (hote.heure() - t0) / 60000;
+  r.min = duree / 60;
   r.fin = Math.hypot(S.x - arr.x, S.y - arr.y);
   for (const a of r.arcs) if (!R.ouvert[a]) r.sensInterdit++;
   for (let i = 1; i < r.arcs.length; i++) if (r.arcs[i] === (r.arcs[i - 1] ^ 1)) r.demi++;
