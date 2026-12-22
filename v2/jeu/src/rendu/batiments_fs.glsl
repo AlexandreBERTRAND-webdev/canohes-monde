@@ -43,12 +43,13 @@ vec2 metresB() {
 }
 /* Vieillissement d'un enduit ou d'une pierre : nuages de teinte, coulures verticales, reprises, fissures fines. bas : hauteur au-dessus du sol (m). */
 vec3 patineB(vec3 mur, vec2 m, float hb, float bas, bool enduit, float taches) {
-  float coulures = bruitB(vec2(m.x * 2.7 + hb * 31.0, m.y * 0.16)) * bruitB(vec2(m.x * 9.0, m.y * 0.4 + hb * 9.0));
-  mur *= (enduit ? 0.90 + 0.15 * taches : 0.86 + 0.24 * taches) * (1.0 - (0.10 + 0.16 * hb) * smoothstep(0.30, 0.75, coulures));
+  // coulures : quelques traînées par plaques, jamais un rayage régulier
+  float coulures = bruitB(vec2(m.x * 2.1 + hb * 31.0, m.y * 0.23)) * (0.35 + 0.65 * bruitB(m * vec2(0.37, 0.21) + hb * 23.0)) * (0.55 + 0.45 * bruitB(vec2(m.x * 8.0, m.y * 0.5 + hb * 9.0)));
+  mur *= (enduit ? 0.90 + 0.15 * taches : 0.86 + 0.24 * taches) * (1.0 - (0.06 + 0.12 * hb) * smoothstep(0.22, 0.62, coulures));
   if (enduit) {
     float reprise = smoothstep(0.60, 0.66, bruitB(m * vec2(0.31, 0.43) + hb * 77.0));
     mur *= mix(vec3(1.0), hb > 0.5 ? vec3(1.05, 1.035, 1.0) : vec3(0.93, 0.945, 0.96), reprise * 0.8);        // enduit repris à un autre moment
-#ifdef RELIEF_BATI
+#ifdef FIN_BATI
     vec2 c = floor(m / vec2(3.7, 4.3) + hb * 17.0), q = m - (c - hb * 17.0) * vec2(3.7, 4.3);                  // une fissure au plus par pan de 4 m, presque verticale, en dents de scie
     float u = hacheB(c + 3.1), y0 = 0.4 + 2.2 * hacheB(c + 7.7), l = 0.7 + 1.2 * hacheB(c + 1.9), y = (q.y - y0) / l, large = length(fwidth(m));
     float x = 1.0 + 1.7 * u + (u - 0.5) * 0.9 * y + 0.22 * (bruitB(vec2(q.y * 2.3, u * 90.0)) - 0.5) + 0.07 * (bruitB(vec2(q.y * 11.0, u * 60.0)) - 0.5);
@@ -365,6 +366,7 @@ vec3 eclatBati(vec3 n) {
 #ifdef STANDARD
 #ifdef USE_ENVMAP
   ciel = getIBLRadiance(V, normalize(n + (bAlea - 0.5) * 0.03), 0.05); jour = 1.0;             // vrai ciel du domaine Lointain
+  ciel *= mix(1.0, mix(0.22, 1.0, smoothstep(0.03, 0.34, W.y)), min(1.0, bVitre * 1.5));       // à hauteur d'œil, une vitre renvoie la façade d'en face, pas le ciel
 #endif
 #else
   eclat = pow(max(dot(W, uSoleilMonde), 0.0), 180.0) * 2.2;                                    // sans matériau physique, le soleil se reflète ici

@@ -39,7 +39,7 @@ async function atlas(adresse, cote, colonnes, c, J) {
 function materiau(U, q, genre) {
   const physique = q > 0, pres = genre === 'PRES', o = { vertexColors: !pres, flatShading: !pres }, m = physique ? new THREE.MeshStandardMaterial(o) : new THREE.MeshLambertMaterial(o);
   m.name = 'bâtiments ' + genre; m.userData.partage = true;
-  m.defines = { ...m.defines, ...(q > 0 ? { RELIEF_BATI: 1 } : {}), ...(genre ? { [genre + '_BATI']: 1 } : {}) };
+  m.defines = { ...m.defines, ...(q > 0 ? { RELIEF_BATI: 1 } : {}), ...(q > 1 ? { FIN_BATI: 1 } : {}), ...(genre ? { [genre + '_BATI']: 1 } : {}) };
   m.customProgramCacheKey = () => 'bati' + q + genre;
   const ancre = `#include <lights_${physique ? 'physical' : 'lambert'}_pars_fragment>`;
   m.onBeforeCompile = s => {
@@ -113,9 +113,12 @@ export async function init(J) {
   });
   J.monde.surDecharge(b => { tuiles.delete(b.cle); pres.oublie(b); });
   let suivant = 0, debut = 3;                                                                      // les premières images dessinent toutes les variantes : elles se compilent pendant le chargement
-  etat = { pres, tuiles, maj(t) {
+  /** Triangles demandés à la carte par ce domaine, avant le tri de ce qui est hors champ : mesure des essais. */
+  const mesure = () => { const s = { murs: 0, details: 0 }; for (const L of tuiles.values()) for (const { o } of L) if (o.visible) { const g = o.geometry; s[o.name] += Math.min(g.drawRange.count, (g.index || g.attributes.position).count) / 3; }
+    return `murs ${s.murs} details ${s.details} baies ${pres.R.mailles[0].geometry.drawRange.count / 3} tuiles ${pres.R.mailles[1].geometry.drawRange.count / 3} rayon ${pres.portee.toFixed(0)} m`; };
+  etat = { pres, tuiles, mesure, maj(t) {
     const p = J.camera.position, x = p.x + J.monde.F.x, y = J.monde.F.y - p.z, n = J.qualite.niveau, h = J.heure ?? 14;
-    pres.maj(t, x, y, J.joueur.mode === 'avion' ? J.joueur.hauteurSol || 0 : 0, debut > 0 ? 500 : J.charge ? 30 : 2.5);
+    pres.maj(t, x, y, J.joueur.hauteurSol || 0, debut > 0 ? 500 : J.charge ? 30 : 2.5);
     if (t < suivant && !debut) return;
     suivant = t + 120;
     for (const L of tuiles.values()) for (const T of L) {

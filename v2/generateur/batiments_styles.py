@@ -237,7 +237,7 @@ def habille(ctx, b):
         b.mur, b.col = seul["matiere"], hexa(seul["teinte"])
     if b.mur in ("pierre", "cayrou", "brique") and not mon:      # la teinte d'enduit deviendrait criarde sur un mur apparent
         b.col = 0.18 * b.col + 0.82 * np.array([0.71, 0.64, 0.53] if b.mur != "brique" else [0.70, 0.49, 0.37])
-    b.col = patine(b.col, r, b.insee in VIVES) if b.type not in BARDES else np.clip(b.col * r.uniform(0.93, 1.02), 0, 1)
+    b.col = np.clip(b.col * r.uniform(0.93, 1.02), 0, 1) if b.type in BARDES or mon or seul else patine(b.col, r, b.insee in VIVES)
     b.machicoulis = S["machicoulis"].get(b.p.get("cleabs"), 0)
     vol = com.get("volets") or t["volets"]
     b.volets = S["volets"][vol[r.integers(len(vol))]]

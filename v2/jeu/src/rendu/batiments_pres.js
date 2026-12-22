@@ -1,12 +1,13 @@
 // Domaine Bâtiments : ce qui n'existe que tout près du joueur. Fenêtres, portes et volets en vraie géométrie dans des trous percés par le shader,
-// tuiles rondes au bord des toits, objets de façade. Tout tient dans UN maillage (un appel de dessin) : chaque case de 25 m y loue un morceau
-// de tampon quand on approche et le rend quand on s'éloigne.
+// tuiles rondes au bord des toits, objets de façade. Deux maillages (deux appels de dessin) se partagent un tampon : les baies et les objets, qui
+// portent ombre, et les tuiles, qui n'en portent pas. Chaque case de 25 m, triée par orientation des façades, y loue un morceau quand on approche et
+// le rend quand on s'éloigne ; ce qui tourne le dos à la caméra n'est ni construit ni dessiné.
 import * as THREE from 'three';
 import { Forme, P, BAIES, travee, tuileCanal, objet, cleObjet } from './batiments_formes.js';
 
 const CASE = 25;
 // par niveau de qualité : portée des baies et des objets (m), portée des tuiles, sommets réservés
-const PORTEES = [[22, 0, 40000], [38, 20, 90000], [58, 32, 220000], [75, 45, 320000]];
+const PORTEES = [[22, 0, 36000], [36, 16, 80000], [54, 28, 180000], [72, 42, 280000]];
 const FER = [0.1, 0.1, 0.105], NOIR = [0, 0, 0];
 // première image et nombre de variantes de chaque type de travée (même liste dans batiments.js)
 export const TRAVEES = [[0, 1], [1, 4], [5, 2], [7, 3], [10, 2], [12, 1], [13, 2], [15, 2], [17, 2], [19, 1], [20, 3], [23, 2], [25, 2], [27, 1], [28, 1], [29, 1], [30, 1], [31, 1], [32, 2], [34, 1], [35, 1], [36, 1], [37, 1], [38, 1], [39, 1]];
@@ -70,24 +71,31 @@ function releveBaies(b, T, t0, t1) {
       const image = imageTravee(choix, h, hb);
       if (!BAIES[image] || !BAIES[image][0]) continue;
       const bas = dv - 0.5, m = [0, 1, 2].map(k => A[k] + du * parU[k] + bas * parV[k]);
-      range(b, m[0], m[1], { image, fer: choix === 2, cadre, h, x: m[0], y: m[1], z: m[2], tx: parU[0] / larg, ty: parU[1] / larg, sx: larg / 3, sy: haut / 2.9, col: [col[c], col[c + 1], col[c + 2]], menu: bande % 16, mat: sty[i] >> 5 });
+      range(b, m[0], m[1], { image, fer: choix === 2, cadre, h, x: m[0], y: m[1], z: m[2], tx: parU[0] / larg, ty: parU[1] / larg, sx: larg / 3, sy: haut / 2.9, col: [col[c], col[c + 1], col[c + 2]], menu: bande % 16, mat: sty[i] >> 5 }, 'baies', Math.atan2(-parU[0], parU[1]));
     }
   }
 }
-function range(b, x, y, q, liste = 'baies') {
-  const k = Math.floor(x / CASE) * 100000 + Math.floor(y / CASE);
+/** Range un élément dans sa case et dans le groupe de son orientation : 0 à 3 = est, nord, ouest, sud ; 4 = visible de partout. n : direction vers laquelle il regarde. */
+function range(b, x, y, q, liste, n) {
+  const k = Math.floor(x / CASE) * 100000 + Math.floor(y / CASE), g = n === null ? 4 : ((Math.round(n / (Math.PI / 2)) % 4) + 4) % 4;
   let c = b.casesBati.get(k);
-  if (!c) b.casesBati.set(k, (c = { baies: [], objets: [], tuiles: [], vues: new Set() }));
+  if (!c) b.casesBati.set(k, (c = { vues: new Set(), g: [] }));
   if (liste === 'baies') { const cle = q.image + ',' + Math.round(x * 8) + ',' + Math.round(y * 8) + ',' + Math.round(q.z * 4); if (c.vues.has(cle)) return; c.vues.add(cle); }   // milieu posé pile sur la diagonale : compté une fois
-  c[liste].push(q);
+  (c.g[g] ||= { baies: [], objets: [], tuiles: [] })[liste].push(q);
+}
+/** Le groupe g de la case (i, j) peut-il montrer sa face à une caméra en (x, y) ? Marge de quelques mètres pour préparer d'avance ce qui va apparaître. */
+function deFace(g, i, j, x, y) {
+  if (g === 4) return true;
+  const dx = [x - i * CASE, x - (i + 1) * CASE], dy = [y - j * CASE, y - (j + 1) * CASE], [av, co] = g === 0 ? [dx[0], dy] : g === 1 ? [dy[0], dx] : g === 2 ? [-dx[1], dy] : [-dy[1], dx];
+  return av + Math.max(Math.abs(co[0]), Math.abs(co[1])) > -7;
 }
 
 /** Objets et rangs de tuiles d'un bloc, rangés par case. */
 function* rangeObjets(b) {
   const B = b.meta.bati || {}, lis = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? b.tab(v) : v]));
-  if (B.objets) { const o = lis(B.objets); for (let k = 0; k < o.n; k++) { const x = b.x0 + o.x[k] / 32, y = b.y0 + o.y[k] / 32; range(b, x, y, { x, y, z: o.z0 + o.z[k] / 40, cap: (o.c[k] / 65536) * 2 * Math.PI, g: o.g[k], t: o.t[k] / 10, d: o.d[k] }, 'objets'); if (k % 3000 === 2999) yield; } }
+  if (B.objets) { const o = lis(B.objets); for (let k = 0; k < o.n; k++) { const x = b.x0 + o.x[k] / 32, y = b.y0 + o.y[k] / 32; range(b, x, y, { x, y, z: o.z0 + o.z[k] / 40, cap: (o.c[k] / 65536) * 2 * Math.PI, g: o.g[k], t: o.t[k] / 10, d: o.d[k] }, 'objets', o.g[k] === 6 || o.g[k] === 9 ? null : (o.c[k] / 65536) * 2 * Math.PI); if (k % 3000 === 2999) yield; } }
   if (B.tuiles) { const o = lis(B.tuiles); for (let k = 0; k < o.n; k++) { const c = (o.c[k] / 65536) * 2 * Math.PI, l = o.l[k] / 50, x = b.x0 + o.x[k] / 32, y = b.y0 + o.y[k] / 32;
-      range(b, x + (Math.cos(c) * l) / 2, y + (Math.sin(c) * l) / 2, { x, y, z: o.z0 + o.z[k] / 40, c, l, p: (o.p[k] - 128) / 100, k: o.k[k], col: [o.col[k * 3], o.col[k * 3 + 1], o.col[k * 3 + 2]] }, 'tuiles'); if (k % 3000 === 2999) yield; } }
+      range(b, x + (Math.cos(c) * l) / 2, y + (Math.sin(c) * l) / 2, { x, y, z: o.z0 + o.z[k] / 40, c, l, p: (o.p[k] - 128) / 100, k: o.k[k], col: [o.col[k * 3], o.col[k * 3 + 1], o.col[k * 3 + 2]] }, 'tuiles', o.k[k] ? null : c - Math.PI / 2); if (k % 3000 === 2999) yield; } }
 }
 
 // ── le tampon commun ──
@@ -96,10 +104,13 @@ class Reserve {
     this.n = n;
     const g = (this.g = new THREE.BufferGeometry()), at = (T, t, nom, norm) => { const a = new THREE.BufferAttribute(new T(n * t), t, norm); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(nom, a); return a.array; };
     this.pos = at(Float32Array, 3, 'position', false); this.nor = at(Int8Array, 4, 'normal', true); this.f = at(Int16Array, 4, 'aF', true); this.i = at(Uint8Array, 4, 'aI', false); this.t = at(Uint8Array, 4, 'aT', true);
-    this.index = new THREE.BufferAttribute(new Uint32Array(n * 2), 1); this.index.setUsage(THREE.DynamicDrawUsage); g.setIndex(this.index); g.setDrawRange(0, 0);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 400);
     this.libres = [[0, n]];
-    this.maille = new THREE.Mesh(g, materiau); this.maille.name = 'bati_pres'; this.maille.frustumCulled = false; this.maille.matrixAutoUpdate = false;
+    this.mailles = ['a', 't'].map(genre => {
+      const q = genre === 'a' ? g : new THREE.BufferGeometry(); if (q !== g) { for (const [nom, a] of Object.entries(g.attributes)) q.setAttribute(nom, a); q.boundingSphere = g.boundingSphere; }
+      const ix = new THREE.BufferAttribute(new Uint32Array(Math.round(n * (genre === 'a' ? 1.6 : 1.1))), 1); ix.setUsage(THREE.DynamicDrawUsage); q.setIndex(ix); q.setDrawRange(0, 0);
+      const m = new THREE.Mesh(q, materiau); m.name = 'bati_pres_' + genre; m.frustumCulled = false; m.matrixAutoUpdate = false; return m;
+    });
   }
   loue(n) { for (const L of this.libres) if (L[1] - L[0] >= n) { const d = L[0]; L[0] += n; if (L[0] === L[1]) this.libres.splice(this.libres.indexOf(L), 1); return d; } return -1; }
   rend(d, n) {
@@ -156,7 +167,7 @@ function poseTuiles(C, c) {
 /** Gestion des cases proches. materiau : variante PRES_BATI ; uOeil : uniforme (x, z, rayon) partagé avec les façades trouées. */
 export function creePres(J, materiau, uOeil) {
   const niveau = () => PORTEES[J.qualite.niveau] || PORTEES[1], R = new Reserve(niveau()[2], materiau), pieces = new Map(), blocs = new Map(), O = { x: 0, y: 0, z: 0 }, oeil = { x: 0, y: 0 };
-  J.scene.add(R.maille); R.maille.castShadow = J.qualite.ombres; R.maille.receiveShadow = J.qualite.ombres; 
+  J.scene.add(...R.mailles); R.mailles[0].castShadow = J.qualite.ombres; for (const m of R.mailles) m.receiveShadow = J.qualite.ombres; 
   let releves = [], voulu = new Map(), refaire = false, origine = false, portee = 0;
 
   /** Appelé à la construction d'un bloc. tuiles : [{ pos, uv, col, sty, o, e, lots: [[x, y, côté, [[t0, t1], ...]], ...] }] */
@@ -173,14 +184,16 @@ export function creePres(J, materiau, uOeil) {
       for (let i = Math.floor((x - r1) / CASE); i <= Math.floor((x + r1) / CASE); i++) for (let j = Math.floor((y - r1) / CASE); j <= Math.floor((y + r1) / CASE); j++) {
         const c = b.casesBati.get(i * 100000 + j); if (!c) continue;
         const d = Math.hypot(Math.max(i * CASE - x, 0, x - (i + 1) * CASE), Math.max(j * CASE - y, 0, y - (j + 1) * CASE));
-        for (const [genre, r, ok] of [['a', r1, c.baies.length + c.objets.length], ['t', r2, c.tuiles.length]]) if (ok && d < r) {
-          const k = b.cle + genre + i + '_' + j, p = pieces.get(k); voulu.set(k, { b, c, d, genre });
-          if (genre === 'a' && !(p && p.nb === c.baies.length)) sur = Math.min(sur, d - 1.6);         // une baie déborde un peu de sa case
+        for (let g = 0; g < 5; g++) for (const [genre, r] of [['a', r1], ['t', r2]]) {
+          const q = c.g[g]; if (!q || d >= r || !(genre === 'a' ? q.baies.length + q.objets.length : q.tuiles.length) || !deFace(g, i, j, x, y)) continue;
+          const k = b.cle + genre + g + i + '_' + j, p = pieces.get(k); voulu.set(k, { b, c: q, d, genre });
+          if (genre === 'a' && !(p && p.nb === q.baies.length)) sur = Math.min(sur, d - 1.6);         // une baie déborde un peu de sa case
         }
       }
     }
     if (h > r1) { voulu.clear(); releves = []; sur = 0; }                                    // en vol : rien de tout cela ne se voit
-    for (const [k, q] of pieces) if (!voulu.has(k) && (h > r1 || Math.hypot(q.x - x, q.y - y) > (q.genre === 'a' ? r1 : r2) + 45)) retire(k, q);
+    for (const [k, q] of pieces) { const vu = voulu.has(k); if (q.vu !== vu) { q.vu = vu; refaire = true; } }
+    for (const [k, q] of pieces) if (!q.vu && (h > r1 || Math.hypot(q.x - x, q.y - y) > (q.genre === 'a' ? r1 : r2) + 45)) retire(k, q);
     releves.sort((a, b) => a.d - b.d);
     portee = Math.max(0, sur); oeil.x = x; oeil.y = y;
     return [...voulu].sort((a, b) => a[1].d - b[1].d);
@@ -192,13 +205,16 @@ export function creePres(J, materiau, uOeil) {
     let dep = C.n ? R.loue(C.n) : 0;
     if (dep < 0) { for (const [j, p] of pieces) if (!voulu.has(j)) retire(j, p); dep = R.loue(C.n); }
     if (dep < 0) return null;                                                                  // réserve pleine : les plus proches sont déjà servies
-    const p = { b, genre, d: dep, n: C.n, nb, I: null, x: 0, y: 0 }; p.I = C.ecris(R, dep); const f = c.baies[0] || c.objets[0] || c.tuiles[0]; p.x = f.x; p.y = f.y;
+    const p = { b, genre, d: dep, n: C.n, nb, vu: true, I: null, x: 0, y: 0 }; p.I = C.ecris(R, dep); const f = c.baies[0] || c.objets[0] || c.tuiles[0]; p.x = f.x; p.y = f.y;
     if (C.n) R.envoie(dep, C.n); pieces.set(k, p); refaire = true; return true;
   }
   function indexe() {
-    let n = 0; const A = R.index.array;
-    for (const q of pieces.values()) { if (n + q.I.length > A.length) break; A.set(q.I, n); n += q.I.length; }
-    R.index.clearUpdateRanges(); if (n) R.index.addUpdateRange(0, n); R.index.needsUpdate = true; R.g.setDrawRange(0, n); refaire = false;
+    for (const m of R.mailles) {
+      const ix = m.geometry.index, A = ix.array, genre = m.name.slice(-1); let n = 0;
+      for (const q of pieces.values()) { if (q.genre !== genre || !q.vu) continue; if (n + q.I.length > A.length) break; A.set(q.I, n); n += q.I.length; }
+      ix.clearUpdateRanges(); if (n) { ix.addUpdateRange(0, n); ix.needsUpdate = true; } m.geometry.setDrawRange(0, n);
+    }
+    refaire = false;
   }
   let liste = [], suivant = 0;
   /** Une image : avance les constructions (ms au plus), replace le maillage, met à jour le rayon des trous. */
@@ -209,7 +225,7 @@ export function creePres(J, materiau, uOeil) {
     while (releves.length && performance.now() < fin) { const { b, q } = releves.shift(); for (const [t0, t1] of q.l[3]) releveBaies(b, q.T, t0, t1); q.fait = true; suivant = 0; }
     while (liste.length && performance.now() < fin) { const [k, v] = liste.shift(); if (construit(k, v) === null) { portee = Math.min(portee, v.d); break; } }
     if (refaire) indexe();
-    R.maille.position.set(O.x - J.monde.F.x, O.z, -(O.y - J.monde.F.y)); R.maille.updateMatrix(); R.maille.updateMatrixWorld(true);
+    for (const m of R.mailles) { m.position.set(O.x - J.monde.F.x, O.z, -(O.y - J.monde.F.y)); m.updateMatrix(); m.updateMatrixWorld(true); }
     uOeil.value.set(oeil.x - J.monde.F.x, -(oeil.y - J.monde.F.y), portee);
   }
   return { bloc, oublie, maj, R, get portee() { return portee; }, pieces };
