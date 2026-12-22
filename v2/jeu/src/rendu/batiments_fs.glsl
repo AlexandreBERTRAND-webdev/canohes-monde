@@ -15,6 +15,8 @@ varying vec3 vNuance;                 // même couleur, interpolée : l'écart a
 vec3 bN, bT;                          // normale et tangente dans le monde
 vec2 bRelief;                         // pente locale (matière + travée)
 float bVitre, bAlea, bMetal, bRugosite, bMiroir;
+vec2 bPente = vec2(0.0);              // décalage du regard dans la travée, par mètre de profondeur (0 : trop loin pour creuser)
+float bFlanc = 0.0;                   // 1 sur le côté d'un tableau de fenêtre ou d'un volet
 vec3 bEclat;
 
 float hacheB(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -81,32 +83,50 @@ float hauteurB(vec2 p, float couche, vec2 dx, vec2 dy) {
   return textureGrad(tTravH, vec3(p.x, 1.0 - p.y, couche), dx, dy).r * 1.2 - 0.85;
 }
 
-/* Creuse la travée : le regard entre dans la carte de hauteur (fenêtres et portes en retrait, volets et appuis en saillie). Renvoie la position touchée dans la travée. */
-vec2 creuse(vec2 f, float couche, vec2 dx, vec2 dy) {
-  float loin = length(vViewPosition), force = 1.0 - smoothstep(24.0, 42.0, loin);
-  if (force <= 0.0) return f;
+/* Direction du regard dans le repère de la travée, atténuée avec la distance. */
+void regardB() {
+  float force = 1.0 - smoothstep(24.0, 42.0, length(vViewPosition));
   vec3 V = inverseTransformDirection(normalize(vViewPosition), viewMatrix);
-  float face = dot(V, bN);
-  if (face < 0.12) return f;
-  float s = dot(vLoc, bT);
+  float face = dot(V, bN), s = dot(vLoc, bT);
+  if (force <= 0.0 || face < 0.12) return;
   vec2 ds = vec2(dFdx(s), dFdy(s)), dz = vec2(dFdx(vLoc.y), dFdy(vLoc.y)), du = vec2(dFdx(vBati.x), dFdy(vBati.x)), dv = vec2(dFdx(vBati.y), dFdy(vBati.y));
   vec2 parMetre = vec2(dot(du, ds) / max(dot(ds, ds), 1e-12), dot(dv, dz) / max(dot(dz, dz), 1e-12));
-  vec2 pente = vec2(dot(V, bT), V.y) / max(face, 0.3) * parMetre * force;
+  bPente = vec2(dot(V, bT), V.y) / max(face, 0.3) * parMetre * force;
+}
+
+/* Creuse la travée : le regard entre dans la carte de hauteur (fenêtres et portes en retrait, volets et appuis en saillie). Renvoie la position touchée dans la travée. */
+vec2 creuse(vec2 f, float couche, vec2 dx, vec2 dy) {
+  if (dot(bPente, bPente) == 0.0) return f;
   const float HAUT = 0.13, FOND = 0.78, PAS = 12.0;
   float d = -HAUT, avant = -HAUT;
   for (float i = 0.0; i <= PAS; i += 1.0) {
     float t = i / PAS;
     d = mix(-HAUT, FOND, t * t * 0.55 + t * 0.45);                                             // pas serrés près du nu du mur
-    if (hauteurB(f - pente * d, couche, dx, dy) >= -d) break;
+    if (hauteurB(f - bPente * d, couche, dx, dy) >= -d) break;
     avant = d;
   }
   for (int i = 0; i < 4; i++) {                                                                // dichotomie : bords de volets nets
     float m = 0.5 * (avant + d);
-    if (hauteurB(f - pente * m, couche, dx, dy) >= -m) d = m; else avant = m;
+    if (hauteurB(f - bPente * m, couche, dx, dy) >= -m) d = m; else avant = m;
   }
-  return clamp(f - pente * d, 0.002, 0.998);
+  // deux centimètres plus loin : sur le côté d'un tableau, on lit franchement la couleur du mur au lieu d'hésiter entre mur et menuiserie
+  float biais = length(bPente);
+  vec2 q = f - bPente * d - bPente / biais * 0.0075 * smoothstep(0.03, 0.12, biais);
+  bFlanc = smoothstep(0.02, 0.07, hauteurB(q, couche, dx, dy) + d);
+  return clamp(q, 0.002, 0.998);
 }
 #endif
+
+/* Garde-corps en fer d'une porte-fenêtre, dessiné dans son propre plan à 10 cm devant le mur. Renvoie sa part dans le pixel. */
+float gardeB(vec2 f, vec2 dx, vec2 dy) {
+  vec2 p = f + bPente * 0.10, l = vec2(abs(dx.x) + abs(dy.x), abs(dx.y) + abs(dy.y)) * vec2(3.0, 2.9) + 1e-4;
+  float x = (p.x - 0.5) * 3.0, y = p.y * 2.9;
+  if (abs(x) > 0.66 || y < 0.09 || y > 1.04) return 0.0;
+  float barreau = clamp((0.009 - abs(fract(x / 0.11) - 0.5) * 0.11) / l.x + 0.5, 0.0, 1.0);
+  barreau = mix(barreau, 0.17, clamp(l.x * 14.0 - 0.6, 0.0, 1.0));                             // de loin, les barreaux se fondent en un voile
+  float lisse = min(min(abs(y - 0.115), abs(y - 0.83)), min(abs(y - 1.015) - 0.006, 0.66 - abs(x)));
+  return max(barreau, clamp((0.013 - lisse) / l.y + 0.5, 0.0, 1.0));
+}
 
 void composeBati(inout vec3 couleur) {
   float type = vInfo.x, mat = vInfo.y;
@@ -122,7 +142,8 @@ void composeBati(inout vec3 couleur) {
   if (type > 29.5 && type < 30.5) {                        // miroirs du four solaire : facettes d'un demi-mètre, chacune un peu de travers
     vec2 c = vBati * 2.0, j = fract(c), l = fwidth(c);
     float joint = clamp(1.0 - max(l.x, l.y) * 1.5, 0.0, 1.0) * (1.0 - step(0.05, min(min(j.x, 1.0 - j.x), min(j.y, 1.0 - j.y))));
-    bAlea = hacheB(floor(c)); bRelief = (vec2(bAlea, hacheB(floor(c) + 7.0)) - 0.5) * 0.05;
+    float net = clamp(1.3 - max(l.x, l.y) * 1.3, 0.0, 1.0);                                      // de loin, les facettes se fondent sans moirage
+    bAlea = mix(0.5, hacheB(floor(c)), net); bRelief = (vec2(bAlea, hacheB(floor(c) + 7.0)) - 0.5) * 0.05 * net;
     bMiroir = 0.85 - 0.6 * joint; bRugosite = 0.3; couleur = vec3(0.05);
     return;
   }
@@ -199,6 +220,8 @@ void composeBati(inout vec3 couleur) {
     float couche = imageTravee(choix, h, hb);
     vec2 dx = dFdx(vBati), dy = dFdy(vBati);
 #ifdef PARALLAXE_BATI
+    regardB();
+    vec2 devant = f;
     f = creuse(f, couche, dx, dy);
 #endif
     vec3 p = vec3(f.x, 1.0 - f.y, couche);
@@ -215,6 +238,15 @@ void composeBati(inout vec3 couleur) {
     bAlea = h;
     float allume = step(0.58, fract(h * 13.7)) * uNuit;                                        // le soir, une fenêtre sur deux ou trois s'allume
     bEclat = m.b * allume * vec3(1.0, 0.68, 0.34) * (0.35 + 1.5 * c);
+    couleur *= 1.0 - 0.22 * bFlanc;
+    if (choix == 2) {
+#ifdef PARALLAXE_BATI
+      float fer = gardeB(devant, dx, dy);
+#else
+      float fer = gardeB(f, dx, dy);
+#endif
+      couleur = mix(couleur, vec3(0.012, 0.012, 0.014), fer); bVitre *= 1.0 - fer; bEclat *= 1.0 - fer; bRelief *= 1.0 - fer; bRugosite = mix(bRugosite, 0.5, fer);
+    }
   } else couleur = mur;
 }
 
@@ -232,7 +264,7 @@ vec3 eclatBati(vec3 n) {
   if (bVitre + bMiroir + bMetal < 0.02) return bEclat;
   vec3 V = normalize(vViewPosition), W = inverseTransformDirection(reflect(-V, normalize(n + (bAlea - 0.5) * 0.03)), viewMatrix);
   float rasant = pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 4.0);
-  vec3 ciel = mix(uCielBas, uCielHaut, clamp(W.y * 1.4, 0.0, 1.0)) * smoothstep(-0.25, 0.12, W.y) + vec3(0.16, 0.15, 0.13) * (1.0 - smoothstep(-0.25, 0.12, W.y));
+  vec3 ciel = mix(uCielBas, uCielHaut, clamp(W.y * 1.4, 0.0, 1.0)) * smoothstep(-0.25, 0.12, W.y) + vec3(0.15, 0.16, 0.11) * (1.0 - smoothstep(-0.25, 0.12, W.y));
   float jour = 1.0 - 0.93 * uNuit, eclat = 0.0;
 #ifdef STANDARD
 #ifdef USE_ENVMAP

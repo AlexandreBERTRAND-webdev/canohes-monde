@@ -14,8 +14,8 @@ from scipy import ndimage as ndi
 ICI = os.path.dirname(os.path.abspath(__file__))
 SORTIE = os.path.join(os.path.dirname(ICI), "public", "bati")
 
-# nom Poly Haven, ou None pour une matière dessinée ; contraste ; part gardée de la variation de teinte
-MATIERES = [("beige_wall_001", .8, .5), ("beige_wall_002", 1.3, .4), ("stone_wall", .95, .7), ("medieval_blocks_05", .8, .75), ("brick_wall_006", .85, .6), ("box_profile_metal_sheet", .8, 0),
+# nom Poly Haven, « enduit » ou None pour une matière fabriquée ici ; contraste ; part gardée de la variation de teinte
+MATIERES = [("enduit fin", 1, 1), ("enduit gratté", 1, 1), ("stone_wall", .95, .7), ("medieval_blocks_05", .8, .75), ("brick_wall_006", .85, .6), ("box_profile_metal_sheet", .8, 0),
             ("concrete_wall_008", .9, .5), ("hinoki_planks", 1, .6), ("clay_roof_tiles_02", .85, .42), ("roof_09", .9, .6), ("roof_slates_03", 1, .6), ("roof_slates_02", .9, .6), ("corrugated_iron", .8, 0),
             ("gravel_floor_02", .8, .5), (None, 1, 1), ("brown_floor_tiles", .9, .6)]
 
@@ -34,6 +34,22 @@ def telecharge(nom, carte, dos):
     return np.asarray(im.resize((512, 512), Image.LANCZOS)).astype(np.float32) / 255
 
 
+def enduit(gratte):
+    """Enduit de façade fabriqué ici, sans direction ni motif qui se répète à l'oeil : grain de sable, creux du grattage, nuages très légers.
+    Renvoie (couleur autour de 0,5 ; relief codé en 0..1)."""
+    g = np.random.default_rng(66 + gratte)
+    couche = lambda sigma: (lambda a: a / a.std())(ndi.gaussian_filter(g.normal(size=(512, 512)), sigma, mode="wrap"))
+    grain, creux, nuage = couche(.8), couche(2.2 if gratte else 3.5), couche(26)
+    trous = np.clip(couche(1.6) - 1.7, 0, 1.5)                   # petits manques laissés par les grains arrachés
+    h = (.45 * grain + .9 * creux - 1.6 * trous) if gratte else (.35 * grain + .35 * creux)
+    c = .5 * (1 + (.030 * grain + .030 * creux - .10 * trous if gratte else .018 * grain + .012 * creux) + .018 * nuage)
+    gy, gx = (np.roll(h, 1, k) - np.roll(h, -1, k) for k in (0, 1))
+    f = .16 if gratte else .10
+    n = np.dstack([gx * f, -gy * f, np.ones_like(h)])
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    return np.repeat(c[..., None], 3, 2).astype(np.float32), (n * .5 + .5).astype(np.float32)
+
+
 def matieres(dos):
     A, B = np.zeros((2048, 2048, 3), np.float32), np.full((2048, 2048, 3), 0.5, np.float32)
     for k, (nom, contraste, nuance) in enumerate(MATIERES):
@@ -43,9 +59,11 @@ def matieres(dos):
             for p in range(0, 512, 128):
                 a[:, p:p + 10] = a[p:p + 7] = 0.75
             n = np.full((512, 512, 3), [0.5, 0.5, 1], np.float32)
+        elif nom.startswith("enduit"):
+            a, n = enduit(nom.endswith("gratté"))
         else:
             a, n = telecharge(nom, "Diffuse", dos), telecharge(nom, "nor_gl", dos)
-            large = ndi.gaussian_filter(a.mean(2), 28 if nom.startswith("beige") else 90, mode="wrap")[..., None]          # on ôte les grandes taches, qui trahissent la répétition
+            large = ndi.gaussian_filter(a.mean(2), 90, mode="wrap")[..., None]          # on ôte les grandes taches, qui trahissent la répétition
             a = a / np.maximum(large, 0.03)
             m = a.mean((0, 1))
             a = a / m
@@ -127,14 +145,6 @@ class Travee:
             for y in (y0 + .22, y1 - .22):
                 self.rect(x0 + .02, y - .05, x1 - .02, y + .05, h + .018, [1.0] * 3, "teinte")
 
-    def garde(self, x0, x1, y1=1.02, y0=.10, h=.10):
-        """Garde-corps en fer forgé."""
-        z = (X >= x0) & (X < x1)
-        for y in (y0, y1 - .04, y1 - .20):
-            self.pose(z & (Y >= y) & (Y < y + .035), h, FER)
-        s = ((X - x0) / .115) % 1
-        self.pose(z & (Y > y0) & (Y < y1) & (s < .20), h, FER)
-
     def appui(self, x0, x1, y, coul=PIERRE):
         self.rect(x0 - .07, y - .07, x1 + .07, y, .06, coul)
 
@@ -194,6 +204,7 @@ def t_volets(t, style, etat, rideau):
 
 
 def t_portefenetre(t, etat):
+    """Porte-fenêtre ; son garde-corps est dessiné par le shader (gardeB), dans son propre plan."""
     x, y0, y1 = .56, .06, 2.32
     z = (np.abs(X) < x) & (Y > y0) & (Y < y1)
     t.cadre(z)
@@ -205,7 +216,6 @@ def t_portefenetre(t, etat):
         t.volet(-x, y0, -.005, y1, -.06)
         t.volet(.005, y0, x, y1, -.06)
     t.rect(-x - .12, .0, x + .12, .09, .12, PIERRE)
-    t.garde(-x - .08, x + .08)
 
 
 def t_roulant(t, x, y0, y1, nx, baisse, appui=True, cadre=BLANC, caisson=True):
@@ -231,7 +241,7 @@ def t_petite(t):
     t.vitrage(-.3, 1.45, .3, 2.2, 1, 1, -.17)
     t.c[t.m[..., 2] > .5] = [.42, .45, .46]
     for x in (-.15, 0, .15):
-        t.rect(x - .012, 1.45, x + .012, 2.2, -.03, FER)
+        t.rect(x - .012, 1.45, x + .012, 2.2, -.16, FER)
     t.appui(-.3, .3, 1.45)
 
 

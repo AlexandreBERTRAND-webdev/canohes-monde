@@ -7,6 +7,7 @@ from shapely.geometry import Polygon
 from shapely.strtree import STRtree
 import batiments_formes as F
 import batiments_four
+import batiments_ornements
 import batiments_monuments as M
 from batiments_styles import S
 
@@ -187,6 +188,7 @@ def ajuste(ctx, b, sl, lab, i, net):
             if b.p.get("nature") in CRENELES:
                 terrasses(b)
             assagit(b)
+            batiments_ornements.ecrete(ctx, b, F.tourne_poly)
             for q in b.modeles:                                  # garde-fou : pas de pan sous le terrain ni de pointe absurde
                 if q.genre == "plat":
                     q.plans[0, 2] = max(q.plans[0, 2], b.sol + 2.0)

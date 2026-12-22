@@ -93,6 +93,21 @@ def epoque(b, ans, proches):
     return "ancien" if a < 1949 else "moderne" if a < 1990 else "recent" if a < 2012 else "contemporain"
 
 
+FORTS = ("Château", "Fort, blockhaus, casemate")
+
+
+def dependances(L):
+    """Logis et salles sans logement collés à un château ou à un fort, ou dans sa cour : même pierre que lui, pas un hangar ni une villa."""
+    import shapely
+    grands = [shapely.Polygon(b.g.exterior) for b in L if b.p.get("nature") in FORTS and b.g.area > 500]
+    if not grands:
+        return
+    u = shapely.union_all(grands).buffer(0.6)
+    shapely.prepare(u)
+    for b in L:
+        b.dependance = b.p.get("nature") == "Indifférenciée" and not int(b.p.get("nombre_de_logements") or 0) and u.intersects(b.g)
+
+
 def genre(b, alt):
     """Type de bâtiment : clé de « types » dans styles/batiments.json."""
     p = b.p
@@ -101,7 +116,9 @@ def genre(b, alt):
     u, n, a, h = p.get("usage_1") or "", p.get("nature") or "", b.g.area, b.h
     if n in ("Eglise", "Chapelle") or (b.__dict__.get("culte") and a > 90 and b.h > 5):
         return "eglise"
-    if n in ("Château", "Fort, blockhaus, casemate", "Tour, donjon", "Tour, donjon, moulin", "Moulin à vent", "Monument", "Arc de triomphe", "Arène ou théâtre antique"):
+    if getattr(b, "dependance", False):
+        return "fort"
+    if n in FORTS + ("Tour, donjon", "Tour, donjon, moulin", "Moulin à vent", "Monument", "Arc de triomphe", "Arène ou théâtre antique"):
         return "fort"
     if u == "Indifférencié" and a > 200 and b.h > 7 and annee(p) is None and S["monuments"].get(b.insee or "", {}).get("remparts"):
         return "fort"
@@ -112,6 +129,9 @@ def genre(b, alt):
     logements = int(p.get("nombre_de_logements") or 0)
     if u == "Agricole":
         return "agricole" if b.epoque != "ancien" else ("grange" if alt > 700 else "grange_plaine")
+    if u in ("Industriel", "Commercial et services", "Indifférencié", "Annexe") and h >= 5.5 and 75 <= a < 1500 and (b.densite >= 14 or b.mitoyen > 0.35) and alt < 900:
+        # au coeur d'un bourg, un hôtel, un restaurant ou un bâtiment public a des fenêtres comme ses voisins : ni entrepôt ni grande surface
+        return "immeuble" if h > 9.5 or a > 320 else "ville_ancien"
     if n == "Industriel, agricole ou commercial" or u in ("Industriel", "Commercial et services") or (a > 550 and u in ("Indifférencié", "Annexe", "Sportif")):
         if b.epoque == "ancien" and a < 700:
             return ("grange" if alt > 700 else "ville_ancien") if h < 14 else "immeuble"
@@ -233,6 +253,7 @@ def prepare(ctx, L, lab):
     ecoles(ctx, L)
     couleurs_photo(ctx, L, lab)
     communes(ctx, L)
+    dependances(L)
     P = np.array([[b.x, b.y] for b in L]).reshape(-1, 2)
     T = cKDTree(P)
     ans = {i: a for i, a in enumerate(annee(b.p) for b in L) if a}

@@ -18,7 +18,7 @@ import numpy as np
 import shapely
 from scipy import ndimage as ndi
 from batiments_maille import Maille, T
-import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
+import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_ornements, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
 
 _G = None
 
@@ -409,6 +409,9 @@ def construire(ctx):
     n = batiments_four.construire(ctx)
     if n:
         ctx.journal("four solaire d'Odeillo :", n, "héliostats")
+    n = batiments_ornements.construire(ctx)
+    if n:
+        ctx.journal("couronnements de monuments :", n)
     ctx.meta["bati"] = dict(vitrines=vitrines, entrees=entrees)
     ctx.journal("triangles par ouvrage :", dict(sorted(ouvrages.items(), key=lambda t: -t[1])))
     genres = {}

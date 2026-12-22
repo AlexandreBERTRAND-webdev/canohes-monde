@@ -119,9 +119,9 @@ def couvre(M, b, site):
                 note_faitages(faitages, q, pl)
         if d is not None:
             bordure(M, b, m, P, d, egout)
-    pose_faitages(M, b, faitages)
+    pose_faitages(M, b, faitages, 5.0 if site.sobre else 0.6)
     for x, y, z in b.cheminees:
-        cheminee(M, b, x, y, z, b.type == "ville_ancien")
+        cheminee(M, b, x, y, z, b.type == "ville_ancien" or site.sobre)
 
 
 def toit_plat(M, b, m, h, site):
@@ -208,7 +208,7 @@ def note_faitages(F_, q, pl):
             F_.setdefault(cle, []).append((a, e, pl))
 
 
-def pose_faitages(M, b, faitages):
+def pose_faitages(M, b, faitages, mini):
     """Rangée de tuiles faîtières sur les faîtages et les arêtiers."""
     M.marque = "faitage"
     col = b.coltoit * (0.9 if b.toit != "ardoise" else 1.25)
@@ -218,6 +218,8 @@ def pose_faitages(M, b, faitages):
         a, e, p1 = v[0]
         p2 = v[1][2]
         L = float(np.hypot(*(e - a)))
+        if L < mini:
+            continue
         g = np.array([-(e - a)[1], (e - a)[0]]) / L
         mil = (a + e) / 2
         if abs(float(zp(p1, mil)) - float(zp(p2, mil))) > 0.05:

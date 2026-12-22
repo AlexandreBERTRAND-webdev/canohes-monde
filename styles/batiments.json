@@ -66,5 +66,11 @@
  "hauteurs": {
   "_source": "estimations d'après photos et plans publics : palais des rois de Majorque et citadelle de Perpignan, masqués dans le relevé laser de l'IGN et sans hauteur dans la BD TOPO",
   "BATIMENT0000000340646206": 11, "BATIMENT0000000340646205": 20, "BATIMENT0000000340642342": 13, "BATIMENT0000000340642343": 11, "BATIMENT0000000340642532": 8
- }
+ },
+  "ornements": [
+    "couronnements de monuments que l'ajustement des toits ne sait pas dire ; x, y en Lambert 93, z = altitude du pied, mesures en mètres lues sur le laser",
+    {"nom": "clocher de Notre-Dame-des-Anges, Collioure", "genre": "coupole", "x": 707124.4, "y": 6158630.7, "z": 26.0, "rayon": 3.2, "hauteur": 5.4, "teinte": "#d8a48c", "mur": "#c9b08c"},
+    {"nom": "tourelle du Castillet, Perpignan", "genre": "coupole", "x": 691304.0, "y": 6177888.6, "z": 54.9, "rayon": 1.45, "tambour": 1.3, "hauteur": 2.4, "teinte": "#c98a72", "mur": "#b5705a"},
+    {"nom": "campanile de la cathédrale Saint-Jean, Perpignan", "genre": "campanile", "x": 691529.6, "y": 6177865.6, "z": 63.9, "cote": 3.2, "hauteur": 9.3, "cap": 25}
+  ]
 }
