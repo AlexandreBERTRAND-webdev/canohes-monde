@@ -386,25 +386,27 @@ function vitesses(R, F, o) {
 }
 // Vitesse accélérée : 3 à 6 fois la normale, sans mal au coeur. Ce qui gêne, c'est la rotation de l'image : on borne la rotation de la caméra
 // (cap moyen sur une seconde de route, ce que voit la caméra lissée) et celle de la voiture. On ralentit dans les villages pour les voir.
+// L'accélération latérale est bornée aussi : sinon la voiture passerait une épingle de 40 m de rayon à 250 km/h, l'arrière en travers.
+const A_LAT_RAPIDE = 22; // trois fois la vitesse confortable dans un même virage
 function accelere(R, F, o, va, limite) {
   const N = F.n,
     f = o.facteur || 6,
     camera = o.wmax || 0.7,
-    caisse = 1.5,
+    caisse = 1.1,
     r = new Float32Array(N),
     village = new Float32Array(N),
     T = F.u;
   for (let i = 0; i < N; i++) {
-    {
-      const e = F.arcs[F.rang[i]] >> 1;
-      village[i] = R.drap[e] & 1 && R.lim[e] <= 50 ? 1 : 0;
-    }
+    const e = F.arcs[F.rang[i]] >> 1;
+    village[i] = R.drap[e] & 1 && R.lim[e] <= 50 ? 1 : 0;
   }
   const ville = adoucit(village, 40),
-    k3 = adoucit(F.k.map(Math.abs), 5);
+    pli = F.k.map((_, i) => Math.abs(T[Math.min(N - 1, i + 1)] - T[Math.max(0, i - 1)]) / (2 * DS)), // courbure relevée sur le cap même
+    k3 = adoucit(pli, 5);
   for (let i = 0; i < N; i++) {
     const fm = R.nat[F.arcs[F.rang[i]] >> 1] === 4 ? 1.7 : f + (Math.min(f, 3) - f) * Math.min(1, ville[i] * 1.6),
-      haut = Math.min(va[F.rang[i]] * fm, o.vmaxRapide || 130, caisse / Math.max(1e-5, k3[i]));
+      courbe = Math.max(1e-5, k3[i], pli[i] * 0.9),
+      haut = Math.min(va[F.rang[i]] * fm, o.vmaxRapide || 130, caisse / courbe, Math.sqrt(A_LAT_RAPIDE / courbe));
     let v = haut;
     for (let q = 0; q < 4; q++) {
       const w = Math.max(2, Math.min(60, Math.round((v * 0.55) / DS))),
@@ -416,7 +418,7 @@ function accelere(R, F, o, va, limite) {
     r[i] = Math.max(v, Math.min(limite[i], 5));
   }
   if (o.gare !== false) r[N - 1] = 0;
-  return profil(r, r.slice(), v => 10 / (1 + v / 110), 9, 0.7);
+  return profil(r, r.slice(), v => 14 / (1 + v / 110), 12, 0.7);
 }
 // Passes avant et arrière (accélération et freinage bornés), puis adoucissement sur `tau` secondes
 function profil(v, limite, acc, dec, tau) {

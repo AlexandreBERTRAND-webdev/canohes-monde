@@ -62,7 +62,7 @@ function releve(J, hote, dt, nom) {
     R = J.reseau.R,
     tous = Math.max(1, Math.round(1 / dt / 15)); // les contrôles sur la chaussée se font 15 fois par seconde au plus
   const M = {
-    ...{ nom, km: P.fil.longueur / 1000, arcs: P.fil.arcs, m: 0, verif: 0, hors: 0, coin: 0, lat: 0, marche: 0, contact: 0, arret: 0 },
+    ...{ nom, km: P.fil.longueur / 1000, arcs: P.fil.arcs, m: 0, verif: 0, hors: 0, coin: 0, lat: 0, marche: 0, marcheSol: 0, contact: 0, arret: 0 },
     ...{ aMax: 0, fMax: 0, latMax: 0, wMax: 0, wCam: 0, saut: 0, demi: 0, sensInterdit: 0, bouchon: 0 },
   };
   const ici = () => `${S.x | 0} ${S.y | 0}`;
@@ -70,6 +70,8 @@ function releve(J, hote, dt, nom) {
     camera = S.cap,
     vu = null,
     z0 = S.z,
+    sol0 = null,
+    horsDepuis = null,
     avant = { v: 0, cap: S.cap, x: S.x, y: S.y };
 
   function mouvement() {
@@ -103,23 +105,29 @@ function releve(J, hote, dt, nom) {
   }
   function chaussee(duree) {
     if (!J.monde.blocEn(S.x, S.y)) {
-      z0 = undefined;
+      z0 = sol0 = undefined;
       return;
     }
+    const sol = P.sol ?? S.z;
     M.verif += duree * S.v;
-    if (!J.monde.routeEn(S.x, S.y, S.z, 0, r => r.n < 6)) {
+    if (!J.monde.routeEn(S.x, S.y, sol, 0, r => r.n < 6)) {
       M.hors += duree;
-      if (M.hors < 2) hote.detail?.(`hors chaussée en ${ici()}, à ${P.s | 0} m du départ`);
+      if (horsDepuis === null) horsDepuis = { s: P.s, ou: ici() };
     } else {
+      if (horsDepuis) hote.detail?.(`hors chaussée en ${horsDepuis.ou} sur ${(P.s - horsDepuis.s).toFixed(0)} m, à ${horsDepuis.s | 0} m du départ`);
+      horsDepuis = null;
       const c = Math.cos(S.cap),
         s = Math.sin(S.cap);
-      if (COINS.some(([u, l]) => !J.monde.routeEn(S.x + c * u - s * l, S.y + s * u + c * l, S.z, 0))) M.coin += duree;
+      if (COINS.some(([u, l]) => !J.monde.routeEn(S.x + c * u - s * l, S.y + s * u + c * l, sol, 0))) M.coin += duree;
     }
-    if (z0 !== undefined && Math.abs(S.z - z0) > Math.max(0.35, S.v * duree * 0.35)) {
-      M.marche++;
-      hote.detail?.(`marche de ${(S.z - z0).toFixed(2)} m en ${ici()}`);
+    const seuil = Math.max(0.35, S.v * duree * 0.35); // marche : ce que voit l'enfant (caisse) et ce que fait le sol des blocs
+    if (z0 != null && Math.abs(S.z - z0) > seuil) M.marche++;
+    if (sol0 != null && Math.abs(sol - sol0) > seuil) {
+      M.marcheSol++;
+      hote.detail?.(`marche du sol de ${(sol - sol0).toFixed(2)} m en ${ici()}`);
     }
     z0 = S.z;
+    sol0 = sol;
   }
   // Écart entre la voiture et le milieu de sa voie, loin des carrefours
   function placement() {
@@ -174,7 +182,7 @@ export function ligne(M, detail) {
   return [
     `${M.nom} : ${M.arrive ? 'arrivé' : 'ÉCHEC ' + M.raison}, ${f1(M.km)} km en ${f1(M.min)} min (${f0((M.m / M.min / 60) * 3.6)} km/h)`,
     `écart à la voie ${f2(M.lat)} m${ou(M.pire)}`,
-    `hors chaussée ${f1(M.hors)} s (coin ${f1(M.coin)} s) sur ${f1(M.verif / 1000)} km vérifiés, marches ${M.marche}`,
+    `hors chaussée ${f1(M.hors)} s (coin ${f1(M.coin)} s) sur ${f1(M.verif / 1000)} km vérifiés, marches ${M.marche} (sol ${M.marcheSol})`,
     `accélération ${f1(M.aMax)} / ${f1(M.fMax)}, latérale ${f1(M.latMax)} m/s²${ou(M.ouLat)}`,
     `rotation ${f2(M.wMax)}, caméra ${f2(M.wCam)} rad/s${ou(M.ouCam)}`,
     `arrêts ${f0(M.arret)} s, sauts ${M.saut}${ou(M.ouSaut)}, demi-tours ${M.demi}, sens interdits ${M.sensInterdit}`,
@@ -189,7 +197,7 @@ export function bilan(titre, res) {
     `BILAN ${titre} : ${res.filter(m => m.arrive).length}/${res.length} arrivées`,
     `${f0(som('km'))} km en ${f0(som('min'))} min (${f0((som('km') / som('min')) * 60)} km/h)`,
     `écart maximal à la voie ${f2(max('lat'))} m`,
-    `hors chaussée ${f1(som('hors'))} s (un coin dehors ${f1(som('coin'))} s) sur ${f0(som('verif') / 1000)} km vérifiés, marches ${som('marche')}`,
+    `hors chaussée ${f1(som('hors'))} s (un coin dehors ${f1(som('coin'))} s) sur ${f0(som('verif') / 1000)} km vérifiés, marches ${som('marche')} (sol ${som('marcheSol')})`,
     `accélération max ${f1(max('aMax'))}, freinage max ${f1(Math.min(...ok.map(m => m.fMax)))}, latérale max ${f1(max('latMax'))} m/s²`,
     `rotation max ${f2(max('wMax'))}, caméra ${f2(max('wCam'))} rad/s`,
     `sauts ${som('saut')}, arrêts ${f0(som('arret'))} s, demi-tours ${som('demi')}, sens interdits ${som('sensInterdit')}`,

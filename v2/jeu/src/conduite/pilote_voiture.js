@@ -5,7 +5,7 @@ import { construitFil, raccorde, lit, projetteFil, capMoyen, DS } from './fil.js
 import { creePromenade } from './promenade.js';
 
 const NORMAL = { acc: 2.2, frein: 3.2, secousse: 6, anticipe: 0.35 },
-  RAPIDE = { acc: 11, frein: 15, secousse: 40, anticipe: 0.3 };
+  RAPIDE = { acc: 15, frein: 18, secousse: 40, anticipe: 0.3 };
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v),
   tour = a => {
     a %= 2 * Math.PI;
@@ -88,6 +88,7 @@ export function creePiloteVoiture(J) {
     }
     Object.assign(P, {
       fil: F,
+      sol: null, // hauteur du sol sous la voiture, sans adoucissement
       cible: 0,
       v: Math.max(0, S.v || 0),
       a: 0,
@@ -295,10 +296,20 @@ export function creePiloteVoiture(J) {
     }
     S.v = P.v;
     S.dir = borne(Math.atan(q.k * 2.7) / 0.55, -1, 1);
-    if (J.monde.hauteurEn) S.z = J.monde.hauteurEn(S.x, S.y, S.z);
+    if (J.monde.hauteurEn) S.z = hauteurDouce(S, dt);
     S.courbure = q.k; // utile au roulis de la caisse et à la caméra
     if (P.rend && P.v <= P.vRend) return 'rendu';
     return F.longueur - P.s < 0.6 || (F.longueur - P.s < 4 && P.v < 0.15 && !P.promene) ? (P.promene ? 'rendu' : 'arrive') : '';
+  }
+
+  // Hauteur de la chaussée sans à-coup : aux raccords (entrée d'un pont, bord d'un bloc) le sol saute parfois de plusieurs décimètres.
+  // La caisse suit alors une rampe ; au-delà de trois mètres c'est un autre niveau ou un téléport, on s'y pose directement.
+  function hauteurDouce(S, dt) {
+    const sol = J.monde.hauteurEn(S.x, S.y, P.sol ?? S.z),
+      ecart = sol - S.z,
+      m = (1.2 + 0.28 * P.v) * dt;
+    P.sol = sol;
+    return Math.abs(ecart) > 3 ? sol : S.z + borne(ecart, -m, m);
   }
 
   // Rendre la main : tout de suite à vitesse normale, après un ralentissement en douceur si l'on allait vite
