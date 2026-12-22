@@ -1,0 +1,375 @@
+"""Réseau routier du département pour la conduite automatique. Usage : python v2/departement/reseau.py <communs> <sortie>
+Écrit <sortie>/reseau.bin (conteneur gzip de v2/generateur/export.py), lu par v2/jeu/src/conduite/reseau.js.
+
+Contenu (tableaux rangés par colonnes, en écarts successifs pour bien se compresser) :
+- noeuds : x, y en décimètres Lambert-93 (écarts), z en demi-mètres (écarts). Clé d'un noeud = x, y arrondis au mètre, comme les champs a et b de meta.routes ;
+- aretes : noeud de départ (écart avec l'arête précédente), noeud d'arrivée (écart avec le départ), points intermédiaires au pas de 20 cm,
+  vitesse limite, vitesse praticable, importance, nature, sens, largeur, voies, niveau, drapeaux, nom, numéro, direction ;
+- interdits : couples (arête d'entrée, arête de sortie) ; signaux : feux, stops, cédez-le-passage ; villes ; rails (Train jaune et TER de la côte)."""
+import json, math, os, sys, time
+import numpy as np
+from shapely import STRtree
+from shapely.geometry import LineString, Point, shape
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+RACINE = os.path.dirname(os.path.dirname(ICI))
+sys.path.insert(0, os.path.join(RACINE, "v2", "generateur"))
+import export  # noqa: E402
+
+PAS_PT = 0.2                                                   # pas des points intermédiaires, en m
+TOL = 0.14                                                     # simplification du tracé, en m (écart total visé : 0,3 m)
+NATURE = {"Route à 1 chaussée": 0, "Route à 2 chaussées": 1, "Type autoroutier": 2, "Bretelle": 3, "Rond-point": 4, "Route empierrée": 5}
+SENS = {"Sens direct": 1, "Sens inverse": -1}
+VITESSE_OSM = {"walk": 10, "FR:walk": 10, "FR:urban": 50, "FR:rural": 80, "FR:zone30": 30, "FR:motorway": 130, "FR:zone20": 20}
+SIGNAL = {"traffic_signals": 0, "stop": 1, "give_way": 2, "mini_roundabout": 3}
+# drapeaux d'une arête
+URBAIN, PEAGE, HORS_BOUCLE, ENTREE_VILLE = 1, 2, 4, 8
+COTE = 2000
+
+
+def lis(communs, nom):
+    f = os.path.join(communs, nom)
+    if not os.path.exists(f):
+        return []
+    d = json.load(open(f))
+    return d["features"] if isinstance(d, dict) else d
+
+
+def altitudes(c):
+    """Remplace les altitudes inconnues de la BD TOPO (-1000) par celles des points voisins."""
+    bon = c[:, 2] > -50
+    if not bon.all():
+        c = c.copy()
+        c[:, 2] = np.interp(np.arange(len(c)), np.flatnonzero(bon), c[bon, 2]) if bon.any() else np.nan
+    return c
+
+
+def cle(x, y):
+    """Même arrondi que les champs a et b de meta.routes (v2/generateur/routes.py)."""
+    return round(x), round(y)
+
+
+# ---- lecture des tronçons ----
+def carrossable(p):
+    """Ouvert à toutes les voitures : ni privé, ni réservé aux riverains, aux bus ou aux secours, ni en projet."""
+    return (p.get("nature") in NATURE and p.get("etat_de_l_objet") == "En service" and not p.get("fictif") and not p.get("prive")
+            and p.get("acces_vehicule_leger") in ("Libre", "A péage") and not p.get("reserve_aux_bus") and not p.get("periode_de_fermeture"))
+
+
+def tronçons(communs):
+    """Liste de (cleabs, points (n, 3), propriétés), sans doublon, seulement dans les blocs du jeu."""
+    blocs = set(json.load(open(os.path.join(RACINE, "dept", "zones.json")))["blocs"])
+    vus, res, rejets = set(), [], {"doublon": 0, "acces": 0, "hors carte": 0}
+    for o in lis(communs, "troncons.geojson"):
+        p = o["properties"]
+        if p["cleabs"] in vus:
+            rejets["doublon"] += 1
+            continue
+        vus.add(p["cleabs"])
+        if not carrossable(p):
+            rejets["acces"] += 1
+            continue
+        g = shape(o["geometry"])
+        for ln in getattr(g, "geoms", [g]):
+            c = np.asarray(ln.coords, float)
+            if c.shape[1] < 3:
+                c = np.column_stack([c, np.zeros(len(c))])
+            if any(f"{int(x // COTE)}_{int(y // COTE)}" not in blocs for x, y, _ in c):
+                rejets["hors carte"] += 1
+                continue
+            res.append((p["cleabs"], altitudes(c), p))
+    print("tronçons gardés :", len(res), "; écartés :", rejets, flush=True)
+    return res
+
+
+# ---- OpenStreetMap : vitesses, directions ----
+def nombre(t):
+    t = (t or "").split(";")[0].strip()
+    return VITESSE_OSM.get(t) or (int(t) if t.isdigit() and 5 <= int(t) <= 130 else 0)
+
+
+class Osm:
+    """Rues OpenStreetMap, pour retrouver celle qui suit un tronçon IGN (à moins de 14 m et dans la même direction)."""
+
+    def __init__(self, communs):
+        from pyproj import Transformer
+        rues = lis(communs, "osm_routes.json")
+        self.lignes, self.tags = [], []
+        T = Transformer.from_crs(4326, 2154, always_xy=True)
+        for t, pts in rues:
+            if len(pts) < 2:
+                continue
+            x, y = T.transform([q[0] for q in pts], [q[1] for q in pts])
+            self.lignes.append(LineString(np.column_stack([x, y])))
+            self.tags.append(t)
+        self.arbre = STRtree(self.lignes) if self.lignes else None
+
+    def cherche(self, c):
+        """Étiquettes de la rue OSM la plus proche du milieu du tronçon c, et vrai si elle est tracée dans le même sens."""
+        if self.arbre is None:
+            return {}, True
+        l = LineString(c[:, :2])
+        m, a, b = l.interpolate(0.5, True), l.interpolate(0.4, True), l.interpolate(0.6, True)
+        cap = math.atan2(b.y - a.y, b.x - a.x)
+        meilleur, best = None, 14.0
+        for k in self.arbre.query(m.buffer(14)):
+            r = self.lignes[k]
+            s = r.project(m)
+            d = r.interpolate(s).distance(m)
+            if d >= best:
+                continue
+            u, v = r.interpolate(max(0, s - 3)), r.interpolate(s + 3)
+            e = math.cos(math.atan2(v.y - u.y, v.x - u.x) - cap)
+            if abs(e) > 0.88:
+                meilleur, best = (self.tags[k], e > 0), d
+        return meilleur or ({}, True)
+
+
+def vitesses(p, t):
+    """(vitesse limite, vitesse praticable) en km/h : panneau connu d'OSM, sinon règle générale du code de la route."""
+    n, urb, imp = NATURE[p["nature"]], bool(p.get("urbain")), int(p.get("importance") or 5)
+    moy = int(p.get("vitesse_moyenne_vl") or 0)
+    lim = nombre(t.get("maxspeed"))
+    if not lim:
+        if n == 2: lim = 130 if p.get("acces_vehicule_leger") == "A péage" else 110
+        elif n == 3: lim = 50 if urb else 70
+        elif n == 5: lim = 30
+        elif n == 4: lim = 50
+        elif urb: lim = 50 if imp <= 4 else 30
+        elif n == 1: lim = 90
+        else: lim = 80
+    prat = {2: lim, 1: lim, 3: 50, 4: 30, 5: 20}.get(n) or min(lim, max(20, moy or 40))
+    return lim, min(lim, prat)
+
+
+# ---- composantes ----
+def composante_forte(nn, de, vers):
+    """Masque des noeuds de la plus grande composante fortement connexe."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    m = coo_matrix((np.ones(len(de), np.int8), (de, vers)), shape=(nn, nn)).tocsr()
+    _, lab = connected_components(m, directed=True, connection="strong")
+    return lab == np.bincount(lab).argmax()
+
+
+# ---- rails ----
+def rails(communs):
+    """Le Train jaune (Villefranche, Latour-de-Carol) et la ligne de la côte (Perpignan, Cerbère), en points x, y, z tous les 20 m environ."""
+    import heapq
+    G = {}
+    for o in lis(communs, "troncon_de_voie_ferree.geojson"):
+        p = o["properties"]
+        if p["nature"] != "Voie ferrée principale" or p.get("etat_de_l_objet") != "En service":
+            continue
+        g = shape(o["geometry"])
+        for ln in getattr(g, "geoms", [g]):
+            c = altitudes(np.asarray(ln.coords, float))
+            pont = str(p.get("position_par_rapport_au_sol") or "0")
+            jaune = (p.get("cpx_toponyme") or "").startswith("Train Jaune")
+            a, b = cle(*c[0, :2]), cle(*c[-1, :2])
+            G.setdefault(a, []).append((b, c, ln.length, jaune, pont))
+            G.setdefault(b, []).append((a, c[::-1], ln.length, jaune, pont))
+    if not G:
+        return []
+
+    def chemin(dep, arr, jaune):
+        N = [k for k in G if any(e[3] for e in G[k]) == jaune or not jaune]
+        proche = lambda q: min(N, key=lambda k: math.hypot(k[0] - q[0], k[1] - q[1]))
+        A, B = proche(dep), proche(arr)
+        D, T, vu = {A: 0.0}, [(0.0, A)], {}
+        while T:
+            d, n = heapq.heappop(T)
+            if n == B:
+                break
+            if d > D[n]:
+                continue
+            for m, c, L, j, pont in G[n]:
+                k = d + L * (1 if j == jaune else 6)
+                if k < D.get(m, 1e18):
+                    D[m] = k
+                    vu[m] = (n, c, pont)
+                    heapq.heappush(T, (k, m))
+        if B not in D:
+            return None
+        P, pts, niv = B, [], []
+        while P != A:
+            n, c, pont = vu[P]
+            pts.append(c); niv.append(pont)
+            P = n
+        pts, niv = pts[::-1], niv[::-1]
+        c = np.concatenate([q if k == 0 else q[1:] for k, q in enumerate(pts)])
+        f = np.concatenate([np.full(len(q) - (k > 0), 0 if v == "0" else 1 if not v.startswith("-") else -1) for k, (q, v) in enumerate(zip(pts, niv))])
+        s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(c[:, :2], axis=0).T))])
+        t = np.linspace(0, s[-1], int(s[-1] / 20) + 1)
+        c = np.column_stack([c[:, :2], np.interp(s, s[np.isfinite(c[:, 2])], c[np.isfinite(c[:, 2]), 2])])
+        P = np.column_stack([np.interp(t, s, c[:, k]) for k in range(3)])
+        return P, f[np.clip(np.searchsorted(s, t), 0, len(f) - 1)]
+
+    res = []
+    for nom, dep, arr, jaune in (("Train jaune", (648250, 6165750), (612300, 6151400), True), ("TER", (689600, 6177100), (712300, 6148600), False)):
+        r = chemin(dep, arr, jaune)
+        if r is None:
+            print("ligne ferroviaire introuvable :", nom, file=sys.stderr)
+            continue
+        P, f = r
+        print(f"ligne {nom} : {len(P) * 0.02:.1f} km, altitude {P[:, 2].min():.0f} à {P[:, 2].max():.0f} m")
+        res.append(dict(nom=nom, p=np.round(P * 10).astype("<i4").ravel(), niv=f.astype("i1")))
+    return res
+
+
+# ---- noms ----
+class Table:
+    def __init__(self):
+        self.t, self.k = [""], {"": 0}
+
+    def __call__(self, v):
+        v = (v or "").strip()
+        if v not in self.k:
+            self.k[v] = len(self.t)
+            self.t.append(v)
+        return self.k[v]
+
+
+def zig(a):
+    """Écarts signés en entiers positifs (0, -1, 1, -2, ... devient 0, 1, 2, 3, ...)."""
+    a = np.asarray(a, np.int64)
+    return np.where(a >= 0, 2 * a, -2 * a - 1)
+
+
+def plans(a):
+    """Entiers positifs en deux plans d'octets (bas, haut) avec débordement sur un troisième : se compresse mieux que des u32."""
+    a = np.asarray(a, np.int64)
+    assert a.min(initial=0) >= 0 and a.max(initial=0) < 1 << 24, (a.min(), a.max())
+    r = dict(b=(a & 255).astype("u1"), h=((a >> 8) & 255).astype("u1"))
+    if a.max(initial=0) >= 65536:
+        r["t"] = (a >> 16).astype("u1")
+    return r
+
+
+def morton(x, y):
+    """Ordre en Z : deux noeuds voisins sur la carte sont voisins dans le fichier."""
+    def ecarte(v):
+        v = v.astype(np.uint64) & np.uint64(0xFFFF)
+        for d, m in ((8, 0x00FF00FF), (4, 0x0F0F0F0F), (2, 0x33333333), (1, 0x55555555)):
+            v = (v | (v << np.uint64(d))) & np.uint64(m)
+        return v
+    return ecarte(((x - x.min()) // 16).astype(np.int64)) | (ecarte(((y - y.min()) // 16).astype(np.int64)) << np.uint64(1))
+
+
+def construit(communs, sortie):
+    t0 = time.time()
+    tr, osm = tronçons(communs), Osm(communs)
+    # noeuds
+    num, X, Y, Z = {}, [], [], []
+    for _, c, _p in tr:
+        for q in (c[0], c[-1]):
+            k = cle(q[0], q[1])
+            if k not in num:
+                num[k] = len(X)
+                X.append(q[0]); Y.append(q[1]); Z.append(q[2])
+    X, Y, Z = map(np.array, (X, Y, Z))
+    if not np.isfinite(Z).all():                               # noeuds sans altitude connue : celle du noeud connu le plus proche
+        from scipy.spatial import cKDTree
+        ok = np.isfinite(Z)
+        Z[~ok] = Z[ok][cKDTree(np.column_stack([X, Y])[ok]).query(np.column_stack([X, Y])[~ok])[1]]
+    ordre = np.argsort(morton(X, Y), kind="stable")
+    rang = np.empty(len(ordre), np.int64); rang[ordre] = np.arange(len(ordre))
+    num = {k: int(rang[v]) for k, v in num.items()}
+    X, Y, Z = X[ordre], Y[ordre], Z[ordre]
+    NX, NY = np.round(X * 10).astype(np.int64), np.round(Y * 10).astype(np.int64)
+    # vérifie que le jeu retrouvera les clés du contrat à partir des décimètres
+    faux = sum(1 for k, i in num.items() if (math.floor(NX[i] / 10 + 0.5), math.floor(NY[i] / 10 + 0.5)) != k)
+    # arêtes, rangées par noeud de départ
+    lignes = []
+    for cleabs, c, p in tr:
+        a, b = num[cle(*c[0, :2])], num[cle(*c[-1, :2])]
+        L = float(np.hypot(*np.diff(c[:, :2], axis=0).T).sum())
+        if a == b and L < 8:
+            continue
+        lignes.append((a, b, cleabs, c, p, L))
+    lignes.sort(key=lambda q: (q[0], q[1]))
+    noms, nums, dirs = Table(), Table(), Table()
+    col = {k: [] for k in ("a", "b", "np", "lim", "prat", "imp", "nat", "sens", "larg", "voies", "niv", "drap", "nom", "num", "dir")}
+    pts, idx, ecart_max, connus = [], {}, 0.0, 0
+    for e, (a, b, cleabs, c, p, L) in enumerate(lignes):
+        idx[cleabs] = e
+        t, meme = osm.cherche(c)
+        connus += bool(nombre(t.get("maxspeed")))
+        lim, prat = vitesses(p, t)
+        s = SENS.get(p.get("sens_de_circulation"), 0)
+        n = NATURE[p["nature"]]
+        v = str(p.get("position_par_rapport_au_sol") or "0")
+        col["a"].append(a); col["b"].append(b)
+        col["lim"].append(lim); col["prat"].append(prat)
+        col["imp"].append(int(p.get("importance") or 5)); col["nat"].append(n); col["sens"].append(s + 1)
+        col["larg"].append(min(255, round(max(3.0, float(p.get("largeur_de_chaussee") or 4)) * 10)))
+        col["voies"].append(int(p.get("nombre_de_voies") or 0))
+        col["niv"].append(0 if v == "0" else 1 if not v.startswith("-") else 2)
+        col["drap"].append((URBAIN if p.get("urbain") else 0) | (PEAGE if p.get("acces_vehicule_leger") == "A péage" else 0))
+        col["nom"].append(noms(p.get("nom_voie_ban_droite") or p.get("nom_voie_ban_gauche") or p.get("nom_collaboratif_droite")))
+        col["num"].append(nums(p.get("cpx_numero")))
+        col["dir"].append(dirs(t.get("destination")) if s and n in (1, 2, 3) else 0)
+        # tracé : simplifié, puis au pas de 20 cm à partir du noeud de départ
+        l = LineString(c[:, :2]).simplify(TOL)
+        q = np.asarray(l.coords)[1:-1]
+        base = np.array([NX[a], NY[a]]) / 10
+        g = np.round((q - base) / PAS_PT).astype(np.int64) if len(q) else np.zeros((0, 2), np.int64)
+        col["np"].append(len(g))
+        if len(g):
+            pts.append(np.diff(np.vstack([[0, 0], g]), axis=0))
+        fini = LineString(np.vstack([base, g * PAS_PT + base, np.array([NX[b], NY[b]]) / 10])) if a != b or len(g) else None
+        if fini is not None and len(c) > 2:
+            ecart_max = max(ecart_max, max(fini.distance(Point(*w[:2])) for w in c[1:-1]))
+    C = {k: np.array(v, np.int64) for k, v in col.items()}
+    pts = np.concatenate(pts) if pts else np.zeros((0, 2), np.int64)
+    nn, ne = len(X), len(lignes)
+    # sens de circulation et composante principale (sans les pistes)
+    route = C["nat"] != 5
+    av, ar = route & (C["sens"] >= 1), route & (C["sens"] <= 1)
+    fort = composante_forte(nn, np.concatenate([C["a"][av], C["b"][ar]]), np.concatenate([C["b"][av], C["a"][ar]]))
+    dedans = fort[C["a"]] & fort[C["b"]]
+    C["drap"] |= np.where(dedans, 0, HORS_BOUCLE)
+    L = np.array([q[5] for q in lignes])
+    km = L.sum() / 1000
+    part = L[dedans & route].sum() / max(1.0, L[route].sum())
+    # interdictions de tourner
+    inter = []
+    for o in lis(communs, "non_communication.geojson"):
+        p = o["properties"]
+        e = idx.get(p.get("lien_vers_troncon_entree"))
+        for f in (p.get("liens_vers_troncon_sortie") or "").replace("/", " ").replace(";", " ").split():
+            if e is not None and f in idx:
+                inter += [e, idx[f]]
+    # signaux OpenStreetMap
+    sig = []
+    pt = [(q[0], q[1], SIGNAL[q[2]["highway"]]) for q in lis(communs, "osm_points.json") if q[2].get("highway") in SIGNAL]
+    if pt:
+        from pyproj import Transformer
+        T = Transformer.from_crs(4326, 2154, always_xy=True)
+        x, y = T.transform([q[0] for q in pt], [q[1] for q in pt])
+        sig = [(int(round(u)), int(round(v)), k[2]) for u, v, k in zip(x, y, pt) if X.min() < u < X.max() and Y.min() < v < Y.max()]
+    # villes, pour « direction Thuir »
+    villes = []
+    for o in lis(communs, "r_villes.geojson"):
+        p, c = o["properties"], shape(o["geometry"]).centroid
+        nom = p.get("toponyme") or p.get("nom") or ""
+        if nom:
+            villes.append([nom, int(c.x), int(c.y)])
+    ent = dict(v=1, pas=PAS_PT, nn=nn, ne=ne,
+               x0=int(NX[0]), y0=int(NY[0]), z0=int(round(Z[0] * 2)),
+               nx=plans(zig(np.diff(NX, prepend=NX[0]))), ny=plans(zig(np.diff(NY, prepend=NY[0]))), nz=plans(zig(np.diff(np.round(Z * 2).astype(np.int64), prepend=int(round(Z[0] * 2))))),
+               a=plans(np.diff(C["a"], prepend=0)), b=plans(zig(C["b"] - C["a"])), np=plans(C["np"]),
+               px=plans(zig(pts[:, 0])), py=plans(zig(pts[:, 1])),
+               **{k: C[k].astype("u1") for k in ("lim", "prat", "imp", "nat", "sens", "larg", "voies", "niv", "drap")},
+               nom=plans(C["nom"]), num=plans(C["num"]), dir=plans(C["dir"]), noms=noms.t, nums=nums.t, dirs=dirs.t,
+               interdits=np.array(inter, "<u4"), signaux=np.array(sig, "<i4").ravel(), villes=villes, rails=rails(communs))
+    os.makedirs(sortie, exist_ok=True)
+    brut, gz = export.conteneur(ent, os.path.join(sortie, "reseau.bin"))
+    print(f"réseau : {nn} noeuds, {ne} arêtes, {len(pts)} points intermédiaires, {km:.0f} km ; écart maximal au tracé {ecart_max:.2f} m ; clés fausses {faux}")
+    print(f"composante forte principale : {fort.sum()} noeuds ({fort.mean() * 100:.1f} %), {part * 100:.1f} % des km de route ; pistes {L[~route].sum() / 1000:.0f} km")
+    print(f"vitesse connue d'OSM : {connus / max(1, ne) * 100:.0f} % ; interdictions de tourner : {len(inter) // 2} ; signaux : {len(sig)} ; villes : {len(villes)}")
+    print(f"reseau.bin : brut {brut / 1e6:.2f} Mo, gzip {gz / 1e6:.2f} Mo ; {time.time() - t0:.0f} s", flush=True)
+
+
+if __name__ == "__main__":
+    construit(sys.argv[1], sys.argv[2])
