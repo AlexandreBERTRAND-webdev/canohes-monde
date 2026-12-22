@@ -5,8 +5,10 @@ import { vignette } from './vignettes.js';
 import { D, versCommune, communeEn, maison, metsMaison } from './donnees.js';
 import { ouvre, fermeTout, gros } from './fenetres.js';
 import { aEtoile } from './collection.js';
+import { LISTE as MISSIONS, lance as lanceMission, missionFaite } from './missions.js';
 
 const THEMES = [
+  ['missions', 'Missions', 'mission'],
   ['mer', 'La mer', 'mer'],
   ['montagne', 'La montagne', 'montagne'],
   ['chateaux', 'Les châteaux', 'chateau'],
@@ -116,7 +118,7 @@ export function fiche(J, d) {
         on: {
           click: () => {
             const m = metsMaison(J);
-            f.ferme();
+            fermeTout(J); // retour au jeu, même si la fiche a été ouverte depuis la pause
             J.ui.annonce('Ta maison est ici maintenant.', { icone: 'maison', sous: m.ou || '', voix: 'Voilà, ta maison est ici.' });
           },
         },
@@ -158,6 +160,24 @@ function carteLieu(J, d) {
     aEtoile(d.id) && el('span', { class: 'gagnee', html: dessin('etoile') }),
   );
 }
+
+/** Une petite mission : elle commence dès qu'on la touche. */
+const carteMission = (J, m) =>
+  el(
+    'button',
+    {
+      class: 'lieu mission',
+      on: {
+        click: () => {
+          fermeTout(J);
+          lanceMission(m.id);
+        },
+      },
+    },
+    el('span', { class: 'lieu-image', html: vignette(m.scene) }),
+    el('span', { class: 'lieu-nom' }, m.nom, el('small', {}, m.phrase)),
+    missionFaite(m.id) && el('span', { class: 'gagnee', html: dessin('etoile') }),
+  );
 
 // ── recherche ──
 const DEP66 = f => String(f.properties.citycode || f.properties.postcode || '').startsWith('66');
@@ -290,8 +310,8 @@ export function ouvreDestinations(J, theme = memoire.lis('theme', 'mer')) {
         ? panneauRecherche(J)
         : el(
             'div',
-            { class: 'grille' },
-            D.lieux.filter(l => l.type === t).map(l => carteLieu(J, l)),
+            { class: 'grille' + (t === 'missions' ? ' missions' : '') },
+            t === 'missions' ? MISSIONS.map(m => carteMission(J, m)) : D.lieux.filter(l => l.type === t).map(l => carteLieu(J, l)),
           ),
     );
     zone.scrollTop = 0;

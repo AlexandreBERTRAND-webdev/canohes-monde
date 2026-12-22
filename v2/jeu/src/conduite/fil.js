@@ -21,20 +21,31 @@ export function voie(R, a) {
     const file = n >= 4 ? w / n : w / 2;
     return { dec: Math.max(0.25, Math.min(w / 2 - file / 2, w / 2 - 1.2)), file };
   }
-  if (nat === 2) return { dec: Math.max(0, w / 2 - 4.75), file: 3.5 }; // autoroute : bande d'arrêt d'urgence de 3 m, puis la voie de droite
+  if (nat === 2) {
+    // autoroute : 1 m à gauche, des voies de 3,5 m, le reste en bande d'arrêt d'urgence ; une chaussée resserrée perd des voies, pas de la largeur
+    const files = Math.max(1, Math.min(3, n || 2, Math.floor((w - 1.7) / 3.5)));
+    return { dec: 1 + (files - 0.5) * 3.5 - w / 2, file: 3.5, files };
+  }
   const files = nat === 4 ? (w >= 7.5 ? 2 : 1) : w >= 6.2 ? Math.min(3, n || 1) : 1; // sens unique : file de droite
-  return { dec: files > 1 ? w / 2 - w / (2 * files) : 0, file: w / files };
+  return { dec: files > 1 ? w / 2 - w / (2 * files) : 0, file: w / files, files };
 }
 
 /** File de gauche là où il y en a une, sauf au bord d'une sortie ou d'un rétrécissement. */
 function doublent(R, arcs, voies) {
   const large = arcs.map((a, k) => {
     const n = R.nat[a >> 1];
-    return R.sens[a >> 1] !== 1 && (n === 2 || (n === 1 && voies[k].dec > 1));
+    return R.sens[a >> 1] !== 1 && (n === 2 || n === 1) && voies[k].files > 1;
   });
   arcs.forEach((a, k) => {
-    if (large[k] && large[k - 1] !== false && large[k + 1] !== false) voies[k] = { ...voies[k], dec: voies[k].dec - voies[k].file };
+    if (large[k] && large[k - 1] !== false && large[k + 1] !== false) voies[k] = { ...voies[k], dec: voies[k].dec - voies[k].file, gauche: true };
   });
+}
+/** De combien la voie du fil est à déplacer vers la gauche, en m, depuis qu'un bloc a donné la largeur vraie de la chaussée. */
+export function corrigeVoie(R, F, s) {
+  const k = F.rang[Math.max(0, Math.min(F.n - 1, Math.round(s / DS)))],
+    v = F.voies && F.voies[k],
+    n = v && voie(R, F.arcs[k]);
+  return v ? v.dec - (n.dec - (v.gauche && n.files > 1 ? n.file : 0)) : 0;
 }
 
 // ── vitesse raisonnable sur un arc, en m/s (limitation, largeur, nature) ──
@@ -266,7 +277,10 @@ export function construitFil(R, arcs, o) {
 
   // trajectoire à pas constant, sans les marges
   const T = pasConstant(qx.subarray(MARGE, MARGE + m), qy.subarray(MARGE, MARGE + m), rang.subarray(MARGE, MARGE + m));
-  return T.x.length < 3 ? null : acheve(R, T, arcs, o);
+  if (T.x.length < 3) return null;
+  const F = acheve(R, T, arcs, o);
+  F.voies = o.voie ? null : voies;
+  return F;
 }
 function pasConstant(x, y, k) {
   const T = { x: [x[0]], y: [y[0]], k: [k[0]] };
@@ -379,7 +393,9 @@ export function raccorde(R, F, pose, o) {
     y.push(F.y[i]);
     k.push(F.rang[i]);
   }
-  return acheve(R, pasConstant(x, y, k), F.arcs, o);
+  const G = acheve(R, pasConstant(x, y, k), F.arcs, o);
+  G.voies = F.voies;
+  return G;
 }
 
 // ── vitesses conseillées ──

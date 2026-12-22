@@ -3,6 +3,7 @@
 import { gunzipSync } from 'fflate';
 import { prepareReseau, tampons } from './reseau_prepare.js';
 import { etapes } from './etapes.js';
+import { init as mesureLargeurs } from './largeurs.js';
 
 export const PI2 = 2 * Math.PI,
   ecartCap = (a, b) => {
@@ -48,6 +49,7 @@ function enTravailleur(brut) {
 }
 
 export function init(J) {
+  mesureLargeurs(J);
   J.reseau = { pret: false, noeuds: null, plusProche: () => null, itineraire: () => null, dessine: () => {} };
   J.reseau.charge = (async () => {
     const brut = await telecharge('donnees/reseau.bin');

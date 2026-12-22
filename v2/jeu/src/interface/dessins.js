@@ -56,6 +56,13 @@ export const DESSINS = {
       p('M20 41V29h8v12', '#f2b61f') +
       p('M33 11V6h4v8', '#d5232f'),
   ),
+  mission: svg(
+    p('M8 21h32v20H8z', '#f2b61f') +
+      p('M5 13h38v9H5z', '#ffd763') +
+      p('M20 13h8v28h-8z', '#d5232f') +
+      p('M24 13C18 3 8 5 12 10c2 3 8 3 12 3zM24 13c6-10 16-8 12-3-2 3-8 3-12 3z', '#d5232f'),
+  ),
+  cap: svg(p('M24 4l15 34-15-8-15 8z', '#16b3a2')),
   pause: svg(p('M14 10h6v28h-6zM28 10h6v28h-6z', ENCRE)),
   jouer: svg(p('M16 9l24 15-24 15z', '#fff')),
   croix: svg(p('M13 13l22 22M35 13L13 35', 'none', 'stroke-width="5"')),

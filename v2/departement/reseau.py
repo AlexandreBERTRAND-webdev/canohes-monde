@@ -27,6 +27,7 @@ VITESSE_OSM = {"walk": 10, "FR:walk": 10, "FR:urban": 50, "FR:rural": 80, "FR:zo
 SIGNAL = {"traffic_signals": 0, "stop": 1, "give_way": 2, "mini_roundabout": 3, "crossing": 5}
 # drapeaux d'une arête
 URBAIN, PEAGE, HORS_BOUCLE, ENTREE_VILLE, RAIDE, GARE = 1, 2, 4, 8, 16, 32     # GARE : passage d'une gare de péage
+SEPARE = 0.8                                                   # largeur gardée entre deux chaussées de sens contraires, en m
 PENTE_MAX, BASE_PENTE = 0.28, 20.0                             # au-delà de 28 % sur 20 m, une rue est dite raide : le pilote l'évite
 COTE = 2000
 
@@ -157,10 +158,64 @@ def largeur(p, n, sens):
     """Largeur de chaussée telle que le générateur de blocs la dessine (mêmes règles que Voie._largeur de v2/generateur/routes_reseau.py)."""
     w, vo = float(p.get("largeur_de_chaussee") or 0), int(p.get("nombre_de_voies") or 0)
     if n == 5: return max(2.8, min(w, 4.0)) if w else 3.2
-    if n == 2: return max(w, 3.5 * max(vo, 2) + 4.0)           # bande d'arrêt d'urgence de 3 m à droite, 1 m à gauche
+    if n == 2: return max(w, 3.5 * min(3, max(vo, 1)) + 4.0)   # bande d'arrêt d'urgence de 3 m à droite, 1 m à gauche
     if sens and vo >= 2: return max(w, 3.3 * vo)
     if sens or vo == 1: return max(w, 3.6 if sens else 3.2)
     return max(w or 4.5, 3.6)
+
+
+# Gares de péage où le générateur pose des cabines : milieu, direction, écart latéral de la première voie libre, pas et nombre de voies
+# (relevés sur la carte d'obstacles du bloc 344_3087).
+CABINES = [(688431.1, 6174133.4, -1.604, -14.5, 5.686, 7)]
+
+
+def entre_les_cabines(c):
+    """Tracé d'un passage de péage, décalé en douceur pour passer au milieu d'une voie libre et non dans une cabine."""
+    for x, y, ang, prem, pas, nb in CABINES:
+        T, N = np.array([math.cos(ang), math.sin(ang)]), np.array([-math.sin(ang), math.cos(ang)])
+        l = LineString(c[:, :2]); L = l.length
+        if l.distance(Point(x, y)) > 30:
+            continue
+        s = np.unique(np.concatenate([[0, L], np.arange(0, L, 4.0), [l.project(Point(*q[:2])) for q in c]]))
+        q = np.array([l.interpolate(d).coords[0] for d in s]); z = np.interp(s, np.r_[0, np.cumsum(np.hypot(*np.diff(c[:, :2], axis=0).T))], c[:, 2])
+        t, lat = (q - [x, y]) @ T, (q - [x, y]) @ N
+        ici = lat[np.abs(t).argmin()]
+        voie = prem + pas * np.clip(round((ici - prem) / pas), 0, nb - 1)
+        f = np.clip((40 - np.abs(t)) / 26, 0, 1); f = f * f * (3 - 2 * f)    # plein décalage à moins de 14 m des cabines, aucun au-delà de 40 m
+        f[[0, -1]] = 0                                         # les noeuds ne bougent pas
+        c = np.column_stack([q + N * ((voie - ici) * f)[:, None], z])
+    return c
+
+
+def resserre(C, lignes):
+    """Deux chaussées de sens contraires dont les largeurs de la BD TOPO se chevauchent (A9, D66...) : le générateur les rétrécit pour laisser la place
+    du séparateur (Reseau._separe de v2/generateur/routes_reseau.py). Même règle ici, avec une largeur par tronçon : la plus courante sur sa longueur."""
+    from scipy.spatial import cKDTree
+    P, T, Q = [], [], []
+    for e, (_a, _b, _k, c, _p, L) in enumerate(lignes):
+        if C["sens"][e] == 1 or C["nat"][e] > 2 or L < 6:
+            continue
+        l = LineString(c[:, :2]); s = np.arange(2.0, L - 1.0, 4.0)
+        q = np.array([l.interpolate(d).coords[0] for d in s]); v = np.array([l.interpolate(min(L, d + 1.0)).coords[0] for d in s]) - q
+        P.append(q); T.append(v / (np.hypot(*v.T)[:, None] + 1e-9) * (1 if C["sens"][e] == 2 else -1)); Q.append(np.full(len(s), e))
+    if not P:
+        return
+    P, T, Q = np.concatenate(P), np.concatenate(T), np.concatenate(Q)
+    hw = C["larg"][Q] / 20.0
+    i, j = cKDTree(P).query_pairs(2 * hw.max() + SEPARE, output_type="ndarray").T
+    i, j = np.r_[i, j], np.r_[j, i]
+    ok = (Q[i] != Q[j]) & ((T[i] * T[j]).sum(1) < -0.93) & (C["niv"][Q[i]] == C["niv"][Q[j]])
+    i, j = i[ok], j[ok]
+    u = P[j] - P[i]; lat = np.abs(u[:, 1] * T[i, 0] - u[:, 0] * T[i, 1]); lon = np.abs((u * T[i]).sum(1))
+    lim = (lat - SEPARE) * hw[i] / (hw[i] + hw[j])
+    ok = (lon < 2.6) & (lat < hw[i] + hw[j] + SEPARE) & (lim > np.where(C["nat"][Q[i]] == 2, 0.55, 0.72) * hw[i])
+    cible = hw.copy(); np.minimum.at(cible, i[ok], lim[ok])
+    n = 0
+    for e in np.unique(Q[cible < hw - 0.05]):
+        w = round(20 * float(np.median(cible[Q == e]))) if (Q == e).any() else 0
+        if 0 < w < C["larg"][e]:
+            C["larg"][e] = w; n += 1
+    print(f"chaussées resserrées autour de leur séparateur : {n}")
 
 
 def raide(c):
@@ -376,6 +431,8 @@ def construit(communs, sortie):
     # arêtes, rangées par noeud de départ
     lignes = []
     for cleabs, c, p in tr:
+        if gare_peage(p):
+            c = entre_les_cabines(c)
         a, b = num[cle(*c[0, :2])], num[cle(*c[-1, :2])]
         L = float(np.hypot(*np.diff(c[:, :2], axis=0).T).sum())
         if a == b and L < 8:
@@ -416,6 +473,7 @@ def construit(communs, sortie):
         if fini is not None and len(c) > 2:
             ecart_max = max(ecart_max, max(fini.distance(Point(*w[:2])) for w in c[1:-1]))
     C = {k: np.array(v, np.int64) for k, v in col.items()}
+    resserre(C, lignes)
     pts = np.concatenate(pts) if pts else np.zeros((0, 2), np.int64)
     nn, ne = len(X), len(lignes)
     # sens de circulation et composante principale (sans les pistes)

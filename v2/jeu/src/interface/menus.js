@@ -7,6 +7,7 @@ import { ouvreDestinations, fiche } from './destinations.js';
 import { ouvrePause, ouvreReglages, ouvreAide } from './reglages.js';
 import { ouvreTresors } from './collection.js';
 import { ouverte } from './fenetres.js';
+import * as missions from './missions.js';
 
 let J;
 /** Départ demandé par l'adresse, ou null pour montrer l'accueil. */
@@ -37,6 +38,7 @@ export async function init(jeu) {
     ouvreTresors: () => ouvreTresors(J),
     fiche: d => fiche(J, d),
   });
+  missions.init(J);
   J.bus.ecoute('pret', demarre);
   // onglet quitté : le jeu attend au lieu de rouler tout seul
   document.addEventListener('visibilitychange', () => {
@@ -47,4 +49,5 @@ export async function init(jeu) {
 }
 export function maj(jeu, dt, t) {
   accueil.maj(jeu, t);
+  missions.maj(jeu, dt, t);
 }

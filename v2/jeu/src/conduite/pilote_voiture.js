@@ -1,7 +1,7 @@
 // Pilote automatique de la voiture : suit le fil (voir fil.js), règle la vitesse, s'arrête aux feux et derrière les autres, se gare à l'arrivée.
 // Il pose directement J.joueur (x, y, z, cap, v) ; voiture.js ne fait que poser et animer le modèle quand
 // J.auto.actif est vrai. Sans rendu : utilisable dans Node.
-import { construitFil, raccorde, lit, projetteFil, capMoyen, DS } from './fil.js';
+import { construitFil, raccorde, lit, projetteFil, capMoyen, corrigeVoie, DS } from './fil.js';
 import { creePromenade } from './promenade.js';
 
 const NORMAL = { acc: 2.2, frein: 3.2, secousse: 6, anticipe: 0.35 },
@@ -248,7 +248,8 @@ export function creePiloteVoiture(J) {
         }
       }
     }
-    P.cible += (-serre - P.cible) * Math.min(1, dt * 3); // croisement serré : un peu plus à droite
+    // croisement serré : un peu plus à droite ; chaussée plus large ou plus étroite que prévu : au milieu de la voie dessinée
+    P.cible += (corrigeVoie(reseau().R, F, P.s + P.v * 0.7) - serre - P.cible) * Math.min(1, dt * 3);
     if (Math.abs(P.cible) < 0.004) P.cible = 0;
     // jamais bloqué : au bout de 3,5 s immobile sans raison, on demande aux gêneurs de se ranger ; à 6,5 s on repart quoi qu'il arrive
     P.ignore -= dt;

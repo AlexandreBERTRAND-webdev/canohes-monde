@@ -43,7 +43,8 @@ export function init(J) {
   });
 
   // ── qui est devant ? Sert au trafic et au pilote automatique du joueur ──
-  function gene(F, s, moi, long, loin, x, y, cap) {
+  // `dep` : écart latéral de celui qui regarde par rapport au fil
+  function gene(F, s, moi, long, loin, x, y, cap, dep = 0) {
     let ecart = Infinity,
       v = 0,
       qui = null,
@@ -57,6 +58,7 @@ export function init(J) {
         if (d > loin + ol || dx * Math.cos(cap) + dy * Math.sin(cap) < -2) return;
         const r = projetteFil(F, ox, oy, s + loin / 2, loin / 2 + 6);
         if (r.s < s) return;
+        r.lateral -= dep;
         const c = Math.cos(oc - F.cap[Math.min(F.n - 1, Math.max(0, Math.round(r.s / DS)))]),
           lim = c > 0.7 ? demi + ow / 2 + 0.25 : c < -0.7 ? 0.7 : (ol / 2) * Math.sqrt(1 - c * c) + demi + 0.2;
         // croisement serré : chacun se décale un peu à droite
@@ -79,7 +81,7 @@ export function init(J) {
   }
   T.devant = (F, s, loin) => {
     const S = J.joueur;
-    return gene(F, s, null, 4.4, Math.min(loin, 140), S.x, S.y, S.cap);
+    return gene(F, s, null, 4.4, Math.min(loin, 140), S.x, S.y, S.cap, J.auto.voiture?.P?.dep || 0);
   };
 
   // Priorités aux croisements : distance où le joueur doit s'arrêter pour laisser passer, sinon Infinity
@@ -181,8 +183,9 @@ export function init(J) {
       x = o.x - o.fuite[0],
       y = o.y - o.fuite[1];
     if (Math.hypot(x - S.x, y - S.y) > loin + o.long) return null;
-    const r = projetteFil(P.fil, x, y, P.s + loin / 2 - 4, loin / 2 + 4),
-      c = Math.cos(o.cap - r.cap),
+    const r = projetteFil(P.fil, x, y, P.s + loin / 2 - 4, loin / 2 + 4);
+    r.lateral -= P.dep || 0;
+    const c = Math.cos(o.cap - r.cap),
       demi = (Math.abs(c) * o.larg + Math.sqrt(1 - c * c) * o.long) / 2,
       manque = 0.9 + demi + (vite ? 0.4 : 0.15) - Math.abs(r.lateral),
       flanc = Math.abs(r.s - P.s) < o.long / 2 + 2.7;

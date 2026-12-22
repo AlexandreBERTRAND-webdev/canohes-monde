@@ -427,7 +427,7 @@ export function init(jeu) {
 }
 /** Fin du trajet automatique (ou lieu atteint en avion : l'appareil tourne autour). */
 function arrive({ destination, survol } = {}) {
-  if (!J.ui.enJeu) return;
+  if (!J.ui.enJeu || destination?.mission) return; // une mission a ses propres phrases
   const nom = nomDe(destination),
     lieu = lieuParId(destination?.id),
     texte = survol ? 'Regarde en bas !' : 'On est arrivé !';
