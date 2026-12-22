@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ESSENCES, PETITS } from './arbres_modeles.js';
 import { U, atlasFeuilles, materiauFeuillage, materiauImposteur, photographie } from './arbres_materiaux.js';
-import { phaseRang } from './terrain.js';
+import { LIMITES, phaseRang } from './terrain.js';
 
 const CASE = 50; // cases de l'index des arbres, en m
 // distances par niveau de qualité : modèle fin jusqu'à, modèle simple jusqu'à, vigne fine, vigne simple, herbe
@@ -187,6 +187,7 @@ function regle(J, niveau) {
     M = G.mat,
     f = (m, ...v) => m.userData.uFondu.value.set(...v);
   Object.assign(G, { niveau, R1, R2, V1, V2, RH });
+  J.nature.uLim.value.set(...LIMITES[niveau], 0);
   G.vu.x = 1e9;
   f(M.mFin, 0, 1, R1, R1 * 0.3);
   f(M.mSimple, R1, R1 * 0.3, R2, R2 * 0.2);

@@ -246,6 +246,14 @@ function chargePhoto(b, cote, u, mat, attente) {
   im.src = b.url + 'p.jpg';
 }
 
+/** Par niveau de qualité : début et fin du fondu vers la photo, distance où les rangs dessinés remplacent les rangs plantés. */
+export const LIMITES = [
+  [120, 260, 60],
+  [200, 420, 120],
+  [280, 600, 190],
+  [320, 700, 240],
+];
+
 export async function init(J) {
   const { sols, roche } = await tableauSols(J),
     beige = uni(150, 142, 105),
@@ -255,19 +263,7 @@ export async function init(J) {
       const c = new THREE.Color(n[4]);
       return new THREE.Vector3(c.r, c.g, c.b);
     });
-  // limites : début et fin du fondu vers la photo, distance où les rangs dessinés remplacent les rangs plantés
-  const uLim = {
-    value: new THREE.Vector4(
-      ...[
-        [120, 260],
-        [200, 420],
-        [280, 600],
-        [320, 700],
-      ][J.qualite.niveau],
-      [60, 120, 190, 240][J.qualite.niveau],
-      0,
-    ),
-  };
+  const uLim = { value: new THREE.Vector4(...LIMITES[J.qualite.niveau], 0) };
   const uNeige = { value: 1e5 };
   const regle = () => {
     uNeige.value = J.options.neige ? 1500 : 1e5;

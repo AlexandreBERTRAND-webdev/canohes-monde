@@ -151,6 +151,8 @@ def vegetal(ctx, x, y, h, l, d):
     ok &= ~((d["sol"] == VIGNE) & (h < 2.6))
     ok &= ~(np.isin(d["sol"], (SPORT, BATTUE)) & (h < 7))                             # buts, poteaux, filets
     ok &= ~((d["sol"] == 7) & (h < 2.5)) & ~((d["z"] > 1800) & (h < 1.6))
+    ruelle = (lis(ctx, ctx._nature_dbat, x, y, 2.0) < 3.5) & (lis(ctx, ctx._nature_dense, x, y, 2.0) > 0.22)
+    ok &= ~(ruelle & ((v < 0.045) | (l < 1.8)))                                        # stores, corniches et câbles des vieux centres
     ok &= h < 42
     ok &= ~((l < 1.1) & (h > 5))                                                       # poteaux et pylônes
     teinte = lum_jaune(ph, r, k)
@@ -175,6 +177,17 @@ def dans_l_eau(ctx, x, y, h):
     return dedans, ~dedans | (~mer & (bord < np.where(h < 6, 22, 4)))
 
 
+def ecarte_des_routes(ctx, x, y):
+    """Le laser voit la cime, parfois au-dessus de la chaussée : le tronc est ramené sur le bas-côté, à un mètre du bord."""
+    route = plaque(routes(ctx, 1.0, 0), 0.5)
+    if not route.any():
+        return x, y
+    d, i = ndi.distance_transform_edt(route, return_indices=True)
+    r = np.clip(((COTE + MARGE - y) * 2).astype(int), 0, route.shape[0] - 1); c = np.clip(((x + MARGE) * 2).astype(int), 0, route.shape[1] - 1)
+    dedans = d[r, c] > 0
+    return np.where(dedans, (i[1][r, c] + 0.5) / 2 - MARGE, x), np.where(dedans, COTE + MARGE - (i[0][r, c] + 0.5) / 2, y)
+
+
 def lum_jaune(ph, r, k):
     """Teinte sur un octet : clarté (4 bits hauts) et part de jaune (4 bits bas), relevées au sommet éclairé de l'arbre."""
     m = ndi.uniform_filter(ph, (5, 5, 1))[r, k]
@@ -193,6 +206,8 @@ def construire(ctx):
     ok, teinte = vegetal(ctx, x, y, h, l, dict(sol=sol, z=z))
     ok2, h = montagne(ctx, x, y, h, z); ok &= ok2
     mouille, ok2 = dans_l_eau(ctx, x, y, h); ok &= ok2
+    x, y = ecarte_des_routes(ctx, x, y)
+    ok &= lis(ctx, ctx._nature_dbat, x, y, 2.0) > 0.7                                  # rue trop étroite pour un arbre
     dr = lis(ctx, d_route, x, y, 2.0)
     i = np.flatnonzero(ok & (h > 1.25))
     g, serre = eclaircit(x[i], y[i], h[i], l[i], dr[i]); i = i[g]
@@ -204,7 +219,9 @@ def construire(ctx):
     e = essences(ctx, x, y, h, l, dr, d, u, u2)
     e = np.where(mouille & (h < 6), CANNE, e).astype(np.uint8)
     espace = np.clip((dr - 45) / 150, 0, 1) * 0.8 * serre + serre                      # là où l'on a éclairci, les arbres gardés remplissent le vide
-    l = np.clip(l * np.where(d["conif"] | d["feuil"] | d["mixte"], np.minimum(1.0 + 0.45 * (espace - 1), 1.7), 1.0) * 1.08, FORME[e, 0] * h, FORME[e, 1] * h)
+    bois = d["conif"] | d["feuil"] | d["mixte"]
+    l = np.clip(l * np.where(bois, np.minimum(1.0 + 0.8 * (espace - 1), 1.9), 1.0) * 1.08, FORME[e, 0] * h, FORME[e, 1] * h * np.where(bois, 1.25, 1.0))
+    l = np.where(h < 5, np.minimum(l, 2 * (np.maximum(dr, 0) + 1.2)), l)                # une couronne basse ne déborde pas sur la chaussée
     l = np.where(e == PALMIER, np.clip(l, 3.2, 5.5), l); h = np.where(e == CANNE, np.clip(h, 2.2, 5), h)
     exporte(ctx, x, y, h, l, e, teinte)
     troncs(ctx, x, y, h, dr)

@@ -79,7 +79,7 @@ export async function atlasFeuilles() {
 
 const OUTILS = /* glsl */ `
 uniform float uT; uniform vec3 uOeil; uniform vec4 uFondu;   // début, largeur du fondu, fin, largeur
-varying vec3 vTeinte;
+varying vec3 vTeinte; varying float vPres;
 // part des pixels déjà passés au modèle suivant (0 près, 1 loin)
 float passe(float d, float b, float l) { return smoothstep(b - l, b, d); }
 vec3 couleurArbre(float c) { float a = floor(c / 16.) / 15., b = mod(c, 16.) / 15.; return vec3(1. + .30 * (b - .45), 1. + .05 * (b - .45), 1. - .30 * (b - .45)) * (.80 + .46 * a); }
@@ -96,7 +96,7 @@ transformed.xz = tour * transformed.xz;
 float phase = pied.x * .11 + pied.z * .07; float vent = (sin(uT * 1.1 + phase) + .5 * sin(uT * 2.7 + phase * 2.3)) * .012 * aQ.x + sin(uT * 4.3 + phase * 5. + position.x * 23. + position.y * 17.) * .012;
 transformed.x += vent * souple.x; transformed.z += vent * .6 * souple.x;
 transformed += aP.xyz; if (cache) transformed = vec3(0., -9999., 0.);
-vTeinte = teinte * couleurArbre(aQ.z);
+vTeinte = teinte * couleurArbre(aQ.z); vPres = aQ.x < 2.2 ? .5 : 1.;    // vigne et buissons cachent moins : effacés de moins loin
 `;
 
 /** Matériau de feuillage instancié, et son double pour les ombres. fondu = [début, largeur, fin, largeur]. */
@@ -120,12 +120,12 @@ export function materiauFeuillage(atlas, fondu) {
       )
       .replace('#include <begin_vertex>', PLACE);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTeinte;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTeinte; varying float vPres;')
       .replace(
         '#include <map_fragment>',
         // un feuillage collé à la caméra s'efface en pointillé : la voiture reste visible sous les arbres
         `#include <map_fragment>
-        if (length(vViewPosition) < 2. + 5. * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))))) discard;
+        if (length(vViewPosition) < vPres * (3.6 + 2.2 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))))) discard;
         diffuseColor.rgb *= vTeinte;`,
       )
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); float faceDirection = 1.; vec3 nonPerturbedNormal = normal;')
