@@ -112,11 +112,11 @@ void main() {
   if (ecart > max(.035, mx * .11)) {
     vec2 v = vec2(-((a + b) - (c + d)), (a + c) - (b + d));
     float red = max((a + b + c + d) * .03125, .0078);
-    v = clamp(v / (min(abs(v.x), abs(v.y)) + red), -8., 8.) * uPas;
+    v = clamp(v / (min(abs(v.x), abs(v.y)) + red), -5., 5.) * uPas;
     vec3 A = .5 * (texture2D(tIm, vUv - v / 6.).rgb + texture2D(tIm, vUv + v / 6.).rgb);
     vec3 B = A * .5 + .25 * (texture2D(tIm, vUv - v * .5).rgb + texture2D(tIm, vUv + v * .5).rgb);
     float l = dot(B, vec3(.299, .587, .114));
-    col = l < mn || l > mx ? A : B;
+    col = mix(m.rgb, l < mn || l > mx ? A : B, .75); // un quart de l'image nette : les plaques et les panneaux restent lisibles
   } else {
     vec3 autour = texture2D(tIm, vUv + vec2(uPas.x, 0.)).rgb + texture2D(tIm, vUv - vec2(uPas.x, 0.)).rgb + texture2D(tIm, vUv + vec2(0., uPas.y)).rgb + texture2D(tIm, vUv - vec2(0., uPas.y)).rgb;
     col = clamp(col + (col - autour * .25) * .38, 0., 1.);
