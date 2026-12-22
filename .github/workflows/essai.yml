@@ -13,6 +13,9 @@ on:
       avec:
         description: "Branches d'autres domaines à réunir le temps de l'essai, séparées par des espaces (rien n'est poussé)"
         default: ""
+      perf:
+        description: "Mesures de fluidité : lieux x:y:cap séparés par des espaces, options collées par + (ex. 686576:6172664:0.6+60+q=1+tactile) ; vide = aucune"
+        default: ""
 permissions: { contents: read, actions: read }
 jobs:
   captures:
@@ -45,6 +48,13 @@ jobs:
           if [ -z "$URL" ]; then (cd site && python3 -m http.server 8000 >/dev/null 2>&1 &); sleep 2; URL=http://127.0.0.1:8000/; fi
           PLAYWRIGHT=/tmp/pw/node_modules/playwright node v2/essais/captures.mjs "$URL" captures $VUES | tee captures/rapport.txt
         env: { VUES: "${{ inputs.vues }}", URL: "${{ inputs.url }}" }
+      - if: inputs.perf != ''
+        run: |
+          (cd site && python3 -m http.server 8001 >/dev/null 2>&1 &); sleep 2
+          for p in $PERF; do
+            echo "== $p"; PLAYWRIGHT=/tmp/pw/node_modules/playwright node v2/essais/perf.mjs http://127.0.0.1:8001/ ${p//+/ } || true
+          done | tee captures/perf.txt
+        env: { PERF: "${{ inputs.perf }}" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: captures, path: captures, retention-days: 14 }
