@@ -1,6 +1,6 @@
 // Captures du jeu : node captures.mjs <url> <dossier> temoins | nom:x:y:cap[:actions] ...
 // actions (séparées par des virgules) : avN = avancer N s ; auto = pilote automatique ; rapide = automatique accélérée ; avion ; hN = hauteur de N m en avion ; attN = attendre N s ;
-// ecW_H = taille d'écran ; tactile ; js=<expression sans « : » ni virgule> ; serieN = N captures toutes les 2 s. Résultat : une image par vue et une ligne de mesures.
+// oeilH_T = photo à pied : caméra à H m du sol au point demandé, inclinée de T degrés, voiture cachée ; ecW_H = taille d'écran ; tactile ; js=<expression sans « : » ni virgule> ; serieN = N captures toutes les 2 s. Résultat : une image par vue et une ligne de mesures.
 import { createRequire } from 'node:module'; import { readFileSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || '/home/alex/projets/customs-toolbox-transport/node_modules/playwright');
 let [url, dos, ...vues] = process.argv.slice(2); if (vues[0] === 'temoins') vues = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'temoins.json'))).vues.concat(vues.slice(1));
@@ -21,6 +21,15 @@ for (const v of vues) {
       else if (a.startsWith('js=')) await p.evaluate(a.slice(3));
       else if ((m = a.match(/^serie(\d+)/))) for (let k = 0; k < m[1]; k++) { await p.screenshot({ path: join(dos, `${nom}_${k}.png`), timeout: 120000 }); await p.waitForTimeout(2000); } }
     await p.waitForFunction(() => !window.__J || window.__J.monde.enAttente() === 0, null, { timeout: 120000 }).catch(() => {}); await p.waitForTimeout(2500);
+    const oeil = A.map(a => a.match(/^oeil([\d.]+)_?(-?[\d.]+)?/)).find(Boolean);
+    if (oeil) await p.evaluate(async ([x, y, cap, h, t]) => {
+      const J = window.__J, c = J.camera, T = J.objets && J.objets.tuiles, a = t * Math.PI / 180;
+      for (let k = 0; k < 60 && T && T.enAttente(); k++) await new Promise(r => setTimeout(r, 1000));
+      if (J.voiture) J.voiture.visible = false;
+      J.pause = true; await new Promise(r => setTimeout(r, 1000));
+      const v = J.monde.versScene(x, y, J.monde.hauteurEn(x, y) + h); c.position.copy(v); c.up.set(0, 1, 0);
+      c.lookAt(v.x + Math.cos(cap) * Math.cos(a), v.y + Math.sin(a), v.z - Math.sin(cap) * Math.cos(a)); c.updateMatrixWorld(true);
+    }, [+x, +y, +cap, +oeil[1], +(oeil[2] || 0)]);
     const i = await p.evaluate(async () => { const J = window.__J; if (!J) return { erreur: window.__erreur }; const n0 = J.images, t0 = performance.now(); await new Promise(r => setTimeout(r, 3000)); const S = J.joueur, R = J.renderer.info;
       return { blocs: [...J.monde.blocs.values()].filter(b => b.pret).length, legers: [...J.monde.legers.values()].filter(b => b.pret).length, triangles: J.mesure ? J.mesure.triangles : R.render.triangles, appels: J.mesure ? J.mesure.appels : R.render.calls, geometries: R.memory.geometries, textures: R.memory.textures, ips: +((J.images - n0) / (performance.now() - t0) * 1000).toFixed(1),
         x: Math.round(S.x), y: Math.round(S.y), z: +(+S.z).toFixed(1), kmh: Math.round(S.v * 3.6), mode: S.mode, tas: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null }; });
