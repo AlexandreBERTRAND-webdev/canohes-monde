@@ -19,7 +19,7 @@ const ec = option(/^ec\d/, 'ec1280_720').split('_').map(Number), glisse = +optio
 
 /** Installé dans la page avant le jeu : chronomètre les images, les blocs et le temps passé dans chaque image. */
 function espion({ cpu, glisse }) {
-  const P = (window.__perf = { images: [], js: [], blocs: {}, pic: { triangles: 0, appels: 0 }, trop: 0 }), raf = window.requestAnimationFrame.bind(window);
+  const P = (window.__perf = { images: [], js: [], blocs: {}, pic: { triangles: 0, appels: 0 }, trop: 0, shaders: [] }), raf = window.requestAnimationFrame.bind(window);
   if (cpu) {
     for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[n] = () => {};
     const ext = WebGL2RenderingContext.prototype.getExtension;
@@ -60,6 +60,24 @@ function espion({ cpu, glisse }) {
     S.y += Math.sin(S.cap) * glisse * dt;
     S.v = glisse;
   };
+  // Shaders nés en pleine partie : chacun peut figer l'image. On note lesquels, la durée de l'image, et en quoi ils diffèrent du plus proche déjà connu.
+  const connus = new Map();
+  function nouveautes(ms) {
+    const L = window.__J?.renderer.info.programs || [], neufs = L.filter(q => !connus.has(q.cacheKey)), premier = !connus.size;
+    for (const q of neufs) {
+      if (!premier) {
+        const k = q.cacheKey.split(',');
+        let mieux = null;
+        for (const [c, n] of connus) {
+          if (n !== q.name) continue;
+          const d = c.split(',').map((v, i) => (v === k[i] ? '' : `${i}:${v.slice(0, 40)}>${(k[i] || '').slice(0, 40)}`)).filter(Boolean);
+          if (!mieux || d.length < mieux.length) mieux = d;
+        }
+        P.shaders.push(`${q.name} (image de ${ms.toFixed(0)} ms ; ${mieux ? mieux.slice(0, 4).join(' ') : 'nom nouveau'})`);
+      }
+      connus.set(q.cacheKey, q.name);
+    }
+  }
   window.requestAnimationFrame = f => raf(t => {
     const a = performance.now();
     if (P.actif && glisse) avance(Math.min(0.1, (a - avant) / 1000));
@@ -73,6 +91,7 @@ function espion({ cpu, glisse }) {
       if (m && P.couches && m.triangles > P.pic.triangles) P.pire = [...P.couches].map(([n, c]) => [n, { ...c }]);
       if (m) P.pic = { triangles: Math.max(P.pic.triangles, m.triangles), appels: Math.max(P.pic.appels, m.appels) };
       if (m && m.triangles > (window.__J.qualite.tactile ? 1.2e6 : 2.4e6)) P.trop++;
+      nouveautes(b - a);
     }
     avant = a;
   });
@@ -147,7 +166,7 @@ const r = await p.evaluate(() => {
   const P = window.__perf, J = window.__J, tri = v => [...v].sort((a, c) => a - c), I = tri(P.images), S = tri(P.js), R = J.renderer.info.memory;
   const part = (v, k) => (v.length ? Math.round(v[Math.min(v.length - 1, (v.length * k) | 0)] * 10) / 10 : null);
   return {
-    couches: (P.pire || []).map(([n, c]) => ({ n, d: P.domaine(n), ...c })), etapes: J.etapes || null,
+    couches: (P.pire || []).map(([n, c]) => ({ n, d: P.domaine(n), ...c })), etapes: J.etapes || null, shaders: P.shaders,
     pretA: P.blocs,
     mesures: {
       images: I.length, 'images par seconde (médiane)': I.length ? Math.round(10000 / part(I, 0.5)) / 10 : null,
@@ -160,6 +179,7 @@ const r = await p.evaluate(() => {
   };
 });
 for (const [k, v] of Object.entries(r.mesures)) console.log(`${k} : ${v}`);
+if (r.shaders.length) console.log(`shaders compilés en pleine partie (${r.shaders.length}) :\n  ` + r.shaders.slice(0, 24).join('\n  '));
 if (r.etapes) console.log('étapes du démarrage (ms) : ' + r.etapes.map(([n, t]) => `${n} ${t}`).join(' | '));
 tableau(r.couches);
 for (const [nom, fin] of [['détaillés', 'd.bin'], ['légers', 'l.bin']]) {
