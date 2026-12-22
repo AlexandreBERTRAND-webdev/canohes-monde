@@ -182,9 +182,9 @@ export function creeConducteur(monde, voiture) {
       s = Math.sin(e.cap),
       nez = d.phase > 0 ? F.long / 2 + 1.1 : -F.long / 2 - 1.1;
     // coincée en travers de l'impasse ou partie dans le talus : on n'insiste pas, elle sera reposée un peu avant, dans l'autre sens
-    let perdue = d.tout > 16 || Math.hypot(e.x - d.x, e.y - d.y) > 14 || Math.abs(e.z - d.z) > 2.5;
+    let perdue = d.tout > 14 || Math.hypot(e.x - d.x, e.y - d.y) > 14 || Math.abs(e.z - d.z) > 2.5;
     if (d.tout - d.vu > 3.5) {
-      perdue ||= Math.abs(e.cap - d.cap) < 0.12;
+      perdue ||= Math.abs(e.cap - d.cap) < 0.4;
       d.vu = d.tout;
       d.cap = e.cap;
     }
@@ -211,10 +211,18 @@ export function creeConducteur(monde, voiture) {
     cmd.dir = d.phase * d.cote;
     cmd.recule = d.phase < 0;
     cmd.gaz = d.phase > 0 ? 0.5 : 0;
-    cmd.frein = d.phase < 0 ? 0.6 : 0;
+    cmd.frein = d.phase < 0 ? 1 : 0;
     etat.vAide = 3.4;
     e.bloque = 0;
     return true;
+  }
+
+  // Dans un champ derrière un mur ou une haie : il bute, recule, rebute. Au bout de 4 s de lutte en tout, on le repose sur la route.
+  function galere(dt, e, entrees) {
+    if (e.surRoute || entrees.gaz <= 0.3) etat.lutte = 0;
+    else if (e.contact > 0.4 || Math.abs(e.v) < 1.2) etat.lutte = (etat.lutte || 0) + dt;
+    else etat.lutte = Math.max(0, (etat.lutte || 0) - dt * 0.2);
+    return etat.lutte > 4;
   }
 
   // À chaque image. entrees : J.entrees ; opt : { vmax, aide, gazAuto } ; auto : le pilote automatique écrit les commandes, on ne corrige rien.
@@ -262,6 +270,7 @@ export function creeConducteur(monde, voiture) {
         etat.epuise = false;
       }
     }
+    if (actif && galere(dt, e, entrees)) etat.epuise = true;
     etat.coince = e.bloque > 3 || !!etat.epuise;
     // clignotant : virage annoncé par le guide, ou volant bien tourné à petite vitesse
     const c = a && a.tourne ? a.tourne : Math.abs(entrees.dir) > 0.5 && Math.abs(e.v) < 12 && Math.abs(e.v) > 0.5 ? Math.sign(entrees.dir) : 0;
@@ -282,6 +291,7 @@ export function creeConducteur(monde, voiture) {
       essais: 0,
       tours: 0,
       epuise: false,
+      lutte: 0,
       coince: false,
       demi: null,
       capSecours: null,

@@ -52,7 +52,7 @@ async function depart() {
       [i0, j0] = cle.split('_').map(Number);
     await va((i0 + 0.5) * 2000, (j0 + 0.5) * 2000);
     const b = M.blocs.get(cle),
-      R = b ? b.meta.routes.filter(r => r.n < 5 && r.niv === 0 && r.cum[r.cum.length - 1] > 15) : [],
+      R = b && b.meta ? b.meta.routes.filter(r => r.n < 5 && r.niv === 0 && r.cum[r.cum.length - 1] > 15) : [],
       r = R[Math.floor(alea() * R.length)];
     if (!r) continue;
     const i = Math.floor(alea() * (r.p.length / 3 - 1)),
