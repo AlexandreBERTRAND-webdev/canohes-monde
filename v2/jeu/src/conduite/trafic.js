@@ -121,8 +121,8 @@ export function init(J) {
   const bas = { x: 0, y: 0, cap: 0, long: 0, larg: 0 };
   function butte(o) {
     const S = J.joueur;
-    if (S.mode !== 'voiture' || o.v > 12 || Math.abs(o.x - S.x) + Math.abs(o.y - S.y) > 24) return false;
-    const d = 0.45 + o.v * 0.6;
+    if (S.mode !== 'voiture' || o.v > 18 || Math.abs(o.x - S.x) + Math.abs(o.y - S.y) > 24 + o.v) return false;
+    const d = 0.45 + Math.max(o.v * 0.6, (o.v * o.v) / 13); // jamais moins que la distance de freinage
     Object.assign(bas, { x: o.x + Math.cos(o.cap) * d, y: o.y + Math.sin(o.cap) * d, cap: o.cap, long: o.long, larg: o.larg });
     if (Math.hypot(bas.x - S.x, bas.y - S.y) > Math.hypot(o.x - S.x, o.y - S.y)) return false; // il s'éloigne déjà
     return Math.abs((o.z ?? S.z) - S.z) < 3 && mord({ x: S.x, y: S.y, cap: S.cap, long: 4.2, larg: 1.75 }, bas);
@@ -245,7 +245,7 @@ export function init(J) {
     if (!o.age && J.auto.rapide) o.dep = bord; // né pendant l'accéléré : déjà rangé
     const presse = bord < -1 && (!o.place || o.range > 0) && !(o.gauche && bord > -3.6);
     if (presse) a = Math.min(a, (6 - o.v) * 1.2);
-    o.a += borne(a - o.a, -14 * dt, 5 * dt);
+    o.a += borne(a - o.a, (a < -6 ? -40 : -14) * dt, 5 * dt); // freinage d'urgence : tout de suite
     o.v = Math.max(0, o.v + o.a * dt);
     if (!o.v && o.a < 0) o.a = 0;
     const ds = o.v * dt,
