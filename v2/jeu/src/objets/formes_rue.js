@@ -867,11 +867,11 @@ export const RUE = {
             [0.36, 0.765],
             [0, 0.765],
           ],
-          20,
+          12,
         ),
         metal(0xb9bec0),
       ],
-      [tube(0.03, 0.03, 0.73, 8), metal(0x4a5054)],
+      [tube(0.03, 0.03, 0.73, 6, true), metal(0x4a5054)],
       [
         tour(
           [
@@ -880,7 +880,7 @@ export const RUE = {
             [0.03, 0.05],
             [0, 0.05],
           ],
-          12,
+          8,
         ),
         metal(0x4a5054),
       ],
@@ -896,7 +896,7 @@ export const RUE = {
             [0.36, 0.765],
             [0, 0.765],
           ],
-          20,
+          12,
         ),
         metal(0xb9bec0),
       ],
@@ -908,12 +908,12 @@ export const RUE = {
             [0.03, 0.05],
             [0, 0.05],
           ],
-          12,
+          8,
         ),
         metal(0x4a5054),
       ],
       ...[PI / 2, -PI / 2].flatMap(a => chaise(a, 0.68)),
-      [tube(0.022, 0.022, 2.5, 8), bois(0xd9c39a)],
+      [tube(0.022, 0.022, 2.5, 6, true), bois(0xd9c39a)],
       [
         tour(
           [
@@ -959,7 +959,7 @@ function chaise(a, d) {
       [-0.17, 0.17],
       [0.17, -0.17],
       [0.17, 0.17],
-    ].map(([x, z]) => R(tube(0.012, 0.012, 0.45, 6), x, 0, z, metal(0x5a6064))),
+    ].map(([x, z]) => R(tube(0.013, 0.013, 0.45, 4, true), x, 0, z, metal(0x5a6064))),
   ];
 }
 /** Îlot avec un distributeur de carburant, en long selon Z. */

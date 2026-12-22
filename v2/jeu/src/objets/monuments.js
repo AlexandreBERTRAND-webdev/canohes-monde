@@ -76,6 +76,29 @@ const fut = () =>
     ],
   ]);
 
+/** Tour carrée du cap Béar : pierre rose, chaînes d'angle et corniche plus claires, petites fenêtres. Haute de 1 m, étirée elle aussi. */
+function futCarre() {
+  const clair = { col: 0xe3cfc0, r: 0.85, grain: 'pierre' },
+    coins = [
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ].map(([a, b]) => [boite(0.85, 0.96, 0.85, 0.05), { x: a * 1.98, z: b * 1.98, y: 0.48, ...clair }]),
+    baies = [0.3, 0.52, 0.74].flatMap(y => [
+      [boite(0.08, 0.05, 0.7, 0.01), { x: 2.26, y, col: 0x27303a, r: 0.2 }],
+      [boite(0.7, 0.05, 0.08, 0.01), { z: 2.26, y, col: 0x27303a, r: 0.2 }],
+    ]);
+  return forme([
+    [boite(4.5, 1, 4.5, 0.05), { y: 0.5, ...rose }],
+    [boite(5.4, 0.07, 5.4, 0.05), { y: 0.035, ...clair }],
+    [boite(5.2, 0.03, 5.2, 0.05), { y: 0.965, ...clair }],
+    [boite(5.6, 0.018, 5.6, 0.05), { y: 0.99, ...clair }],
+    ...coins,
+    ...baies,
+  ]);
+}
+
 /** Croix du Canigou : fer forgé, bras fleuronnés, sur son socle de pierres sèches. */
 function croixCanigou() {
   const fleurons = [
@@ -143,7 +166,7 @@ const matToit = () =>
     ],
   ]);
 
-export const MONUMENTS = { phare_lanterne: lanterne, phare_fut: fut, croix_canigou: croixCanigou, mat_toit: matToit };
+export const MONUMENTS = { phare_lanterne: lanterne, phare_fut: fut, phare_carre: futCarre, croix_canigou: croixCanigou, mat_toit: matToit };
 
 const ETOILES = [...Array(12)].map((_, i) => [0.525 + 0.22 * Math.sin((i * PI) / 6), 0.35 - 0.22 * Math.cos((i * PI) / 6)]);
 const TISSUS = {
@@ -264,7 +287,7 @@ export function init(J) {
         for (let i = 0; i < a.length; i += 5) f(a.subarray(i, i + 5));
       }
     };
-    chaque('phare', a => feux.ajoute(b, [a[0], a[1], a[2] + Math.max(0, a[4])]));
+    for (const cle of ['phare', 'phare_carre']) chaque(cle, a => feux.ajoute(b, [a[0], a[1], a[2] + a[4]]));
     chaque('mat_drapeau', a => T.ranger(b, 'pavois', a[0], a[1], ['france', a[0], a[1], a[2] + 6.9, 1.5]));
     chaque('mat_toit', a => T.ranger(b, 'pavois', a[0], a[1], ['catalogne', a[0], a[1], a[2] + 3.2, 2.4]));
     chaque('croix_canigou', a => T.ranger(b, 'pavois', a[0], a[1], ['catalogne', a[0], a[1], a[2] + 1.75, 1.0]));

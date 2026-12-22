@@ -34,6 +34,7 @@ const LOIN = new Set([
   'barque',
   'ponton',
   'phare',
+  'phare_carre',
   'croix_canigou',
   'mat_toit',
 ]);
@@ -122,7 +123,7 @@ function pose(T, g, x, y, z, cap, p) {
     case 'tombe':
       return m(p > 0.62 ? 'tombe_croix' : 'tombe', { teinte: pioche(GRANITS, p) });
     case 'terrasse':
-      return m(p ? 'terrasse_parasol' : 'terrasse', { teinte: pioche(TOILES, x * 0.13 + y * 0.07) });
+      return m(p ? 'terrasse_parasol' : 'terrasse', { teinte: pioche(TOILES, Math.floor(x / 14) * 0.37 + Math.floor(y / 14) * 0.61) });
     case 'parasol':
     case 'serviettes':
       return m(g, { teinte: pioche(TOILES, p) });
@@ -135,8 +136,11 @@ function pose(T, g, x, y, z, cap, p) {
     case 'sculpture':
       return m(['sculpture', 'sculpture_pierre', 'sculpture_acier', 'statue'][p | 0]);
     case 'phare':
-      if (p > 0) m('phare_fut', { e: [Math.max(1, p / 16), p, Math.max(1, p / 16)] });
-      return m('phare_lanterne', {}, Math.max(0, p));
+      m('phare_fut', { e: [Math.max(1, p / 16), p, Math.max(1, p / 16)] });
+      return m('phare_lanterne', {}, p);
+    case 'phare_carre':
+      m('phare_carre', { e: [1, p, 1] });
+      return m('phare_lanterne', {}, p);
     case 'station':
     case 'pompes':
       return m(g, { teinte: [200, 40, 44] });

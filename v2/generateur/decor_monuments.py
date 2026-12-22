@@ -7,7 +7,7 @@ from scipy import ndimage as ndi
 ICI = os.path.dirname(os.path.abspath(__file__))
 FICHES = os.path.join(os.path.dirname(ICI), "jeu", "public", "monuments66.json")
 SOMMET = (655281.5, 6157844.5)                                 # point haut du Canigou sur le relief laser
-PAVOISES = {"castillet": 16, "palais-rois-majorque": 30, "chateau-collioure": 35, "fort-saint-elme": 25}   # monument -> rayon de recherche de la plus haute tour, en m
+PAVOISES = {"castillet": 16, "palais-rois-majorque": 30, "chateau-collioure": 60, "fort-saint-elme": 25}   # monument -> rayon de recherche de la plus haute tour, en m
 
 
 def _tour(ctx, x, y, r):
@@ -23,23 +23,26 @@ def _tour(ctx, x, y, r):
 
 
 def phares(D):
-    """Phare déjà relevé par le laser : lanterne posée au sommet (paramètre négatif = hauteur du feu). Sinon : tour entière."""
+    """Tour entière et lanterne. La hauteur vient du laser quand il a vu la tour, sinon de la BD TOPO. Cap Béar : tour carrée de pierre rose."""
     ctx = D.ctx
     for g, p in ctx.couche("construction_ponctuelle", True):
         if p.get("nature") != "Phare" or not ctx.dedans(g.x, g.y):
             continue
-        t = _tour(ctx, g.x, g.y, 5)
-        if t and t[2] - ctx.z1(g.x, g.y) > 7:
-            D.pose("phare", t[0], t[1], t[2], 0.0, -1)
-        else:
-            D.pose("phare", g.x, g.y, None, 0.0, float(p.get("hauteur") or 18))
+        sol, t = ctx.z1(g.x, g.y), _tour(ctx, g.x, g.y, 5)
+        vu = t is not None and t[2] - sol > 7
+        x, y, h = (t[0], t[1], t[2] - sol) if vu else (g.x, g.y, float(p.get("hauteur") or 18))
+        D.pose("phare_carre" if "Béar" in (p.get("toponyme") or "") else "phare", x, y, sol, 0.0, h)
 
 
 def canigou(D):
     x, y = SOMMET[0] - D.ctx.XO, SOMMET[1] - D.ctx.YO
     if D.ctx.dedans(x, y):
         z = float(D.ctx.zsurf([[x, y]])[0])
-        D.pose("croix_canigou", x, y, max(z - 0.6, D.ctx.z1(x, y)), 1.2)
+        D.pose("croix_canigou", x, y, min(z - 0.6, D.ctx.z1(x, y) - 0.25), 1.2)
+        P = np.reshape(D.o.get("panneau_info", []), (-1, 5))         # les panneaux d'information ne masquent pas la croix
+        D.o["panneau_info"] = list(P[np.hypot(P[:, 0] - x, P[:, 1] - y) > 25].ravel())
+        if not D.o["panneau_info"]:
+            del D.o["panneau_info"]
 
 
 def pavois(D):
