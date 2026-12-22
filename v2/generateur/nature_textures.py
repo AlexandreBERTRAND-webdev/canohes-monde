@@ -10,7 +10,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 DEST = os.path.join(os.path.dirname(ICI), "jeu", "public", "textures", "nature")
 COTE = 512
 # ordre = numéro de couche dans le jeu (voir NATURES dans terrain.js) : (site, nom, contraste, part de la couleur d'origine gardée)
-COUCHES = [("acg", "Grass004", 0.75, 0.5), ("ph", "withered_grass", 1.0, 0.5), ("ph", "dry_ground_rocks", 1.0, 0.6), ("ph", "forest_leaves_03", 0.75, 0.6),
+COUCHES = [("acg", "Grass004", 0.55, 0.5), ("ph", "withered_grass", 1.0, 0.5), ("ph", "dry_ground_rocks", 1.0, 0.6), ("ph", "forest_leaves_03", 0.75, 0.6),
            ("ph", "forrest_ground_01", 0.9, 0.3), ("ph", "rock_face_03", 1.0, 0.45), ("acg", "Ground054", 0.9, 0.5), ("ph", "gravel_ground_01", 0.95, 0.35),
            ("acg", "Asphalt031", 0.9, 0.2), ("acg", "Ground037", 0.9, 0.18), ("ph", "ganges_river_pebbles", 0.8, 0.45), ("ph", "aerial_grass_rock", 1.0, 0.08)]
 

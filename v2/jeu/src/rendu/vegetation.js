@@ -29,23 +29,33 @@ const suite = g => () => { g = (g + 0x6D2B79F5) | 0; let t = Math.imul(g ^ (g >>
 let G = null;                                                        // état du module
 
 export async function init(J) {
-  const niv = J.qualite.niveau, [R1, R2, V1, V2, RH] = PORTEES[niv], atlas = await atlasFeuilles();
+  const niv = J.qualite.niveau, atlas = await atlasFeuilles();
   const fins = ESSENCES.map(e => e.fait(1)), simples = ESSENCES.map(e => e.fait(0)), photo = photographie(J, atlas, fins, niv > 0 ? 128 : 96);
   const groupe = new THREE.Group(); groupe.name = 'végétation proche'; J.scene.add(groupe);
-  const ombre = J.qualite.ombres, mFin = materiauFeuillage(atlas, [0, 1, R1, R1 * .25]), mSimple = materiauFeuillage(atlas, [R1, R1 * .25, R2, R2 * .18]), mImp = materiauImposteur(photo, [R2, R2 * .18, 1e6, 1]), mLeger = materiauImposteur(photo, [0, 1, 1e6, 1]);
-  const mVigne = materiauFeuillage(atlas, [0, 1, V1, 14]), mRang = materiauFeuillage(atlas, [V1, 14, V2, 40]), mHerbe = materiauFeuillage(atlas, [0, 1, RH, RH * .35]), mBuisson = materiauFeuillage(atlas, [0, 1, RH * 2.6, RH * .7]), mRocher = materiauFeuillage(J.nature.roche, [0, 1, RH * 2.6, RH * .7]);
-  G = { J, R1, R2, V1, V2, RH, groupe, ancre: { x: J.monde.F.x, y: J.monde.F.y }, fins: fins.map(g => new Lot(g, mFin, ombre, groupe)), simples: simples.map(g => new Lot(g, mSimple, ombre, groupe)), mImp, mLeger, vu: { x: 1e9, y: 1e9 }, blocs: new Set() };
+  const ombre = J.qualite.ombres, sans = [0, 1, 1, 1], mFin = materiauFeuillage(atlas, sans), mSimple = materiauFeuillage(atlas, sans), mImp = materiauImposteur(photo, sans), mLeger = materiauImposteur(photo, [0, 1, 1e6, 1]);
+  const mVigne = materiauFeuillage(atlas, sans), mRang = materiauFeuillage(atlas, sans), mHerbe = materiauFeuillage(atlas, sans), mBuisson = materiauFeuillage(atlas, sans), mRocher = materiauFeuillage(J.nature.roche, sans);
+  G = { J, groupe, ancre: { x: J.monde.F.x, y: J.monde.F.y }, fins: fins.map(g => new Lot(g, mFin, ombre, groupe)), simples: simples.map(g => new Lot(g, mSimple, ombre, groupe)), mImp, mLeger, vu: { x: 1e9, y: 1e9 }, blocs: new Set() };
   const lot = (n, m, o = ombre) => new Lot(PETITS[n](), m, o, groupe);
   G.semis = [
-    new Semis(J, 40, V1 + 12, { vigne: lot('vigne', mVigne) }, semeVigne(1.25)), new Semis(J, 80, V2 + 5, { rang: lot('rang', mRang, false) }, semeVigne(4)),
-    new Semis(J, 16, RH, { herbe: lot('herbe', mHerbe, false), seche: lot('seche', mHerbe, false) }, semeHerbe),
-    new Semis(J, 40, RH * 2.6, { romarin: lot('romarin', mBuisson), genet: lot('genet', mBuisson), rocher: lot('rocher', mRocher) }, semeGarrigue)];
-  J.nature = Object.assign(J.nature || {}, { arbresLegers: b => arbresLegers(J, b), photo, regle: (r1, r2) => { G.R1 = r1; G.R2 = r2; } });
+    new Semis(J, 40, { vigne: lot('vigne', mVigne) }, semeVigne(1.25)), new Semis(J, 80, { rang: lot('rang', mRang, false) }, semeVigne(4)),
+    new Semis(J, 16, { herbe: lot('herbe', mHerbe, false), seche: lot('seche', mHerbe, false) }, semeHerbe),
+    new Semis(J, 40, { romarin: lot('romarin', mBuisson), genet: lot('genet', mBuisson), rocher: lot('rocher', mRocher) }, semeGarrigue)];
+  J.nature = Object.assign(J.nature || {}, { arbresLegers: b => arbresLegers(J, b), photo, regleQualite: n => regle(J, n) });
+  G.mat = { mFin, mSimple, mImp, mVigne, mRang, mHerbe, mBuisson, mRocher }; regle(J, niv); J.bus.ecoute('option', () => { if (G.niveau !== J.qualite.niveau) regle(J, J.qualite.niveau); });
   J.monde.surBloc(function* (b) { yield* prepareArbres(J, b); G.blocs.add(b); G.vu.x = 1e9; });
   J.monde.surDecharge(b => { G.blocs.delete(b); G.vu.x = 1e9; });
   J.bus.ecoute('bloc', b => { if (b.leger) arbresLegers(J, b); else for (const s of G.semis) s.oublie(b); });
   const cale = F => groupe.position.set(G.ancre.x - F.x, 0, -(G.ancre.y - F.y)); J.bus.ecoute('origine', F => {
     if (Math.hypot(F.x - G.ancre.x, F.y - G.ancre.y) > 2500) { G.ancre.x = F.x; G.ancre.y = F.y; for (const s of G.semis) s.vide(); G.vu.x = 1e9; } cale(F); });
+}
+
+/** Portées selon le niveau de qualité ; peut changer en cours de jeu. */
+function regle(J, niveau) {
+  const [R1, R2, V1, V2, RH] = PORTEES[niveau], M = G.mat, f = (m, ...v) => m.userData.uFondu.value.set(...v);
+  Object.assign(G, { niveau, R1, R2, V1, V2, RH }); G.vu.x = 1e9;
+  f(M.mFin, 0, 1, R1, R1 * .3); f(M.mSimple, R1, R1 * .3, R2, R2 * .2); f(M.mImp, R2, R2 * .2, 1e6, 1);
+  f(M.mVigne, 0, 1, V1, 14); f(M.mRang, V1, 14, V2, 40); f(M.mHerbe, 0, 1, RH, RH * .4); for (const m of [M.mBuisson, M.mRocher]) f(m, 0, 1, RH * 2.6, RH * .8);
+  [V1 + 12, V2 + 5, RH, RH * 2.6].forEach((r, i) => { G.semis[i].rayon = r; G.semis[i].x = 1e9; });
 }
 
 // ── arbres du laser ──
@@ -83,14 +93,14 @@ function trie(J) {
   if (h < R) for (const b of G.blocs) { const A = b.arbres; if (!A) continue; const lx = ox - b.x0, ly = oy - b.y0; if (lx < -R || ly < -R || lx > 2000 + R || ly > 2000 + R) continue;
     const i0 = Math.max(0, (lx - R) / CASE | 0), i1 = Math.min(A.m - 1, (lx + R) / CASE | 0), j0 = Math.max(0, (ly - R) / CASE | 0), j1 = Math.min(A.m - 1, (ly + R) / CASE | 0), dx0 = b.x0 - G.ancre.x, dy0 = b.y0 - G.ancre.y;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (let k = A.debut[j * A.m + i]; k < A.debut[j * A.m + i + 1]; k++) { const q = A.ordre[k], X = A.x[q] / 8, Y = A.y[q] / 8, d = Math.hypot(X - lx, Y - ly, h * .8); if (d > R) continue;
-      const e = A.e[q], cap = (A.x[q] * 7 + A.y[q] * 13) % 628 / 100, H = A.h[q] / 5, l = A.l[q] / 10; if (d < G.R1 + 10) G.fins[e].ajoute(X + dx0, A.z[q], -(Y + dy0), cap, H, l, A.c[q]); if (d > G.R1 * .75 - 10) G.simples[e].ajoute(X + dx0, A.z[q], -(Y + dy0), cap, H, l, A.c[q]); } }
+      const e = A.e[q], cap = (A.x[q] * 7 + A.y[q] * 13) % 628 / 100, H = A.h[q] / 5, l = A.l[q] / 10; if (d < G.R1 + 10) G.fins[e].ajoute(X + dx0, A.z[q], -(Y + dy0), cap, H, l, A.c[q]); if (d > G.R1 * .7 - 10) G.simples[e].ajoute(X + dx0, A.z[q], -(Y + dy0), cap, H, l, A.c[q]); } }
   for (const l of L) l.fin();
 }
 
 // ── semis autour du joueur ──
 /** Cellules carrées remplies à la demande ; chaque cellule garde ses instances (8 nombres chacune) par sorte. */
 class Semis {
-  constructor(J, taille, rayon, lots, seme) { Object.assign(this, { J, taille, rayon, lots, seme, cases: new Map(), sale: false, x: 1e9, y: 1e9, file: [] }); }
+  constructor(J, taille, lots, seme) { Object.assign(this, { J, taille, rayon: 0, lots, seme, cases: new Map(), sale: false, x: 1e9, y: 1e9, file: [] }); }
   vide() { this.cases.clear(); this.x = 1e9; }
   oublie(b) { for (const [k, c] of this.cases) if (c.x0 < b.x0 + 2000 && c.x0 + this.taille > b.x0 && c.y0 < b.y0 + 2000 && c.y0 + this.taille > b.y0) this.cases.delete(k); this.x = 1e9; }
   maj(x, y, actif) {

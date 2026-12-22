@@ -9,15 +9,16 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 /** Accumulateur de triangles : position, normale, coordonnées dans l'atlas, teinte, et couple (souplesse au vent, rang de la carte dans le fondu). */
 class Forme {
-  constructor(graine) { this.p = []; this.n = []; this.u = []; this.c = []; this.s = []; this.i = []; this.r = hasard(graine); this.nb = 0; this.grain = .5; }
-  sommet(p, n, u, v, c, s) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.u.push(u, v); this.c.push(c[0], c[1], c[2]); this.s.push(s, this.grain); return this.nb++; }
+  constructor(graine) { this.p = []; this.n = []; this.u = []; this.c = []; this.s = []; this.k = []; this.i = []; this.r = hasard(graine); this.nb = 0; this.grain = .5; }
+  sommet(p, n, u, v, c, s, coin) { this.p.push(p.x, p.y, p.z); coin ? this.k.push(coin.x, coin.y, coin.z) : this.k.push(0, 0, 0); this.n.push(n.x, n.y, n.z); this.u.push(u, v); this.c.push(c[0], c[1], c[2]); this.s.push(s, this.grain); return this.nb++; }
   uv(t, u, v) { const m = 0.004; return [((t % 4) + m + u * (1 - 2 * m)) / 4, 1 - ((t / 4 | 0) + 1 - m - v * (1 - 2 * m)) / 4]; }
 
-  /** Carte de feuillage : centre c, axes a (droite) et b (haut) en demi-largeurs, normale douce n. */
-  carte(c, a, b, n, tuile, teinte, souple) {
+  /** Carte de feuillage : centre c, axes a (droite) et b (haut) en demi-largeurs, normale douce n.
+   *  libre : la carte garde ses proportions quand l'arbre est étiré (échelle uniforme, racine de largeur x hauteur). */
+  carte(c, a, b, n, tuile, teinte, souple, libre) {
     this.grain = this.r(.02, .98);                                  // chaque carte apparaît et disparaît à son tour : pas de trame de points dans les fondus
-    const k = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => { const q = V(c.x + a.x * x + b.x * y, c.y + a.y * x + b.y * y, c.z + a.z * x + b.z * y), [u, v] = this.uv(tuile, (x + 1) / 2, (y + 1) / 2);
-      const nn = n.clone().addScaledVector(a, x * .9 / (a.length() + 1e-6) * .35).addScaledVector(b, y * .35 / (b.length() + 1e-6)).normalize(); return this.sommet(q, nn, u, v, teinte, souple); });
+    const k = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => { const e = V(a.x * x + b.x * y, a.y * x + b.y * y, a.z * x + b.z * y), q = libre ? c : c.clone().add(e), [u, v] = this.uv(tuile, (x + 1) / 2, (y + 1) / 2);
+      const nn = n.clone().addScaledVector(a, x * .9 / (a.length() + 1e-6) * .35).addScaledVector(b, y * .35 / (b.length() + 1e-6)).normalize(); return this.sommet(q, nn, u, v, teinte, souple, libre && e); });
     this.i.push(k[0], k[1], k[2], k[0], k[2], k[3]); this.grain = .5;
   }
 
@@ -38,13 +39,13 @@ class Forme {
       const face = d.clone().add(V(r(-.6, .6), r(-.5, .6), r(-.6, .6))).normalize(), ref = Math.abs(face.y) > .93 ? V(1, 0, 0) : V(0, 1, 0), e = ref.clone().cross(face).normalize(), f = face.clone().cross(e), t = r(0, 6.283), ta = taille * r(.8, 1.2);
       const dr = e.clone().multiplyScalar(Math.cos(t)).addScaledVector(f, Math.sin(t)).multiplyScalar(ta), ht = f.clone().multiplyScalar(Math.cos(t)).addScaledVector(e, -Math.sin(t)).multiplyScalar(ta * (o.etire || 1));
       const ao = o.bas + (1 - o.bas) * Math.min(1, Math.max(0, (p.y - o.y0) / (o.y1 - o.y0)) * .7 + .3 * (d.y * .5 + .5) + .1), j = r(.92, 1.08), q = o.fleurs && r() < o.fleurs[3] ? o.fleurs : [1, 1, 1];
-      this.carte(p, dr, ht, n, tuile, [ao * j * q[0], ao * q[1], ao * (2 - j) * q[2]], o.souple ?? .6);
+      this.carte(p, dr, ht, n, tuile, [ao * j * q[0], ao * q[1], ao * (2 - j) * q[2]], o.souple ?? .6, true);
     }
   }
 
   geometrie() {
     const g = new THREE.BufferGeometry(), f = (a, n) => new THREE.BufferAttribute(new Float32Array(a), n);
-    g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('uv', f(this.u, 2)); g.setAttribute('teinte', f(this.c, 3)); g.setAttribute('souple', f(this.s, 2));
+    g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('uv', f(this.u, 2)); g.setAttribute('teinte', f(this.c, 3)); g.setAttribute('souple', f(this.s, 2)); g.setAttribute('coin', f(this.k, 3));
     g.setIndex(this.i); g.userData.partage = true; return g;
   }
 }
@@ -86,7 +87,8 @@ function etages(q, graine, o) {
 function colonne(q, graine, o) {
   const f = new Forme(graine), r = f.r, n = q ? o.cartes : Math.ceil(o.cartes * .3), k = q ? 1 : 1.6;
   f.tige([V(0, -.03, 0), V(0, .3, 0)], o.tronc, o.tronc * .7, q ? 6 : 4, o.bois);
-  for (let i = 0; i < n; i++) { const t = (i + .5) / n, y = o.base + (1 - o.base) * t * .93, a = i * 2.39996, R = .5 * Math.min(1, Math.pow(Math.sin(Math.PI * Math.min(1, .14 + t * .86)), .62)) * .72, d = V(Math.cos(a), 0, Math.sin(a)), h = o.haut * k * r(.85, 1.15), l = o.carte * k * (.55 + .45 * R / .36), v = a + 1.57 + r(-.4, .4), ao = .55 + .45 * t;
+  for (let i = 0; i < n; i++) { const t = (i + .5) / n, y = o.base + (1 - o.base) * t * .93, a = i * 2.39996, R = .5 * Math.min(1, Math.pow(Math.sin(Math.PI * Math.min(1, .14 + t * .86)), .62)) * .72, d = V(Math.cos(a), 0, Math.sin(a)); if (o.libre) { const g = o.carte * k * r(.8, 1.15), w = r(0, 6.28), e = V(-d.z, 0, d.x), t2 = .5 + .5 * t; f.carte(V(d.x * R, y, d.z * R), e.clone().multiplyScalar(Math.cos(w) * g).add(V(0, Math.sin(w) * g, 0)), e.clone().multiplyScalar(-Math.sin(w) * g).add(V(0, Math.cos(w) * g, 0)), V(d.x, .3, d.z).normalize(), o.tuile, [t2, t2, t2], .5, true); continue; }
+    const h = o.haut * k * r(.85, 1.15), l = o.carte * k * (.55 + .45 * R / .36), v = a + 1.57 + r(-.4, .4), ao = .55 + .45 * t;
     f.carte(V(d.x * R, Math.min(y, 1 - h * .8), d.z * R), V(Math.cos(v) * l, 0, Math.sin(v) * l), V(-d.x * .1, h, -d.z * .1), V(d.x, .25, d.z).normalize(), o.tuile, [ao, ao, ao], .35); }
   return f.geometrie();
 }
@@ -111,9 +113,9 @@ function touffe(graine, tuile, n, o = {}) {
 /** Pied de vigne palissé : l'instance donne la longueur du tronçon (largeur, le long de x) et la hauteur. */
 function vigne(q, graine) {
   const f = new Forme(graine), r = f.r, t = (x, y) => { const a = .62 + .42 * y; return [a * r(.95, 1.05), a, a * .95]; };
-  if (q) { f.tige([V(-.02, -.05, 0), V(.03, .2, .01), V(0, .46, 0)], .035, .02, 5, [.62, .52, .42]);
+  if (q) { f.tige([V(-.02, -.05, 0), V(.03, .2, .01), V(0, .46, 0)], .035, .02, 4, [.62, .52, .42]);
     for (let k = 0; k < 7; k++) { const x = -.42 + .84 * (k + .5) / 7, y = .66 + r(-.12, .12), z = r(-.1, .1), a = r(-.45, .45), s = r(.19, .25); f.carte(V(x, y, z), V(Math.cos(a) * s, 0, Math.sin(a) * s), V(0, s * 1.05, r(-.05, .05)), V(z * 3, .75, k % 2 ? .6 : -.6).normalize(), F.vigne, t(x, y), .3); }
-    for (let k = 0; k < 3; k++) f.carte(V(-.33 + .33 * k, .84, r(-.05, .05)), V(.22, 0, 0), V(0, .04, .2), V(0, 1, 0), F.vigne, [1.04, 1.04, 1], .4); }
+    for (let k = 0; k < 3; k++) f.carte(V(-.33 + .33 * k, .84, r(-.05, .05)), V(.17, 0, 0), V(0, .13, .11), V(0, 1, .2), F.vigne, [1.04, 1.04, 1], .4); }
   else { for (let k = 0; k < 4; k++) f.carte(V(-.375 + .25 * k, .62, (k % 2 - .5) * .12), V(.19, 0, 0), V(0, .36, 0), V(0, .7, k % 2 ? .7 : -.7).normalize(), F.vigne, [.9, .9, .88], .1); f.carte(V(0, .86, 0), V(.5, 0, 0), V(0, 0, .16), V(0, 1, 0), F.vigne, [1, 1, .96], .1); }
   return f.geometrie();
 }
@@ -141,7 +143,7 @@ export const ESSENCES = [
   { nom: 'sapin', forme: .4, fait: q => etages(q, 20, { base: .06, etages: 15, par: 9, profil: .85, pente: .42, tuile: F.sapin, tronc: .035, bois: gris }) },
   { nom: 'pin à crochets', forme: .5, fait: q => rond(q, 21, { base: .16, lobes: 9, lobe: .5, creux: .5, tuile: F.pin, carte: .15, cartes: 150, tronc: .026, bois: gris, ombre: .4 }) },
   { nom: 'hêtre', forme: .7, fait: q => rond(q, 22, { base: .2, lobes: 9, lobe: .6, tuile: F.feuillu, carte: .13, cartes: 210, tronc: .02, bois: pale }) },
-  { nom: 'peuplier', forme: .35, fait: q => colonne(q, 23, { base: .12, cartes: 90, carte: .27, haut: .085, tuile: F.feuillu, tronc: .05, bois: pale }) },
+  { nom: 'peuplier', forme: .35, fait: q => colonne(q, 23, { base: .12, cartes: 130, carte: .15, libre: true, tuile: F.feuillu, tronc: .05, bois: pale }) },
   { nom: 'fruitier', forme: 1, fait: q => rond(q, 24, { base: .24, lobes: 6, lobe: .58, creux: .62, tuile: F.fruitier, carte: .17, cartes: 130, tronc: .034, bois: brun, ombre: .5 }) },
   { nom: 'eucalyptus', forme: .6, fait: q => rond(q, 25, { base: .32, lobes: 9, lobe: .45, creux: .75, tuile: F.longue, carte: .13, cartes: 150, tronc: .02, bois: pale, etire: 1.25, souple: .9 }) },
   { nom: 'mimosa', forme: .9, fait: q => rond(q, 26, { base: .24, lobes: 8, lobe: .55, tuile: F.longue, carte: .15, cartes: 150, tronc: .024, bois: gris, fleurs: [1.75, 1.45, .35, .4] }) },

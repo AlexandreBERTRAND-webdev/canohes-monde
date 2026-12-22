@@ -189,7 +189,7 @@ def main():
     os.makedirs(DEST, exist_ok=True)
     cases = [
         grappe(1, (0.42, 0.56, 0.21), 330, 0.23, 0.13),                                                   # 0 feuillu clair (chêne pubescent, hêtre, peuplier)
-        grappe(2, (0.33, 0.40, 0.21), 620, 0.145, 0.075, rameaux=9),                                      # 1 chêne vert, chêne liège
+        grappe(2, (0.37, 0.45, 0.24), 620, 0.145, 0.075, rameaux=9),                                      # 1 chêne vert, chêne liège
         grappe(3, (0.44, 0.57, 0.22), 170, 0.34, 0.33, "lobe", rameaux=6),                                # 2 platane
         grappe(4, (0.52, 0.57, 0.42), 560, 0.21, 0.042, "lance", rameaux=10, desordre=0.8),               # 3 olivier
         aiguilles(5, (0.40, 0.50, 0.22), 34, 0.36, 46),                                                   # 4 pin
@@ -199,7 +199,7 @@ def main():
         grappe(9, (0.44, 0.58, 0.18), 150, 0.31, 0.30, "lobe", rameaux=8, rayon=0.85),                    # 8 vigne
         grappe(10, (0.47, 0.54, 0.36), 420, 0.3, 0.045, "lance", rameaux=8, bas=0.6),                     # 9 eucalyptus, mimosa
         grappe(11, (0.42, 0.57, 0.23), 360, 0.27, 0.075, "lance", rameaux=8, fruit=((0.93, 0.55, 0.26), 0.05)),  # 10 fruitier
-        grappe(12, (0.42, 0.46, 0.27), 780, 0.11, 0.032, "lance", rameaux=14, creux=0.2),                 # 11 buisson de garrigue
+        grappe(12, (0.46, 0.50, 0.30), 780, 0.11, 0.032, "lance", rameaux=14, creux=0.2),                 # 11 buisson de garrigue
         touffe(13, [(0.56, 0.60, 0.27), (0.70, 0.64, 0.36), (0.46, 0.56, 0.22)], 150, 1.75, 0.032),       # 12 herbe haute
         touffe(14, [(0.44, 0.55, 0.27), (0.52, 0.58, 0.30)], 26, 1.85, 0.035, ((0.80, 0.73, 0.55), 0.7), 0.12),  # 13 canne de Provence
         touffe(15, [(0.78, 0.69, 0.42), (0.70, 0.60, 0.36), (0.62, 0.60, 0.32)], 130, 1.7, 0.026, ((0.82, 0.70, 0.45), 0.3)),  # 14 herbe sèche à épis

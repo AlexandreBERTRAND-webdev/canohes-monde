@@ -40,7 +40,7 @@ vec3 pied = (modelMatrix * vec4(aP.xyz, 1.)).xyz; float dOeil = distance(pied, u
 bool cache = (uFondu.x > 0. && rang >= passe(dOeil, uFondu.x, uFondu.y)) || rang < passe(dOeil, uFondu.z, uFondu.w);
 `;
 const PLACE = /* glsl */`
-vec3 transformed = vec3(position.x * aQ.y, position.y * aQ.x, position.z * (aQ.w > 0. ? aQ.w : aQ.y));
+vec3 transformed = vec3(position.x * aQ.y, position.y * aQ.x, position.z * (aQ.w > 0. ? aQ.w : aQ.y)) + coin * sqrt(aQ.x * aQ.y);
 transformed.xz = tour * transformed.xz;
 float phase = pied.x * .11 + pied.z * .07; float vent = (sin(uT * 1.1 + phase) + .5 * sin(uT * 2.7 + phase * 2.3)) * .012 * aQ.x + sin(uT * 4.3 + phase * 5. + position.x * 23. + position.y * 17.) * .012;
 transformed.x += vent * souple.x; transformed.z += vent * .6 * souple.x;
@@ -51,7 +51,7 @@ vTeinte = teinte * couleurArbre(aQ.z);
 /** Matériau de feuillage instancié, et son double pour les ombres. fondu = [début, largeur, fin, largeur]. */
 export function materiauFeuillage(atlas, fondu) {
   const uFondu = { value: new THREE.Vector4(...fondu) }, u = { ...U, uFondu };
-  const attr = '#include <common>\nattribute vec4 aP, aQ; attribute vec3 teinte; attribute vec2 souple;\n' + OUTILS;
+  const attr = '#include <common>\nattribute vec4 aP, aQ; attribute vec3 teinte, coin; attribute vec2 souple;\n' + OUTILS;
   const decoupe = !atlas.userData.opaque, m = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: decoupe ? .5 : 0, side: decoupe ? THREE.DoubleSide : THREE.FrontSide }); m.userData.partage = true; m.userData.uFondu = uFondu; m.customProgramCacheKey = () => 'feuillage' + decoupe;
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', attr)
@@ -73,7 +73,7 @@ export function photographie(J, atlas, modeles, cote = 128) {
   const g = new THREE.WebGLRenderTarget(COL * grand, lig * grand, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }), p = new THREE.WebGLRenderTarget(COL * cote, lig * cote, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .01, 20), taille = new THREE.Vector2(1, 1);
   const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: atlas }, taille: { value: taille } },
-    vertexShader: 'attribute vec3 teinte; varying vec2 vUv; varying vec3 vT; uniform vec2 taille; void main() { vUv = uv; vT = teinte; gl_Position = projectionMatrix * viewMatrix * vec4(position * vec3(taille.y, taille.x, taille.y), 1.); }',
+    vertexShader: 'attribute vec3 teinte, coin; varying vec2 vUv; varying vec3 vT; uniform vec2 taille; void main() { vUv = uv; vT = teinte; gl_Position = projectionMatrix * viewMatrix * vec4(position * vec3(taille.y, taille.x, taille.y) + coin * sqrt(taille.x * taille.y), 1.); }',
     fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying vec3 vT; void main() { vec4 c = texture2D(map, vUv); if (c.a < .5) discard; gl_FragColor = vec4(pow(clamp(c.rgb * vT, 0., 1.), vec3(1. / 2.2)), 1.); }' });
   const m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.frustumCulled = false; scene.add(m);
   const av = { rt: r.getRenderTarget(), ac: r.autoClear, coul: r.getClearColor(new THREE.Color()), al: r.getClearAlpha(), tm: r.toneMapping }; r.autoClear = false; r.toneMapping = THREE.NoToneMapping; r.setClearColor(0x000000, 0);

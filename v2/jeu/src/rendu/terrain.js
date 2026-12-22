@@ -20,10 +20,10 @@ const NATURES = [
   [GRAVIER, 4, 0.25, 0.8, '#b5ac9b'],   // 9 cour, gravier, dallage
   [BITUME, 4, 0.2, 0.6, '#77777a'],     // 10 bitume
   [ALPAGE, 8, 0.6, 1.1, '#8f9160'],     // 11 pelouse alpine
-  [HERBE, 2.5, 0.4, 1.0, '#7d9449'],    // 12 prairie
+  [HERBE, 4, 0.4, 0.9, '#7d9449'],      // 12 prairie
   [GALETS, 2, 0.15, 1.3, '#a39c8c'],    // 13 fond d'eau
-  [HERBE, 2, 0.12, 0.7, '#6f9a45'],     // 14 terrain de sport
-  [HERBE, 2.5, 0.22, 0.9, '#7c9550'],   // 15 jardin
+  [HERBE, 4, 0.12, 0.6, '#6f9a45'],     // 14 terrain de sport
+  [HERBE, 4, 0.22, 0.8, '#7c9550'],     // 15 jardin
   [TERRE, 4, 0.2, 0.5, '#b8794f'],      // 16 terre battue
   [GALETS, 1, 0.1, 1.2, '#8d867c'],     // 17 ballast
 ];
@@ -60,7 +60,7 @@ vec3 corrige(vec3 c) {
   float l = dot(c, vec3(.3, .59, .11));
   c = c * (1. + .9 * exp(-l * 14.)) + vec3(.012, .013, .006);
   l = dot(c, vec3(.3, .59, .11));
-  c = mix(vec3(l), c, 1.22);
+  c = mix(vec3(l), c, 1.3);
   c.b = min(c.b, max(c.g * .96, c.r * .9));
   c.r = min(c.r, c.g * 1.16);
   return clamp(c * vec3(1.04, 1.03, .96), .004, .9);
@@ -124,6 +124,7 @@ const COULEUR_DETAIL = /* glsl */`
   vec3 c = corrige(texture2D(tPhoto, uvb).rgb);
   // photo de loin : un peu de grain pour ne pas voir ses pixels à mi-distance
   c *= mix(1., texture(tSols, vec3(vLoc.xy / 10., 9.)).g * 4. * .27 + .73, .8 * (1. - smoothstep(uLim.y, uLim.y * 3., d)));
+  if (d < 2200. && nature(ivec2(vLoc.x / 2., (2000. - vLoc.y) / 2.)) == 3) rangs(c, 3, vLoc.xy, vLoc.xy, dxp.xy, dyp.xy, d);   // les vignes gardent leur vert de loin
   if (proche > .004) {
     vec3 floue = corrige(textureLod(tPhoto, uvb, mix(4.6, 2.2, smoothstep(60., uLim.x, d))).rgb);
     vec3 s = solProche(vLoc.xy, d, floue, dxp, dyp);
