@@ -1,4 +1,5 @@
-// Domaine Interface enfant : affichage en jeu. Mini-carte et cadran en haut, gros boutons ronds, plaque de rue, panneau de commune, annonces.
+// Domaine Interface enfant : affichage en jeu. Mini-carte et cadran en haut, les quatre gros boutons de l'enfant (conduire tout seul, choisir
+// un lieu, avion ou voiture, pause), plaque de rue, panneau de commune, annonces. La vue, la maison et le reste sont dans la pause.
 // Tout tient dans #interface (transparent aux touchers sauf les boutons) ; le bas de l'écran reste aux commandes de conduite (#commandes).
 import { el, ecris, classe, distance, nomPropre } from './dom.js';
 import { dessin } from './dessins.js';
@@ -8,6 +9,7 @@ import { fiche, ouvreDestinations } from './destinations.js';
 import { ouvrePause } from './reglages.js';
 import { ouvreCarte } from './carte.js';
 import { ouverte } from './fenetres.js';
+import { majCameraRapide } from '../conduite/camera_rapide.js';
 
 let J,
   H = {},
@@ -65,27 +67,19 @@ function construit() {
     (H.ville = el('span', { id: 'ville' })),
     (H.passage = el('span', { id: 'passage', hidden: true })),
   );
-  const choixAuto = el(
-    'div',
-    { class: 'groupe duo', role: 'group', 'aria-label': 'Conduite automatique' },
-    (H.auto = rond('b-auto', 'tortue', 'Automatique', () => pilote(false), 'auto')),
-    (H.vite = rond('b-vite', 'lievre', 'Accéléré', () => pilote(true), 'vite')),
-  );
   const boutons = el(
     'nav',
     { id: 'boutons', 'aria-label': 'Choix du jeu' },
     el(
       'div',
       { class: 'groupe g1' },
-      choixAuto,
+      (H.auto = rond('b-auto', 'tortue', 'Automatique', () => pilote(!!(J.auto.actif && J.auto.rapide)), 'auto')),
       rond('b-ou', 'ou', 'Où aller ?', () => ouvreDestinations(J), 'ou'),
     ),
     el(
       'div',
       { class: 'groupe g2' },
-      (H.mode = rond('b-mode', 'avion', 'Avion', changeMode)),
-      rond('b-vue', 'vue', 'Vue', () => J.vueSuivante?.()),
-      rond('b-maison', 'maison', 'Maison', () => fiche(J, maison())),
+      (H.mode = rond('b-mode', 'avion', 'Avion', changeMode, 'mode')),
       rond('b-pause', 'pause', 'Pause', () => ouvrePause(J), 'pause'),
     ),
   );
@@ -115,25 +109,19 @@ function construit() {
 }
 
 function credit() {
-  // sur tablette, pas de lien : un doigt d'enfant ne doit pas quitter le jeu
+  // une ligne discrète ; le détail des sources est dans la pause. Sur tablette, pas de lien : un doigt d'enfant ne doit pas quitter le jeu
   const lien = (href, t) => (J.qualite.tactile ? t : el('a', { href, target: '_blank', rel: 'noopener' }, t));
   return el(
     'footer',
     { id: 'credit' },
-    el('span', { class: 'sources' }, 'Données : IGN (BD TOPO, LiDAR HD, BD ORTHO), RPG, cadastre, Copernicus, Sentinel-2 cloudless par EOX, © contributeurs OpenStreetMap'),
     el(
       'span',
-      {},
-      'Jumeau numérique de la France, projet personnel non officiel créé par Alexandre BERTRAND',
-      el(
-        'span',
-        { class: 'contact' },
-        ' · ',
-        lien('mailto:alexandre@bertrand.al', 'alexandre@bertrand.al'),
-        ' · ',
-        lien('https://bertrand.al/exandre/', 'bertrand.al/exandre'),
-      ),
+      { class: 'auteur' },
+      'Jumeau numérique de la France, projet personnel non officiel créé par ',
+      lien('https://bertrand.al/exandre/', 'Alexandre BERTRAND'),
+      el('span', { class: 'contact' }, ' · ', lien('mailto:alexandre@bertrand.al', 'alexandre@bertrand.al')),
     ),
+    el('span', { class: 'sources' }, 'Données : IGN, RPG, cadastre, Copernicus, Sentinel-2 cloudless par EOX, © contributeurs OpenStreetMap'),
   );
 }
 
@@ -158,11 +146,19 @@ function etatPilote() {
     html: dessin('croix'),
     on: { click: () => J.auto.arrete?.() },
   });
+  // un seul bouton pour l'allure : il montre toujours l'animal vers lequel on peut changer
+  H.vite = el(
+    'button',
+    { id: 'b-vite', class: 'allure', on: { click: () => pilote(!(J.auto.actif && J.auto.rapide)) } },
+    (H.viteIcone = el('span', { class: 'allure-icone' })),
+    (H.viteMot = el('span', {})),
+  );
   return el(
     'div',
     { id: 'pilote', hidden: true },
     (H.piloteIcone = el('span', { class: 'animal' })),
     el('span', { class: 'texte' }, (H.piloteNom = el('b')), (H.piloteReste = el('small'))),
+    H.vite,
     croix,
   );
 }
@@ -170,15 +166,16 @@ function majPilote() {
   const A = J.auto,
     actif = !!A.actif;
   if (H.pilote.hidden === actif) H.pilote.hidden = !actif;
-  classe(H.auto, 'actif', actif && !A.rapide);
-  classe(H.vite, 'actif', actif && !!A.rapide);
-  H.auto.setAttribute('aria-pressed', actif && !A.rapide);
-  H.vite.setAttribute('aria-pressed', actif && !!A.rapide);
+  classe(H.auto, 'actif', actif);
+  H.auto.setAttribute('aria-pressed', actif);
   if (!actif) return;
   const animal = A.rapide ? 'lievre' : 'tortue';
   if (H.pilote.dataset.a !== animal) {
     H.pilote.dataset.a = animal;
     H.piloteIcone.innerHTML = dessin(animal);
+    H.viteIcone.innerHTML = dessin(A.rapide ? 'tortue' : 'lievre');
+    ecris(H.viteMot, A.rapide ? 'Doucement' : 'Plus vite');
+    H.vite.setAttribute('aria-label', A.rapide ? 'Rouler doucement' : 'Rouler plus vite');
   }
   ecris(H.piloteNom, nomDe(A.destination) || 'Promenade');
   ecris(H.piloteReste, etatDuTrajet());
@@ -267,32 +264,36 @@ function majCadran() {
 
 // ── rue, commune, lieu au passage ──
 const CARTOUCHE = n => (/^A/.test(n) ? 'autoroute' : /^N/.test(n) ? 'nationale' : /^D/.test(n) ? 'departementale' : 'autre');
-// Les blocs donnent la vitesse moyenne de la BD TOPO (5, 25, 45…) : on montre le panneau qui existe juste au-dessus, et rien dans une ruelle.
-const LIMITES = [20, 30, 50, 70, 80, 90, 110, 130];
+/** Ce qui est écrit sur la plaque : numéro et nom connus, sinon le genre de route quand il est sûr, sinon rien (la commune reste affichée). */
+function textesRue() {
+  const S = J.joueur;
+  if (S.mode === 'avion') return { nom: S.auSol ? 'Sur la piste' : 'En vol' };
+  const q = J.reseau?.rueEn?.(S.x, S.y, S.cap, S.z);
+  if (q) return { ...q, nom: q.peage ? 'Péage' : nomDeRue(q), num: q.peage || q.nat === 3 ? '' : q.num };
+  const r = J.monde.routeEn(S.x, S.y, S.z, 6)?.r; // voie de service ou parking, absente du réseau : seuls les blocs la connaissent
+  return r ? { nom: nomPropre(r.nom), num: r.num || '', nat: r.n } : { nom: 'Hors de la route' };
+}
+const GENRES = { 2: 'Autoroute', 3: 'Bretelle', 4: 'Rond-point', 5: 'Chemin' };
+function nomDeRue(q) {
+  const nom = nomPropre(q.nom);
+  if (q.nat === 3) return q.vers ? 'Bretelle vers ' + q.vers : 'Bretelle';
+  if (q.nat === 2 && !/^A/.test(q.num)) return nom; // route nationale à deux fois deux voies : son numéro suffit
+  return nom || (q.nat === 4 || q.nat === 5 || q.nat === 2 ? GENRES[q.nat] : '');
+}
 function majRue() {
-  const S = J.joueur,
-    q = S.mode === 'voiture' ? J.monde.routeEn(S.x, S.y, S.z, 6) : null,
-    r = q && q.r;
-  H.v = (J.auto.actif && S.mode === 'voiture' && J.auto.limite) || (r && r.v > 0 && r.n < 5 ? r.v : 0); // le pilote connaît la route qu'il suit
-  H.v = H.v < 15 ? 0 : LIMITES.find(l => l >= H.v) || 0;
+  const q = textesRue();
+  // le panneau d'OpenStreetMap, sinon la règle du code de la route : c'est le réseau qui l'a calculée (v2/departement/reseau.py)
+  H.v = J.joueur.mode === 'avion' ? 0 : (J.auto.actif && J.auto.limite) || q.lim || 0;
   if (H.limite.hidden === !!H.v) H.limite.hidden = !H.v;
   if (H.v) ecris(H.limite, String(H.v));
-  const num = ((r && r.num) || '').replace(/^([A-Z]+)\s*/, '$1 ');
+  const num = (q.num || '').replace(/^([A-Z]+)\s*/, '$1 ');
   if (H.num.hidden === !!num) H.num.hidden = !num;
   if (num) {
     ecris(H.num, num);
     H.num.className = CARTOUCHE(num);
   }
-  ecris(
-    H.rue,
-    r
-      ? nomPropre(r.nom) || (num ? '' : r.n === 4 ? 'Rond-point' : r.n === 5 ? 'Chemin' : 'Petite route')
-      : S.mode === 'avion'
-        ? S.auSol
-          ? 'Sur la piste'
-          : 'En vol'
-        : 'Hors de la route',
-  );
+  if (H.rue.hidden === !!q.nom) H.rue.hidden = !q.nom;
+  ecris(H.rue, q.nom || '');
 }
 function majCommune() {
   const S = J.joueur,
@@ -394,17 +395,15 @@ export function silence() {
   if (enVue) retire();
 }
 
-// ── clavier : chiffres dans l'ordre des boutons, M pour la carte, P ou Échap pour la pause ──
+// ── clavier : chiffres dans l'ordre des boutons, puis l'allure, la vue et la maison ; M pour la carte, P ou Échap pour la pause ──
 function touche(e) {
   if (!J.ui.enJeu || ouverte() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const b = {
     Digit1: 'b-auto',
-    Digit2: 'b-vite',
-    Digit3: 'b-ou',
-    Digit4: 'b-mode',
-    Digit5: 'b-vue',
-    Digit6: 'b-maison',
-    Digit7: 'b-pause',
+    Digit2: 'b-ou',
+    Digit3: 'b-mode',
+    Digit4: 'b-pause',
+    Digit5: 'b-vite',
     KeyP: 'b-pause',
     Escape: 'b-pause',
     KeyM: 'mini',
@@ -412,7 +411,8 @@ function touche(e) {
   if (b) {
     e.preventDefault();
     document.getElementById(b).click();
-  }
+  } else if (e.code === 'Digit6') J.vueSuivante?.();
+  else if (e.code === 'Digit7') fiche(J, maison());
 }
 
 export function init(jeu) {
@@ -444,6 +444,7 @@ export function commence() {
 }
 
 export function maj(jeu, dt, t) {
+  majCameraRapide(J, dt); // ici parce que l'affichage passe après la caméra du véhicule
   if (!J.ui.enJeu || t < prochain) return;
   prochain = t + (J.qualite.tactile ? 120 : 80);
   majCadran();

@@ -5,7 +5,7 @@ import { construitFil, raccorde, lit, projetteFil, capMoyen, DS } from './fil.js
 import { creePromenade } from './promenade.js';
 
 const NORMAL = { acc: 2.2, frein: 3.2, secousse: 6, anticipe: 0.35 },
-  RAPIDE = { acc: 15, frein: 18, secousse: 40, anticipe: 0.3 };
+  RAPIDE = { acc: 21, frein: 21, secousse: 48, anticipe: 0.3 };
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v),
   tour = a => {
     a %= 2 * Math.PI;
@@ -40,7 +40,7 @@ export function creePiloteVoiture(J) {
   const reglages = () => ({
     rapide: true,
     facteur: J.auto.facteur || 6,
-    vmaxRapide: J.qualite && J.qualite.tactile ? 100 : 130,
+    vmaxRapide: J.qualite && J.qualite.tactile ? 115 : 140, // en m/s ; au-delà, le monde n'arrive plus à temps
     wmax: J.auto.rotation,
   });
 
@@ -349,7 +349,7 @@ export function creePiloteVoiture(J) {
     const F = P.fil,
       d = borne(P.v * 1.1, 6, 140),
       r = lit(F, P.s + d, {});
-    return { x: r.x, y: r.y, cap: capMoyen(F, P.s - d * 0.1, P.s + d) };
+    return { x: r.x, y: r.y, cap: capMoyen(F, P.s - d * 0.1, P.s + d), rapide: P.mixte };
   }
 
   const restant = () => (P.fil ? Math.max(0, P.fil.longueur - P.s) : 0);

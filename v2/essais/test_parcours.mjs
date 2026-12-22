@@ -154,7 +154,8 @@ await etape('tout de suite', async () => {
 
 // 5. ma maison, retenue sur l'appareil
 await etape('maison', async () => {
-  await p.click('#b-maison', { force: true });
+  await p.click('#b-pause', { force: true });
+  await p.locator('#f-pause .gros', { hasText: 'Maison' }).first().click();
   await p.locator('#f-fiche .simple', { hasText: 'maison ici' }).click();
   await p.waitForTimeout(500);
   await image(p, 'parcours-maison');
@@ -199,6 +200,29 @@ for (const [parametre, mode, auto, rapide] of [
     await image(q, 'adresse-' + parametre.split('=')[0]);
     await c.close();
   });
+
+// 8. version sans compte : ni bouton ni texte de compte, dans aucun écran de la pause
+await etape('sans compte', async () => {
+  const c = await contexte(),
+    q = await ouvre(c, 'sanscompte=1');
+  const mots = async ou => {
+    const t = await q.evaluate(() => document.body.innerText);
+    verifie(`sans compte, ${ou} : aucun mot de compte`, !/\bcomptes?\b|e-mail|pseudo|connecte|mes stats/i.test(t.replace(/bertrand\.al\S*/g, '')));
+  };
+  await mots('en jeu');
+  await q.click('#b-pause', { force: true });
+  await q.waitForSelector('#f-pause');
+  await image(q, 'sanscompte-pause');
+  await mots('pause');
+  for (const [mot, id] of [['Réglages', 'reglages'], ['trésors', 'tresors'], ['Comment jouer', 'aide']]) { // prettier-ignore
+    await q.locator('#f-pause .gros', { hasText: mot }).first().click();
+    await q.waitForSelector('#f-' + id);
+    await mots(mot);
+    await q.keyboard.press('Escape');
+    await q.waitForFunction(i => !document.getElementById('f-' + i), id, { timeout: 20000 });
+  }
+  await c.close();
+});
 await nav.close();
 console.log(echecs ? echecs + ' échec(s)' : 'Tout est bon.');
 process.exitCode = echecs ? 1 : 0;

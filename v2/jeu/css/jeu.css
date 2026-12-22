@@ -43,10 +43,12 @@
   --hh: max(10px, env(safe-area-inset-top));
   --hb: max(6px, env(safe-area-inset-bottom));
   --mini: 148px;
-  --btn: 70px;
+  --btn: 84px;
   --cadran: 130px;
-  --ecart: 14px;
-  --mot: 13px;
+  --ecart: 20px;
+  --mot: 15px;
+  /* Contraste sur ciel clair comme sur la nuit : un liseré blanc, un trait encre, une ombre courte */
+  --lisere: 0 0 0 3px #fff, 0 0 0 5.5px var(--trait), 0 9px 18px rgba(14, 24, 50, 0.34);
   color-scheme: light;
 }
 * {
@@ -232,10 +234,12 @@ svg {
   width: 34px;
   height: 34px;
 }
-.rond:active,
-.bouton:active .disque {
+.rond:active {
   transform: translateY(3px);
   box-shadow: 0 1px 0 rgba(29, 43, 79, 0.3);
+}
+.bouton:active .disque {
+  transform: scale(0.93);
 }
 .rond.choisi {
   background: var(--or);
@@ -289,11 +293,8 @@ body:not(.en-jeu) #commandes {
   width: var(--mini);
   height: var(--mini);
   border-radius: 50%;
-  border: 4px solid var(--papier);
   background: #dbe5b4;
-  box-shadow:
-    0 0 0 3px var(--trait),
-    0 6px 14px rgba(20, 30, 55, 0.35);
+  box-shadow: var(--lisere);
 }
 #mini canvas {
   width: 100%;
@@ -321,16 +322,16 @@ body:not(.en-jeu) #commandes {
 #plaque {
   position: absolute;
   left: var(--hg);
-  top: calc(var(--hh) + var(--mini) + 12px);
+  top: calc(var(--hh) + var(--mini) + 16px);
   max-width: min(270px, 34vw);
-  padding: 5px 12px 6px;
-  border-radius: 9px;
-  background: #1d4f9f;
+  padding: 6px 13px 7px;
+  border-radius: 10px;
+  background: linear-gradient(#2560b8, #1a478f);
   color: #fff;
   border: 2px solid #fff;
   box-shadow:
-    0 0 0 2px #1d4f9f,
-    0 4px 10px rgba(20, 30, 55, 0.3);
+    0 0 0 2.5px #173c7a,
+    0 6px 14px rgba(14, 24, 50, 0.32);
   line-height: 1.15;
 }
 #rue {
@@ -389,7 +390,7 @@ body:not(.en-jeu) #commandes {
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  gap: calc(var(--ecart) * 1.6);
+  gap: var(--ecart);
 }
 .groupe {
   display: flex;
@@ -401,28 +402,28 @@ body:not(.en-jeu) #commandes {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 9px;
+  padding-top: 5px;
 }
 .disque {
+  --fond: var(--papier);
   width: var(--btn);
   height: var(--btn);
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--papier);
-  border: 3px solid var(--trait);
-  box-shadow:
-    0 4px 0 rgba(29, 43, 79, 0.35),
-    0 6px 12px rgba(20, 30, 55, 0.22);
+  background: radial-gradient(circle at 36% 26%, #fff 0 6%, transparent 46%), var(--fond);
+  box-shadow: var(--lisere);
+  transition: transform 0.12s ease-out;
 }
 .disque svg {
-  width: 66%;
-  height: 66%;
+  width: 70%;
+  height: 70%;
 }
 .mot {
-  padding: 1px 7px 0;
-  border-radius: 10px;
-  background: rgba(29, 43, 79, 0.86);
+  padding: 1px 10px 0;
+  border-radius: 12px;
+  background: rgba(22, 33, 64, 0.9);
   color: #fff;
   font-size: var(--mot);
   font-weight: 700;
@@ -438,20 +439,18 @@ body:not(.en-jeu) #commandes {
   outline-offset: 3px;
 }
 .auto .disque {
-  background: var(--menthe);
-}
-.vite .disque {
-  background: var(--peche);
+  --fond: #b9e59b;
 }
 .ou .disque {
-  background: var(--or-clair);
+  --fond: #ffd65c;
 }
-#b-mode .disque {
-  background: var(--ciel);
+.mode .disque {
+  --fond: #a5dcf5;
 }
 .bouton.actif .disque {
-  background: var(--or);
-  outline: 4px solid #fff;
+  --fond: var(--or);
+  outline: 5px solid var(--sang);
+  outline-offset: 5px;
 }
 .bouton.actif .mot {
   background: var(--sang);
@@ -523,11 +522,11 @@ body:not(.en-jeu) #commandes {
 
 #fil {
   position: absolute;
-  top: calc(var(--hh) + var(--btn) + 34px);
+  top: calc(var(--hh) + var(--btn) + 48px);
   left: 0;
   right: 0;
   margin: 0 auto; /* pas de « transform » ici : sur téléphone, #pilote se place par rapport à l'écran */
-  width: min(520px, 100% - 24px);
+  width: min(560px, 100% - 24px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -538,11 +537,10 @@ body:not(.en-jeu) #commandes {
   align-items: center;
   gap: 10px;
   max-width: 100%;
-  padding: 4px 4px 4px 10px;
-  border-radius: 36px;
+  padding: 5px 5px 5px 14px;
+  border-radius: 38px;
   background: var(--papier);
-  border: 3px solid var(--trait);
-  box-shadow: 0 5px 12px rgba(20, 30, 55, 0.28);
+  box-shadow: var(--lisere);
 }
 .animal {
   flex: none;
@@ -570,6 +568,27 @@ body:not(.en-jeu) #commandes {
   font-size: 14px;
   color: var(--gris);
   font-weight: 700;
+}
+.allure {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 56px;
+  padding: 0 16px 0 9px;
+  border-radius: 28px;
+  background: var(--or);
+  border: 3px solid var(--trait);
+  font-size: 17px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.allure-icone svg {
+  width: 40px;
+  height: 40px;
+}
+#pilote[data-a='lievre'] .allure {
+  background: var(--menthe);
 }
 .stop {
   width: 56px;
@@ -701,21 +720,25 @@ body:not(.en-jeu) #commandes {
   width: 40px;
   height: 40px;
 }
+/* une ligne discrète tout en bas, lisible sur la route comme sur l'herbe claire */
 #credit {
   position: absolute;
-  left: var(--hg);
-  bottom: var(--hb);
-  max-width: min(760px, 100% - 24px);
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
-  flex-direction: column;
-  font-size: 11.5px;
-  font-weight: 600;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  padding: 8px var(--hd) var(--hb) var(--hg);
+  background: linear-gradient(transparent, rgba(12, 20, 42, 0.42));
+  font-size: 10.5px;
+  font-weight: 500;
   line-height: 1.3;
-  color: #fff;
-  text-shadow:
-    0 0 3px #101a33,
-    0 1px 3px #101a33,
-    0 0 6px rgba(16, 26, 51, 0.7);
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 0 3px rgba(12, 20, 42, 0.9);
+}
+#credit a {
+  text-decoration: none;
 }
 
 /* ── fenêtres ── */
@@ -836,6 +859,13 @@ body:not(.en-jeu) #commandes {
 }
 .gros.or {
   background: var(--or-clair);
+}
+.gros.avion {
+  background: var(--ciel);
+}
+.trois.loin + .simple {
+  min-height: 56px;
+  margin-top: -6px;
 }
 
 .onglets {
@@ -1083,10 +1113,6 @@ body:not(.en-jeu) #commandes {
   grid-template-columns: repeat(6, 1fr);
   gap: 10px;
   padding: 16px 0 14px;
-}
-/* Maison et Vue sont déjà des boutons du jeu, sauf sur les tout petits écrans */
-.deja {
-  display: none;
 }
 .vehicule {
   min-width: 0;
@@ -1667,30 +1693,30 @@ body:not(.en-jeu) #commandes {
 /* ── tailles d'écran ── */
 @media (min-width: 1300px) and (min-height: 760px) {
   :root {
-    --mini: 172px;
-    --btn: 74px;
-    --cadran: 150px;
-    --ecart: 14px;
-    --mot: 14.5px;
+    --mini: 176px;
+    --btn: 92px;
+    --cadran: 152px;
+    --ecart: 26px;
+    --mot: 16px;
   }
 }
 @media (max-width: 1000px) and (orientation: landscape) {
   :root {
-    --mini: 108px;
-    --btn: 58px;
-    --cadran: 104px;
-    --ecart: 9px;
-    --mot: 11.5px;
+    --mini: 112px;
+    --btn: 68px;
+    --cadran: 106px;
+    --ecart: 16px;
+    --mot: 13px;
   }
 }
 /* téléphone couché */
 @media (orientation: landscape) and (max-height: 520px) {
   :root {
     --mini: 90px;
-    --btn: 56px;
+    --btn: 60px;
     --cadran: 90px;
-    --ecart: 7px;
-    --mot: 11px;
+    --ecart: 14px;
+    --mot: 12px;
     --hh: max(6px, env(safe-area-inset-top));
   }
   #plaque {
@@ -1706,7 +1732,7 @@ body:not(.en-jeu) #commandes {
     font-size: 12.5px;
   }
   #fil {
-    top: calc(var(--hh) + var(--btn) + 26px);
+    top: calc(var(--hh) + var(--btn) + 40px);
     width: min(420px, 100% - 24px);
     gap: 5px;
   }
@@ -1735,9 +1761,12 @@ body:not(.en-jeu) #commandes {
   #pilote b {
     font-size: 16px;
   }
-  .animal {
-    width: 34px;
-    height: 34px;
+  .animal,
+  .allure span:last-child {
+    display: none;
+  }
+  .allure {
+    padding: 0 6px;
   }
   #altitude {
     font-size: 15px;
@@ -1745,14 +1774,16 @@ body:not(.en-jeu) #commandes {
     right: calc(100% + 8px);
   }
   #b-auto {
-    width: 78px; /* le mot « Automatique » dépasse du rond */
+    width: 88px; /* le mot « Automatique » dépasse du rond */
   }
   .sources {
     display: none;
   }
   #credit {
-    font-size: 10px;
-    max-width: calc(50vw - 178px);
+    font-size: 9.5px;
+    right: auto;
+    background: none;
+    max-width: calc(50vw - 190px);
   }
   .contact {
     display: none;
@@ -1916,9 +1947,10 @@ body:not(.en-jeu) #commandes {
 @media (orientation: portrait) {
   :root {
     --mini: 132px;
-    --btn: 68px;
+    --btn: 84px;
     --cadran: 126px;
-    --mot: 12.5px;
+    --ecart: 16px;
+    --mot: 14.5px;
   }
   #boutons {
     left: var(--hg);
@@ -1962,7 +1994,7 @@ body:not(.en-jeu) #commandes {
   }
   #fil {
     top: calc(var(--hh) + var(--mini) + 20px);
-    width: calc(100% - 2 * (var(--btn) + var(--hg) + 22px));
+    width: calc(100% - 2 * (var(--btn) + var(--hg) + 30px));
   }
   .choix-depart {
     grid-template-columns: 1fr 1fr;
@@ -1987,9 +2019,10 @@ body:not(.en-jeu) #commandes {
 @media (orientation: portrait) and (max-width: 520px) {
   :root {
     --mini: 96px;
-    --btn: 56px;
+    --btn: 60px;
     --cadran: 96px;
-    --mot: 11px;
+    --ecart: 10px;
+    --mot: 12px;
     --hg: max(8px, env(safe-area-inset-left));
     --hd: max(8px, env(safe-area-inset-right));
   }
@@ -1998,7 +2031,7 @@ body:not(.en-jeu) #commandes {
     padding: 3px 8px 4px;
   }
   .g1 .bouton {
-    width: 74px;
+    width: 82px;
   }
   #rue {
     font-size: 15px;
@@ -2038,6 +2071,14 @@ body:not(.en-jeu) #commandes {
     font-size: 12.5px;
   }
   .animal {
+    display: none;
+  }
+  .allure {
+    padding: 0 10px 0 6px;
+    font-size: 14px;
+    gap: 3px;
+  }
+  .allure-icone svg {
     width: 34px;
     height: 34px;
   }
@@ -2223,7 +2264,7 @@ body:not(.en-jeu) #commandes {
     height: 56px;
   }
 }
-/* petit téléphone debout : une seule rangée, Vue et Maison restent dans la pause */
+/* petit téléphone debout : une seule rangée */
 @media (orientation: portrait) and (max-height: 760px) and (max-width: 520px) {
   #boutons {
     justify-content: center;
@@ -2232,18 +2273,11 @@ body:not(.en-jeu) #commandes {
   .groupe {
     flex-direction: row;
   }
-  #b-vue,
-  #b-maison {
-    display: none;
-  }
   .g1 .bouton {
     width: var(--btn);
   }
   #b-auto {
-    width: 76px;
-  }
-  .deja {
-    display: flex;
+    width: 84px;
   }
   .carte-image svg {
     aspect-ratio: 200 / 96;

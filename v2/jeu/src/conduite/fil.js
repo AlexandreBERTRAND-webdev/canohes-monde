@@ -385,15 +385,19 @@ function vitesses(R, F, o) {
   if (!o.rapide) return;
   F.vr = accelere(R, F, o, va, limite);
 }
-// Vitesse accélérée : 3 à 6 fois la normale, sans mal au coeur. Ce qui gêne, c'est la rotation de l'image : on borne la rotation de la caméra
-// (cap moyen sur une seconde de route, ce que voit la caméra lissée) et celle de la voiture. On ralentit dans les villages pour les voir.
+// Vitesse accélérée : 4 à 6 fois la normale, sans mal au coeur. Ce qui gêne, c'est la rotation de l'image : on borne celle de la caméra haute
+// (camera_rapide.js), qui regarde le cap moyen sur deux secondes de route. Les lacets de montagne s'y compensent, la voiture tourne sous elle.
 // L'accélération latérale est bornée aussi : sinon la voiture passerait une épingle de 40 m de rayon à 250 km/h, l'arrière en travers.
-const A_LAT_RAPIDE = 22; // trois fois la vitesse confortable dans un même virage
+const A_LAT_RAPIDE = 48, // quatre fois la vitesse confortable dans un même virage
+  VILLAGE = 4.2, // facteur en ville : assez vite pour ne pas s'ennuyer, assez lent pour voir les rues
+  ROND = 2.2;
+const REGARD_AR = 0.4, // ce que voit la caméra rapide, en secondes de route derrière et devant la voiture
+  REGARD_AV = 1.1;
 function accelere(R, F, o, va, limite) {
   const N = F.n,
     f = o.facteur || 6,
-    camera = o.wmax || 0.7,
-    caisse = 1.1,
+    camera = o.wmax || 0.65,
+    caisse = 1.7,
     r = new Float32Array(N),
     village = new Float32Array(N),
     T = F.u;
@@ -405,21 +409,20 @@ function accelere(R, F, o, va, limite) {
     pli = F.k.map((_, i) => Math.abs(T[Math.min(N - 1, i + 1)] - T[Math.max(0, i - 1)]) / (2 * DS)), // courbure relevée sur le cap même
     k3 = adoucit(pli, 5);
   for (let i = 0; i < N; i++) {
-    const fm = R.nat[F.arcs[F.rang[i]] >> 1] === 4 ? 1.7 : f + (Math.min(f, 3) - f) * Math.min(1, ville[i] * 1.6),
+    const fm = R.nat[F.arcs[F.rang[i]] >> 1] === 4 ? ROND : f + (Math.min(f, VILLAGE) - f) * Math.min(1, ville[i] * 1.6),
       courbe = Math.max(1e-5, k3[i], pli[i] * 0.9),
       haut = Math.min(va[F.rang[i]] * fm, o.vmaxRapide || 130, caisse / courbe, Math.sqrt(A_LAT_RAPIDE / courbe));
     let v = haut;
     for (let q = 0; q < 4; q++) {
-      const w = Math.max(2, Math.min(60, Math.round((v * 0.55) / DS))),
-        a = Math.max(0, i - w),
-        b = Math.min(N - 1, i + w),
+      const a = Math.max(0, i - Math.max(2, Math.round((v * REGARD_AR) / DS))),
+        b = Math.min(N - 1, i + Math.max(2, Math.round((v * REGARD_AV) / DS))),
         k = Math.abs(T[b] - T[a]) / ((b - a) * DS);
       v = (v + Math.min(haut, camera / Math.max(1e-5, k))) / 2;
     }
     r[i] = Math.max(v, Math.min(limite[i], 5));
   }
   if (o.gare !== false) r[N - 1] = 0;
-  return profil(r, r.slice(), v => 14 / (1 + v / 110), 12, 0.7);
+  return profil(r, r.slice(), v => 20 / (1 + v / 130), 15, 0.8);
 }
 // Passes avant et arrière (accélération et freinage bornés), puis adoucissement sur `tau` secondes
 function profil(v, limite, acc, dec, tau) {

@@ -271,8 +271,7 @@ const ECRANS = {
       await clique(p, '.lieu');
     },
   },
-  // sur les tout petits écrans, le bouton Maison est rangé dans la pause
-  maison: { va: async p => ((await p.locator('#b-maison').isVisible()) ? clique(p, '#b-maison') : dansPause(p, 'Maison')) },
+  maison: { va: async p => dansPause(p, 'Maison') },
   carte: {
     va: async p => {
       await clique(p, '#mini');

@@ -23,6 +23,48 @@ function enAuto(J, d, rapide) {
   J.ui.pilote(rapide, cible(d));
 }
 
+// ── les longs trajets : la voiture très vite, ou l'avion ──
+const LOIN = 25000, // au-delà, on propose l'avion à côté de la voiture
+  DETOUR = 1.32, // la route est plus longue que le vol d'oiseau
+  VITE = 72, // vitesse moyenne mesurée au banc, en m/s : voiture accélérée, avion accéléré
+  VOL = 205;
+const minutes = s => (s < 90 ? 'une minute environ' : `${Math.round(s / 60)} minutes environ`);
+function enAvion(J, d) {
+  fermeTout(J);
+  J.ui.commenceSiBesoin?.();
+  if (J.auto.actif) J.auto.arrete?.({ net: true });
+  if (J.joueur.mode !== 'avion') J.changeMode?.('avion');
+  J.ui.pilote(true, cible(d));
+}
+/** Trois façons d'y aller. Tout près : doucement, vite, ou tout de suite. Loin : en voiture (vite), en avion, ou tout de suite. */
+function facons(J, d) {
+  const m = Math.hypot(d.x - J.joueur.x, d.y - J.joueur.y),
+    surLeChamp = gros('etoile', 'Y être', () => surPlace(J, d), { sous: 'tout de suite', classe: 'or' });
+  if (m < LOIN || J.joueur.mode === 'avion')
+    return el(
+      'div',
+      { class: 'trois' },
+      gros('tortue', 'Y aller', () => enAuto(J, d, false), { sous: 'conduite automatique', classe: 'auto' }),
+      gros('lievre', 'Y aller vite', () => enAuto(J, d, true), { sous: 'automatique accélérée', classe: 'vite' }),
+      surLeChamp,
+    );
+  return [
+    el(
+      'div',
+      { class: 'trois loin' },
+      gros('voiture', 'En voiture, vite', () => enAuto(J, d, true), { sous: minutes((m * DETOUR) / VITE), classe: 'vite' }),
+      gros('avion', 'En avion', () => enAvion(J, d), { sous: minutes(m / VOL + 20), classe: 'avion' }),
+      surLeChamp,
+    ),
+    el(
+      'button',
+      { class: 'simple', on: { click: () => enAuto(J, d, false) } },
+      el('span', { class: 'mini-icone', html: dessin('tortue') }),
+      'En voiture, sans se presser',
+    ),
+  ];
+}
+
 /** Arrivée immédiate : rideau illustré pendant que le monde se charge autour du lieu. */
 export async function surPlace(J, d) {
   fermeTout(J);
@@ -98,13 +140,7 @@ export function fiche(J, d) {
         d.texte && J.options.simple !== false && !chezMoi && el('small', {}, d.texte),
         chezMoi && el('small', {}, d.texte),
       ),
-      el(
-        'div',
-        { class: 'trois' },
-        gros('tortue', 'Y aller', () => enAuto(J, d, false), { sous: 'conduite automatique', classe: 'auto' }),
-        gros('lievre', 'Y aller vite', () => enAuto(J, d, true), { sous: 'automatique accélérée', classe: 'vite' }),
-        gros('etoile', 'Y être', () => surPlace(J, d), { sous: 'tout de suite', classe: 'or' }),
-      ),
+      facons(J, d),
       ici,
     ],
   });

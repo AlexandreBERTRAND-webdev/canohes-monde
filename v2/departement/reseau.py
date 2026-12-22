@@ -26,7 +26,7 @@ SENS = {"Sens direct": 1, "Sens inverse": -1}
 VITESSE_OSM = {"walk": 10, "FR:walk": 10, "FR:urban": 50, "FR:rural": 80, "FR:zone30": 30, "FR:motorway": 130, "FR:zone20": 20}
 SIGNAL = {"traffic_signals": 0, "stop": 1, "give_way": 2, "mini_roundabout": 3, "crossing": 5}
 # drapeaux d'une arête
-URBAIN, PEAGE, HORS_BOUCLE, ENTREE_VILLE, RAIDE = 1, 2, 4, 8, 16
+URBAIN, PEAGE, HORS_BOUCLE, ENTREE_VILLE, RAIDE, GARE = 1, 2, 4, 8, 16, 32     # GARE : passage d'une gare de péage
 PENTE_MAX, BASE_PENTE = 0.28, 20.0                             # au-delà de 28 % sur 20 m, une rue est dite raide : le pilote l'évite
 COTE = 2000
 
@@ -55,8 +55,9 @@ def cle(x, y):
 
 # ---- lecture des tronçons ----
 def carrossable(p):
-    """Ouvert à toutes les voitures : ni privé, ni réservé aux riverains, aux bus ou aux secours, ni en projet."""
-    return (p.get("nature") in NATURE and p.get("etat_de_l_objet") == "En service" and not p.get("fictif") and not p.get("prive")
+    """Ouvert à toutes les voitures : ni privé, ni réservé aux riverains, aux bus ou aux secours, ni en projet.
+    Les tronçons « fictifs » de la BD TOPO traversent les gares de péage : sans eux, l'autoroute A9 serait coupée du reste du réseau."""
+    return (p.get("nature") in NATURE and p.get("etat_de_l_objet") == "En service" and not p.get("prive")
             and p.get("acces_vehicule_leger") in ("Libre", "A péage") and not p.get("reserve_aux_bus") and not p.get("periode_de_fermeture"))
 
 
@@ -129,7 +130,11 @@ class Osm:
         return meilleur or ({}, True)
 
 
-def vitesses(p, t):
+def gare_peage(p):
+    return bool(p.get("fictif")) and p.get("acces_vehicule_leger") == "A péage"
+
+
+def vitesses(p, t, long=0.0):
     """(vitesse limite, vitesse praticable) en km/h : panneau connu d'OSM, sinon règle générale du code de la route."""
     n, urb, imp = NATURE[p["nature"]], bool(p.get("urbain")), int(p.get("importance") or 5)
     moy = int(p.get("vitesse_moyenne_vl") or 0)
@@ -142,6 +147,8 @@ def vitesses(p, t):
         elif urb: lim = 50 if imp <= 4 else 30
         elif n == 1: lim = 90
         else: lim = 80
+    if gare_peage(p):
+        lim = 30 if long < 200 else 50                         # on ralentit pour passer entre les cabines
     prat = {2: lim, 1: lim, 3: 50, 4: 30, 5: 20}.get(n) or min(lim, max(20, moy or 40))
     return lim, min(lim, prat)
 
@@ -382,7 +389,7 @@ def construit(communs, sortie):
         idx[cleabs] = e
         t, meme = osm.cherche(c)
         connus += bool(nombre(t.get("maxspeed")))
-        lim, prat = vitesses(p, t)
+        lim, prat = vitesses(p, t, L)
         s = SENS.get(p.get("sens_de_circulation"), 0)
         n = NATURE[p["nature"]]
         v = str(p.get("position_par_rapport_au_sol") or "0")
@@ -393,7 +400,7 @@ def construit(communs, sortie):
         col["voies"].append(int(p.get("nombre_de_voies") or 0))
         col["niv"].append(0 if v == "0" else 1 if not v.startswith("-") else 2)
         col["drap"].append((URBAIN if p.get("urbain") else 0) | (PEAGE if p.get("acces_vehicule_leger") == "A péage" else 0)
-                           | (RAIDE if v == "0" and raide(c) else 0))
+                           | (RAIDE if v == "0" and raide(c) else 0) | (GARE if gare_peage(p) else 0))
         col["nom"].append(noms(nom_rue(p, t)))
         col["num"].append(nums(numero(p, t)))
         col["dir"].append(dirs(t.get("destination")) if s and n in (1, 2, 3) else 0)

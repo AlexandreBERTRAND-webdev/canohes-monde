@@ -392,6 +392,64 @@ export function fabriqueReseau(R) {
     return r ? R.lim[r.e] : 0;
   }
 
+  // ── la rue où l'on est, pour l'affichage ──
+  // Un petit bout sans nom ni numéro prend ceux de la rue qu'il prolonge (deux tronçons au plus, presque tout droit).
+  const herite = new Map();
+  const nomme = e => R.nom[e] || R.num[e];
+  function prolonge(d) {
+    for (let pas = 0, a = d, long = 0; pas < 3 && long < 160; pas++) {
+      let suite = -1,
+        best = 0.45;
+      const n = dernier(a);
+      for (let k = S0[n]; k < S0[n + 1]; k++) {
+        const b = S[k],
+          t = Math.abs(ecartCap(capF[a], capD[b]));
+        if (b >> 1 !== a >> 1 && R.nat[b >> 1] !== 5 && t < best) {
+          best = t;
+          suite = b;
+        }
+      }
+      if (suite < 0) return -1;
+      if (nomme(suite >> 1)) return suite >> 1;
+      long += L[suite >> 1];
+      a = suite;
+    }
+    return -1;
+  }
+  function source(e) {
+    if (nomme(e) || R.nat[e] >= 2) return e;
+    if (!herite.has(e)) {
+      const av = prolonge(2 * e),
+        ar = prolonge(2 * e + 1),
+        bon = av >= 0 && ar >= 0 ? (R.nom[av] === R.nom[ar] || R.num[av] === R.num[ar] ? av : L[e] < 60 ? av : e) : e;
+      herite.set(e, bon);
+    }
+    return herite.get(e);
+  }
+  /** { nom, num, nat, imp, lim, peage, vers } de la route sous la voiture, ou null loin de toute route connue. Vide = on ne sait pas. */
+  function rueEn(x, y, cap, z) {
+    const p = plusProche(x, y, { rayon: 16, cap, z });
+    if (!p) return null;
+    const e = p.e,
+      q = source(e);
+    return {
+      e,
+      nom: R.noms[R.nom[q]],
+      num: R.nums[R.num[q]],
+      nat: R.nat[e],
+      imp: R.imp[e],
+      lim: R.lim[e],
+      peage: !!(R.drap[e] & 32),
+      vers: vers(R.dirs[R.dir[e]]),
+    };
+  }
+  /** « Andorre;Prades;Thuir » devient « Prades » : la première ville que l'enfant peut trouver sur la carte, sinon la première écrite. */
+  function vers(t) {
+    if (!t) return '';
+    const l = t.split(';').map(v => v.trim());
+    return l.find(v => R.villes.some(q => q[0] === v)) || l[0];
+  }
+
   // Dessin pour les cartes. boite = [x0, y0, x1, y1] (ou objet) ;
   // fn(points [x, y, x, y, ...], { e, imp, nat, urb, num, nom, larg }) ;
   // importance : ne garde que les routes de cette importance ou plus grandes
@@ -440,6 +498,7 @@ export function fabriqueReseau(R) {
     itineraire,
     dessine,
     limiteEn,
+    rueEn,
     tourne,
     capA,
     trace,
