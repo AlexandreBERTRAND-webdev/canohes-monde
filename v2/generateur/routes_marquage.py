@@ -230,7 +230,7 @@ def abaisse(ctx, q):
         w = q - c["p"]
         d, lat = np.abs(w @ c["t"]), np.abs(w @ c["n"])
         m = (d < 3.2) & (lat < c["hw"] + 4.5)
-        r[m] = np.minimum(r[m], 0.15 + 0.85 * np.clip((d[m] - 1.5) / 1.3, 0, 1))
+        r[m] = np.minimum(r[m], 1 - 0.85 * np.clip((2.8 - d[m]) / 1.3, 0, 1) * np.clip((c["hw"] + 4.5 - lat[m]) / 1.1, 0, 1))
     return r
 
 
@@ -238,10 +238,10 @@ def boites_bateaux(ctx):
     """Emprises des bateaux : (partie basse, partie basse et rampes) pour découper les trottoirs aux bons endroits."""
     if hasattr(ctx, "_bateaux"):
         return ctx._bateaux
-    def rect(c, d):
-        t, n, L = c["t"] * d, c["n"] * (c["hw"] + 4.5), c["p"]
+    def rect(c, d, e):
+        t, n, L = c["t"] * d, c["n"] * (c["hw"] + e), c["p"]
         return Polygon([L - t - n, L + t - n, L + t + n, L - t + n])
-    ctx._bateaux = (shapely.union_all([rect(c, 1.5) for c in ctx.passages]), shapely.union_all([rect(c, 2.8) for c in ctx.passages])) if ctx.passages else None
+    ctx._bateaux = (shapely.union_all([rect(c, 1.5, 3.4) for c in ctx.passages]), shapely.union_all([rect(c, 2.8, 4.5) for c in ctx.passages])) if ctx.passages else None
     return ctx._bateaux
 
 

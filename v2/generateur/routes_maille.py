@@ -399,10 +399,15 @@ def talus(ctx, L, z, mini=0.35, plus_loin=7.0):
     dz = zb - zu
     ok = (bout > 0) & (np.abs(dz) > mini)
     seg = inv.reshape(-1, 2); fait = ok[seg].any(1) & (bout[seg] > 0).all(1)
+    pied = u + nu * bout[:, None]
+    for f in (0.25, 0.5, 0.75):                                 # un pan de talus ne passe jamais par-dessus une chaussée ou un trottoir
+        for g in (0.5, 1.0):
+            m = (u[seg[:, 0]] * (1 - g) + pied[seg[:, 0]] * g) * (1 - f) + (u[seg[:, 1]] * (1 - g) + pied[seg[:, 1]] * g) * f
+            fait &= ~(shapely.contains_xy(vo._occupe, *m.T) & (vo._pres(m) > 0.12))
     if not fait.any():
         return fait
     s = seg[fait]
-    haut, bas = np.column_stack([u, zu]), np.column_stack([u + nu * bout[:, None], zb + np.where(dz > 0, 0.03, -0.12)])
+    haut, bas = np.column_stack([u, zu]), np.column_stack([pied, zb + np.where(dz > 0, 0.03, -0.12)])
     pente = np.abs(dz[s]).max(1) / np.maximum(bout[s].min(1), 0.1)
     tri = quads(haut[s[:, 0]], bas[s[:, 0]], bas[s[:, 1]], haut[s[:, 1]])
     c = _teintes(ctx, np.clip((bas[s[:, 0], :2] + bas[s[:, 1], :2]) / 2, 0, ctx.COTE - 1))
