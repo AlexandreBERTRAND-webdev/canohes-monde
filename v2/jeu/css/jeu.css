@@ -2165,12 +2165,14 @@ body:not(.en-jeu) #commandes {
     padding: 6px 14px 16px;
   }
   .onglets {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
     padding: 2px 12px 8px;
   }
   .onglets button {
     flex-direction: column;
+    white-space: normal;
+    line-height: 1.05;
     gap: 0;
     min-height: 62px;
     padding: 2px;
@@ -2410,5 +2412,19 @@ body:not(.en-jeu) #commandes {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition: none !important; /* une durée très courte ferait aussi « glisser » la visibilité, et le focus se perdrait */
+  }
+}
+
+/* ── boutons de conduite (dessinés par commandes.js) : jamais plus petits qu'un doigt d'enfant, et l'eau du Canadair à l'écart du manche ── */
+body #commandes .klaxon,
+body #commandes.vol .gaz,
+body #commandes.vol .frein {
+  min-width: 56px;
+  min-height: 56px;
+}
+@media (orientation: portrait) and (max-width: 560px) {
+  body #commandes.vol .klaxon {
+    right: calc(var(--c) + var(--t) * 1.2 + env(safe-area-inset-right, 0px));
+    bottom: calc(var(--b) + var(--t) * 2.06);
   }
 }
