@@ -1,24 +1,449 @@
-"""Bâtiments : version de départ (extrusion). Domaine Bâtiments : à remplacer (toits du laser, façades...)."""
+"""Bâtiments : emprises de la BD TOPO, toits ajustés sur le laser, façades et détails. Domaine Bâtiments.
+
+Enchaînement
+1. batiments_releve : emprises nettoyées, jamais sur une chaussée, toits et volumes tirés du laser (batiments_formes, batiments_monuments) ;
+2. batiments_styles : type, époque, matières et couleurs de chaque bâtiment ;
+3. batiments_facades, batiments_toits, batiments_details : maillage ;
+4. couches exportées : `murs` (murs ET toits, un seul matériau) et `details` (débords, cheminées, seuils, balcons : affichés de près seulement).
+La couche `toits` n'est pas utilisée, pour économiser un appel de dessin par tuile.
+
+Fourni aux autres domaines
+- ctx.occ : emprise au sol des bâtiments, passages couverts et auvents exceptés ;
+- ctx.meta["bati"] = { "vitrines": [[x, y, z, cap, largeur, hauteur, numéro OSM], ...] } : bandeau d'enseigne libre au-dessus de chaque vitrine,
+  x, y, z = milieu du bas du bandeau (repère du bloc), cap = direction vers laquelle regarde la façade, numéro = rang dans osm.json (-1 si inconnu) ;
+  { "entrees": [[x, y, z, cap, genre], ...] } : entrée principale des mairies (0), écoles (1) et lieux de culte (2) ;
+- simplifiee(ctx) : volumes simplifiés pour la version légère."""
+import math, os
 import numpy as np
-from shapely.geometry import Polygon
-from contexte import quads, triangule
+import shapely
+from scipy import ndimage as ndi
+from batiments_maille import Maille, T
+import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_ornements, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
+
+_G = None
+DENSE = 6000                                                   # au-delà de ce nombre de bâtiments dans un bloc, les détails se font plus sobres
+
+
+class Site:
+    """Ce qui entoure les bâtiments : voisins (grille de 0,5 m), toits modélisés, routes."""
+
+    def __init__(self, ctx, lab, Z, nombre=0):
+        self.sobre = nombre > DENSE                              # centre de Perpignan : détails réduits à ce qui se voit de la rue
+        self.ctx, self.lab, self.Z = ctx, lab, np.where(np.isfinite(Z), Z, -999).astype(np.float32)
+        self._routes()
+
+    def _routes(self):
+        """Distance et position de l'axe de rue le plus proche, sur une grille de 2 m."""
+        from rasterio import features
+        from rasterio.transform import from_origin
+        c = self.ctx
+        self.axes = R.axes_routes(c)
+        n = (c.COTE + 2 * c.MARGE) // 2
+        g = [(ln, 1) for ln, _, niv, nat in self.axes if niv == 0]
+        r = features.rasterize(g, out_shape=(n, n), transform=from_origin(-c.MARGE, c.COTE + c.MARGE, 2, 2), fill=0, dtype="uint8", all_touched=True) if g else np.zeros((n, n), "uint8")
+        self.rue_ok = bool(g)
+        self.rue = ndi.distance_transform_edt(r == 0, return_distances=False, return_indices=True).astype(np.int16)
+
+    def voisin(self, P):
+        """(numéro du bâtiment, altitude de son toit) aux points P du repère du bloc."""
+        c = self.ctx
+        r = np.clip(((c.COTE + c.MARGE - P[:, 1]) * 2).astype(int), 0, self.lab.shape[0] - 1)
+        k = np.clip(((P[:, 0] + c.MARGE) * 2).astype(int), 0, self.lab.shape[1] - 1)
+        return self.lab[r, k], self.Z[r, k]
+
+    def libre(self, p):
+        """Pas de bâtiment ni de chaussée au point p."""
+        return self.voisin(np.array([p]))[0][0] == 0 and self.vers_rue(p)[0] > 2.2
+
+    def vers_rue(self, p):
+        """Distance à l'axe de rue le plus proche et direction (vecteur unitaire) vers lui."""
+        c = self.ctx
+        if not self.rue_ok:
+            return 999.0, np.array([0.0, -1.0])
+        i = int(np.clip((c.COTE + c.MARGE - p[1]) / 2, 0, self.rue.shape[1] - 1))
+        j = int(np.clip((p[0] + c.MARGE) / 2, 0, self.rue.shape[2] - 1))
+        r, k = self.rue[:, i, j]
+        v = np.array([k * 2 + 1 - c.MARGE - p[0], c.COTE + c.MARGE - r * 2 - 1 - p[1]])
+        d = float(np.hypot(*v))
+        return d, v / max(d, 1e-6)
+
+
+# ---------- murs ----------
+def profils(b):
+    """Pour chaque arête de l'emprise : origine, direction, normale extérieure, longueur et profil du sommet du mur [(s, z)]."""
+    res = []
+    morceaux = []
+    for q, pl, j in b.pans:
+        a = b.acro[j] if j < len(b.acro) else 0
+        r = np.asarray(shapely.geometry.polygon.orient(q, 1.0).exterior.coords)[:, :2]
+        morceaux.append((r[:-1], r[1:], pl[:2], pl[2] + a))
+    A = np.concatenate([m[0] for m in morceaux])
+    E = np.concatenate([m[1] for m in morceaux])
+    za = np.concatenate([m[0] @ m[2] + m[3] for m in morceaux])
+    ze = np.concatenate([m[1] @ m[2] + m[3] for m in morceaux])
+    anneaux = [b.g.exterior] + list(b.g.interiors)
+    for i, an in enumerate(anneaux):
+        c = np.asarray(an.coords)[:, :2]
+        if (an.is_ccw) != (i == 0):                             # l'intérieur du bâtiment reste à gauche
+            c = c[::-1]
+        for a, e in zip(c[:-1], c[1:]):
+            L = float(np.hypot(*(e - a)))
+            if L < 0.05:
+                continue
+            t = (e - a) / L
+            n = np.array([t[1], -t[0]])
+            k = (np.abs((A - a) @ n) < 0.03) & (np.abs((E - a) @ n) < 0.03) & ((E - A) @ t > 0.01)
+            sa, se = (A[k] - a) @ t, (E[k] - a) @ t
+            v = (se > 0.01) & (sa < L - 0.01)
+            o = np.argsort(sa[v])
+            prof = []
+            for s0, s1, z0, z1 in zip(sa[v][o], se[v][o], za[k][v][o], ze[k][v][o]):
+                prof += [(max(0.0, float(s0)), float(z0)), (min(L, float(s1)), float(z1))]
+            if not prof:
+                z = float(np.median(np.concatenate([za, ze])))
+                prof = [(0.0, z), (L, z)]
+            if prof[0][0] > 0.01:
+                prof.insert(0, (0.0, prof[0][1]))
+            if prof[-1][0] < L - 0.01:
+                prof.append((L, prof[-1][1]))
+            res.append((a, t, n, L, prof))
+    return res
+
+
+def intervalles(b, a, t, n, L, prof, site):
+    """Découpe un mur selon ce qui le touche : [(s0, s1, altitude du toit voisin ou None)]."""
+    k = max(2, int(L / 0.5))
+    s = (np.arange(k) + 0.5) * L / k
+    P = a + t * s[:, None] + n * 0.45
+    lab, z = site.voisin(P)
+    colle = (lab > 0) & (lab != b.num) & (z > -900)
+    res = []
+    i = 0
+    while i < k:
+        j = i
+        while j < k and colle[j] == colle[i] and (not colle[i] or lab[j] == lab[i]):
+            j += 1
+        res.append([i * L / k, j * L / k, float(z[i:j].min()) if colle[i] else None])
+        i = j
+    # un petit bout libre entre deux voisins, ou un petit bout collé, rejoint le morceau d'à côté
+    net = []
+    for r in res:
+        if net and r[1] - r[0] < 0.8 and (r[2] is None) == (net[-1][2] is None):
+            net[-1][1] = r[1]
+        else:
+            net.append(r)
+    return net
+
+
+def sauts_internes(b):
+    """Murs entre deux volumes d'un même bâtiment, là où l'un dépasse l'autre. Renvoie des murs à habiller."""
+    if len({j for _, _, j in b.pans}) < 2:
+        return []
+    S = np.concatenate([np.asarray(q.exterior.coords)[:-1, :2] for q, _, _ in b.pans])
+    res = []
+    for i, (q, pl, j) in enumerate(b.pans):
+        r = np.asarray(shapely.geometry.polygon.orient(q, 1.0).exterior.coords)[:, :2]
+        bord = shapely.distance(b.g.boundary, shapely.points((r[1:] + r[:-1]) / 2)) < 0.03
+        for (a, e), ext in zip(zip(r[:-1], r[1:]), bord):
+            L = float(np.hypot(*(e - a)))
+            if ext or L < 0.05:
+                continue
+            t = (e - a) / L
+            n = np.array([t[1], -t[0]])
+            d = (S - a) @ t
+            coupes = np.unique(np.round(np.concatenate([[0, L], d[(np.abs((S - a) @ n) < 0.02) & (d > 0.05) & (d < L - 0.05)]]), 3))
+            for s0, s1 in zip(coupes[:-1], coupes[1:]):
+                m = a + t * (s0 + s1) / 2 + n * 0.04
+                v = next((x for x in b.pans if x is not b.pans[i] and x[2] != j and shapely.contains_xy(x[0], *m)), None)
+                if v is None:
+                    continue
+                h = lambda s: float(TO.zp(pl, a + t * s)) + b.acro[j]
+                hv = lambda s: float(TO.zp(v[1], a + t * s))
+                za, ze, va, ve = h(s0), h(s1), hv(s0), hv(s1)
+                if max(za - va, ze - ve) > 0.05:
+                    res.append((a, t, n, s0, s1, za, ze, va, ve))
+    return res
+
+
+def murs(M, b, site, ctx, details):
+    P = profils(b)
+    faces = orientation(b, P, site)
+    for (a, t, n, L, prof), face in zip(P, faces):
+        for s0, s1, zv in intervalles(b, a, t, n, L, prof, site):
+            if s1 - s0 < 0.05:
+                continue
+            w = FA.Mur(a, t, n, L, prof, s0, s1)
+            zg = ctx.z(a + t * np.linspace(s0, s1, max(2, int((s1 - s0) / 2.5) + 2))[:, None] + n * 0.15)
+            w.sol = (float(zg.min()), float(zg.max()))
+            w.zb, w.face = w.sol[0] - 0.45, face
+            if zv is not None:
+                if zv > max([w.haut(s0), w.haut(s1)] + [z for s, z in prof if s0 <= s <= s1]) - 0.1:
+                    continue                                    # caché par le voisin
+                w.zb = max(w.zb, zv - 0.3)
+                if min(w.haut(s0), w.haut(s1)) - w.zb < (2.5 if b.type in HABITES else 3.4):
+                    w.face = "aveugle"
+            for c in b.passages:                                # la rue passe dessous : le mur s'arrête au plafond du passage
+                if c["poly"].distance(shapely.Point(a + t * (s0 + s1) / 2)) < 0.3:
+                    w.zb, w.face = c["z"], "aveugle"
+            if s1 - s0 < 1.7:
+                w.face = "aveugle"
+            FA.facade(M, b, w, site, details)
+    for saut in sauts_internes(b):
+        mur_interne(M, b, site, details, *saut)
+
+
+HABITES = ("immeuble", "hlm", "ville_ancien", "villa", "pavillon", "contemporain", "chalet", "mas", "montagne_ancien", "montagne_enduit", "ecole", "eglise")
+
+
+def mur_interne(M, b, site, details, a, t, n, s0, s1, za, ze, va, ve):
+    """Mur visible au-dessus d'un volume plus bas du même bâtiment : fenêtres s'il est assez haut, sinon simple bande."""
+    w = FA.Mur(a, t, n, s1, [(s0, za), (s1, ze)], s0, s1)
+    w.zb, w.sol = min(va, ve) - 0.05, (b.z0, b.z0)
+    haut = min(za, ze) - max(va, ve)
+    w.face = "cote" if b.type in HABITES and haut >= 1.9 and (not b.monument or b.type == "eglise") else "aveugle"
+    if w.face == "cote" or za < va - 0.02 or ze < ve - 0.02:
+        FA.facade(M, b, w, site, details)
+        return
+    larg, bas = (s1 - s0) / FA.CEL, min(va, ve)
+    q = [w.p(s0, va - 0.05), w.p(s1, ve - 0.05), w.p(s1, ze), w.p(s0, za)]
+    f = [FA.uv_mur(u, max(0, z - bas) / FA.ETAGE, 31, b.volets) for u, z in ((0, va), (larg, ve), (larg, ze), (0, za))]
+    M.marque = "interne"
+    M.quad("murs", *q, *f, b.col, T["AVEUGLE"] + 32 * ST.MUR[b.mur])
+
+
+def orientation(b, P, site):
+    """Face de chaque mur : rue (le mieux tourné vers la rue la plus proche), jardin (opposé), cote."""
+    notes = []
+    for a, t, n, L, prof in P:
+        m = a + t * L / 2 + n * 0.6
+        lab, _ = site.voisin(np.array([m, a + t * L * 0.3 + n * 0.6, a + t * L * 0.7 + n * 0.6]))
+        d, v = site.vers_rue(m)
+        libre = (lab == 0).mean()
+        notes.append(d + 9 * (1 - float(v @ n)) - 1.3 * min(L, 12) ** 0.5 + 60 * (libre < 0.5) + 25 * (L < 2.4))
+    if b.commerces:                                             # la vitrine est du côté du point OpenStreetMap
+        x, y = b.commerces[0][:2]
+        for k, (a, t, n, L, _) in enumerate(P):
+            s = np.clip((np.array([x, y]) - a) @ t, 0, L)
+            notes[k] += 0.6 * float(np.hypot(*(a + t * s - [x, y])))
+    k = int(np.argmin(notes))
+    nr = P[k][2]
+    res = []
+    for i, (a, t, n, L, _) in enumerate(P):
+        c = float(n @ nr)
+        meme = c > 0.9 and notes[i] < notes[k] + 7 and L > 2.4
+        res.append("rue" if i == k or meme and b.type not in ("annexe", "abri", "grange", "grange_plaine", "eglise", "villa", "pavillon", "contemporain") else "jardin" if c < -0.6 or (c > 0.9 and i != k) else "cote")
+    b.rue = (P[k][0] + P[k][1] * P[k][3] / 2, nr)
+    return res
+
+
+# ---------- un bâtiment ----------
+def niveau(ctx, b, site):
+    """Altitude du plancher du rez-de-chaussée et hauteur d'étage."""
+    c = np.asarray(b.g.exterior.coords)[:-1, :2]
+    m = (c + np.roll(c, -1, 0)) / 2
+    d = np.array([site.vers_rue(p)[0] for p in m])
+    z = ctx.z(m)
+    b.z0 = float(z[int(np.argmin(d))]) + 0.12
+    b.z0 = max(b.z0, float(np.median(z)) - 1.2)
+    h = b.egout - b.z0
+    if h < 2.0:                                                  # rue plus haute que l'égout : on se cale sur le terrain le plus bas
+        b.z0 = float(z.min()) + 0.1
+        h = b.egout - b.z0
+    b.hf = float(np.clip(h / b.niv, 2.2, 4.4))
+
+
+def auvent(b):
+    """Construction légère accolée : toit sur poteaux, sans murs."""
+    return bool(b.p.get("construction_legere")) and b.type in ("annexe", "abri") and b.mitoyen > 0.15 and b.g.area < 60 and b.h < 3.9 and b.graine % 3 != 0
+
+
+def fait_auvent(M, b, ctx):
+    """Poteaux et sous-face d'un auvent ou d'un abri de voiture."""
+    from contexte import triangule
+    c = np.asarray(b.g.exterior.coords)[:-1, :2]
+    for p in c[:4]:
+        p = p + (np.array([b.x, b.y]) - p) / max(0.5, np.hypot(b.x - p[0], b.y - p[1])) * 0.2
+        z = float(ctx.z([p])[0])
+        h = b.z_toit(np.array([p]))[0]
+        if np.isfinite(h) and h - z > 1:
+            M.boite("details", (p[0], p[1], (z - 0.2 + h) / 2), (0.14, 0.14, h - z + 0.2), b.ang, [0.45, 0.33, 0.24], T["UNI"] + 32 * ST.MUR["bois"], 8)
+    for q, pl, _ in b.pans:
+        t = triangule(q)[:, ::-1]
+        M.tri("details", np.dstack([t, TO.zp(pl, t) - 0.12]), t - np.floor(t.min((0, 1))), [0.62, 0.50, 0.38], T["UNI"] + 32 * ST.MUR["bois"])
+
+
+def passage(M, b, ctx):
+    """Plafond et murs latéraux d'un passage couvert."""
+    from contexte import triangule
+    for c in b.passages:
+        q = c["poly"]
+        t = triangule(q)[:, ::-1]
+        uv = np.dstack([t[..., 0] % 20 - 509, 31 * 8 - 510 + t[..., 1] % 5])
+        M.tri("murs", np.dstack([t, np.full(t.shape[:2], c["z"])]), uv, b.col * 0.8, T["AVEUGLE"] + 32 * ST.MUR[b.mur])
+        r = np.asarray(shapely.geometry.polygon.orient(q, 1.0).exterior.coords)[:, :2]
+        for a, e in zip(r[:-1], r[1:]):
+            L = float(np.hypot(*(e - a)))
+            if L < 0.3 or b.g.boundary.distance(shapely.Point((a + e) / 2)) < 0.05:
+                continue
+            z = float(ctx.z([(a + e) / 2])[0]) - 0.4
+            f = lambda u, v: FA.uv_mur(u, v, 31, 0)
+            M.quad("murs", [*e, z], [*a, z], [*a, c["z"]], [*e, c["z"]], f(0, 0), f(L / 3, 0), f(L / 3, (c["z"] - z) / 2.9), f(0, (c["z"] - z) / 2.9), b.col, T["AVEUGLE"] + 32 * ST.MUR[b.mur])
+
+
+def batit(ctx, b, site):
+    """Maillage complet d'un bâtiment : {couche: (positions, uv, couleurs, styles)}."""
+    M = Maille()
+    FA.reglages(b)
+    b.vitrines = []
+    niveau(ctx, b, site)
+    b.ouvert = auvent(b)
+    TO.couvre(M, b, site)
+    if b.ouvert:
+        fait_auvent(M, b, ctx)
+    else:
+        details = []
+        murs(M, b, site, ctx, details)
+        passage(M, b, ctx)
+        batiments_details.pose(M, b, site, details, ctx)
+    b.compte = M.compte
+    return M.rendu()
+
+
+def _paquet(a):
+    ctx, L, site = _G
+    res = []
+    for i in range(*a):
+        b = L[i]
+        try:
+            d = batit(ctx, b, site)
+        except Exception as e:
+            if os.environ.get("BATI_STRICT"):
+                raise
+            d = dict(souci=f"{b.p.get('cleabs')} {e!r}")
+        res.append((i, d, b.vitrines if hasattr(b, "vitrines") else [], getattr(b, "rue", None), getattr(b, "z0", None), getattr(b, "ouvert", False), getattr(b, "compte", {})))
+    return res
+
+
+def en_parallele(n, total, f):
+    """Applique f aux tranches de 0..total, dans n processus fils si cela vaut la peine."""
+    paquets = [(k, min(k + 60, total)) for k in range(0, total, 60)]
+    if n > 1 and total > 150:
+        import multiprocessing as mp
+        with mp.get_context("fork").Pool(n) as p:
+            return [r for x in p.imap(f, paquets) for r in x]
+    return [r for a in paquets for r in f(a)]
+
+
+def cheminees(ctx, L, lab, Z):
+    """Cheminées : petites bosses du laser au-dessus du toit modélisé."""
+    for b in L:
+        b.cheminees = []
+    d = np.where(np.isfinite(Z), ctx.mns - np.nan_to_num(Z), 0)
+    dedans = lab > 0
+    for ax in (0, 1):
+        for s in (1, -1):
+            dedans &= np.roll(lab, s, ax) == lab
+    l, n = ndi.label((d > 0.45) & dedans)
+    if not n:
+        return
+    ix = np.arange(1, n + 1)
+    t = ndi.sum(l > 0, l, ix)
+    hm = ndi.maximum(d, l, ix)
+    bon = np.flatnonzero((t >= 1) & (t <= 14) & (hm > 0.65) & (hm < 3.0))
+    if not len(bon):
+        return
+    pos = ndi.maximum_position(d, l, ix[bon])
+    for k, (r, c) in zip(bon, pos):
+        b = L[lab[r, c] - 1]
+        if b.type not in ("hangar", "commerce", "agricole", "serre", "annexe", "abri", "fort", "eglise") and not b.plat and b.g.area > 35:
+            b.cheminees.append((hm[k], (c + 0.5) * 0.5 - ctx.MARGE, ctx.COTE + ctx.MARGE - (r + 0.5) * 0.5, float(ctx.mns[r, c])))
+    petit, moyen = (130, 300) if len(L) <= DENSE else (300, 700)
+    for b in L:
+        garde = []                                               # les plus nettes, sans doublon à moins de 2 m
+        for q in sorted(b.cheminees, reverse=True):
+            if all(math.hypot(q[1] - o[0], q[2] - o[1]) > 2 for o in garde):
+                garde.append(q[1:])
+        b.cheminees = garde[: 1 if b.g.area < petit else 2 if b.g.area < moyen else 4]
 
 
 def construire(ctx):
-    for g, p in ctx.couche("batiment"):
-        c = g.centroid
-        if not ctx.dedans(c.x, c.y):
+    global _G
+    ctx._bati = L = []
+    tous, lab = R.releve(ctx)
+    ctx.journal("bâtiments :", len(tous), "toits ajustés")
+    if not tous:
+        ctx.meta["bati"] = dict(vitrines=[], entrees=[])
+        return
+    Z = R.grille_toits(ctx, tous, lab)
+    R.mesure_erreurs(ctx, tous, lab, Z)
+    b_ = R.bilan(ctx, tous)
+    ctx.journal("erreur des toits (m) :", b_)
+    R.mitoyennete(ctx, tous, lab)
+    ST.prepare(ctx, tous, lab)
+    cheminees(ctx, tous, lab, Z)
+    ctx._bati_lab = lab
+    _G = (ctx, tous, Site(ctx, lab, Z, len(tous)))
+    vitrines, entrees, occ, soucis = [], [], [], []
+    ouvrages = {}
+    for i, d, vit, rue, z0, ouvert, compte in en_parallele(R.processus(), len(tous), _paquet):
+        b = tous[i]
+        if not ctx.dedans(b.x, b.y):
             continue
-        for q in getattr(g, "geoms", [g]):
-            q = Polygon(np.asarray(q.exterior.coords)[:, :2]).simplify(0.3)
-            if not q.is_valid or q.area < 10:
-                continue
-            P = np.asarray(q.exterior.coords)[:-1]
-            if not q.exterior.is_ccw:
-                P = P[::-1]
-            z = ctx.z(P); h = max(2.5, float(p.get("hauteur") or 4)); zt = float(np.median(z)) + h
-            A = np.column_stack([P, np.full(len(P), z.min() - 1)]); B = np.roll(A, -1, 0); C, D = B.copy(), A.copy(); C[:, 2] = D[:, 2] = zt
-            ctx.ajoute("murs", quads(A, B, C, D), ctx.rng.uniform(0.75, 0.95) * np.array([1, 0.94, 0.84]), ancre=(c.x, c.y))
-            T = triangule(q)
-            ctx.ajoute("toits", np.dstack([T, np.full(T.shape[:2], zt)]), ctx.teinte(c.x, c.y, 3), ancre=(c.x, c.y))
-            ctx.occ |= ctx.plateau(q) if q.area > 0 else False
+        L.append(b)
+        for k, v in compte.items():
+            ouvrages[k] = ouvrages.get(k, 0) + v
+        if "souci" in d:
+            soucis.append(d["souci"])
+            continue
+        for couche, (P, uv, col, sty) in d.items():
+            ctx.ajoute(couche, P, col=col, uv=uv, sty=sty, ancre=(b.x, b.y))
+        if not ouvert:
+            q = b.g
+            for c in b.passages:
+                q = q.difference(c["poly"])
+            occ.append(q)
+        vitrines += [v + [b.commerces[k % len(b.commerces)][2] if b.commerces else -1] for k, v in enumerate(vit)]
+        k = 0 if b.mairie else 1 if b.ecole and b.type == "ecole" else 2 if b.type == "eglise" else None
+        if k is not None and rue is not None:
+            entrees.append([round(float(rue[0][0]), 2), round(float(rue[0][1]), 2), round(z0, 2), round(math.atan2(rue[1][1], rue[1][0]), 3), k])
+    _G = None
+    ctx.occ |= ctx.plateau(occ)
+    n = batiments_four.construire(ctx)
+    if n:
+        ctx.journal("four solaire d'Odeillo :", n, "héliostats")
+    n = batiments_ornements.construire(ctx)
+    if n:
+        ctx.journal("couronnements de monuments :", n)
+    ctx.meta["bati"] = dict(vitrines=vitrines, entrees=entrees)
+    ctx.journal("triangles par ouvrage :", dict(sorted(ouvrages.items(), key=lambda t: -t[1])))
+    genres = {}
+    for b in L:
+        genres[b.type] = genres.get(b.type, 0) + 1
+    ctx.journal("types :", genres, "; vitrines", len(vitrines), "; soucis", len(soucis), soucis[:4])
+
+
+def simplifiee(ctx):
+    """Volumes simplifiés pour la version légère : [(polygone, z bas, z haut, couleur du toit, couleur du mur)].
+    Un volume par corps de bâtiment (les ailes de hauteurs différentes restent distinctes), annexes de moins de 35 m2 omises."""
+    res = []
+    for b in getattr(ctx, "_bati", []):
+        if b.g.area < 35 or getattr(b, "ouvert", False):
+            continue
+        zb = float(ctx.z(np.asarray(b.g.exterior.coords)[:, :2]).min()) - 1.0
+        vol = {}
+        for q, pl, j in b.pans:
+            p = np.asarray(q.exterior.coords)[:-1, :2]
+            v = vol.setdefault(j, [[], 0.0, 0.0])
+            v[0].append(q)
+            v[1] += q.area * float(TO.zp(pl, np.asarray(q.centroid.coords[0])))
+            v[2] += q.area
+        H = [(v[1] / v[2], shapely.union_all(v[0]), v[2]) for v in vol.values() if v[2] > 0]
+        if not H:
+            continue
+        hm = sum(h * a for h, _, a in H) / sum(a for _, _, a in H)
+        if len(H) == 1 or max(abs(h - hm) for h, _, a in H if a > 25 or a == H[0][2]) < 1.8:
+            H = [(hm, b.g, b.g.area)]
+        for h, q, a in H:
+            for s in F.polygones(q.simplify(1.0), 20):
+                res.append((s, zb, h, b.coltoit, b.col))
+    return res
