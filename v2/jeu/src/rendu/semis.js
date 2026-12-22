@@ -54,8 +54,8 @@ const vigne = (pas, sorte) => (J, c, T, al, G) => {
 
 /** Herbe par nature de sol : [couverture du gazon 0..1, part de vert, hauteur en m, touffes hautes par m2, hauteur mini, maxi]. */
 const HERBES = {
-  0: [0.8, 0.3, 0.13, 0.22, 0.22, 0.48],
-  1: [0.65, 0.35, 0.16, 0.34, 0.25, 0.62],
+  0: [0.8, 0.3, 0.15, 0.22, 0.22, 0.48],
+  1: [0.65, 0.35, 0.18, 0.34, 0.25, 0.62],
   2: [0.08, 0.5, 0.1, 0.03, 0.2, 0.4],
   3: [0.12, 0.6, 0.1, 0.03, 0.15, 0.3],
   4: [0.75, 0.6, 0.14, 0.14, 0.2, 0.42],
@@ -63,11 +63,11 @@ const HERBES = {
   6: [0.18, 0.6, 0.12, 0.07, 0.22, 0.45],
   7: [0.06, 0.4, 0.1, 0.03, 0.18, 0.36],
   8: [0, 0.2, 0.1, 0.012, 0.35, 0.75],
-  11: [0.85, 0.6, 0.09, 0.12, 0.14, 0.3],
+  11: [0.85, 0.6, 0.11, 0.12, 0.14, 0.3],
   12: [1, 0.85, 0.15, 0.3, 0.24, 0.5],
   13: [0.02, 0.8, 0.12, 0.03, 0.35, 0.8],
-  14: [0.9, 1, 0.045, 0, 0, 0],
-  15: [0.95, 0.92, 0.08, 0.05, 0.14, 0.26],
+  14: [0.9, 1, 0.05, 0, 0, 0],
+  15: [0.95, 0.92, 0.1, 0.05, 0.14, 0.26],
   16: [0.1, 0.4, 0.1, 0.05, 0.18, 0.4],
 };
 /** Marge libre au bord d'une chaussée à l'endroit (x, y) : distance au bord, ou null loin de toute route. */
@@ -86,7 +86,7 @@ function accorde(G, sol, tuile, part, clair) {
 /** Gazon fin, serré, seulement autour de la voiture : il cache la texture du sol au pied du regard. */
 function gazon(J, c, T, al, G) {
   const m = J.monde,
-    n = Math.round(T * T * (G.niveau > 1 ? 4.2 : 2.6)),
+    n = Math.round(T * T * (G.niveau > 1 ? 5 : 3)),
     vert = G.petits.gazon.lignes,
     sec = G.petits.gazonSec.lignes;
   const b = m.blocEn(c.x0 + T / 2, c.y0 + T / 2);
@@ -104,7 +104,7 @@ function gazon(J, c, T, al, G) {
     const sol = teinteSol(b, x, y, nat),
       h = w[2] * (0.65 + 0.7 * t) * (r && !r.urb && r.e < 2.5 ? 1.25 : 1),
       estVert = v < w[1];
-    pose(G, c.t, x, y, m.solEn(x, y) - 0.02, t * 44, h, 0.62 + 0.4 * al(), accorde(G, sol, estVert ? 22 : 24, 0.72, 0.95 + 0.35 * al()), choix(estVert ? vert : sec, al()));
+    pose(G, c.t, x, y, m.solEn(x, y) - 0.02, t * 44, h, 0.34 + 1.3 * h + 0.2 * al(), accorde(G, sol, estVert ? 22 : 24, 0.72, 0.95 + 0.35 * al()), choix(estVert ? vert : sec, al()));
   }
 }
 /** Touffes hautes, épis et fleurs, plus denses par plaques et sur les bas-côtés de campagne. */

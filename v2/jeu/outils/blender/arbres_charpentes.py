@@ -82,7 +82,8 @@ def bois(a, N, pere, R, niveau, case, teinte, budget, y0):
         r = R[c].copy(); r[0] = min(r[0], r[1] * 1.15) if c[0] else r[0]
         if r[1] < {"fin": 0.0034, "simple": 0.0065, "ombre": 0.016}[niveau]:
             continue
-        gros = c[0] == 0; saut = {"fin": 4 if gros else 5, "simple": 7, "ombre": 12}[niveau]; idx = sorted(set(list(range(0, len(c), saut)) + [len(c) - 1])); idx = [i for i in idx if r[i] > {"fin": 0.0022, "simple": 0.004, "ombre": 0.008}[niveau]] or [0, len(c) - 1]
+        gros = c[0] == 0; saut = {"fin": 4 if gros else 5, "simple": 7, "ombre": 12}[niveau]; pied = {"fin": 2, "simple": 4, "ombre": 12}[niveau] if gros else saut   # le tronc garde plus de points : courbe douce, pas de coude
+        idx = sorted(set(list(range(0, min(len(c), 13), pied)) + list(range(12 if gros else 0, len(c), saut)) + [len(c) - 1])); idx = [i for i in idx if r[i] > {"fin": 0.0022, "simple": 0.004, "ombre": 0.008}[niveau]] or [0, len(c) - 1]
         if len(idx) < 2:
             continue
         cotes = {"fin": 7 if gros else 4 if r[1] > 0.4 * R[0] else 3, "simple": 5 if gros else 3, "ombre": 3}[niveau]; q = cotes * (len(idx) - 1)
@@ -96,7 +97,7 @@ def bois(a, N, pere, R, niveau, case, teinte, budget, y0):
     return budget - reste
 
 
-def ombrage(cartes, force=0.80, sol=0.36):
+def ombrage(cartes, force=0.80, sol=0.46):
     """Part du ciel vue par chaque rameau à travers les autres : le coeur et le dessous de la couronne s'assombrissent."""
     if len(cartes) < 3:
         return np.ones(len(cartes))
@@ -134,9 +135,10 @@ def rameaux(a, r, N, pere, R, L, o, nb, taille):
             if not len(P) or np.min(((P - N[k]) ** 2).sum(1)) > d * d:
                 garde.append(k); P = np.vstack([P, N[k]])
         d *= 0.72
+    seuls = len(garde); garde += list(r.choice(garde, max(0, nb - seuls))) if seuls else []      # charpente trop maigre : un second rameau sur les mêmes bouts
     c0 = V(0, o["base"] + (1 - o["base"]) * o.get("coeur", 0.42), 0); LC = np.array([l[0] for l in L]); LR = np.array([l[1] for l in L])
-    for k in garde:
-        p = N[k]; g = unit(p - N[max(0, pere[k])]); l = np.argmin(np.linalg.norm(LC - p, axis=1) / LR); dl = unit(p - LC[l]); dc = unit((p - c0) * [1, o.get("aplat", 1.0), 1])
+    for q_, k in enumerate(garde):
+        p = N[k] + (r.normal(0, taille * 0.45, 3) if q_ >= seuls else 0); g = unit(p - N[max(0, pere[k])]); l = np.argmin(np.linalg.norm(LC - p, axis=1) / LR); dl = unit(p - LC[l]); dc = unit((p - c0) * [1, o.get("aplat", 1.0), 1])
         d_ = unit(g * 0.55 + dl * 0.55 + dc * 0.45 + V(0, o.get("monte", 0.15), 0) + r.normal(0, 0.34, 3)); nor = unit(dl * 0.55 + dc * 0.75 + V(0, 0.22, 0))
         q = r.random() < o.get("fleurs", 0); case = o["fleur"] if q else o["cases"][r.integers(len(o["cases"]))]
         j = r.normal(0, 0.05); a.carte(p - d_ * taille * 0.35, d_, unit(r.normal(size=3) + nor * 0.5), taille * r.uniform(0.78, 1.22), case, nor, V(1 + j, 1, 1 - j) * r.uniform(0.9, 1.1), o.get("souple", 0.6), o.get("large", 1.0))
@@ -150,7 +152,7 @@ def feuillu(graine, forme, o):
         L = [(V(math.cos(k * 2.4 + 0.5) * rx * 0.62 * math.sqrt((k + 0.4) / o["lobes"]) * 1.12, 0.865 + 0.05 * (1 - (k + 0.4) / o["lobes"]) + r.normal(0, 0.012), math.sin(k * 2.4 + 0.5) * rx * 0.62 * math.sqrt((k + 0.4) / o["lobes"]) * 1.12), rx * 0.40 * r.uniform(0.85, 1.15), 0.062) for k in range(o["lobes"])]
     A, _ = attraits(r, L, o.get("attraits", 620)); tr = o["tronc"]; pen = o.get("penche", 0.02)
     nt = max(3, int(base * o.get("fourche", 0.92) / 0.045)); s = np.linspace(0, 1, nt + 1)[:, None]; b1, b2 = r.normal(0, pen, 3) * [1, 0, 1], r.normal(0, pen, 3) * [1, 0, 1]
-    tronc = np.hstack([0 * s, s * base * o.get("fourche", 0.92), 0 * s]) + s ** 1.5 * b1 * 2 + np.sin(s * math.pi * 1.6) * b2
+    tronc = np.hstack([0 * s, s * base * o.get("fourche", 0.92), 0 * s]) + s ** 1.6 * b1 * 1.5 + np.sin(s * math.pi * 1.2) ** 1 * b2 * 0.45
     N, pere = pousse(r, tronc, A, monte=o.get("monteB", 0.10), noueux=o.get("noueux", 0.0), voit=o.get("voit", 0.3)); R, _ = rayons(N, pere, tr, o.get("expo", 2.35)); S = {}
     for niv, (nb, t) in dict(fin=(o["n"], o["t"]), simple=(int(o["n"] * 0.28), o["t"] * 1.6), ombre=(26, o["t"] * 2.5)).items():
         a = Arbre(graine + 5, forme); q = bois(a, N, pere, R, niv, o["ecorce"], o["bois"], {"fin": 190, "simple": 50, "ombre": 9}[niv], base); rameaux(a, np.random.default_rng(graine + 9), N, pere, R, L, o, min(nb, MAX[niv] - q - 9), t); S[niv] = a
@@ -161,17 +163,17 @@ def conifere(graine, forme, o):
     """Sapin, pin à crochets : tronc droit, verticilles de branches qui retombent puis se redressent, cime en flèche."""
     S = {}
     for niv, (ne, par, k) in dict(fin=(o["etages"], o["par"], 1), simple=(int(o["etages"] * 0.52), max(4, o["par"] - 2), 1.4), ombre=(6, 4, 1.7)).items():
-        r = np.random.default_rng(graine); a = Arbre(graine, forme); x = r.normal(0, 0.012, 2); a.tube([V(0, -0.05, 0), V(0, 0.03, 0), V(x[0], 0.45, x[1]), V(0, 0.97, 0)], np.array([1.4, 1.0, 0.62, 0.08]) * o["tronc"], {"fin": 8, "simple": 5, "ombre": 3}[niv], o["ecorce"], o["bois"]); trou = r.uniform(0, 6.28)
+        r = np.random.default_rng(graine); a = Arbre(graine, forme); x = r.normal(0, 0.012, 2); a.tube([V(0, -0.05, 0), V(0, 0.03, 0), V(x[0], 0.45, x[1]), V(0, 0.97, 0)], np.array([1.4, 1.0, 0.58, 0.05]) * o["tronc"], {"fin": 8, "simple": 5, "ombre": 3}[niv], o["ecorce"], o["bois"]); trou = r.uniform(0, 6.28)
         for e in range(ne):
             t = (e + 0.3) / ne; y = o["base"] + (0.965 - o["base"]) * t ** 0.92; env = forme * 0.5 * ((1 - t) ** o["profil"]) * min(1, 0.55 + 3.2 * t) + 0.012; dec = r.uniform(0, 6.28); m = par if t < 0.75 else max(3, par - 2)
             for j in range(m):
                 b = dec + 6.283 * (j + r.uniform(-0.22, 0.22)) / m; lg = env * r.uniform(0.74, 1.12) * (1 - o.get("trous", 0.0) * max(0, math.cos(b - trou - e * 0.5))); w = V(math.cos(b), 0, math.sin(b)); pen = o["pente"] * (1 - 1.15 * t) + r.normal(0, 0.06); d = unit(w - V(0, pen, 0)); p = V(0, y + r.normal(0, 0.006), 0)
-                T = max(lg * 0.56, 0.022); nr = unit(w * 0.85 + V(0, 0.65, 0)); sombre = 0.62 + 0.38 * t + r.normal(0, 0.05); v = V(1, 1, 1) * sombre * r.uniform(0.92, 1.08)
+                T = max(lg * 0.60, 0.030); nr = unit(w * 0.85 + V(0, 0.65, 0)); sombre = 0.62 + 0.38 * t + r.normal(0, 0.05); v = V(1, 1, 1) * sombre * r.uniform(0.92, 1.08)
                 case = o["cases"][r.integers(len(o["cases"]))]; a.carte(p, d, V(0, 1, 0) + r.normal(0, 0.18, 3), T, case, nr, v, 0.4, o["large"] * k)
-                if niv == "fin" and lg > 0.05:                 # un rameau dressé par branche : de l'épaisseur vue de côté
-                    a.carte(p + d * lg * r.uniform(0.25, 0.5), unit(d + V(0, 0.35, 0) + np.cross(w, V(0, 1, 0)) * r.normal(0, 0.6)), np.cross(d, V(0, 1, 0)) + V(0, 0.4, 0), T * 0.66, case, nr, v * 1.05, 0.5, o["large"] * 1.1)
+                if niv == "fin" and lg > 0.03:                 # un rameau dressé par branche : de l'épaisseur vue de côté
+                    a.carte(p + d * lg * r.uniform(0.25, 0.5), unit(d + V(0, 0.35, 0) + np.cross(w, V(0, 1, 0)) * r.normal(0, 0.6)), np.cross(d, V(0, 1, 0)) + V(0, 0.4, 0), T * o.get("dresse", 0.72), case, nr, v * 1.05, 0.5, o["large"] * 1.1)
         for j in range(2):
-            a.carte(V(0, 0.90, 0), V(0, 1, 0), V(math.cos(j * 1.57), 0, math.sin(j * 1.57)), 0.052, o["cases"][0], V(math.cos(j), 0.6, math.sin(j)), (1.05, 1.05, 1.05), 0.6, 0.55)
+            a.carte(V(0, 0.89, 0), V(0, 1, 0), V(math.cos(j * 1.57), 0, math.sin(j * 1.57)), 0.058, o["cases"][0], V(math.cos(j), 0.6, math.sin(j)), (1.0, 1.0, 1.0), 0.6, 0.42)
         S[niv] = a
     return S
 
@@ -208,9 +210,9 @@ def buisson(graine, forme, o):
     """Arbuste à plusieurs tiges, feuillage jusqu'au sol."""
     S = {}
     for niv, (n, t) in dict(fin=(o["n"], o["t"]), simple=(int(o["n"] * 0.34), o["t"] * 1.6), ombre=(18, o["t"] * 2.1)).items():
-        r = np.random.default_rng(graine); a = Arbre(graine, forme); L = [(V(r.normal(0, 0.30) * forme * 0.5, r.uniform(0.35, 0.62), r.normal(0, 0.30) * forme * 0.5), forme * 0.5 * r.uniform(0.42, 0.62), r.uniform(0.32, 0.42)) for _ in range(o["lobes"])]
+        r = np.random.default_rng(graine); a = Arbre(graine, forme); L = [(V(r.normal(0, 0.30) * forme * 0.5, r.uniform(0.30, 0.52), r.normal(0, 0.30) * forme * 0.5), forme * 0.5 * r.uniform(0.42, 0.62), r.uniform(0.32, 0.42)) for _ in range(o["lobes"])]
         for k in range(n):
-            l = L[k % len(L)]; y = 1 - (k // len(L) + 0.5) / max(1, n // len(L)) * 1.65; b = k * 2.39996; m = math.sqrt(max(0, 1 - min(1, y * y))); d = V(math.cos(b) * m, y, math.sin(b) * m); p = l[0] + d * [l[1], l[2], l[1]] * r.uniform(0.55, 0.8); p[1] = max(p[1], 0.05); q = r.random() < o.get("fleurs", 0) and d[1] > -0.2
+            l = L[k % len(L)]; y = 1 - (k // len(L) + 0.5) / max(1, n // len(L)) * 1.95; b = k * 2.39996; m = math.sqrt(max(0, 1 - min(1, y * y))); d = V(math.cos(b) * m, y, math.sin(b) * m); p = l[0] + d * [l[1], l[2], l[1]] * r.uniform(0.55, 0.8); p[1] = max(p[1], 0.03 + 0.05 * r.random()); q = r.random() < o.get("fleurs", 0) and d[1] > -0.2
             c = o["fleur"] if q else o["cases"][r.integers(len(o["cases"]))]; j = r.normal(0, 0.05); a.carte(p - d * t * 0.5, d + V(0, 0.45, 0) + r.normal(0, 0.3, 3), unit(r.normal(size=3)), t * r.uniform(0.8, 1.2), c, unit(d + V(0, 0.45, 0)), V(1 + j, 1, 1 - j) * r.uniform(0.9, 1.1), 0.4)
         S[niv] = a
     return S
@@ -231,23 +233,23 @@ GRIS, BRUN, CLAIR, LIEGE = (0.88, 0.88, 0.90), (0.95, 0.90, 0.86), (1.0, 1.0, 1.
 TABLE = [
     ("feuillu", 0.80, feuillu, dict(base=0.22, lobes=9, lobe=0.47, n=300, t=0.080, tronc=0.021, cases=[0, 1], ecorce=BRUNE, bois=BRUN)),
     ("chêne vert", 0.88, feuillu, dict(base=0.18, lobes=10, lobe=0.46, n=330, t=0.088, tronc=0.027, cases=[2, 3], ecorce=BRUNE, bois=GRIS, noueux=0.10)),
-    ("chêne liège", 0.95, feuillu, dict(base=0.30, lobes=8, lobe=0.40, creux=0.78, n=300, t=0.088, tronc=0.036, cases=[2, 3], ecorce=BRUNE, bois=LIEGE, noueux=0.18, penche=0.05, expo=2.1)),
+    ("chêne liège", 0.95, feuillu, dict(base=0.30, lobes=8, lobe=0.40, creux=0.78, n=300, t=0.088, tronc=0.036, cases=[2, 3], ecorce=BRUNE, bois=LIEGE, noueux=0.12, penche=0.05, expo=2.1)),
     ("platane", 0.80, feuillu, dict(base=0.30, lobes=11, lobe=0.43, creux=0.74, n=320, t=0.074, tronc=0.024, cases=[4, 5], ecorce=PLATANE, bois=CLAIR, noueux=0.05, expo=2.2, monteB=0.2)),
-    ("olivier", 1.05, feuillu, dict(base=0.26, lobes=8, lobe=0.42, creux=0.76, n=300, t=0.094, tronc=0.058, cases=[6, 7], ecorce=BRUNE, bois=GRIS, noueux=0.30, penche=0.10, fourche=0.7, expo=1.9, souple=0.7)),
-    ("pin d'Alep", 0.75, feuillu, dict(base=0.36, lobes=9, lobe=0.36, creux=0.84, plat=0.72, n=300, t=0.074, tronc=0.020, cases=[8, 9], ecorce=PINE, bois=CLAIR, noueux=0.12, penche=0.07, monte=0.35, monteB=0.02)),
+    ("olivier", 1.05, feuillu, dict(base=0.26, lobes=8, lobe=0.42, creux=0.76, n=300, t=0.094, tronc=0.050, cases=[6, 7], ecorce=BRUNE, bois=GRIS, noueux=0.12, penche=0.07, fourche=0.85, expo=1.9, souple=0.7)),
+    ("pin d'Alep", 0.75, feuillu, dict(base=0.36, lobes=9, lobe=0.42, creux=0.76, plat=0.72, n=300, t=0.074, tronc=0.020, cases=[8, 9], ecorce=PINE, bois=CLAIR, noueux=0.06, penche=0.05, monte=0.35, monteB=0.02)),
     ("pin parasol", 1.05, feuillu, dict(base=0.66, lobes=13, lobe=0.4, ombrelle=1, n=320, t=0.074, tronc=0.023, cases=[8, 9], ecorce=PINE, bois=CLAIR, penche=0.05, monte=0.55, monteB=0.05, voit=0.5, attraits=700, fourche=0.8, aplat=2.2)),
     ("cyprès", 0.20, cypres, {}),
     ("palmier", 0.75, palmier, {}),
-    ("sapin", 0.42, conifere, dict(base=0.05, etages=22, par=7, profil=0.88, pente=0.50, tronc=0.017, cases=[10], ecorce=BRUNE, bois=GRIS, large=0.62)),
-    ("pin à crochets", 0.52, conifere, dict(base=0.10, etages=18, par=7, profil=0.66, pente=0.05, tronc=0.021, cases=[26], ecorce=PINE, bois=(0.8, 0.8, 0.82), large=0.95, trous=0.3)),
+    ("sapin", 0.42, conifere, dict(base=0.04, etages=24, par=7, profil=0.88, pente=0.50, tronc=0.017, cases=[10], ecorce=BRUNE, bois=GRIS, large=0.70)),
+    ("pin à crochets", 0.52, conifere, dict(base=0.10, etages=18, par=8, profil=0.66, pente=0.05, tronc=0.021, cases=[26], ecorce=PINE, bois=(0.8, 0.8, 0.82), large=1.05, trous=0.25, dresse=1.0)),
     ("hêtre", 0.72, feuillu, dict(base=0.20, lobes=11, lobe=0.45, n=320, t=0.076, tronc=0.019, cases=[1, 0], ecorce=PLATANE, bois=(0.8, 0.82, 0.84), monteB=0.25)),
     ("peuplier", 0.34, feuillu, dict(base=0.10, lobes=13, lobe=0.62, creux=0.52, fond=-0.9, n=300, t=0.062, tronc=0.019, cases=[27], ecorce=BRUNE, bois=(1.05, 1.05, 1.05), monteB=0.9, monte=0.8, voit=0.22)),
     ("fruitier", 1.05, feuillu, dict(base=0.26, lobes=8, lobe=0.45, creux=0.72, n=270, t=0.096, tronc=0.034, cases=[15], ecorce=BRUNE, bois=BRUN, fourche=0.75)),
     ("eucalyptus", 0.60, feuillu, dict(base=0.34, lobes=10, lobe=0.34, creux=0.82, n=290, t=0.070, tronc=0.018, cases=[13], ecorce=PLATANE, bois=(1.08, 1.04, 1.0), monte=-0.35, monteB=0.35, souple=0.95)),
     ("mimosa", 0.92, feuillu, dict(base=0.24, lobes=9, lobe=0.44, n=260, t=0.090, tronc=0.024, cases=[18, 13], ecorce=BRUNE, bois=GRIS, monte=-0.1)),
-    ("buisson", 1.15, buisson, dict(lobes=4, n=120, t=0.17, cases=[17, 2, 16])),
+    ("buisson", 1.15, buisson, dict(lobes=4, n=150, t=0.17, cases=[17, 2, 16])),
     ("canne", 0.80, cannes, {}),
-    ("laurier-rose", 1.10, buisson, dict(lobes=4, n=120, t=0.17, cases=[19])),
+    ("laurier-rose", 1.10, buisson, dict(lobes=4, n=140, t=0.17, cases=[19])),
 ]
 VARIANTES = 3
 

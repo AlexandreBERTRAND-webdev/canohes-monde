@@ -65,16 +65,19 @@ export class Forme {
   }
   /** Tube le long des points P (rayons R), écorce répétée ; forme : largeur / hauteur type, pour garder un tronc rond après mise à l'échelle. */
   tube(P, R, cotes, tuile, teinte, forme = 1) {
+    let e = null; // repère transporté d'anneau en anneau : le tube ne se vrille pas dans les courbes
     const anneaux = P.map((p, k) => {
       const d = P[Math.min(k + 1, P.length - 1)]
           .clone()
           .sub(P[Math.max(k - 1, 0)])
           .normalize(),
-        e = (Math.abs(d.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0)).cross(d).normalize(),
-        f = d.clone().cross(e);
+        avant = e || (Math.abs(d.y) > 0.7 ? V(1, 0, 0) : V(0, 1, 0));
+      e = avant.clone().addScaledVector(d, -avant.dot(d)).normalize();
+      const u = e,
+        f = d.clone().cross(u);
       return Array.from({ length: cotes + 1 }, (_, j) => {
         const a = (j / cotes) * 6.2832,
-          n = e.clone().multiplyScalar(Math.cos(a)).addScaledVector(f, Math.sin(a));
+          n = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(f, Math.sin(a));
         return { p: p.clone().add(V((n.x * R[k]) / forme, n.y * R[k], (n.z * R[k]) / forme)), n };
       });
     });
@@ -213,6 +216,8 @@ function vigne(q, graine) {
   return f;
 }
 
+// part de la case réellement occupée par les brins, du sol à la pointe
+const BRINS = { [F.haute]: 0.73, [F.rase]: 0.54, [F.epis]: 0.68, [F.seche]: 0.48, [F.fleurs]: 0.6 };
 /** Herbe : cartes verticales à des places et des angles inégaux. etale : part de la largeur occupée ; haut : hauteurs relatives. */
 function herbe(graine, tuiles, n, { etale = 0.3, large = 0.34, haut = [0.6, 1], souple = 1 } = {}) {
   const f = new Forme(graine),
@@ -224,7 +229,7 @@ function herbe(graine, tuiles, n, { etale = 0.3, large = 0.34, haut = [0.6, 1], 
       h = r(...haut) / 2,
       l = large * r(0.8, 1.2),
       pen = r(-0.12, 0.12);
-    f.carte(V(Math.cos(p) * m, h * 0.96, Math.sin(p) * m), V(Math.cos(a) * l, 0, Math.sin(a) * l), V(-Math.sin(a) * pen * h, h, Math.cos(a) * pen * h), V(0, 1, 0), tuiles[k % tuiles.length], [1, 1, 1], [0, souple], { libre: false, pied: 0.62 });
+    f.carte(V(Math.cos(p) * m, h * 0.96, Math.sin(p) * m), V(Math.cos(a) * l, 0, Math.sin(a) * l), V(-Math.sin(a) * pen * h, h, Math.cos(a) * pen * h), V(0, 1, 0), tuiles[k % tuiles.length], [1, 1, 1], [0, souple], { libre: false, pied: 0.62, bande: [0, BRINS[tuiles[k % tuiles.length]]] });
   }
   return f;
 }
