@@ -17,8 +17,8 @@ if (uNuitB > .01 && abs(vMondeN.y) < .5) {
   vec2 q = vec2(u / 2.5, vMondeP.y / 2.9), i = floor(q), f = fract(q), l = fwidth(q);
   vec3 h3 = fract(vec3(mod(i.x, 40.), i.y, floor(vMondeN.x * 3.)) * .1031);
   h3 += dot(h3, h3.zyx + 31.32);
-  float allume = step(.74, fract((h3.x + h3.y) * h3.z)) * step(.3, f.x) * step(f.x, .68) * step(.3, f.y) * step(f.y, .76);
-  allume = mix(allume, .045, smoothstep(.35, 1., max(l.x, l.y))); // trop loin pour voir une fenêtre : lueur moyenne
+  float allume = step(.82, fract((h3.x + h3.y) * h3.z)) * step(.3, f.x) * step(f.x, .68) * step(.3, f.y) * step(f.y, .76);
+  allume = mix(allume, .026, smoothstep(.35, 1., max(l.x, l.y))); // trop loin pour voir une fenêtre : lueur moyenne
   totalEmissiveRadiance += vec3(1., .66, .30) * 1.5 * allume * uNuitB;
 }
 `;
@@ -170,12 +170,27 @@ export function construis(J) {
   while (attente.length && performance.now() < fin) if (attente[0].b.mort || attente[0].it.next().done) attente.shift();
 }
 
+/** Relief d'un bloc léger : mailles de 20 m de près, 40 m puis 100 m plus loin. */
+function simplifieRelief(J, b, k) {
+  const S = J.joueur;
+  for (const o of b.morceaux) {
+    const [x, y] = o.userData.centre,
+      d = Math.hypot(Math.max(0, Math.abs(x - S.x) - 500), Math.max(0, Math.abs(y - S.y) - 500), S.hauteurSol || 0) * k;
+    const pas = d < 1800 ? 1 : d < 5000 ? 2 : 5;
+    if (o.userData.n === pas) continue;
+    o.userData.n = pas;
+    o.geometry.setIndex(J.monde.indexRelief(b.cel, pas));
+  }
+}
+
 /** Règle ce qui est dessiné selon la distance du bloc. */
 export function maj(J) {
   const S = J.joueur,
     k = J.qualite.niveau < 2 ? 1.5 : 1; // sur tablette, on allège plus tôt
   for (const b of J.monde.legers.values()) {
-    if (!b.boites || !b.groupe.visible) continue;
+    if (!b.pret || !b.groupe.visible) continue;
+    simplifieRelief(J, b, k);
+    if (!b.boites) continue;
     const dx = Math.max(0, Math.abs(b.x0 + 1000 - S.x) - 1000),
       dy = Math.max(0, Math.abs(b.y0 + 1000 - S.y) - 1000);
     const d = Math.hypot(dx, dy, (S.hauteurSol || 0) * 0.7) * k,
