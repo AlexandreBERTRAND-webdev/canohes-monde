@@ -11,7 +11,7 @@ export function maj(J, dt, t) {
   const e = A.etat;
   if (J.auto.actif) suit(J, dt, e, S);
   else if (!J.fige) {
-    if (!ecrit || Math.hypot(S.x - ecrit.x, S.y - ecrit.y, (S.z ?? 0) - ecrit.z) > 0.05) reprend(J, S, e);
+    const ref = ecrit || e; if (Math.hypot(S.x - ref.x, S.y - ref.y, (S.z ?? 0) - ref.z) > 0.05) reprend(J, S, e);                 // déplacé par un autre module
     Object.assign(cmd, { gaz: J.entrees.gaz, frein: J.entrees.frein, dir: J.entrees.dir, monte: J.entrees.monte }); versCarte(J, e, t);
     const n = Math.max(1, Math.ceil(dt * 60)); for (let i = 0; i < n; i++) A.pas(dt / n, cmd, t);
     Object.assign(S, { x: e.x, y: e.y, z: e.z, cap: e.cap, v: e.v, dir: e.dir, tangage: e.tangage, roulis: e.roulis, hauteurSol: e.hauteur, auSol: e.auSol });
