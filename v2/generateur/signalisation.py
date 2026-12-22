@@ -6,6 +6,7 @@ import collections, gzip, json, math, os, re, sys, time
 import numpy as np
 import shapely
 from pyproj import Transformer
+from scipy.spatial import cKDTree
 from shapely.geometry import shape
 
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -71,6 +72,22 @@ def utile(v):
     return not fl or any(f != "h" for f in fl)
 
 
+def sans_fausse_sortie(L, rayon=220):
+    """Enlève un panneau de sortie de ville posé juste après l'entrée de la même ville, dans le même sens (îlots et chaussées dédoublées)."""
+    entrees = [(v[0], v[1], v[2], p[1]) for v in L for p in v[5] if p[0] == "EB10"]
+    arbre = cKDTree([e[:2] for e in entrees])
+
+    def fausse(v):
+        if v[5][0][0] != "EB20" or len(v[5]) > 1:
+            return False
+        for k in arbre.query_ball_point(v[:2], rayon):
+            _, _, cap, nom = entrees[k]
+            if nom == v[5][0][1] and math.cos(cap - v[2]) > 0.8:
+                return True
+        return False
+    return [v for v in L if not fausse(v)]
+
+
 def main():
     communs, sup = sys.argv[1:3]
     cache = sys.argv[3] if len(sys.argv) > 3 else None
@@ -102,6 +119,7 @@ def main():
     dire("sorties", J.bretelles(S, dedans))
     LO.touristiques(R2, J, S, dire)
     L = [v[:5] + [[numero(p) for p in v[5]]] for v in S.L if dedans(v[0], v[1]) and utile(v)]
+    L = sans_fausse_sortie(L)
     L.sort(key=lambda v: (v[0] // 2000, v[1] // 2000, v[0], v[1]))
     dire(len(L), "supports", collections.Counter(p[0] for v in L for p in v[5]).most_common())
     dest = os.path.join(ICI, "donnees66", "signalisation.json.gz")

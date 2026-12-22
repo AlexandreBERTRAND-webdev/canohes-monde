@@ -115,6 +115,11 @@ def objets_releves(D):
         o = next((OBJETS[k] for k in t.items() if k in OBJETS), None)
         if not o or t.get("indoor") == "yes" or t.get("location") == "indoor":
             continue
+        if t.get("artwork_type") in ("mural", "graffiti", "mosaic", "painting", "relief", "azulejo", "street_art"):
+            continue                                                # peint ou collé sur un mur : rien à poser par terre
+        p = 0.0
+        if o[0] == "sculpture":
+            p = 3.0 if t.get("artwork_type") in ("statue", "bust") else float(int(ctx.alea(x, y, 8).integers(3)))
         q = B.route(x, y, r=18)
         cap = _vers_route(B, q, x, y)
         d = t.get("direction", "")
@@ -122,10 +127,10 @@ def objets_releves(D):
             cap = math.pi / 2 - math.radians(float(d))
         n = np.array([math.cos(cap), math.sin(cap)])
         for k in (0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, 3.2, 4.5):    # vers l'extérieur de la rue d'abord
-            p = np.array([x, y]) - n * k
-            if B.libre(p[0], p[1], 0.35, 0.5, 0.9):
-                B.occupe(p[0], p[1])
-                D.pose(o[0], p[0], p[1], None, cap)
+            m = np.array([x, y]) - n * k
+            if B.libre(m[0], m[1], 0.35, 0.5, 0.9):
+                B.occupe(m[0], m[1])
+                D.pose(o[0], m[0], m[1], None, cap, p)
                 break
 
 
@@ -150,19 +155,19 @@ def arrets(D):
 
 
 def bacs_de_rue(D):
-    """Bacs de collecte devant les maisons, un groupe tous les 90 m environ dans les rues d'habitation."""
+    """Bacs de collecte devant les maisons, un groupe tous les 130 m environ dans les rues d'habitation."""
     B, ctx, faits = D.B, D.ctx, {}
     for i, r in enumerate(B.R):
         ln = B.lignes[i]
         if not r["urb"] or r["niv"] != 0 or r["n"] != 0 or r["imp"] < 5 or ln.length < 40:
             continue
-        for k in range(int(ln.length // 90) + 1):
-            s = (k + 0.35) * min(90, ln.length)
+        for k in range(int(ln.length // 130) + 1):
+            s = (k + 0.35) * min(130, ln.length)
             if s > ln.length - 6:
                 break
             a = ln.interpolate(s)
             q = B.au_bord(a.x, a.y, B.cap(i, s), int(ctx.alea(a.x, a.y, 5).integers(2)), (0.75, 1.0, 1.3), (0, 4, -4), voisin=1.4)
-            if q and _loin(faits, q[0], q[1], 45):
+            if q and _loin(faits, q[0], q[1], 70):
                 B.occupe(q[0], q[1])
                 D.pose("bacs", q[0], q[1], None, _vers_route(B, (q[5], q[6]), q[0], q[1]))
 

@@ -132,6 +132,8 @@ function pose(T, g, x, y, z, cap, p) {
     case 'portail':
     case 'piliers':
       return m(g, { teinte: ENDUITS[p | 0] || [206, 198, 182] });
+    case 'sculpture':
+      return m(['sculpture', 'sculpture_pierre', 'sculpture_acier', 'statue'][p | 0]);
     case 'phare':
       if (p > 0) m('phare_fut', { e: [Math.max(1, p / 16), p, Math.max(1, p / 16)] });
       return m('phare_lanterne', {}, Math.max(0, p));

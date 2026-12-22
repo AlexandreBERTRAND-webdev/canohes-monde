@@ -8,11 +8,13 @@ CLES = ("shop", "amenity", "tourism", "office", "craft", "leisure", "healthcare"
 AMENITES = {"restaurant", "cafe", "bar", "pub", "fast_food", "ice_cream", "pharmacy", "bank", "post_office", "townhall", "school", "kindergarten", "college", "library", "cinema", "theatre", "police", "fire_station",
             "doctors", "dentist", "clinic", "hospital", "veterinary", "driving_school", "community_centre", "marketplace", "nightclub", "casino", "music_school", "public_bath", "social_centre", "arts_centre", "car_wash", "car_rental", "fuel"}
 TOURISME = {"hotel", "guest_house", "museum", "gallery", "information", "motel", "hostel"}
+# artisans qui reçoivent dans un atelier ou une boutique ; plombiers, peintres et maçons travaillent chez leurs clients, leur maison n'a pas d'enseigne
+ARTISANS = {"winery", "brewery", "distillery", "pottery", "shoemaker", "photographer", "tailor", "dressmaker", "confectionery", "caterer", "jeweller", "watchmaker", "bakery", "glaziery", "upholsterer", "saddler", "bookbinder", "key_cutter", "oil_mill", "beekeeper", "sculptor"}
 TERRASSE = {"restaurant", "cafe", "bar", "pub", "fast_food", "ice_cream"}
 
 
 def genre(t):
-    if t.get("shop") and t["shop"] not in ("no", "vacant"):
+    if t.get("shop") and t["shop"] not in ("no", "vacant", "gas"):
         return "shop:" + t["shop"]
     if t.get("amenity") in AMENITES:
         return "amenity:" + t["amenity"]
@@ -20,7 +22,7 @@ def genre(t):
         return "tourism:" + t["tourism"]
     if t.get("office") in ("estate_agent", "insurance", "notary", "lawyer", "travel_agent"):
         return "office:" + t["office"]
-    if t.get("craft") and t.get("name"):
+    if t.get("craft") in ARTISANS and t.get("name"):
         return "craft:" + t["craft"]
     if t.get("leisure") in ("fitness_centre", "bowling_alley"):
         return "leisure:" + t["leisure"]
@@ -124,8 +126,10 @@ def station(D, x, y, nom):
 
 def drapeaux(D):
     """Drapeaux et plaques des mairies, devise au-dessus des écoles : entrées repérées par Bâtiments."""
-    for x, y, z, cap, g in D.ctx.meta.get("bati", {}).get("entrees", []):
-        if g in (0, 1):
+    faits = []
+    for x, y, z, cap, g in sorted(D.ctx.meta.get("bati", {}).get("entrees", []), key=lambda e: e[4]):
+        if g in (0, 1) and all(math.hypot(x - a, y - b) > 70 for a, b in faits):      # un seul pavois par groupe de bâtiments
+            faits.append((x, y))
             D.pose("mairie" if g == 0 else "ecole", x, y, z, cap)
 
 
