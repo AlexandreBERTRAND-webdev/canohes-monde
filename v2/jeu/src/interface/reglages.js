@@ -135,7 +135,7 @@ const sources = () =>
     ' · ',
     el('a', { href: 'https://bertrand.al/exandre/', target: '_blank', rel: 'noopener' }, 'bertrand.al/exandre'),
     el('br'),
-    'Sources : IGN (BD TOPO, LiDAR HD, BD ORTHO), RPG, cadastre, © contributeurs OpenStreetMap, Copernicus, textures CC0. Police Baloo 2 (SIL OFL).',
+    'Sources : IGN (BD TOPO, LiDAR HD, BD ORTHO), RPG, cadastre, © contributeurs OpenStreetMap, Copernicus, textures CC0. Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016). Police Baloo 2 (SIL OFL).',
   );
 
 // ── réglages ──

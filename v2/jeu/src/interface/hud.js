@@ -120,7 +120,7 @@ function credit() {
   return el(
     'footer',
     { id: 'credit' },
-    el('span', { class: 'sources' }, 'Données : IGN (BD TOPO, LiDAR HD, BD ORTHO), RPG, cadastre, Copernicus, © contributeurs OpenStreetMap'),
+    el('span', { class: 'sources' }, 'Données : IGN (BD TOPO, LiDAR HD, BD ORTHO), RPG, cadastre, Copernicus, Sentinel-2 cloudless par EOX, © contributeurs OpenStreetMap'),
     el(
       'span',
       {},

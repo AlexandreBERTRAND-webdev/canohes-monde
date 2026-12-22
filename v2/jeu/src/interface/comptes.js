@@ -342,7 +342,7 @@ async function toutesRoutes() {
 
 export function init(jeu) {
   J = jeu;
-  ESSAI = J.prm.has('essai');
+  ESSAI = J.prm.has('essai') || __SANS_COMPTE__; // __SANS_COMPTE__ : fixé à l'assemblage (version d'essai)
   jeton = LS.get('jeton');
   pseudo = LS.get('pseudo');
   tempsLibre = +(LS.get('tempsLibre') || 0);

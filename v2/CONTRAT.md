@@ -97,3 +97,10 @@ JSON de `l.bin` : `{ v:2, bloc, ter:{ n:101, pas:20, h, z0, dz }, tuiles:{ "0_0"
 - Ordre de `init` et de `maj` : voir `src/main.js`. Tous les fichiers de module existent déjà ; on les remplit, on n'ajoute pas d'import dans `main.js` (un domaine peut créer d'autres fichiers et les importer depuis les siens).
 - Données statiques du jeu : `v2/jeu/public/` (textures CC0, sons, images), copiées telles quelles dans le site. Budget total 12 Mo, chargées à la demande si possible. Licences notées dans `v2/jeu/public/LICENCES.md` (une section par domaine).
 - Données calculées une fois : `python v2/departement/<reseau|lointain|lieux>.py <communs> <sortie>`, publiées dans `donnees/`.
+
+## Ajouts constatés à l'intégration (22/12/2026)
+- `d.bin` : `routes[].dv` (dévers en millièmes par point, positif quand la gauche monte, lu par `J.monde.hauteurEn`) ; `trous` (`[[i, j], ...]` mailles de relief de 5 m retirées aux entrées de tunnel) ; `giratoires`, `peages`, `monuments_modeles` (ouvrages déjà dessinés par Routes : viaduc Séjourné, pont Gisclard) ; `bati` (`vitrines`, `entrees`, format en tête de `batiments.py`).
+- `l.bin` : `boites` (bâtiments simplifiés, codage dans `leger.code_boites`, affichage dans `rendu/loinbati.js`).
+- `J.monde.vise = [[x, y], ...]` : points du trajet à charger d'avance (pilote automatique). `J.monde.indexRelief(cel, pas)` : partagé avec le lointain. `J.trafic.feu(x, y, cap, t)` : état d'un feu tricolore, commun au trafic, au pilote et au décor.
+- Assemblage : `SANS_COMPTE=1` donne la version d'essai à partager (ni compte, ni limite de 5 minutes, ni mesure d'audience).
+- Un bloc peut n'avoir aucune route (montagne, mer) : tout module du générateur doit le supporter.

@@ -1,4 +1,5 @@
 // Assemble le jeu : node outils/assembler.mjs <dossier du site> <base des blocs | --zones fichier.json> [<dossier des blocs pour lister>]
+// SANS_COMPTE=1 : version d'essai à partager, ni compte ni mesure d'audience, on joue sans limite.
 import { build } from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -10,7 +11,7 @@ const opt = { bundle: true, minify: !process.env.LISIBLE, format: 'esm', target:
 const ver = t => createHash('sha256').update(t).digest('hex').slice(0, 10);
 const tr = await build({ ...opt, entryPoints: [join(ICI, 'src/noyau/travailleur.js')], format: 'iife' });
 const nomTr = `travailleur-${ver(tr.outputFiles[0].text)}.js`; writeFileSync(join(site, nomTr), tr.outputFiles[0].text);
-const jeu = await build({ ...opt, entryPoints: [join(ICI, 'src/main.js')], define: { __TRAVAILLEUR__: JSON.stringify(nomTr) }, loader: { '.glsl': 'text' } });
+const jeu = await build({ ...opt, entryPoints: [join(ICI, 'src/main.js')], define: { __TRAVAILLEUR__: JSON.stringify(nomTr), __SANS_COMPTE__: String(process.env.SANS_COMPTE === '1') }, loader: { '.glsl': 'text' } });
 const nomJeu = `jeu-${ver(jeu.outputFiles[0].text)}.js`; writeFileSync(join(site, nomJeu), jeu.outputFiles[0].text);
 const css = readFileSync(join(ICI, 'css/jeu.css'), 'utf8'), nomCss = `jeu-${ver(css)}.css`; writeFileSync(join(site, nomCss), css);
 writeFileSync(join(site, 'index.html'), readFileSync(join(ICI, 'index.html'), 'utf8').replaceAll('__JEU__', nomJeu).replaceAll('__CSS__', nomCss));
