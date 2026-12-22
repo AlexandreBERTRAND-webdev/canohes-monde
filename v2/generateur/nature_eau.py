@@ -249,6 +249,7 @@ def ruban(ctx, l, large, typ):
 def piscines(ctx):
     """Bassins turquoise repérés sur la photo dans les jardins : petits, compacts, au ras du sol."""
     from skimage import measure
+    from nature_sol import GRAVIER, SABLE
     ph = ctx.photo.astype(np.float32) / 255
     r, g, b = ph[..., 0], ph[..., 1], ph[..., 2]
     bleu = (b > r * 1.22) & (g > r * 1.12) & (b > 0.42) & (np.abs(b - g) < 0.26)
@@ -265,14 +266,12 @@ def piscines(ctx):
         L_, l_ = q.axis_major_length * 0.89, q.axis_minor_length * 0.89
         if l_ < 2.0 or L_ / max(l_, 0.1) > 5.5 or L_ > 32:
             continue
-        d = float(lis(ctx, ctx._nature_dbat, [x], [y], 2.0)[0]) if hasattr(ctx, "_nature_dbat") else 10
-        if d > 45:
-            continue
+        if lis(ctx, ctx._nature_dbat, [x], [y], 2.0)[0] > 45 or lis(ctx, ctx._nature_sol, [x], [y], 2.0, 0)[0] == SABLE:
+            continue                                                                   # loin des maisons, ou bâche bleue sur la plage
         # la photo a 1 m par pixel : on rend au bassin la largeur mangée par le flou
         pts.append((x, y, min(L_ + 0.6, 30), max(2.6, l_ + 0.4), np.pi / 2 + q.orientation))
     dalles = [bassin(ctx, x, y, a, b_, cap) for x, y, a, b_, cap in pts]
     if dalles:
-        from nature_sol import GRAVIER
         ctx.sol[coeur(plaque([m.buffer(1.2) for m in dalles]), 2.0)] = GRAVIER            # ni herbe ni buisson dans le bassin
     ctx.journal(f"nature : {len(pts)} piscines")
 

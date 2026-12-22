@@ -188,9 +188,9 @@ def ecorce(graine):
 def main():
     os.makedirs(DEST, exist_ok=True)
     cases = [
-        grappe(1, (0.42, 0.56, 0.21), 330, 0.23, 0.13),                                                   # 0 feuillu clair (chêne pubescent, hêtre, peuplier)
+        grappe(1, (0.42, 0.56, 0.21), 760, 0.15, 0.088),                                                  # 0 feuillu clair (chêne pubescent, hêtre, peuplier)
         grappe(2, (0.37, 0.45, 0.24), 620, 0.145, 0.075, rameaux=9),                                      # 1 chêne vert, chêne liège
-        grappe(3, (0.44, 0.57, 0.22), 170, 0.34, 0.33, "lobe", rameaux=6),                                # 2 platane
+        grappe(3, (0.44, 0.57, 0.22), 460, 0.2, 0.2, "lobe", rameaux=8),                                  # 2 platane
         grappe(4, (0.52, 0.57, 0.42), 560, 0.21, 0.042, "lance", rameaux=10, desordre=0.8),               # 3 olivier
         aiguilles(5, (0.40, 0.50, 0.22), 34, 0.36, 46),                                                   # 4 pin
         sapin(6, (0.24, 0.35, 0.20)),                                                                     # 5 sapin
