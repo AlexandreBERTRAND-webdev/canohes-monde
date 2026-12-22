@@ -12,12 +12,22 @@ on:
       communs_run:
         description: "Calcul dont on reprend les données communes (0 = tout retélécharger, 17 min)"
         default: "51051420944"
+      avec:
+        description: "Branches d'autres domaines à réunir le temps de l'essai, séparées par des espaces (rien n'est poussé)"
+        default: ""
 permissions: { contents: read, actions: read }
 jobs:
   communs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Réunit d'autres branches (dans cette machine seulement)
+        if: inputs.avec != ''
+        run: |
+          git config user.name essai && git config user.email essai@localhost
+          for b in $AVEC; do git merge --no-edit -X theirs "origin/$b"; done
+        env: { AVEC: "${{ inputs.avec }}" }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - id: cache
@@ -31,6 +41,9 @@ jobs:
         with: { name: communs, path: communs, run-id: "${{ inputs.communs_run }}", github-token: "${{ github.token }}" }
       - run: pip install -r requirements.txt
       - run: python v2/departement/communs.py communs
+      # Relief et images du lointain déjà téléchargés (IGN, Copernicus, Sentinel-2) : repris d'un calcul à l'autre.
+      - uses: actions/cache@v4
+        with: { path: communs/lointain, key: "lointain-${{ hashFiles('v2/departement/lointain.py') }}", restore-keys: "lointain-" }
       - run: du -sh communs/* | sort -h | tail -20
       - name: Données communes du jeu (réseau, lointain, lieux)
         run: |
@@ -60,6 +73,13 @@ jobs:
     strategy: { fail-fast: false, matrix: { paquet: "${{ fromJson(needs.communs.outputs.paquets) }}" } }
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Réunit d'autres branches (dans cette machine seulement)
+        if: inputs.avec != ''
+        run: |
+          git config user.name essai && git config user.email essai@localhost
+          for b in $AVEC; do git merge --no-edit -X theirs "origin/$b"; done
+        env: { AVEC: "${{ inputs.avec }}" }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt

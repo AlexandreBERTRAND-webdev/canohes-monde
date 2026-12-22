@@ -121,5 +121,6 @@ export async function init(J) {
     surBloc: f => constructeurs.push(f), surDecharge: f => liberateurs.push(f), couche: (n, o) => couches.set(n, { ombre: true, recoit: true, ordre: 0, ...o }), relief: f => { matRelief = f; },
     recale(x, y) { F.x = Math.round(x / 100) * 100; F.y = Math.round(y / 100) * 100; for (const b of blocs.values()) place(b); for (const b of legers.values()) place(b); J.bus.emet('origine', F); } };
   J.monde.maj = (dt, t) => { const S = J.joueur; if (Math.hypot(S.x - F.x, S.y - F.y) > 900) J.monde.recale(S.x, S.y); if (t > prochain) { prochain = t + 250; planifie(); detailRelief(); } construitTranche(J.charge ? 30 : J.qualite.tactile ? 3 : 5); };
+  J.monde.indexRelief = indexRelief;                                 // sert au domaine Lointain pour simplifier le relief des blocs légers
 }
 export const maj = (J, dt, t) => J.monde.maj(dt, t);

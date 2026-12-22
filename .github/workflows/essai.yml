@@ -11,7 +11,10 @@ on:
         description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs), ou « controle [formats] [écrans] » (v2/essais/chevauchements.mjs), ou « comptes », ou « parcours »"
         default: "temoins"
       avec:
-        description: "Branches à fusionner pour l'essai, sans rien pousser (ex. « v2-vehicules v2-conduite »)"
+        description: "Branches d'autres domaines à réunir le temps de l'essai, séparées par des espaces (rien n'est poussé)"
+        default: ""
+      perf:
+        description: "Mesures de fluidité : lieux x:y:cap séparés par des espaces, options collées par + (ex. 686576:6172664:0.6+60+q=1+tactile) ; vide = aucune"
         default: ""
 permissions: { contents: read, actions: read }
 jobs:
@@ -20,11 +23,12 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: "${{ inputs.avec == '' && 1 || 0 }}" }
-      - if: inputs.avec != ''
+        with: { fetch-depth: 0 }
+      - name: Réunit d'autres branches (dans cette machine seulement)
+        if: inputs.avec != ''
         run: |
           git config user.name essai && git config user.email essai@localhost
-          for b in $AVEC; do git merge --no-edit "origin/$b" || { git status --short | grep '^[AUD][AUD]'; exit 1; }; done
+          for b in $AVEC; do git merge --no-edit -X theirs "origin/$b"; done
         env: { AVEC: "${{ inputs.avec }}" }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
@@ -33,7 +37,8 @@ jobs:
           mkdir -p site/blocs donnees
           for id in $RUNS; do
             rm -rf t && mkdir t && gh run download "$id" -R "$REPO" -p 'blocs-*' -D t && for d in t/*/; do cp -r "$d". site/blocs/; done
-            rm -rf t && mkdir t && { gh run download "$id" -R "$REPO" -n donnees -D t && cp -r t/. donnees/ || true; }
+            # le plus récent remplace : « gh run download » refuse d'écraser un fichier, on passe par un dossier vide
+            rm -rf t && mkdir t && gh run download "$id" -R "$REPO" -n donnees -D t && cp -r t/. donnees/ || true
           done
           ls site/blocs | wc -l
           cd v2/jeu && npm ci --no-audit --no-fund && DONNEES_COMMUNES=../../donnees node outils/assembler.mjs ../../site blocs/ ../../site/blocs
@@ -49,6 +54,13 @@ jobs:
           case "$VUES" in comptes|parcours) node "v2/essais/test_$VUES.mjs" "$URL" captures | tee captures/rapport.txt; exit;; esac
           node v2/essais/captures.mjs "$URL" captures $VUES | tee captures/rapport.txt
         env: { VUES: "${{ inputs.vues }}", URL: "${{ inputs.url }}" }
+      - if: inputs.perf != ''
+        run: |
+          (cd site && python3 -m http.server 8001 >/dev/null 2>&1 &); sleep 2
+          for p in $PERF; do
+            echo "== $p"; PLAYWRIGHT=/tmp/pw/node_modules/playwright node v2/essais/perf.mjs http://127.0.0.1:8001/ ${p//+/ } || true
+          done | tee captures/perf.txt
+        env: { PERF: "${{ inputs.perf }}" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: captures, path: captures, retention-days: 14 }
