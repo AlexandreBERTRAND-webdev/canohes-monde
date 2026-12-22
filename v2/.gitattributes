@@ -1,0 +1,2 @@
+# Chaque domaine ajoute ses lignes à la fin : à la fusion, on garde celles des deux côtés.
+jeu/public/LICENCES.md merge=union
