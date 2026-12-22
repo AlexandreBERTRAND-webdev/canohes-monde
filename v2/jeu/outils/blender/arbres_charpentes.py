@@ -7,7 +7,7 @@ import gzip, json, math, sys
 import numpy as np
 from scipy.spatial import cKDTree
 
-MAX = dict(fin=512, simple=128, ombre=40)                      # quadrilatères par modèle et par niveau (identique dans arbres_modeles.js)
+MAX = dict(fin=496, simple=112, ombre=16)                      # quadrilatères par modèle et par niveau (identique dans arbres_modeles.js)
 U = 20000.0                                                    # pas des coordonnées en entiers courts
 V = lambda *a: np.array(a, float)
 unit = lambda v: v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-9)
@@ -84,13 +84,15 @@ def bois(a, N, pere, R, niveau, case, teinte, budget, y0):
             continue
         gros = c[0] == 0; saut = {"fin": 4 if gros else 5, "simple": 7, "ombre": 12}[niveau]; pied = {"fin": 2, "simple": 4, "ombre": 12}[niveau] if gros else saut   # le tronc garde plus de points : courbe douce, pas de coude
         idx = sorted(set(list(range(0, min(len(c), 13), pied)) + list(range(12 if gros else 0, len(c), saut)) + [len(c) - 1])); idx = [i for i in idx if r[i] > {"fin": 0.0022, "simple": 0.004, "ombre": 0.008}[niveau]] or [0, len(c) - 1]
+        if niveau == "ombre":
+            idx = [0, len(c) - 1]
         if len(idx) < 2:
             continue
-        cotes = {"fin": 7 if gros else 4 if r[1] > 0.4 * R[0] else 3, "simple": 5 if gros else 3, "ombre": 3}[niveau]; q = cotes * (len(idx) - 1)
+        cotes = {"fin": 6 if gros else 4 if r[1] > 0.4 * R[0] else 3, "simple": 4 if gros else 3, "ombre": 3}[niveau]; q = cotes * (len(idx) - 1)
         if q > reste:
             continue
         reste -= q; P = N[np.array(c)[idx]]; rr = r[idx]
-        if gros:                                               # empattement au pied
+        if gros and niveau != "ombre":                         # empattement au pied
             P = np.vstack([P[0] - [0, 0.05, 0], P[0] + [0, 0.02, 0], P[1:]]); rr = np.concatenate([[rr[0] * 1.55, rr[0] * 1.08], rr[1:]]); reste -= cotes
         sombre = 1 - 0.35 * np.clip((P[:, 1].mean() - y0) / 0.3, 0, 1)
         a.tube(P, rr, cotes, case, np.array(teinte) * sombre)
@@ -154,16 +156,16 @@ def feuillu(graine, forme, o):
     nt = max(3, int(base * o.get("fourche", 0.92) / 0.045)); s = np.linspace(0, 1, nt + 1)[:, None]; b1, b2 = r.normal(0, pen, 3) * [1, 0, 1], r.normal(0, pen, 3) * [1, 0, 1]
     tronc = np.hstack([0 * s, s * base * o.get("fourche", 0.92), 0 * s]) + s ** 1.6 * b1 * 1.5 + np.sin(s * math.pi * 1.2) ** 1 * b2 * 0.45
     N, pere = pousse(r, tronc, A, monte=o.get("monteB", 0.10), noueux=o.get("noueux", 0.0), voit=o.get("voit", 0.3)); R, _ = rayons(N, pere, tr, o.get("expo", 2.35)); S = {}
-    for niv, (nb, t) in dict(fin=(o["n"], o["t"]), simple=(int(o["n"] * 0.28), o["t"] * 1.6), ombre=(26, o["t"] * 2.5)).items():
-        a = Arbre(graine + 5, forme); q = bois(a, N, pere, R, niv, o["ecorce"], o["bois"], {"fin": 190, "simple": 50, "ombre": 9}[niv], base); rameaux(a, np.random.default_rng(graine + 9), N, pere, R, L, o, min(nb, MAX[niv] - q - 9), t); S[niv] = a
+    for niv, (nb, t) in dict(fin=(o["n"], o["t"]), simple=(int(o["n"] * 0.28), o["t"] * 1.6), ombre=(12, o["t"] * 3.5)).items():
+        a = Arbre(graine + 5, forme); q = bois(a, N, pere, R, niv, o["ecorce"], o["bois"], {"fin": 180, "simple": 42, "ombre": 3}[niv], base); rameaux(a, np.random.default_rng(graine + 9), N, pere, R, L, o, min(nb, MAX[niv] - q), t); S[niv] = a
     return S
 
 
 def conifere(graine, forme, o):
     """Sapin, pin à crochets : tronc droit, verticilles de branches qui retombent puis se redressent, cime en flèche."""
     S = {}
-    for niv, (ne, par, k) in dict(fin=(o["etages"], o["par"], 1), simple=(int(o["etages"] * 0.52), max(4, o["par"] - 2), 1.4), ombre=(6, 4, 1.7)).items():
-        r = np.random.default_rng(graine); a = Arbre(graine, forme); x = r.normal(0, 0.012, 2); a.tube([V(0, -0.05, 0), V(0, 0.03, 0), V(x[0], 0.45, x[1]), V(0, 0.97, 0)], np.array([1.4, 1.0, 0.58, 0.05]) * o["tronc"], {"fin": 8, "simple": 5, "ombre": 3}[niv], o["ecorce"], o["bois"]); trou = r.uniform(0, 6.28)
+    for niv, (ne, par, k) in dict(fin=(o["etages"], o["par"], 1), simple=(int(o["etages"] * 0.52), max(4, o["par"] - 2), 1.4), ombre=(4, 3, 2.2)).items():
+        r = np.random.default_rng(graine); a = Arbre(graine, forme); x = r.normal(0, 0.012, 2); k0 = [0, 3] if niv == "ombre" else [0, 1, 2, 3]; a.tube(np.array([V(0, -0.05, 0), V(0, 0.03, 0), V(x[0], 0.45, x[1]), V(0, 0.97, 0)])[k0], (np.array([1.4, 1.0, 0.58, 0.05]) * o["tronc"])[k0], {"fin": 8, "simple": 5, "ombre": 3}[niv], o["ecorce"], o["bois"]); trou = r.uniform(0, 6.28)
         for e in range(ne):
             t = (e + 0.3) / ne; y = o["base"] + (0.965 - o["base"]) * t ** 0.92; env = forme * 0.5 * ((1 - t) ** o["profil"]) * min(1, 0.55 + 3.2 * t) + 0.012; dec = r.uniform(0, 6.28); m = par if t < 0.75 else max(3, par - 2)
             for j in range(m):
@@ -172,7 +174,7 @@ def conifere(graine, forme, o):
                 case = o["cases"][r.integers(len(o["cases"]))]; a.carte(p, d, V(0, 1, 0) + r.normal(0, 0.18, 3), T, case, nr, v, 0.4, o["large"] * k)
                 if niv == "fin" and lg > 0.03:                 # un rameau dressé par branche : de l'épaisseur vue de côté
                     a.carte(p + d * lg * r.uniform(0.25, 0.5), unit(d + V(0, 0.35, 0) + np.cross(w, V(0, 1, 0)) * r.normal(0, 0.6)), np.cross(d, V(0, 1, 0)) + V(0, 0.4, 0), T * o.get("dresse", 0.72), case, nr, v * 1.05, 0.5, o["large"] * 1.1)
-        for j in range(2):
+        for j in range(1 if niv == "ombre" else 2):
             a.carte(V(0, 0.89, 0), V(0, 1, 0), V(math.cos(j * 1.57), 0, math.sin(j * 1.57)), 0.058, o["cases"][0], V(math.cos(j), 0.6, math.sin(j)), (1.0, 1.0, 1.0), 0.6, 0.42)
         S[niv] = a
     return S
@@ -180,7 +182,7 @@ def conifere(graine, forme, o):
 
 def cypres(graine, forme, o):
     S = {}
-    for niv, (n, t) in dict(fin=(230, 0.058), simple=(66, 0.105), ombre=(22, 0.17)).items():
+    for niv, (n, t) in dict(fin=(230, 0.058), simple=(66, 0.105), ombre=(9, 0.27)).items():
         r = np.random.default_rng(graine); a = Arbre(graine, forme); a.tube([V(0, -0.05, 0), V(0, 0.02, 0), V(0, 0.35, 0)], [0.026, 0.017, 0.012], {"fin": 7, "simple": 5, "ombre": 3}[niv], BRUNE, (0.95, 0.92, 0.9)); f1, f2 = r.uniform(0, 6.28, 2)
         for k in range(n):
             s = (k + 0.5) / n; y = 0.02 + 0.93 * s ** 0.95; prof = min(1, 0.55 + 3.5 * s) * (1 - s ** 2.6) ** 0.72 + 0.05; b = k * 2.39996; R = forme * 0.5 * 0.70 * prof * (1 + 0.12 * math.sin(3 * b + f1 + y * 14) + 0.10 * math.sin(b + f2 + y * 5)) * r.uniform(0.75, 1.0); w = V(math.cos(b), 0, math.sin(b))
@@ -191,9 +193,10 @@ def cypres(graine, forme, o):
 
 def palmier(graine, forme, o):
     S = {}
-    for niv, (n, seg) in dict(fin=(44, 4), simple=(24, 3), ombre=(12, 2)).items():
+    for niv, (n, seg) in dict(fin=(44, 4), simple=(24, 3), ombre=(6, 2)).items():
         r = np.random.default_rng(graine); a = Arbre(graine, forme); px = r.normal(0, 0.03, 2); top = V(px[0], 0.72, px[1]); c = {"fin": 9, "simple": 6, "ombre": 3}[niv]
-        a.tube([V(0, -0.05, 0), V(0, 0.02, 0), V(px[0] * 0.2, 0.3, px[1] * 0.2), V(px[0] * 0.75, 0.62, px[1] * 0.75), top + [0, 0.03, 0]], [0.05, 0.034, 0.03, 0.031, 0.036], c, PALMIERE, (1, 0.97, 0.92))
+        k0 = [1, 4] if niv == "ombre" else [0, 1, 2, 3, 4]
+        a.tube(np.array([V(0, -0.05, 0), V(0, 0.02, 0), V(px[0] * 0.2, 0.3, px[1] * 0.2), V(px[0] * 0.75, 0.62, px[1] * 0.75), top + [0, 0.03, 0]])[k0], np.array([0.05, 0.034, 0.03, 0.031, 0.036])[k0], c, PALMIERE, (1, 0.97, 0.92))
         for k in range(n):
             t = k / n; b = k * 2.39996 + r.normal(0, 0.1); el = 1.35 - 2.15 * t + r.normal(0, 0.10); L = forme * 0.5 * r.uniform(1.02, 1.2) * (0.86 + 0.3 * math.sin(math.pi * min(1, t + 0.25))); w = V(math.cos(b), 0, math.sin(b)); p = top + V(0, 0.02 - 0.04 * t, 0); P = [p]; e = el
             for _ in range(seg):
@@ -201,7 +204,7 @@ def palmier(graine, forme, o):
             cote = np.cross(w, V(0, 1, 0)); ton = (0.62 + 0.42 * (1 - t)) * r.uniform(0.92, 1.08); v = V(1, 1, 1) * ton if t < 0.90 else V(1.35, 1.05, 0.75) * ton
             for q in range(seg):                               # palme en bandes : la case est découpée dans sa longueur (champ « bande »)
                 m, d = (P[q] + P[q + 1]) / 2, P[q + 1] - P[q]; nr = unit(np.cross(cote, d)); nr = nr if nr[1] > 0 else -nr
-                a.cartes.append([m, cote * L * 0.30, d / 2 * 1.01, unit(nr + V(0, 0.5, 0) + w * 0.3), 12, v * (0.8 + 0.2 * (q + 1) / seg), 0.35 + 0.5 * q / seg, (q / seg, (q + 1) / seg)])
+                a.cartes.append([m, cote * L * (0.30 if niv != "ombre" else 0.5), d / 2 * 1.01, unit(nr + V(0, 0.5, 0) + w * 0.3), 12, v * (0.8 + 0.2 * (q + 1) / seg), 0.35 + 0.5 * q / seg, (q / seg, (q + 1) / seg)])
         S[niv] = a
     return S
 
@@ -209,7 +212,7 @@ def palmier(graine, forme, o):
 def buisson(graine, forme, o):
     """Arbuste à plusieurs tiges, feuillage jusqu'au sol."""
     S = {}
-    for niv, (n, t) in dict(fin=(o["n"], o["t"]), simple=(int(o["n"] * 0.34), o["t"] * 1.6), ombre=(18, o["t"] * 2.1)).items():
+    for niv, (n, t) in dict(fin=(o["n"], o["t"]), simple=(int(o["n"] * 0.34), o["t"] * 1.6), ombre=(12, o["t"] * 2.6)).items():
         r = np.random.default_rng(graine); a = Arbre(graine, forme); L = [(V(r.normal(0, 0.30) * forme * 0.5, r.uniform(0.30, 0.52), r.normal(0, 0.30) * forme * 0.5), forme * 0.5 * r.uniform(0.42, 0.62), r.uniform(0.32, 0.42)) for _ in range(o["lobes"])]
         for k in range(n):
             l = L[k % len(L)]; y = 1 - (k // len(L) + 0.5) / max(1, n // len(L)) * 1.95; b = k * 2.39996; m = math.sqrt(max(0, 1 - min(1, y * y))); d = V(math.cos(b) * m, y, math.sin(b) * m); p = l[0] + d * [l[1], l[2], l[1]] * r.uniform(0.55, 0.8); p[1] = max(p[1], 0.03 + 0.05 * r.random()); q = r.random() < o.get("fleurs", 0) and d[1] > -0.2

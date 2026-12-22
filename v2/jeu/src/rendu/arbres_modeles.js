@@ -219,7 +219,7 @@ function vigne(q, graine) {
 // part de la case réellement occupée par les brins, du sol à la pointe
 const BRINS = { [F.haute]: 0.73, [F.rase]: 0.54, [F.epis]: 0.68, [F.seche]: 0.48, [F.fleurs]: 0.6 };
 /** Herbe : cartes verticales à des places et des angles inégaux. etale : part de la largeur occupée ; haut : hauteurs relatives. */
-function herbe(graine, tuiles, n, { etale = 0.3, large = 0.34, haut = [0.6, 1], souple = 1 } = {}) {
+function herbe(graine, tuiles, n, { etale = 0.3, large = 0.34, haut = [0.6, 1], souple = 1, penche = [-0.12, 0.12] } = {}) {
   const f = new Forme(graine),
     r = f.r;
   for (let k = 0; k < n; k++) {
@@ -228,7 +228,7 @@ function herbe(graine, tuiles, n, { etale = 0.3, large = 0.34, haut = [0.6, 1], 
       m = etale * Math.sqrt((k + 0.3) / n),
       h = r(...haut) / 2,
       l = large * r(0.8, 1.2),
-      pen = r(-0.12, 0.12);
+      pen = r(...penche) * (k % 2 ? 1 : -1);
     f.carte(V(Math.cos(p) * m, h * 0.96, Math.sin(p) * m), V(Math.cos(a) * l, 0, Math.sin(a) * l), V(-Math.sin(a) * pen * h, h, Math.cos(a) * pen * h), V(0, 1, 0), tuiles[k % tuiles.length], [1, 1, 1], [0, souple], { libre: false, pied: 0.62, bande: [0, BRINS[tuiles[k % tuiles.length]]] });
   }
   return f;
@@ -253,7 +253,7 @@ function arbrisseau(graine, tuiles, n, t) {
 
 /** Rocher arrondi : boule bosselée, coordonnées pour la texture de roche répétée (divisées par 4 dans la texture de sommets). */
 function rocher(graine) {
-  const g = new THREE.IcosahedronGeometry(0.5, 2),
+  const g = new THREE.IcosahedronGeometry(0.5, 1),
     p = g.attributes.position,
     f = new Forme(graine),
     r = f.r,
@@ -281,8 +281,8 @@ function rocher(graine) {
 export const PETITS = {
   vigne: () => [vigne(1, 31), vigne(1, 32), vigne(1, 33)],
   rang: () => [vigne(0, 34)],
-  gazon: () => [1, 2, 3].map(k => herbe(40 + k, [F.rase, F.rase, F.haute], 5, { etale: 0.34, large: 0.36, haut: [0.55, 1] })),
-  gazonSec: () => [1, 2, 3].map(k => herbe(50 + k, [F.seche, F.seche, F.rase], 5, { etale: 0.34, large: 0.36, haut: [0.55, 1] })),
+  gazon: () => [1, 2, 3].map(k => herbe(40 + k, [F.rase, F.rase, F.haute], 4, { etale: 0.42, large: 0.33, haut: [0.55, 1], penche: [0.3, 1.5] })),
+  gazonSec: () => [1, 2, 3].map(k => herbe(50 + k, [F.seche, F.seche, F.rase], 4, { etale: 0.42, large: 0.33, haut: [0.55, 1], penche: [0.3, 1.5] })),
   verte: () => [herbe(61, [F.haute], 4), herbe(62, [F.haute, F.rase], 5), herbe(63, [F.fleurs, F.haute], 4)],
   epis: () => [herbe(71, [F.epis], 4), herbe(72, [F.epis, F.seche], 5), herbe(73, [F.seche, F.haute], 5)],
   buisson: () => [arbrisseau(81, [F.romarin], 15, 0.5), arbrisseau(82, [F.brousse], 14, 0.5), arbrisseau(83, [F.romarin, F.brousse], 15, 0.48)],

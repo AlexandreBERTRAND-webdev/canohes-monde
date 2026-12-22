@@ -140,7 +140,7 @@ varying vec3 vTeinte;
 // part déjà passée au modèle suivant (0 près, 1 loin)
 float passe(float d, float b, float l) { return smoothstep(b - l, b, d); }
 // teinte relevée sur la photo aérienne : clarté et part de jaune (4 bits chacune)
-vec3 couleurArbre(float c) { float a = floor(c / 16.) / 15., b = mod(c, 16.) / 15.; return vec3(1. + .26 * (b - .45), 1. + .03 * (b - .45), 1. - .30 * (b - .45)) * (.80 + .42 * a); }
+vec3 couleurArbre(float c) { float a = floor(c / 16.) / 15., b = mod(c, 16.) / 15.; return vec3(1. + .26 * (b - .45), 1. + .03 * (b - .45), 1. - .30 * (b - .45)) * (.90 + .44 * a); }
 `;
 
 const LIT_MODELE = /* glsl */ `

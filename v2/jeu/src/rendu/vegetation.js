@@ -11,9 +11,9 @@ const CASE = 25; // cases de l'index des arbres, en m
  *  ombre proche, ombre lointaine ; puis part des arbres lointains gardés : [distance où l'on commence à éclaircir, part minimale]. */
 const PORTEES = [
   { fin: 16, simple: 60, vigne: 20, rang: 60, gazon: 9, herbe: 22, brousse: 50, ombre: 0, ombreLoin: 0, part: [220, 0.16] },
-  { fin: 26, simple: 95, vigne: 32, rang: 110, gazon: 13, herbe: 32, brousse: 80, ombre: 0, ombreLoin: 125, part: [320, 0.2] },
-  { fin: 45, simple: 170, vigne: 52, rang: 190, gazon: 20, herbe: 50, brousse: 125, ombre: 75, ombreLoin: 260, part: [520, 0.26] },
-  { fin: 62, simple: 230, vigne: 75, rang: 240, gazon: 26, herbe: 62, brousse: 160, ombre: 90, ombreLoin: 330, part: [800, 0.35] },
+  { fin: 26, simple: 95, vigne: 32, rang: 110, gazon: 13, herbe: 32, brousse: 80, ombre: 0, ombreLoin: 105, part: [320, 0.2] },
+  { fin: 45, simple: 170, vigne: 52, rang: 190, gazon: 20, herbe: 50, brousse: 125, ombre: 66, ombreLoin: 240, part: [480, 0.24] },
+  { fin: 62, simple: 230, vigne: 75, rang: 240, gazon: 26, herbe: 62, brousse: 160, ombre: 76, ombreLoin: 300, part: [680, 0.3] },
 ];
 const VIDE = new THREE.Matrix4();
 
@@ -276,7 +276,15 @@ function tuile(I, A, x0, y0, T, mat) {
   });
   return mailleImposteurs(P, Q, n, [x0, zmin, -(y0 + T)], [T, dz, T], mat);
 }
-const lisArbres = (b, A) => Object.fromEntries(['x', 'y', 'h', 'l', 'e', 'c'].map(k => [k, b.tab(A[k])]));
+const CYPRES = 7,
+  PEUPLIER = 12;
+/** Tableaux d'un bloc. Une couronne trop large pour un cyprès ou un peuplier devient un feuillu : étiré, le modèle ferait un rideau de branches. */
+function lisArbres(b, M) {
+  const A = Object.fromEntries(['x', 'y', 'h', 'l', 'e', 'c'].map(k => [k, b.tab(M[k])])),
+    e = (A.e = A.e.slice());
+  for (let i = 0; i < e.length; i++) if ((e[i] === CYPRES && A.l[i] > A.h[i] * 0.64) || (e[i] === PEUPLIER && A.l[i] > A.h[i] * 1.2)) e[i] = 0;
+  return A;
+}
 
 /** Altitudes, index par cases de 25 m et imposteurs par tuile de 500 m. */
 function* prepareArbres(J, b) {
@@ -385,7 +393,7 @@ function trie(J) {
             if (vu && d < P.fin + 4) met(lots.fin, 0);
             if (vu && d > P.fin * 0.65 - 4 && d < R2) met(lots.simple, 1);
             if (d < P.ombre) met(lots.ombre, 1);
-            if (d < P.ombreLoin) met(lots.ombreLoin, 2);
+            if (d < P.ombreLoin && A.h[q] > 12) met(lots.ombreLoin, 2); // plus de 2,4 m
           }
         }
     }
@@ -443,7 +451,8 @@ class Semis {
   }
   maj(x, y, actif) {
     const T = this.taille;
-    if (Math.hypot(x - this.x, y - this.y) > T * 0.35) this.recense(x, y, actif);
+    if (Math.hypot(x - this.x, y - this.y) > T * 0.35 || actif !== this.actif) this.recense(x, y, actif);
+    this.actif = actif;
     const fin = performance.now() + (this.J.charge ? 20 : 0.9 + Math.min(8, (this.J.dtReel || 0) * 40)); // un appareil lent garde le même rythme par seconde
     while (this.file.length && performance.now() < fin) {
       const [, k, i, j] = this.file.shift(),

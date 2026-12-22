@@ -86,7 +86,7 @@ function accorde(G, sol, tuile, part, clair) {
 /** Gazon fin, serré, seulement autour de la voiture : il cache la texture du sol au pied du regard. */
 function gazon(J, c, T, al, G) {
   const m = J.monde,
-    n = Math.round(T * T * (G.niveau > 1 ? 5 : 3)),
+    n = Math.round(T * T * (G.niveau > 1 ? 6.5 : 3.6)),
     vert = G.petits.gazon.lignes,
     sec = G.petits.gazonSec.lignes;
   const b = m.blocEn(c.x0 + T / 2, c.y0 + T / 2);

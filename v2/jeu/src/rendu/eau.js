@@ -62,7 +62,7 @@ const FRAG_COULEUR = /* glsl */ `
   #endif
   // rivières et canaux : fond inégal, bancs de graviers et trous d'eau, pour ne pas voir une nappe d'un seul ton
   bool douce = typ == 2 || typ == 4; vec4 lit = texture2D(tOndes, p / 80.), lit2 = texture2D(tOndes, p.yx / 25.);
-  if (typ == 2) prof *= smoothstep(.18, .62, lit.z * .62 + lit2.z * .38) * 1.25 + .12;
+  if (typ == 2) prof *= smoothstep(.12, .50, lit.z * .62 + lit2.z * .38) * 1.1 + .30;
   // vagues : grandes au large, petites près du bord et sur les plans d'eau
   float force = typ == 0 ? mix(.35, 1., smoothstep(2., 50., bord)) : typ == 1 ? .45 : typ == 2 ? .6 : typ == 3 ? .22 : .5;
   vec4 a = texture2D(tOndes, p / 40. + uT * vec2(.011, .006)), b = texture2D(tOndes, p.yx / 12.5 - uT * vec2(.017, .023)), c = texture2D(tOndes, p / 4. + uT * vec2(-.05, .04));
@@ -73,7 +73,7 @@ const FRAG_COULEUR = /* glsl */ `
   // couleurs de l'eau selon la profondeur, en lumière linéaire
   vec3 peu = vec3(.17, .47, .43), fond = vec3(.012, .085, .15); float voile = 1. - exp(-prof * .95), a0 = clamp(prof * 1.6, 0., 1.);
   if (typ == 1) { peu = vec3(.16, .25, .17); fond = vec3(.025, .085, .10); }
-  else if (typ == 2) { peu = vec3(.155, .160, .085); fond = vec3(.030, .056, .034); voile = 1. - exp(-prof * 1.5); a0 = clamp(prof * 1.7, 0., .86); }
+  else if (typ == 2) { peu = vec3(.125, .150, .090); fond = vec3(.030, .064, .046); voile = 1. - exp(-prof * 1.6); a0 = clamp(prof * 2.2, 0., .90); }
   else if (typ == 3) { peu = vec3(.30, .78, .84); fond = vec3(.07, .47, .62); voile = .5 + .5 * smoothstep(0., 2.2, bord); a0 = 1.; }
   else if (typ == 4) { peu = vec3(.13, .15, .085); fond = vec3(.036, .060, .036); voile = .35 + .5 * lit2.z; a0 = .30 + .58 * smoothstep(0., .8, bord); }
   vec3 eau = mix(peu, fond, voile);
@@ -82,7 +82,7 @@ const FRAG_COULEUR = /* glsl */ `
   float f = .02 + .98 * pow(1. - max(dot(n, v), .0), 5.); f = min(f, typ == 3 ? .35 : .72);
   vec3 r = reflect(-v, n), ciel = mix(uHoriz, uHaut, pow(clamp(r.y, 0., 1.), .55));
   // entre deux berges, le regard rasant ne renvoie pas le ciel mais la rive : arbres, murs, herbes hautes
-  if (douce) { float jour = dot(uHoriz, vec3(.3, .59, .11)); ciel = mix(vec3(.115, .125, .070) * jour * (.7 + .6 * lit2.z), ciel * vec3(.94, .98, .93), smoothstep(.10, .55, r.y + (c.x - .5) * .25)); f *= .8; }
+  if (douce) { float jour = dot(uHoriz, vec3(.3, .59, .11)); ciel = mix(vec3(.115, .125, .070) * jour * (.7 + .6 * lit2.z), ciel * vec3(.94, .98, .93), smoothstep(.04, .42, r.y + (c.x - .5) * .25)); }
   gEau = vec4(ciel, f);
   // écume : ourlet au bord, et vagues qui viennent mourir sur la plage
   float e = 0.;
