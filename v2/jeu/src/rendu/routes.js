@@ -212,8 +212,8 @@ const CORPS_MATIERES = `
   } else if (k > 17.5) { teinte = paves(vec2(d, vPlan.y), vec2(.40, .60), vec3(.665, .635, .585), .10, p, tache, loinP);                      // dalles du centre
     if (d < .5) { float aa = max(fwidth(d), .004); teinte = mix(teinte, vec3(.70, .695, .675) * mix(.88, 1.08, gris(BETON, p * .5) * .5), 1. - clamp((d - .20) / aa + .5, 0., 1.)); teinte *= 1. - .3 * trait(d, .205, .014, aa); }
   } else if (k < 8.5) {                                                                                                                    // accotement : grave puis herbe
-    float g = gris(GRAVE, p * .5), e = smoothstep(.15, .85, d + (bruit(p * 1.9) - .5) * .8); vec3 herbe = mat(HERBE, p * .5) * mix(vec3(1.25, 1.12, .92), vec3(1.0, 1.0, .82), tache);
-    vec3 sol = vColor.rgb; sol = vec3(max(sol.r, sol.g * .94), sol.g, min(sol.b, sol.g * .80));                                     // photo aérienne, sans le bleu de ses ombres
+    float g = gris(GRAVE, p * .5), e = smoothstep(.15, .85, d + (bruit(p * 1.9) - .5) * .8); vec3 herbe = mat(HERBE, p * .5) * mix(vec3(1.10, 1.0, .82), vec3(.92, .92, .76), tache);
+    vec3 sol = vColor.rgb; float gl = dot(sol, vec3(.3, .5, .2)); sol = mix(vec3(1.07, 1., .82) * gl, vec3(max(sol.r, sol.g * .94), sol.g, min(sol.b, sol.g * .80)), .4) * .86;                                     // photo aérienne, sans le bleu de ses ombres
     herbe = mix(herbe, sol * mix(.74, 1.22, smoothstep(.12, .55, herbe.g)), mix(.55, .92, smoothstep(.3, 1.8, d + (bruit(p * .8) - .5)))); teinte = mix(vec3(.58, .545, .475) * mix(.72, 1.15, g * .5), herbe, dessus ? e : 1.); }
   else if (k < 9.5) teinte = mat(PIERRE, p * .33) * mix(.85, 1.08, tache);                                                                  // mur de soutènement
   else if (k < 10.5) { float m = gris(BETON, p * .5); teinte = vColor.rgb * mix(.90, 1.06, m * .5); metal = .65; rugosite = .42 + .16 * m * .5; }                        // métal galvanisé
