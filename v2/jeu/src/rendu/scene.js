@@ -21,7 +21,7 @@ const D = { echelle: 1, portee: 1, vol: 1, poids: 1, exces: 0, essaiPoids: 20, s
 export function init(J) {
   const canvas = document.getElementById('gl'),
     q = J.qualite,
-    r = (J.renderer = creeRendu(canvas, q));
+    r = (J.renderer = creeRendu(J, canvas));
   r.autoClear = false;
   r.info.autoReset = false;
   r.toneMapping = THREE.CustomToneMapping; // courbe définie dans brume.js
@@ -44,11 +44,11 @@ export function init(J) {
   taille(J);
 }
 
-/** Tampon de profondeur inversé quand la carte graphique le permet : pas de scintillement au loin. */
-function creeRendu(canvas, q) {
-  const opt = { canvas, antialias: q.niveau < 2, powerPreference: 'high-performance', stencil: false };
+/** Tampon de profondeur inversé quand la carte graphique le permet : pas de scintillement au loin. « ?zsimple » imite un appareil qui ne l'a pas. */
+function creeRendu(J, canvas) {
+  const opt = { canvas, antialias: J.qualite.niveau < 2, powerPreference: 'high-performance', stencil: false };
   try {
-    return new THREE.WebGLRenderer({ ...opt, reversedDepthBuffer: true });
+    return new THREE.WebGLRenderer({ ...opt, reversedDepthBuffer: !J.prm.has('zsimple') });
   } catch (e) {
     console.warn('rendu simple :', e.message);
     return new THREE.WebGLRenderer({ ...opt, antialias: false });
