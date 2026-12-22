@@ -120,7 +120,7 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
       const r = (n, v) => {
         mat(n).emissiveIntensity = v;
       };
-      r('lueurstop', 0.12 + 2.6 * (e.stop || 0) + 0.5 * (e.phares || 0));
+      r('lueurstop', 0.45 + 2.4 * (e.stop || 0) + 0.5 * (e.phares || 0));
       r('lueurrecul', 1.6 * (e.recul || 0));
       r('lueurcligG', 2.4 * (e.gauche || 0));
       r('lueurcligD', 2.4 * (e.droite || 0));
