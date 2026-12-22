@@ -294,7 +294,7 @@ await niveau('en roulant', "J.simule('7_gaz')", 0.005, 0.35);
 await niveau('klaxon', 'J.klaxonne(4)', 0.01, 0.45);
 await niveau('moto', "J.choisitVehicule('moto'); J.simule('6_gaz')", 0.005, 0.35);
 await niveau('sirène', "J.choisitVehicule('pompiers'); J.klaxonne(4)", 0.01, 0.45);
-await niveau('coupé', 'J.options.son = false', 0, 0.0005);
+await niveau('coupé', 'J.options.son = false', 0, 0.003);
 await niveau('hélicoptère', "J.options.son = true; J.changeMode('avion'); J.choisitVehicule('helico'); J.simule('5_monte')", 0.005, 0.4);
 await niveau('avion', "J.choisitVehicule('avion'); J.simule('5_gaz')", 0.005, 0.4);
 

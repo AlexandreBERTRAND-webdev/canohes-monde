@@ -299,7 +299,7 @@ export function outilEssai(J, modules) {
     for (let k = 0; k < n * 30; k++) {
       Object.assign(J.entrees, touches);
       const t = performance.now() + (J.decalageEssai = (J.decalageEssai || 0) + 33);
-      if (k % 8 === 0) J.monde.maj(dt, t);
+      if (k % 8 === 0) J.monde.maj(dt, performance.now()); // heure vraie : sinon le chargement des blocs attend que l'horloge rattrape l'essai
       for (const f of modules) f(J, dt, t);
     }
     return [J.joueur.mode, Math.round(J.joueur.v * 3.6), Math.round(J.joueur.hauteurSol)].join(' ');

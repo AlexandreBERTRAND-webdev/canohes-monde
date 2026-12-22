@@ -96,7 +96,7 @@ const dessin = (l, h, f) => {
   f(c.getContext('2d'), l, h);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
   t.userData.partage = true;
   return t;
 };
