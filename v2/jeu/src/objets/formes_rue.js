@@ -1,5 +1,5 @@
 // Mobilier des rues, en formes composées (formes.js). Avant = +X (vers la rue), haut = +Y, dimensions réelles en mètres.
-import { forme, boite, latte, tube, tour, boule, tore, fil, profil, disque } from './formes.js';
+import { forme, boite, lame, latte, tube, tour, boule, tore, fil, profil, disque } from './formes.js';
 
 const ANTHRACITE = 0x33393d,
   ACIER = 0xa7adb0,
@@ -22,14 +22,11 @@ export const RUE = {
         tour(
           [
             [0.17, 0],
-            [0.17, 0.04],
             [0.12, 0.1],
             [0.095, 0.9],
-            [0.09, 1],
             [0.055, 7.6],
-            [0, 7.62],
           ],
-          12,
+          8,
         ),
         metal(0x8d9599),
       ],
@@ -42,8 +39,8 @@ export const RUE = {
             [1.5, 8.38, 0],
           ],
           0.035,
-          12,
-          7,
+          8,
+          6,
         ),
         metal(0x8d9599),
       ],
@@ -69,14 +66,12 @@ export const RUE = {
         tour(
           [
             [0.13, 0],
-            [0.13, 0.05],
             [0.085, 0.14],
             [0.075, 0.8],
             [0.05, 0.86],
             [0.042, 4.3],
-            [0, 4.32],
           ],
-          12,
+          8,
         ),
         metal(ANTHRACITE),
       ],
@@ -86,10 +81,8 @@ export const RUE = {
             [0.05, 4.3],
             [0.11, 4.36],
             [0.17, 4.72],
-            [0.16, 4.74],
-            [0, 4.74],
           ],
-          12,
+          8,
         ),
         { col: 0xf6ead0, r: 0.15, lu: 0.85 },
       ],
@@ -97,12 +90,10 @@ export const RUE = {
         tour(
           [
             [0.2, 4.72],
-            [0.19, 4.78],
             [0.1, 4.9],
-            [0.03, 4.94],
             [0, 4.98],
           ],
-          12,
+          8,
         ),
         metal(ANTHRACITE),
       ],
@@ -118,8 +109,8 @@ export const RUE = {
             [0.62, 0.3, 0],
           ],
           0.016,
-          12,
-          6,
+          8,
+          5,
         ),
         metal(0x24282a),
       ],
@@ -378,8 +369,8 @@ export const RUE = {
           ),
           { y: 0.98, z, ...peint(cv) },
         ],
-        ...[-0.22, 0.22].map(k => [tube(0.1, 0.1, 0.05, 14), { x: -0.24, y: 0.1, z: z + k, rx: PI / 2, ...peint(0x17191a) }]),
-        [tube(0.018, 0.018, 0.44, 8), { x: -0.36, y: 1.0, z: z - 0.22, rx: PI / 2, ...peint(c) }],
+        ...[-0.22, 0.22].map(k => [tube(0.1, 0.1, 0.05, 9), { x: -0.24, y: 0.1, z: z + k, rx: PI / 2, ...peint(0x17191a) }]),
+        [tube(0.018, 0.018, 0.44, 5, true), { x: -0.36, y: 1.0, z: z - 0.22, rx: PI / 2, ...peint(c) }],
       ]),
     ),
   arceaux: () =>
@@ -395,8 +386,8 @@ export const RUE = {
             [0.4, 0, k],
           ],
           0.024,
-          24,
-          8,
+          14,
+          6,
         ),
         metal(ACIER),
       ]),
@@ -853,7 +844,7 @@ export const RUE = {
       ...[-1, 1].flatMap(s => [
         [boite(0.05, 0.08, 1.5, 0.01), { y: 0.22, z: s * 0.79, ...metal(0x3a4448) }],
         [boite(0.05, 0.08, 1.5, 0.01), { y: 1.5, z: s * 0.79, ...metal(0x3a4448) }],
-        ...[0.1, 0.32, 0.54, 0.76, 0.98, 1.2, 1.42].map(z => [latte(0.03, 1.28, 0.1), { y: 0.86, z: s * (z + 0.02), ...metal(0x3a4448) }]),
+        ...[0.1, 0.32, 0.54, 0.76, 0.98, 1.2, 1.42].map(z => [lame(0.03, 1.28, 0.1), { y: 0.86, z: s * (z + 0.02), ...metal(0x3a4448) }]),
       ]),
     ]),
   // ── terrasse ──

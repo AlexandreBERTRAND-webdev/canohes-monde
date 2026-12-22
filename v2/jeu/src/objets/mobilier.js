@@ -6,7 +6,7 @@ import { forme, tube, latte, enGeometrie } from './formes.js';
 import { RUE } from './formes_rue.js';
 import { LIEUX } from './formes_lieux.js';
 import { MONUMENTS } from './monuments.js';
-import { clotures, rangeClotures } from './clotures.js';
+import { clotures, rangeClotures, vantail } from './clotures.js';
 import { traces, equipe } from './terrains.js';
 import { garees } from './garees.js';
 import { lumieres } from './lumieres.js';
@@ -228,7 +228,9 @@ export async function init(J) {
     yield* clotures(t, sol);
     let n = 0;
     for (const [g, x, y, z, cap, p] of t.elements('mob')) {
-      pose(t.meubles, g, x - t.u0, y - t.v0, z, cap, p);
+      const simple = g === 'portail' && t.niveau < 2;
+      pose(t.meubles, simple ? 'piliers' : g, x - t.u0, y - t.v0, z, cap, p);
+      if (simple) vantail(t, x - t.u0, y - t.v0, z, cap);
       if (++n % 25 === 0) yield;
     }
     for (const d of t.elements('terrains')) {

@@ -53,7 +53,7 @@ export function* clotures(t, sol) {
       bande(t.clotures, s, 0.68, h, 'barreaux', 1.0);
     } else if (genre === 2) {
       bande(t.clotures, s, 0, h, 'grillage', 2.0);
-      piquets(t.meubles, s, h);
+      piquets(t.meubles, s, h, fin ? 4 : 3);
     } else if (genre === 3) haie(t.meubles, s, 0, h, 0.85, VERTS[Math.floor(hasard(x0, y0) * 1.99 + teinte) % 4], fin);
     else if (genre === 4) mur(t.meubles, s, h, 0.42, GALET, 'pierre', [176, 164, 142], hasard);
     else if (genre === 5) mur(t.meubles, s, h, 0.05, [150, 108, 66], 'bois', [128, 90, 54]);
@@ -119,6 +119,19 @@ function mur(T, s, h, ep, col, grain, tete, bosse) {
     k > 0 ? T.quad(a, b, c, q, n, 0, C, M) : T.quad(b, a, q, c, n, 0, C, M);
   }
 }
+/** Portail simplifié des tablettes : une grille dessinée entre les deux piliers. */
+export function vantail(t, x, y, z, cap) {
+  const dx = -Math.sin(cap) * 1.58,
+    dy = Math.cos(cap) * 1.58;
+  bande(
+    t.clotures,
+    { x0: x - dx, y0: y - dy, x1: x + dx, y1: y + dy, z0: z, z1: z, L: 3.16, ux: -Math.sin(cap), uy: Math.cos(cap) },
+    0.12,
+    1.55,
+    'barreaux',
+    1.0,
+  );
+}
 /** Bande ajourée (grille, grillage) du sol + bas jusqu'à h. */
 function bande(T, s, bas, h, nom, pas) {
   const [v0, v1] = BANDES[nom],
@@ -126,7 +139,8 @@ function bande(T, s, bas, h, nom, pas) {
     n = [-s.uy, s.ux, 0];
   T.quad([s.x0, s.y0, s.z0 + bas], [s.x1, s.y1, s.z1 + bas], [s.x1, s.y1, s.z1 + h], [s.x0, s.y0, s.z0 + h], n, [0, 1 - v1, u, 1 - v0]);
 }
-function piquets(T, s, h) {
+/** Piquets du grillage : prismes à `m` faces. */
+function piquets(T, s, h, m) {
   const n = Math.max(1, Math.round(s.L / 2.5)),
     C = [58, 92, 70, 0],
     M = [120, 60, 0, 0],
@@ -136,11 +150,12 @@ function piquets(T, s, h) {
       x = s.x0 + (s.x1 - s.x0) * t,
       y = s.y0 + (s.y1 - s.y0) * t,
       z = s.z0 + (s.z1 - s.z0) * t;
-    for (let k = 0; k < 4; k++) {
-      const a = (k * Math.PI) / 2,
+    for (let k = 0; k < m; k++) {
+      const a = (k * 2 * Math.PI) / m,
         c = Math.cos(a),
         q = Math.sin(a),
-        p = (u, w) => [x + c * e - q * e * u, y + q * e + c * e * u, z + w];
+        r = e * Math.tan(Math.PI / m),
+        p = (u, w) => [x + c * e - q * r * u, y + q * e + c * r * u, z + w];
       T.quad(p(-1, -0.1), p(1, -0.1), p(1, h + 0.05), p(-1, h + 0.05), [c, q, 0], 0, C, M);
     }
   }

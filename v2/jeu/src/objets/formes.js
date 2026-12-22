@@ -28,8 +28,8 @@ export function boite(l, h, p, r = 0.02) {
   };
   const quad = (a, c, d, e) => (tri(a, c, d), tri(a, d, e));
   for (let k = 0; k < 3; k++) {
-    const u = 1 << (k + 1) % 3,
-      v = 1 << (k + 2) % 3;
+    const u = 1 << ((k + 1) % 3),
+      v = 1 << ((k + 2) % 3);
     for (const c of [0, 1 << k]) quad(c * 3 + k, (c + u) * 3 + k, (c + u + v) * 3 + k, (c + v) * 3 + k);
     // les quatre arêtes parallèles à l'axe k, entre les faces des deux autres axes
     const m = (k + 1) % 3,
@@ -45,6 +45,13 @@ export function boite(l, h, p, r = 0.02) {
 }
 /** Pièce mince (latte, tôle) : arêtes vives, invisibles à cette taille. */
 export const latte = (l, h, p) => new THREE.BoxGeometry(l, h, p);
+/** Barreau vertical : quatre faces, sans dessus ni dessous. */
+export const lame = (l, h, p) => {
+  const g = new THREE.BoxGeometry(l, h, p),
+    i = g.index.array;
+  g.setIndex([...i.slice(0, 12), ...i.slice(24, 36)]);
+  return g;
+};
 export const tube = (r0, r1, h, n = 10, ouvert = false) => new THREE.CylinderGeometry(r1, r0, h, n, 1, ouvert).translate(0, h / 2, 0);
 export const tour = (P, n = 12) =>
   new THREE.LatheGeometry(
