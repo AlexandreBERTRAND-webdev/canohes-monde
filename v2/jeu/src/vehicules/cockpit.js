@@ -81,9 +81,11 @@ export function creeCockpit(J, f, oeil) {
     P.boite('chrome', 0.006, 0.05, 0.21, [xh + 0.099, yh - 0.101, 0], [0, 0, 0.1], 0, 1);
     ajoute(P);
     const vmax = Math.ceil((f.vmax || 200) / 20) * 20,
-      dc = 0.1;
-    cadran(xb - 0.07, haut - 0.045, z - dc, 0.066, 'v' + vmax, q => q.kmh / vmax);
-    cadran(xb - 0.07, haut - 0.045, z + dc, 0.066, 'tours', q => q.regime);
+      dc = 0.1 * g,
+      xc = xb - 0.07 - 0.16 * (g - 1),
+      yc = haut - 0.045 - 0.2 * (g - 1);
+    cadran(xc, yc, z - dc, 0.066 * g, 'v' + vmax, q => q.kmh / vmax);
+    cadran(xc, yc, z + dc, 0.066 * g, 'tours', q => q.regime);
     // volant : axe incliné vers le conducteur
     const V = new Piece(),
       r = 0.185 * (f.haut > 2.2 ? 1.25 : 1);
@@ -126,67 +128,10 @@ export function creeCockpit(J, f, oeil) {
     // capot moteur devant le pare-brise, dessiné ici : le vrai fuselage est caché en vue cockpit
     if (!helico) {
       const e = canadair ? [3.1, 0.62, 1.15] : [1.7, 0.36, 0.5],
-        demi = (rangs, t0, t1) => new THREE.SphereGeometry(1, 24, rangs, Math.PI / 2, Math.PI, t0, t1), // moitié avant seulement
-        c = [xb + 0.34, haut - e[1] + 0.005, 0];
-      P.pose(canadair ? 'jaune' : 'blanc', demi(16, 0, Math.PI * 0.6), c, [0, 0, 0], e);
-      if (!canadair) P.boite('rouge', e[0] * 0.92, 0.004, 0.16, [c[0] + e[0] * 0.44, c[1] + e[1] * 0.93, 0], [0, 0, -0.16], 0.002, 1);
-    }
-    ajoute(P);
-    const vmax = Math.ceil((f.vmax || 200) / 20) * 20,
-      dc = 0.1;
-    cadran(xb - 0.07, haut - 0.045, z - dc, 0.066, 'v' + vmax, q => q.kmh / vmax);
-    cadran(xb - 0.07, haut - 0.045, z + dc, 0.066, 'tours', q => q.regime);
-    // volant : axe incliné vers le conducteur
-    const V = new Piece(),
-      r = 0.185 * (f.haut > 2.2 ? 1.25 : 1);
-    V.pose('noirmat', new THREE.TorusGeometry(r, 0.0155, 10, 36), [0, 0, 0], [0, Math.PI / 2, 0]);
-    V.boite('noir', 0.035, 0.085, 0.12, [0.012, 0, 0], [0, 0, 0], 0.017, 3);
-    for (const a of [0, 1.92, -1.92])
-      V.boite('noirmat', 0.016, r * 0.78, 0.03, [0.008, -Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55], [-a, 0, 0], 0.008, 2);
-    V.boite('rouge', 0.006, 0.016, 0.016, [-0.008, 0.012, 0], [0, 0, 0], 0, 1);
-    V.boite('jaune', 0.006, 0.016, 0.016, [-0.008, -0.012, 0], [0, 0, 0], 0, 1);
-    ajoute(V, roue);
-    inclinee.position.set(xb - 0.17 * g, haut - 0.14, z);
-    inclinee.rotation.z = -0.42;
-    inclinee.add(roue);
-    G.add(inclinee);
-  }
-
-  function planche() {
-    const helico = f.vol.type === 'helico',
-      canadair = f.id === 'canadair',
-      L = f.id === 'canadair' ? 2.0 : helico ? 1.0 : 1.12,
-      P = new Piece(),
-      xb = x + 0.78,
-      haut = y - 0.27;
-    P.boite('interieur', 0.42, 0.07, L, [xb + 0.16, haut, 0], [0, 0, -0.06], 0.033, 3);
-    P.boite('noir', 0.12, 0.34, L * 0.98, [xb + 0.02, haut - 0.2, 0], [0, 0, 0.16], 0.03, 3);
-    for (const s of [-1, 1])
-      P.tube(
-        helico ? 'noir' : 'blanc',
-        [
-          [xb + 0.5, haut - 0.02, s * L * 0.52],
-          [xb + 0.12, y + 0.22, s * L * 0.5],
-          [x - 0.1, y + 0.42, s * L * 0.4],
-        ],
-        0.022,
-        8,
-        10,
-      );
-    P.boite('blanc', 0.12, 0.05, L * 0.8, [x + 0.42, y + 0.36, 0], [0, 0, 0.2], 0.022, 2);
-    if (f.id === 'canadair') P.boite('blanc', 0.04, 0.75, 0.05, [xb + 0.34, y + 0.06, 0], [0, 0, 0.35], 0.02, 2);
-    // capot moteur devant le pare-brise, dessiné ici : le vrai fuselage est caché en vue cockpit
-    if (!helico) {
-      const e = canadair ? [2.6, 0.55, 1.1] : [1.45, 0.42, 0.52];
-      P.pose(canadair ? 'jaune' : 'blanc', new THREE.SphereGeometry(1, 28, 16), [xb + 0.45, haut - e[1] - 0.06, 0], [0, 0, 0], e);
-      if (!canadair)
-        P.pose(
-          'rouge',
-          new THREE.SphereGeometry(1, 28, 6, 0, 6.29, 0, 0.2),
-          [xb + 0.45, haut - e[1] - 0.045, 0],
-          [0, 0, 0],
-          [e[0] * 3.4, e[1], e[2] * 0.7],
-        );
+        avant = new THREE.SphereGeometry(1, 24, 12, Math.PI / 2, Math.PI, 0, Math.PI * 0.6), // moitié avant seulement
+        c = [xb + 0.36, haut - e[1] + 0.005, 0];
+      P.pose(canadair ? 'jaune' : 'blanc', avant, c, [0, 0, 0], e);
+      if (!canadair) P.pose('rouge', new THREE.SphereGeometry(1, 6, 8, Math.PI * 0.84, Math.PI * 0.32, 0, Math.PI * 0.45), [c[0], c[1] + 0.003, 0], [0, 0, 0], e);
     }
     ajoute(P);
     const vm = Math.ceil((f.vol.vmax * 3.6) / 100) * 100,
