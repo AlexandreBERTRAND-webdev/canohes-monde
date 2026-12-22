@@ -344,6 +344,7 @@ export function outilsEssai(J, auto) {
     await prepare(J, h, t.dep);
     auto.lance({ destination: { nom: t.nom.split('→').pop().trim(), ...t.arr }, rapide: numero >= 5 });
     for (let k = 0; k < secondes * 20 && auto.actif; k++) await h.avance(0.05);
+    J.modes?.poseVoiture?.({ x: J.joueur.x, y: J.joueur.y, z: J.joueur.z, cap: J.joueur.cap }); // la caisse n'a pas suivi la simulation : sur un pont, elle tomberait dessous
     for (let k = 0; k < 60; k++) {
       J.monde.maj(0.05, heure());
       majCameraRapide(J, 0.05); // la caméra haute a le temps de se placer
