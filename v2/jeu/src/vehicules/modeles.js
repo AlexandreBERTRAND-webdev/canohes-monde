@@ -126,7 +126,9 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     // feux : { stop, recul, gauche, droite, gyro, phares } de 0 à 1
     if (!VOLANTS[id]) {
       const b = new THREE.Box3().setFromObject(caisse);
-      G.add(ombreContact(b.max.x - b.min.x, b.max.z - b.min.z, (b.max.x + b.min.x) / 2));
+      // deux roues : le guidon est large, mais rien ne fait d'ombre sous lui
+      const large = id === 'moto' || id === 'velo' ? 0.42 : b.max.z - b.min.z;
+      G.add(ombreContact(b.max.x - b.min.x, large, (b.max.x + b.min.x) / 2));
     }
     const feux = e => {
       if (feu) return regleFeux(feu, e);
