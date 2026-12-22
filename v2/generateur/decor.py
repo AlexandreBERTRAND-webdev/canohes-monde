@@ -7,7 +7,7 @@ Export : ctx.meta["decor"] = {
   "fils": [x0, y0, z0, x1, y1, z1, flèche, rayon en mm, ...]   câbles tendus ;
   "terrains": [[genre, x, y, cap, longueur, largeur], ...] ;
   "voitures": [x, y, z, cap, tirage, ...]   voitures garées ;
-  "commerces": [[x, y, z du bandeau, cap, largeur, hauteur, genre, nom, x réel, y réel], ...] }"""
+  "commerces": [[x, y, z du bandeau, cap, largeur (0 = pas d'enseigne), hauteur, genre, nom, x réel, y réel, 1 si un store existe déjà], ...] }"""
 import json, os
 import numpy as np
 from panneaux import bords

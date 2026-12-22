@@ -87,7 +87,7 @@ export function init(J) {
       const [g, nom] = [c[6], c[7]],
         t = genreDe(g);
       L.push({ nom: nom || t[0], type: t[0], couleur: couleurs(g, nom)[0], x: b.x0 + c[0], y: b.y0 + c[1] });
-      if (g === 'amenity:pharmacy') croix.ajoute(b, c);
+      if (g === 'amenity:pharmacy' && c[4]) croix.ajoute(b, c);
     }
     lieux.set(b, L);
     for (const [k, g] of [
@@ -132,7 +132,9 @@ export function init(J) {
   };
 }
 
-function commerce(t, [x, y, z, cap, l, h, g, nom]) {
+/** Un commerce : bandeau, store si Bâtiments n'en a pas tendu un, enseigne en drapeau, carotte des tabacs. `tendu` : store déjà présent. */
+function commerce(t, [x, y, z, cap, l, h, g, nom, , , tendu]) {
+  if (!l) return;
   x -= t.u0;
   y -= t.v0;
   const k = g.split(':')[1],
@@ -152,8 +154,8 @@ function commerce(t, [x, y, z, cap, l, h, g, nom]) {
     return t.plaque(p, ...en(0.05, 0), z, cap, { ep: 0.05 });
   }
   t.plaque(bandeau(g, nom, large, h), ...en(0.06, 0), z, cap, { ep: 0.08 });
-  if (store && l < 9) t.meubles.ajoute(F.store, ...en(0.04, 0), z - 0.02, cap, { e: [1, 1, large * 0.96], teinte: rvb(store) });
-  else for (const a of [-0.3, 0.3]) t.meubles.ajoute(F.rampe, ...en(0.06, a * large), z + h + 0.02, cap);
+  if (store && !tendu && l < 9) t.meubles.ajoute(F.store, ...en(0.04, 0), z - 0.02, cap, { e: [1, 1, large * 0.96], teinte: rvb(store) });
+  else if (!tendu) for (const a of [-0.3, 0.3]) t.meubles.ajoute(F.rampe, ...en(0.06, a * large), z + h + 0.02, cap);
   if (['tobacco', 'newsagent'].includes(k) || /tabac/i.test(nom)) {
     t.meubles.ajoute(F.carotte, ...en(0.5, large / 2 - 0.2), z + h + 0.8, cap);
     t.meubles.ajoute(F.bras, ...en(0, large / 2 - 0.2), z + h + 0.8, cap);
@@ -181,6 +183,28 @@ function entree(t, [g, x, y, z, cap]) {
   });
 }
 
+/** Deux carrés dos à dos, de part et d'autre du boîtier. */
+function deuxFaces(c, e) {
+  const g = new THREE.BufferGeometry(),
+    d = c / 2,
+    P = [],
+    U = [];
+  for (const s of [1, -1])
+    for (const [a, b] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]) {
+      P.push(a * d * s, b * d, e * s);
+      U.push((a + 1) / 2, (b + 1) / 2);
+    }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  return g;
+}
+
 /** Croix vertes : un seul maillage instancié, dessin animé calculé dans le shader. */
 function croixAnimees(J) {
   const L = [],
@@ -199,7 +223,7 @@ function croixAnimees(J) {
     fragmentShader: `uniform float t; varying vec2 v; void main() { vec2 a = abs(v); if (min(a.x, a.y) > .33) discard; vec2 g = floor(v * 13.0) / 13.0 + .04; vec2 b = fract(v * 13.0) - .5; float d = min(abs(g.x), abs(g.y)), m = max(abs(g.x), abs(g.y)), k = mod(t, 9.0), l;
       if (k < 3.0) l = step(abs(m - fract(k) * 1.15), .12) + .25; else if (k < 6.0) l = step(m, fract((k - 3.0) / 3.0) * 1.2) ; else l = .4 + .6 * step(.5, fract(k * 1.5)); l *= smoothstep(.5, .28, length(b)); gl_FragColor = vec4(mix(vec3(.01, .05, .02), vec3(.12, 1.0, .35) * 1.5, l), 1.0); }`,
   });
-  const G = new THREE.PlaneGeometry(0.88, 0.88),
+  const G = deuxFaces(0.88, 0.056),
     m = new THREE.InstancedMesh(G, mat, 24),
     f = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x1c2a22, roughness: 0.5 }), 72);
   m.frustumCulled = f.frustumCulled = false;

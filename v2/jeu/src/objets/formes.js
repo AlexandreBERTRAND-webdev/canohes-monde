@@ -1,10 +1,48 @@
 // Petite forge : formes composées de solides tournés, extrudés ou arrondis, avec leur couleur et leur matière par sommet. Tout est en mètres, l'avant vers +X, le haut vers +Y.
 // forme([[solide, { x, y, z, rx, ry, rz, e, col, r, m, lu, grain, teinte }], …]) → { pos, nor, col, mat, tein, idx } à donner à Tas.ajoute().
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GRAIN } from './matieres.js';
 
-export const boite = (l, h, p, r = 0.02, s = 1) => new RoundedBoxGeometry(l, h, p, s, Math.min(r, l / 2.01, h / 2.01, p / 2.01));
+/** Boîte aux arêtes adoucies : 44 triangles. Chaque arête relie deux faces dont les normales diffèrent, l'éclairage l'arrondit tout seul. */
+export function boite(l, h, p, r = 0.02) {
+  const D = [l / 2, h / 2, p / 2],
+    b = Math.min(r, D[0] * 0.98, D[1] * 0.98, D[2] * 0.98),
+    P = [],
+    N = [],
+    I = [];
+  // sommet du coin (sx, sy, sz) qui appartient à la face d'axe k : numéro = coin x 3 + k
+  for (let c = 0; c < 8; c++) {
+    const s = [c & 1 ? 1 : -1, c & 2 ? 1 : -1, c & 4 ? 1 : -1];
+    for (let k = 0; k < 3; k++) {
+      for (let j = 0; j < 3; j++) P.push(s[j] * (j === k ? D[j] : D[j] - b));
+      for (let j = 0; j < 3; j++) N.push(j === k ? s[j] : 0);
+    }
+  }
+  const tri = (a, c, d) => {
+    const v = i => [0, 1, 2].map(j => P[i * 3 + j]),
+      [A, B, C] = [v(a), v(c), v(d)],
+      u = B.map((x, j) => x - A[j]),
+      w = C.map((x, j) => x - A[j]),
+      n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    I.push(a, ...(n[0] * (A[0] + B[0] + C[0]) + n[1] * (A[1] + B[1] + C[1]) + n[2] * (A[2] + B[2] + C[2]) > 0 ? [c, d] : [d, c]));
+  };
+  const quad = (a, c, d, e) => (tri(a, c, d), tri(a, d, e));
+  for (let k = 0; k < 3; k++) {
+    const u = 1 << (k + 1) % 3,
+      v = 1 << (k + 2) % 3;
+    for (const c of [0, 1 << k]) quad(c * 3 + k, (c + u) * 3 + k, (c + u + v) * 3 + k, (c + v) * 3 + k);
+    // les quatre arêtes parallèles à l'axe k, entre les faces des deux autres axes
+    const m = (k + 1) % 3,
+      n = (k + 2) % 3;
+    for (const c of [0, u, v, u + v]) quad(c * 3 + m, c * 3 + n, (c + (1 << k)) * 3 + n, (c + (1 << k)) * 3 + m);
+  }
+  for (let c = 0; c < 8; c++) tri(c * 3, c * 3 + 1, c * 3 + 2);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N), 3));
+  g.setIndex(I);
+  return g;
+}
 /** Pièce mince (latte, tôle) : arêtes vives, invisibles à cette taille. */
 export const latte = (l, h, p) => new THREE.BoxGeometry(l, h, p);
 export const tube = (r0, r1, h, n = 10, ouvert = false) => new THREE.CylinderGeometry(r1, r0, h, n, 1, ouvert).translate(0, h / 2, 0);

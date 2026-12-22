@@ -183,6 +183,7 @@ export function tuiles(J) {
   class Tuile {
     constructor(b, i, j) {
       this.b = b;
+      this.niveau = J.qualite.niveau;
       this.i = i;
       this.j = j;
       this.x0 = b.x0 + i * COTE;

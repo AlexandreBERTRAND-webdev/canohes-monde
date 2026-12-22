@@ -29,6 +29,7 @@ def genre(t):
 
 def commerces(D):
     B, ctx = D.B, D.ctx
+    stores = _stores(ctx)
     V = {int(v[6]): v for v in ctx.meta.get("bati", {}).get("vitrines", []) if v[6] >= 0}
     for k, (x, y, t) in enumerate(D.osm):
         g = genre(t)
@@ -52,9 +53,27 @@ def commerces(D):
             z, cap, l, h = ctx.z1(px + nx, py + ny) + 2.95, math.atan2(ny, nx), min(L - 0.5, 5.5), 0.5
             if l < 1.2:
                 continue
-        D.commerces.append([round(float(px), 2), round(float(py), 2), round(float(z), 2), round(float(cap), 3), round(float(l), 2), round(float(h), 2), g, nom, round(x, 1), round(y, 1)])
+        px, py, z, cap, l, h = map(float, (px, py, z, cap, l, h))
+        if any(math.hypot(px - a[0], py - a[1]) < 0.45 * (l + a[4]) and abs(z - a[2]) < 2 for a in D.commerces):
+            l = 0.0                                                 # façade déjà prise (galerie marchande) : le lieu reste connu, sans enseigne
+        D.commerces.append([round(px, 2), round(py, 2), round(z, 2), round(cap, 3), round(l, 2), round(h, 2), g, nom, round(x, 1), round(y, 1), int(bool(v) and stores(px, py, z, cap, l, h))])
         if t.get("amenity") in TERRASSE and t.get("outdoor_seating") != "no":
             terrasse(D, float(px), float(py), float(cap), float(l))
+
+
+def _stores(ctx):
+    """Fonction qui dit si Bâtiments a déjà tendu un store sous un bandeau : on cherche l'angle avant du store parmi ses petits volumes."""
+    from scipy.spatial import cKDTree
+    L = [np.concatenate(t["pos"]).reshape(-1, 3) for t in ctx.acc.get("details", {}).values() if t["pos"]]
+    if not L:
+        return lambda *a: False
+    arbre = cKDTree(np.concatenate(L))
+
+    def deja(px, py, z, cap, l, h):
+        c, s, d, demi = math.cos(cap), math.sin(cap), 1.11, l / 2 - 0.1
+        coin = (px + c * d - s * demi, py + s * d + c * demi, z - 0.125 * h - 0.45)
+        return arbre.query(coin)[0] < 0.15
+    return deja
 
 
 def _facade(B, x, y):
@@ -100,7 +119,7 @@ def station(D, x, y, nom):
     abri = any(B.bati[i].intersects(Point(*p).buffer(5)) for i in (B.arbre_b.query(Point(*p).buffer(5)) if B.arbre_b else []))
     D.pose("pompes" if abri else "station", p[0], p[1], None, cap, 0)
     t = np.array([a.x, a.y]) + n * s * ((B.R[q[0]]["l"] / 2 + 2.6) if q else 8)
-    D.commerces.append([round(float(t[0]), 2), round(float(t[1]), 2), round(ctx.z1(*t), 2), round(cap, 3), 1.6, 4.2, "amenity:fuel", nom or "Station-service", round(x, 1), round(y, 1)])
+    D.commerces.append([round(float(t[0]), 2), round(float(t[1]), 2), round(ctx.z1(*t), 2), round(cap, 3), 1.6, 4.2, "amenity:fuel", nom or "Station-service", round(x, 1), round(y, 1), 1])
 
 
 def drapeaux(D):

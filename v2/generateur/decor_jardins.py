@@ -12,6 +12,7 @@ def jardins(D):
     B, ctx = D.B, D.ctx
     if B.arbre_b is None:
         return
+    D.devant = _devantures(D)
     deja = np.zeros((2 * ctx.COTE, 2 * ctx.COTE), bool)              # 50 cm : limites déjà closes par le voisin
     n = 0
     for g, p in ctx.couche("cadastre"):
@@ -19,6 +20,19 @@ def jardins(D):
             if q.geom_type == "Polygon" and 110 < q.area < 4500 and q.intersects(ctx.cadre):
                 n += _parcelle(D, shapely.force_2d(q), deja)
     ctx.journal(f"jardins : {n} parcelles closes")
+
+
+def _devantures(D):
+    """Ce qui s'étend devant les commerces et les mairies : ni mur ni grille entre la vitrine et la rue."""
+    S = []
+    lieux = [(c[0], c[1], c[3], c[4] / 2 + 2.5, 13) for c in D.commerces]
+    mairies = np.reshape(D.o.get("mairie", []), (-1, 5))
+    for x, y, cap, demi, prof in lieux + [(m[0], m[1], m[3], 5, 13) for m in mairies]:
+        n, t = np.array([math.cos(cap), math.sin(cap)]), np.array([-math.sin(cap), math.cos(cap)])
+        S.append(Polygon([np.array([x, y]) + n * a + t * b for a, b in ((-1, -demi), (prof, -demi), (prof, demi), (-1, demi))]))
+    u = shapely.union_all(S) if S else Polygon()
+    shapely.prepare(u)
+    return u
 
 
 def _parcelle(D, q, deja):
@@ -42,7 +56,7 @@ def _parcelle(D, q, deja):
         nb = max(1, int(round(L)))
         T = (np.arange(nb) + 0.5) / nb
         P = a + (b - a) * T[:, None]
-        libre = ~shapely.contains_xy(bu, P) & _dans(ctx, P) & ~_pris(ctx, deja, P)
+        libre = ~shapely.contains_xy(bu, P) & _dans(ctx, P) & ~_pris(ctx, deja, P) & ~shapely.contains_xy(D.devant, P)
         if not libre.any():
             continue
         t = (b - a) / L

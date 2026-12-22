@@ -38,6 +38,7 @@ export function rangeClotures(b, T) {
 }
 
 export function* clotures(t, sol) {
+  const fin = t.niveau >= 2;
   let n = 0;
   for (const [x0, y0, x1, y1, genre, h, teinte] of t.elements('clot')) {
     const L = Math.hypot(x1 - x0, y1 - y0);
@@ -53,12 +54,12 @@ export function* clotures(t, sol) {
     } else if (genre === 2) {
       bande(t.clotures, s, 0, h, 'grillage', 2.0);
       piquets(t.meubles, s, h);
-    } else if (genre === 3) haie(t.meubles, s, 0, h, 0.85, VERTS[Math.floor(hasard(x0, y0) * 1.99 + teinte) % 4]);
+    } else if (genre === 3) haie(t.meubles, s, 0, h, 0.85, VERTS[Math.floor(hasard(x0, y0) * 1.99 + teinte) % 4], fin);
     else if (genre === 4) mur(t.meubles, s, h, 0.42, GALET, 'pierre', [176, 164, 142], hasard);
     else if (genre === 5) mur(t.meubles, s, h, 0.05, [150, 108, 66], 'bois', [128, 90, 54]);
     else {
       mur(t.meubles, s, 0.6, 0.2, enduit, 'beton', [214, 206, 190]);
-      haie(t.meubles, s, 0.3, h, 0.7, VERTS[teinte % 4]);
+      haie(t.meubles, s, 0.3, h, 0.7, VERTS[teinte % 4], fin);
     }
     if (++n % 60 === 0) yield;
   }
@@ -146,7 +147,7 @@ function piquets(T, s, h) {
 }
 
 /** Haie taillée : profil arrondi, surface irrégulière, vert qui varie. */
-const PROFIL = [
+const PROFIL_FIN = [
   [-0.5, 0],
   [-0.52, 0.45],
   [-0.44, 0.86],
@@ -156,8 +157,17 @@ const PROFIL = [
   [0.52, 0.45],
   [0.5, 0],
 ];
-function haie(T, s, bas, h, large, col) {
-  const n = Math.max(1, Math.round(s.L / 0.9)),
+const PROFIL_SIMPLE = [
+  [-0.5, 0],
+  [-0.5, 0.72],
+  [-0.26, 1.0],
+  [0.26, 1.0],
+  [0.5, 0.72],
+  [0.5, 0],
+];
+function haie(T, s, bas, h, large, col, fin) {
+  const PROFIL = fin ? PROFIL_FIN : PROFIL_SIMPLE,
+    n = Math.max(1, Math.round(s.L / (fin ? 1.2 : 2.4))),
     m = PROFIL.length,
     k = T.sommets,
     p = T.pos.place((n + 1) * m * 3),
