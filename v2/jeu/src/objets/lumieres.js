@@ -1,35 +1,217 @@
 // Lumières vives : lanternes des feux tricolores (même cycle que le trafic, J.trafic.feu), halo et flaque de lumière des lampadaires la nuit.
 import * as THREE from 'three';
 
-const ROUGE = new THREE.Color(1, .05, .03), ORANGE = new THREE.Color(1, .48, .02), VERT = new THREE.Color(.05, 1, .42), ETEINT = [new THREE.Color(.09, .012, .01), new THREE.Color(.09, .05, .01), new THREE.Color(.01, .07, .035)];
+const ROUGE = new THREE.Color(1, 0.05, 0.03),
+  ORANGE = new THREE.Color(1, 0.48, 0.02),
+  VERT = new THREE.Color(0.05, 1, 0.42),
+  ETEINT = [new THREE.Color(0.09, 0.012, 0.01), new THREE.Color(0.09, 0.05, 0.01), new THREE.Color(0.01, 0.07, 0.035)];
 
-function halo(taille, doux) { const c = document.createElement('canvas'); c.width = c.height = taille; const g = c.getContext('2d'), r = g.createRadialGradient(taille / 2, taille / 2, 0, taille / 2, taille / 2, taille / 2); for (const [a, b] of doux) r.addColorStop(a, `rgba(255,255,255,${b})`); g.fillStyle = r; g.fillRect(0, 0, taille, taille); const t = new THREE.CanvasTexture(c); t.userData.partage = true; return t; }
+function halo(taille, doux) {
+  const c = document.createElement('canvas');
+  c.width = c.height = taille;
+  const g = c.getContext('2d'),
+    r = g.createRadialGradient(taille / 2, taille / 2, 0, taille / 2, taille / 2, taille / 2);
+  for (const [a, b] of doux) r.addColorStop(a, `rgba(255,255,255,${b})`);
+  g.fillStyle = r;
+  g.fillRect(0, 0, taille, taille);
+  const t = new THREE.CanvasTexture(c);
+  t.userData.partage = true;
+  return t;
+}
 
 export function lumieres(J, M) {
-  const F = new Map(), L = new Map(), MAX = 90, G = new THREE.Group(); G.name = 'lumières'; J.scene.add(G); let prochain = 0, ici = [1e9, 1e9], sale = true, nuitAvant = -1;
-  const lent = new THREE.InstancedMesh(new THREE.CircleGeometry(.105, 16).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ toneMapped: false }), MAX * 6); lent.count = 0; lent.frustumCulled = false; lent.setColorAt(0, ROUGE); G.add(lent);
-  const N = J.qualite.niveau < 2 ? 40 : 110, flaque = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: halo(128, [[0, .85], [.25, .5], [.6, .14], [1, 0]]), color: 0xffc983, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: false }), N); flaque.count = 0; flaque.frustumCulled = false; flaque.renderOrder = 5; G.add(flaque);
-  const mPoints = new THREE.PointsMaterial({ map: halo(64, [[0, 1], [.12, .9], [.3, .28], [1, 0]]), color: 0xffd79a, size: 2.6, sizeAttenuation: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }); mPoints.userData.partage = true;
-  const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
-  const TETE = { lamp_av: [1.75, 8.28, 17], lamp_rue: [0, 4.5, 11], lamp_mur: [.62, -.1, 9] };
+  const F = new Map(),
+    L = new Map(),
+    MAX = 90,
+    G = new THREE.Group();
+  G.name = 'lumières';
+  J.scene.add(G);
+  let prochain = 0,
+    ici = [1e9, 1e9],
+    sale = true,
+    nuitAvant = -1;
+  const lent = new THREE.InstancedMesh(
+    new THREE.CircleGeometry(0.105, 16).rotateY(Math.PI / 2),
+    new THREE.MeshBasicMaterial({ toneMapped: false }),
+    MAX * 6,
+  );
+  lent.count = 0;
+  lent.frustumCulled = false;
+  lent.setColorAt(0, ROUGE);
+  G.add(lent);
+  const N = J.qualite.niveau < 2 ? 40 : 110,
+    flaque = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        map: halo(128, [
+          [0, 0.85],
+          [0.25, 0.5],
+          [0.6, 0.14],
+          [1, 0],
+        ]),
+        color: 0xffc983,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+        fog: false,
+      }),
+      N,
+    );
+  flaque.count = 0;
+  flaque.frustumCulled = false;
+  flaque.renderOrder = 5;
+  G.add(flaque);
+  const mPoints = new THREE.PointsMaterial({
+    map: halo(64, [
+      [0, 1],
+      [0.12, 0.9],
+      [0.3, 0.28],
+      [1, 0],
+    ]),
+    color: 0xffd79a,
+    size: 2.6,
+    sizeAttenuation: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  });
+  mPoints.userData.partage = true;
+  const M4 = new THREE.Matrix4(),
+    Q = new THREE.Quaternion(),
+    V = new THREE.Vector3(),
+    S = new THREE.Vector3(),
+    Y = new THREE.Vector3(0, 1, 0);
+  const TETE = { lamp_av: [1.75, 8.28, 17], lamp_rue: [0, 4.5, 11], lamp_mur: [0.62, -0.1, 9] };
   let feux = [];
 
   /** Feux et flaques les plus proches, recalculés quand le joueur a bougé. */
   function choisit() {
-    const P = J.joueur, d = (b, o) => Math.hypot(b.x0 + o[1] - P.x, b.y0 + o[2] - P.y); feux = []; if ((P.hauteurSol || 0) < 260) for (const [b, l] of F) for (const o of l) { const k = d(b, o); if (k < 260) feux.push([k, b, o]); } feux.sort((a, b) => a[0] - b[0]); feux.length = Math.min(feux.length, MAX); let i = 0;
-    for (const [, b, o] of feux) { const [, x, y, z, cap, p] = o, c = Math.cos(cap + Math.PI), s = Math.sin(cap + Math.PI); Q.setFromAxisAngle(Y, cap + Math.PI); for (const [hs, dz] of p ? [[[3.13, 2.85, 2.57], 0], [[6.13, 5.85, 5.57], 4.1]] : [[[3.13, 2.85, 2.57], 0]]) for (const h of hs) { if (i >= MAX * 6) break; J.monde.versScene(b.x0 + x + c * .115 + s * dz, b.y0 + y + s * .115 - c * dz, z + h, V); lent.setMatrixAt(i++, M4.compose(V, Q, S.set(1, 1, 1))); } }
-    lent.count = i; lent.instanceMatrix.needsUpdate = true; if (nuitAvant > .02) { const T = []; for (const [b, l] of L) for (const o of l) { const k = d(b, o); if (k < 170) T.push([k, b, o]); } T.sort((a, b) => a[0] - b[0]); T.length = Math.min(T.length, N); T.forEach(([, b, o], j) => { const [x0, , r] = TETE[o[0]], x = b.x0 + o[1] + Math.cos(o[4]) * (x0 + 1), y = b.y0 + o[2] + Math.sin(o[4]) * (x0 + 1); J.monde.versScene(x, y, J.monde.hauteurEn(x, y, o[3]) + .06, V); flaque.setMatrixAt(j, M4.compose(V, Q.identity(), S.set(r, 1, r))); }); flaque.count = T.length; flaque.instanceMatrix.needsUpdate = true; } else flaque.count = 0; flaque.visible = flaque.count > 0;
+    const P = J.joueur,
+      d = (b, o) => Math.hypot(b.x0 + o[1] - P.x, b.y0 + o[2] - P.y);
+    feux = [];
+    if ((P.hauteurSol || 0) < 260)
+      for (const [b, l] of F)
+        for (const o of l) {
+          const k = d(b, o);
+          if (k < 260) feux.push([k, b, o]);
+        }
+    feux.sort((a, b) => a[0] - b[0]);
+    feux.length = Math.min(feux.length, MAX);
+    let i = 0;
+    for (const [, b, o] of feux) {
+      const [, x, y, z, cap, p] = o,
+        c = Math.cos(cap + Math.PI),
+        s = Math.sin(cap + Math.PI);
+      Q.setFromAxisAngle(Y, cap + Math.PI);
+      for (const [hs, dz] of p
+        ? [
+            [[3.13, 2.85, 2.57], 0],
+            [[6.13, 5.85, 5.57], 4.1],
+          ]
+        : [[[3.13, 2.85, 2.57], 0]])
+        for (const h of hs) {
+          if (i >= MAX * 6) break;
+          J.monde.versScene(b.x0 + x + c * 0.115 + s * dz, b.y0 + y + s * 0.115 - c * dz, z + h, V);
+          lent.setMatrixAt(i++, M4.compose(V, Q, S.set(1, 1, 1)));
+        }
+    }
+    lent.count = i;
+    lent.instanceMatrix.needsUpdate = true;
+    if (nuitAvant > 0.02) {
+      const T = [];
+      for (const [b, l] of L)
+        for (const o of l) {
+          const k = d(b, o);
+          if (k < 170) T.push([k, b, o]);
+        }
+      T.sort((a, b) => a[0] - b[0]);
+      T.length = Math.min(T.length, N);
+      T.forEach(([, b, o], j) => {
+        const [x0, , r] = TETE[o[0]],
+          x = b.x0 + o[1] + Math.cos(o[4]) * (x0 + 1),
+          y = b.y0 + o[2] + Math.sin(o[4]) * (x0 + 1);
+        J.monde.versScene(x, y, J.monde.hauteurEn(x, y, o[3]) + 0.06, V);
+        flaque.setMatrixAt(j, M4.compose(V, Q.identity(), S.set(r, 1, r)));
+      });
+      flaque.count = T.length;
+      flaque.instanceMatrix.needsUpdate = true;
+    } else flaque.count = 0;
+    flaque.visible = flaque.count > 0;
   }
-  J.bus.ecoute('origine', () => { sale = true; });
+  J.bus.ecoute('origine', () => {
+    sale = true;
+  });
   return {
-    feu(b, o) { if (!F.has(b)) F.set(b, []); F.get(b).push(o); sale = true; },
-    lampes(b, l) { L.set(b, l); const P = new Float32Array(l.length * 3); l.forEach((o, i) => { const [dx, h] = TETE[o[0]]; P[i * 3] = o[1] + Math.cos(o[4]) * dx; P[i * 3 + 1] = o[3] + h; P[i * 3 + 2] = -(o[2] + Math.sin(o[4]) * dx); }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.computeBoundingSphere(); const m = new THREE.Points(g, mPoints); m.name = 'halos'; m.visible = nuitAvant > .02; m.renderOrder = 6; b.halos = m; b.groupe.add(m); },
-    retire(b) { F.delete(b); L.delete(b); sale = true; },
+    feu(b, o) {
+      if (!F.has(b)) F.set(b, []);
+      F.get(b).push(o);
+      sale = true;
+    },
+    lampes(b, l) {
+      L.set(b, l);
+      const P = new Float32Array(l.length * 3);
+      l.forEach((o, i) => {
+        const [dx, h] = TETE[o[0]];
+        P[i * 3] = o[1] + Math.cos(o[4]) * dx;
+        P[i * 3 + 1] = o[3] + h;
+        P[i * 3 + 2] = -(o[2] + Math.sin(o[4]) * dx);
+      });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+      g.computeBoundingSphere();
+      const m = new THREE.Points(g, mPoints);
+      m.name = 'halos';
+      m.visible = nuitAvant > 0.02;
+      m.renderOrder = 6;
+      b.halos = m;
+      b.groupe.add(m);
+    },
+    retire(b) {
+      F.delete(b);
+      L.delete(b);
+      sale = true;
+    },
     maj(dt, t) {
-      const n = J.lumiere ? J.lumiere.nuit || 0 : 0; if (Math.abs(n - nuitAvant) > .01) { nuitAvant = n; mPoints.opacity = Math.min(1, n * 1.2); flaque.material.opacity = Math.min(.42, n * .45); for (const b of L.keys()) if (b.halos) b.halos.visible = n > .02; sale = true; }
-      const P = J.joueur; if (sale || Math.hypot(P.x - ici[0], P.y - ici[1]) > 22) { sale = false; ici = [P.x, P.y]; choisit(); prochain = 0; } if (t < prochain || !feux.length) return; prochain = t + 200; let i = 0; const T = J.trafic && J.trafic.feu;
-      for (const [, b, o] of feux) { const e = T ? T(b.x0 + o[1], b.y0 + o[2], o[4], t + (J.decalage || 0)) : secours(b, o, t); for (let k = 0; k < (o[5] ? 2 : 1); k++) [['rouge', ROUGE], ['orange', ORANGE], ['vert', VERT]].forEach(([nom, c], j) => { if (i < lent.count) lent.setColorAt(i++, e === nom ? c : ETEINT[j]); }); } if (lent.instanceColor) lent.instanceColor.needsUpdate = true;
-    } };
+      const n = J.lumiere ? J.lumiere.nuit || 0 : 0;
+      if (Math.abs(n - nuitAvant) > 0.01) {
+        nuitAvant = n;
+        mPoints.opacity = Math.min(1, n * 1.2);
+        flaque.material.opacity = Math.min(0.42, n * 0.45);
+        for (const b of L.keys()) if (b.halos) b.halos.visible = n > 0.02;
+        sale = true;
+      }
+      const P = J.joueur;
+      if (sale || Math.hypot(P.x - ici[0], P.y - ici[1]) > 22) {
+        sale = false;
+        ici = [P.x, P.y];
+        choisit();
+        prochain = 0;
+      }
+      if (t < prochain || !feux.length) return;
+      prochain = t + 200;
+      let i = 0;
+      const T = J.trafic && J.trafic.feu;
+      for (const [, b, o] of feux) {
+        const e = T ? T(b.x0 + o[1], b.y0 + o[2], o[4], t + (J.decalage || 0)) : secours(b, o, t);
+        for (let k = 0; k < (o[5] ? 2 : 1); k++)
+          [
+            ['rouge', ROUGE],
+            ['orange', ORANGE],
+            ['vert', VERT],
+          ].forEach(([nom, c], j) => {
+            if (i < lent.count) lent.setColorAt(i++, e === nom ? c : ETEINT[j]);
+          });
+      }
+      if (lent.instanceColor) lent.instanceColor.needsUpdate = true;
+    },
+  };
 }
 /** Sans le trafic : cycle simple, axes perpendiculaires en opposition. */
-function secours(b, o, t) { const u = (t / 1000 + (Math.abs(Math.cos(o[4])) > .7 ? 0 : 14)) % 28; return u < 11 ? 'vert' : u < 13.5 ? 'orange' : 'rouge'; }
+function secours(b, o, t) {
+  const u = (t / 1000 + (Math.abs(Math.cos(o[4])) > 0.7 ? 0 : 14)) % 28;
+  return u < 11 ? 'vert' : u < 13.5 ? 'orange' : 'rouge';
+}

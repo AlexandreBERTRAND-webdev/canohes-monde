@@ -238,13 +238,13 @@ def _poteaux(D):
 
 
 def constructions(D):
-    """Éoliennes, antennes, croix, cheminées, phares, châteaux d'eau."""
+    """Éoliennes, antennes, croix, cheminées, châteaux d'eau. Les phares sont dans decor_monuments."""
     ctx, B = D.ctx, D.B
     for g, p in ctx.couche("construction_ponctuelle", True):
         if not actif(p) or not ctx.dedans(g.x, g.y):
             continue
         n, d, h = p.get("nature"), p.get("nature_detaillee") or "", p.get("hauteur")
-        k = {"Eolienne": ("eolienne", nombre(h, 78)), "Antenne": ("antenne", nombre(h, 24)), "Croix": ("croix" if d != "Oratoire" else "oratoire", 0), "Calvaire": ("croix", 1), "Cheminée": ("cheminee", nombre(h, 25)), "Phare": ("phare", nombre(h, 22))}.get(n)
+        k = {"Eolienne": ("eolienne", nombre(h, 78)), "Antenne": ("antenne", nombre(h, 24)), "Croix": ("croix" if d != "Oratoire" else "oratoire", 0), "Calvaire": ("croix", 1), "Cheminée": ("cheminee", nombre(h, 25))}.get(n)
         if d == "Mât d'éclairage":
             k = ("projecteur", nombre(h, 18))
         elif d in ("Vierge", "Statue"):

@@ -11,7 +11,7 @@ Export : ctx.meta["decor"] = {
 import json, os
 import numpy as np
 from panneaux import bords
-import decor_commerces, decor_jardins, decor_lieux, decor_rue
+import decor_commerces, decor_jardins, decor_lieux, decor_monuments, decor_rue
 
 
 class Decor:
@@ -47,7 +47,7 @@ class Decor:
 
 def construire(ctx):
     D = Decor(ctx)
-    for m in (decor_commerces, decor_rue, decor_jardins, decor_lieux):
+    for m in (decor_commerces, decor_rue, decor_jardins, decor_lieux, decor_monuments):
         for f in m.ETAPES:
             try:
                 f(D)
