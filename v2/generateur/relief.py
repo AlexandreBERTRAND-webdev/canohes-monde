@@ -76,10 +76,24 @@ def aplanit(ctx):
         Z[ii] += (zz - Z[ii]) * (1 - t * t * (3 - 2 * t))
         k = touche[i]
         np.minimum.at(haut, i[k], z[k] - 0.62)
-    Z = np.minimum(Z, haut)
+    Z = np.minimum(_talus_unis(ctx, Z), haut)
     Z = np.minimum(Z, _sous_tabliers(ctx, pts))
     ctx.Z = _verifie(ctx, Z.reshape(ctx.N, ctx.N))
     ctx.Znaturel = Zn
+
+
+def _talus_unis(ctx, Z):
+    """Talus raides près des routes et des voies ferrées : la grille de 5 m y dessine des dents de scie, on les fond. Les noeuds du bord restent intacts."""
+    vo = ctx.voirie
+    pres = _mailles_touchees(ctx, [g.buffer(24.0, quad_segs=2) for g in (vo.E0, vo.plateforme) if not g.is_empty])
+    Z = Z.reshape(ctx.N, ctx.N).copy()
+    pres[[0, -1]] = False; pres[:, [0, -1]] = False
+    for _ in range(3):
+        gy, gx = np.gradient(Z, ctx.PAS)
+        k = np.clip((np.hypot(gx, gy) - 0.45) / 0.4, 0, 1) * pres * 0.7
+        m = Z.copy(); m[1:-1, 1:-1] = (4 * Z[1:-1, 1:-1] + 2 * (Z[:-2, 1:-1] + Z[2:, 1:-1] + Z[1:-1, :-2] + Z[1:-1, 2:]) + Z[:-2, :-2] + Z[2:, 2:] + Z[:-2, 2:] + Z[2:, :-2]) / 16
+        Z += k * (m - Z)
+    return Z.ravel()
 
 
 def _proche(v, pts, rayon):

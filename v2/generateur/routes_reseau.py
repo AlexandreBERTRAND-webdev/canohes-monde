@@ -26,6 +26,7 @@ OUVERT = ("Libre", "A péage", "Restreint aux ayants droit")
 SENS = {"Sens direct": 1, "Sens inverse": -1}
 H = 2.5                                                         # pas des points, en m
 ECART = 0.6                                                     # écart maximal au tracé BD TOPO, en m
+RAIDE = (0.24, 0.34)                                            # pente au-delà de laquelle une rue, un chemin s'adoucit
 SEPARE = 0.8                                                    # largeur gardée entre deux chaussées de sens contraires, en m
 # longueur de lissage du profil en long et du tracé en plan, selon l'importance (autoroute ... chemin)
 LISSE_Z = {1: 30.0, 2: 26.0, 3: 22.0, 4: 18.0, 5: 13.0, 6: 9.0}
@@ -503,12 +504,18 @@ class Reseau:
         BB = (B.T @ B).tocsc()
         self.Z = t.copy()
         C = None
+        g0, g1 = (np.concatenate([q(v.idx) for v in self.voies]) for q in (lambda i: i[:-1], lambda i: i[1:]))
+        ds = np.concatenate([np.diff(v.S) for v in self.voies]); raide = np.concatenate([np.full(len(v.S) - 1, RAIDE[v.n >= 5]) for v in self.voies]) * ds
+        k = np.arange(len(g0)); G = sp.csr_matrix((np.r_[-np.ones(len(k)), np.ones(len(k))], (np.r_[k, k], np.r_[g0, g1])), shape=(len(k), self.M))
         for tour in range(5):
             r = self.Z - t if tour else np.zeros(self.M)
             wr = np.maximum(w * H / np.maximum(1, np.abs(r) / 0.35), 1e-4)   # poids de Huber : solution unique
             A = BB + sp.diags(wr); b = wr * t
             if C is not None:
                 A = A + C.T @ C; b = b + C.T @ self.Cb
+            if tour:                                            # rue trop raide (mur ou marche dans le relevé) : la pente s'étale
+                p = G @ self.Z; m = 3.0 * (np.abs(p) > raide)
+                A = A + G.T @ sp.diags(m) @ G; b = b + G.T @ (m * np.sign(p) * raide)
             self.Z = spsolve(A.tocsc(), b)
             if tour in (0, 2):
                 C = self._cessions()

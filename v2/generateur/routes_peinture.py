@@ -190,7 +190,7 @@ def _fleches_rabattement(ctx):
         for v, a, b in ctx.voirie.bandes.get(niv, []):
             if v.n not in (0, 1) or v.sens or v.urb or v.imp > 3 or v.l < 5.6:
                 continue
-            code = _axe(v, a, b); S = (v.S[a:b] + v.S[a + 1:b + 1]) / 2
+            code = _axe(ctx, v, a, b); S = (v.S[a:b] + v.S[a + 1:b + 1]) / 2
             for k in np.flatnonzero(np.diff(code)):
                 x, y = code[k], code[k + 1]
                 for avant, apres, sens in ((x, y, 1), (y, x, -1)):

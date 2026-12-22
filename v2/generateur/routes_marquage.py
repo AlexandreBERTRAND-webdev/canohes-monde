@@ -43,21 +43,23 @@ def plan_bande(ctx, v, a, b):
         k = np.unique(np.r_[a, st, b])
         return k, np.full(len(k) - 1, revetement(v))
     i = np.arange(a, b)
-    code = _axe(v, a, b) + 8 * _rives(ctx, v, a, b)
+    code = _axe(ctx, v, a, b) + 8 * _rives(ctx, v, a, b)
     change = i[1:][np.diff(code) != 0]
     k = np.unique(np.r_[a, st, change, b])
     return k, code[k[:-1] - a]
 
 
-def _axe(v, a, b):
+def _axe(ctx, v, a, b):
     """Code d'axe par petit intervalle."""
     n = b - a
     if v.n == 4:
         return np.zeros(n, int)
     if v.sens:
         nv = nb_voies(v)
-        code = {1: 0, 2: AXE["a2"], 3: AXE["a3"]}[nv] if v.n == 2 else {1: 0, 2: AXE["voies2"], 3: AXE["voies3"]}[nv]
-        return np.full(n, code)
+        if v.n == 2:                                            # chaussée resserrée : moins de voies, mais toutes à 3,5 m
+            large = ndi.minimum_filter1d(v.hw, 25, mode="nearest")[a:b]
+            return np.array([0, 0, AXE["a2"], AXE["a3"]])[np.clip(((2 * large - 1.7) / 3.5).astype(int), 1, nv)]
+        return np.full(n, {1: 0, 2: AXE["voies2"], 3: AXE["voies3"]}[nv])
     if v.l < 5.0 or (v.imp >= 5 and v.l < (6.2 if v.urb else 5.6)):
         return np.zeros(n, int)
     if v.vo == 3 and v.l >= 8.5:
@@ -65,13 +67,14 @@ def _axe(v, a, b):
     s = (v.S[a:b] + v.S[a + 1:b + 1]) / 2
     pas = max(float(np.mean(np.diff(v.S[a:b + 1]))), 0.5)
     code = np.full(n, AXE["t1"])
-    serre = np.abs((v.kap[a:b] + v.kap[a + 1:b + 1]) / 2) > (1 / 45.0 if v.urb else 1 / 130.0)
+    ville = ctx.voirie.habite(v)[a:b]
+    serre = np.abs((v.kap[a:b] + v.kap[a + 1:b + 1]) / 2) > np.where(ville, 1 / 45.0, 1 / 130.0)
     if serre.any():
         dil = lambda m, d: ndi.binary_dilation(m, iterations=max(1, int(d / pas)))
         virage = dil(serre, 8)
         code[dil(virage, 39)] = AXE["t3"]
         code[virage] = AXE["continue_"]
-    lim, app = (10.0, 26.0) if v.urb else (16.0, 55.0)
+    lim, app = np.where(ville, 10.0, 16.0), np.where(ville, 26.0, 55.0)
     for k, d in ((a, s - v.S[a]), (b, v.S[b] - s)):
         if 0 < k < len(v.S) - 1:                                # la bande s'arrête devant une route prioritaire
             code[(d < app) & (code == AXE["t1"])] = AXE["t3"]
@@ -82,9 +85,10 @@ def _axe(v, a, b):
 def _rives(ctx, v, a, b):
     """Code de rive par petit intervalle ; la ligne s'interrompt devant les débouchés."""
     n = b - a
-    rapide = v.n == 2 or (v.sens and v.n == 1 and not (v.urb and v.vit < 60))
-    simple = not v.urb and v.imp <= 4 and v.l >= 4.9 or v.n == 3
-    if v.n == 4 or not (rapide or simple):
+    champs = ~ctx.voirie.habite(v)[a:b]
+    rapide = v.n == 2 or (v.sens and v.n == 1 and (v.vit >= 60 or champs.mean() > 0.5))
+    trace = np.ones(n, bool) if rapide or v.n == 3 else champs & (v.imp <= 4 and v.l >= 4.9)
+    if v.n == 4 or not trace.any():
         return np.zeros(n, int)
     E = ctx.voirie.E[v.niv]
     shapely.prepare(E)
@@ -97,7 +101,7 @@ def _rives(ctx, v, a, b):
         return np.where(d, 5, 4)
     if rapide:
         return np.select([g & d, d, g], [0, 6, 7], 5)
-    return np.select([g & d, d, g], [0, 2, 3], 1)
+    return np.where(trace, np.select([g & d, d, g], [0, 2, 3], 1), 0)
 
 
 # ---------------------------------------------------------------- vitesse
@@ -127,20 +131,25 @@ def _osm_routes(ctx):
 
 def vitesse(ctx, v):
     """Vitesse limite en km/h : OpenStreetMap si la rue y figure, sinon la règle générale."""
-    o = _osm_routes(ctx)
+    o = _osm_routes(ctx); trouve = []
     if o is not None and v.n < 5:
-        m = Point(v.P[len(v.P) // 2])
-        k = o["arbre"].query_nearest(m, max_distance=6.0)
-        lim = str(o["tags"][int(k[0])].get("maxspeed") or "") if len(k) else ""
-        if lim.isdigit():
-            return int(lim)
+        k0 = len(v.P) // 2; m = Point(v.P[k0])
+        for k in o["arbre"].query(m, predicate="dwithin", distance=6.0):
+            t, g = o["tags"][int(k)], o["lignes"][int(k)]
+            s = g.project(m); p, q = (np.array(g.interpolate(max(0.0, s + e)).coords[0]) for e in (-3, 3)); u = (q - p) / (np.hypot(*(q - p)) + 1e-9)
+            lim = str(t.get("maxspeed") or "")
+            if lim.isdigit() and abs(u @ v.T[k0]) > 0.85 and (t["highway"] == "motorway") == (v.n == 2 and v.num.startswith("A")) and ("tunnel" in t) == (v.niv < 0):
+                trouve.append((g.distance(m), int(lim)))
+        if trouve:
+            return min(trouve)[1]
+    ville = ctx.voirie.habite(v).mean() > 0.4
     if v.n == 2:
-        return 130
+        return 130 if v.num.startswith("A") else 110
     if v.n in (3, 4):
-        return 50 if v.n == 3 and not v.urb else 30
+        return 50 if v.n == 3 and not ville else 30
     if v.n == 5:
         return 30
-    if v.urb:
+    if ville:
         return 50 if v.imp <= 4 else 30
     return 90 if v.n == 1 else 80 if v.imp <= 4 else 50
 

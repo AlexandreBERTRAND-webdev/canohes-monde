@@ -245,7 +245,8 @@ class Surfaces:
             c = q[0][0].P[0 if q[0][1] == 0 else -1]
             if not self.zone.contains(Point(c)):
                 continue
-            rmin = min(max(v.hw[0 if b == 0 else -1] for v, b in q), 5.0)
+            anneau = [(v, b) for v, b in q if v.n == 4]          # sur un giratoire, le disque ne mord pas sur l'îlot central
+            rmin = min(max(v.hw[0 if b == 0 else -1] for v, b in anneau or q), 5.0)
             if len(q) == 2:
                 a, b = (v.T[0] if bo == 0 else -v.T[-1] for v, bo in q)
                 if a @ b > -0.8:                                # coude franc entre deux rues : on arrondit l'extérieur
@@ -313,19 +314,27 @@ class Surfaces:
     # ---- trottoirs et bords de rue ----
     def _habite(self, v):
         """Portions d'une rue bordées de bâtiments : (début, fin). Une route de montagne classée « urbaine » n'a pas de trottoir."""
+        f = np.flatnonzero(np.diff(np.r_[0, self.habite(v).astype(int), 0]))
+        return [(a, b - 1) for a, b in zip(f[::2], f[1::2]) if b - a > 1]
+
+    def habite(self, v):
+        """Pour chaque point de la voie : classée urbaine et vraiment bordée de bâtiments ?"""
+        if not hasattr(v, "_hab"):
+            v._hab = self._bordee(v) if v.urb else np.zeros(len(v.S), bool)
+        return v._hab
+
+    def _bordee(self, v):
         if not hasattr(self, "_batis"):
             b = [g for g, _ in self.ctx.couche("batiment")]
             self._batis = shapely.STRtree(b) if b else None
         if self._batis is None:
-            return []
+            return np.zeros(len(v.S), bool)
         k = np.unique(np.r_[np.arange(0, len(v.S), 4), len(v.S) - 1])
         i, _ = self._batis.query(shapely.points(v.P[k]), predicate="dwithin", distance=32.0)
         n = np.bincount(i, minlength=len(k))
         d = np.abs(v.S[k][:, None] - v.S[k][None]) < 45          # au moins deux maisons proches dans les 45 m
         dense = (d * np.minimum(n, 3)[None]).max(1) >= 2
-        m = np.interp(np.arange(len(v.S)), k, dense.astype(float)) > 0.5
-        f = np.flatnonzero(np.diff(np.r_[0, m.astype(int), 0]))
-        return [(a, b - 1) for a, b in zip(f[::2], f[1::2]) if b - a > 1]
+        return np.interp(np.arange(len(v.S)), k, dense.astype(float)) > 0.5
 
     def _trottoirs(self):
         """Trottoirs en agglomération : l'espace public (hors parcelles du cadastre) entre la chaussée et les propriétés."""
@@ -346,7 +355,7 @@ class Surfaces:
         T = libre.intersection(self.contour0.buffer(2.7, quad_segs=3))
         T = T.buffer(-0.42, quad_segs=2).buffer(0.42, quad_segs=2).intersection(T)
         self.trottoirs = self._propre(self._allege(T, 0.22), 2.5)
-        B = libre.intersection(self.contour0.buffer(1.4, quad_segs=2)).difference(self.trottoirs.buffer(0.02, join_style="mitre"))
+        B = libre.intersection(self.contour0.buffer(1.4, quad_segs=2)).difference(self.trottoirs.buffer(0.01, join_style="mitre"))
         self.bords = self._propre(self._allege(B, 0.15, self.trottoirs), 0.3)       # restes étroits : la rue va jusqu'au mur
 
     def _allege(self, g, tol, autre=None):
@@ -362,7 +371,7 @@ class Surfaces:
             if len(c) < 3:
                 return c
             if voisin is not None:
-                colle |= voisin(c) < 0.05
+                colle |= voisin(c) < 0.1
             if not colle.any():
                 return shapely.get_coordinates(LineString(np.r_[c, c[:1]]).simplify(tol, preserve_topology=False))
             k0 = int(np.argmax(colle)); c, colle = np.roll(c, -k0, 0), np.roll(colle, -k0); c = np.r_[c, c[:1]]; colle = np.r_[colle, True]

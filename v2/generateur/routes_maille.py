@@ -426,6 +426,8 @@ def exporte(ctx):
                 continue
             r = dict(p=np.round(m[:, :3], 2).ravel().tolist(), l=round(2 * float(np.median(v.hw)), 2), n=v.n, s=v.sens, nom=v.nom, num=v.num, niv=v.niv, imp=v.imp,
                      urb=v.urb, v=mq.vitesse(ctx, v), vo=v.vo, a=v.a, b=v.b)
+            if v.n == 2:
+                r["vo"] = int(np.clip((r["l"] - 1.7) / 3.5, 1, v.vo or 2))
             d = np.round(m[:, 3] * 1000).astype(int)
             if np.abs(d).max() > 2:
                 r["dv"] = d.tolist()
