@@ -139,7 +139,7 @@ function repere() {
 
 // ── le petit feu : flammes et fumée calculées par la carte graphique ──
 function feu() {
-  const n = 150,
+  const n = 190,
     g = new THREE.BufferGeometry(),
     a = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) a.set([Math.random(), Math.random() * 6.283, i < 90 ? 0.05 + Math.random() * 0.02 : 0.7 + Math.random() * 0.6, +(i < 90)], i * 4);
@@ -153,11 +153,11 @@ function feu() {
       vertexShader: `attribute vec4 g; uniform float t, force, echelle, jour; varying float a; varying vec3 c;
       void main() {
         float u = fract(g.x + t * g.z), fumee = g.w, large = fract(g.y * 7.3);
-        float r = mix(5. * (1. - u * .8) * large, 3. + u * 26. * large, fumee), h = mix(u * 11. * force, 4. + u * 150., fumee);
-        vec3 p = vec3(cos(g.y) * r + fumee * u * u * 60., h, sin(g.y) * r);
+        float r = mix(5. * (1. - u * .8) * large, 4. + u * 60. * large, fumee), h = mix(u * 11. * force, 4. + u * 270., fumee);
+        vec3 p = vec3(cos(g.y) * r + fumee * u * u * 130., h, sin(g.y) * r);
         vec4 v = modelViewMatrix * vec4(p, 1.);
         gl_Position = projectionMatrix * v;
-        gl_PointSize = mix(6.5 * (1. - u * .75) * force, 9. + u * 42., fumee) * echelle / max(1., -v.z);
+        gl_PointSize = mix(6.5 * (1. - u * .75) * force, 12. + u * 100., fumee) * echelle / max(1., -v.z);
         a = mix((1. - u) * step(.05, force), .5 * smoothstep(0., .1, u) * (1. - u) * (.35 + .65 * force), fumee);
         c = mix(mix(vec3(1., .72, .16), vec3(.93, .2, .03), u), mix(vec3(.13), vec3(.42), u) * jour, fumee);
       }`,

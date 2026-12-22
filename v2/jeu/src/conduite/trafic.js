@@ -293,7 +293,7 @@ export function init(J) {
       b = J.monde.blocEn(o.x, o.y);
     if (!b || !b.pret || d > naissances.portee + 60 + S.v * 2.6) return true;
     const vu = d < naissances.portee && vue.visible(o.x, o.y, o.z);
-    if (!vu && ((devant < 0 && d > 150) || (V.length > but && d > 60))) return true;
+    if (!vu && ((devant < 0 && d > 150) || d > naissances.rayon() + 60 || (V.length > but && d > 60))) return true;
     if (o.F.longueur - o.s < 45 && !naissances.prolonge(o)) return !vu || o.F.longueur - o.s < 3;
     return false;
   }

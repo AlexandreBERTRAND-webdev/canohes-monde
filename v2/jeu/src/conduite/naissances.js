@@ -80,7 +80,9 @@ export function creeNaissances(J, V, vue, hasard = Math.random) {
   }
 
   // ── densité : la ville et les grands axes sont vivants, la montagne est calme ──
-  const base = [10, 18, 32, 44][J.qualite.niveau];
+  const base = [10, 20, 36, 50][J.qualite.niveau];
+  /** En ville les maisons cachent tout au bout de la rue : on rassemble les voitures autour du joueur, là où il les voit. */
+  const rayon = () => (ambiance.ville && S.mode !== 'avion' ? portee * 0.6 : portee);
   function nombre() {
     if (J.options.trafic === false) return 0;
     if (S.mode === 'avion' && S.hauteurSol > 700) return 0;
@@ -127,7 +129,7 @@ export function creeNaissances(J, V, vue, hasard = Math.random) {
   function autour(premier) {
     const g = R.grille,
       an = hasard() * 6.283,
-      d = (premier ? 30 : 70) + Math.sqrt(hasard()) * (portee - 80),
+      d = (premier ? 30 : 70) + Math.sqrt(hasard()) * (rayon() - 80),
       i = Math.floor((S.x + Math.cos(an) * d - g.x0) / g.CASE),
       j = Math.floor((S.y + Math.sin(an) * d - g.y0) / g.CASE);
     if (i < 0 || j < 0 || i >= g.nc || j >= g.nl) return -1;
@@ -242,5 +244,5 @@ export function creeNaissances(J, V, vue, hasard = Math.random) {
     o.dep = best.lateral;
     return true;
   }
-  return { nait, prolonge, nombre, regarde, portee };
+  return { nait, prolonge, nombre, regarde, portee, rayon };
 }
