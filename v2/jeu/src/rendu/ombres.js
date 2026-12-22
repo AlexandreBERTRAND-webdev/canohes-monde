@@ -86,7 +86,7 @@ export function maj(J) {
       o = s.shadow;
     // la cascade lointaine est refaite une image sur trois : son contenu bouge à peine
     if (i && !bouge && !o.needsUpdate && s.userData.demi && tour % 3) continue;
-    const demi = demiLargeur(s.userData.base, i ? h * 0.7 : h),
+    const demi = demiLargeur(s.userData.base, i ? Math.min(h, 900) * 1.7 : h), // vue d'avion : la ville entière garde ses ombres
       c = o.camera;
     if (demi !== s.userData.demi) {
       s.userData.demi = demi;

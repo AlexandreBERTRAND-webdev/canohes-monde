@@ -121,8 +121,8 @@ export async function init(J) {
 export function lumiere(J, q) {
   if (!N.U) return;
   N.U.uLum.value.copy(q.direction);
-  N.U.uCoul.value.copy(q.soleil);
-  N.U.uHaut.value.copy(q.haut);
+  N.U.uCoul.value.copy(q.soleil).multiplyScalar(0.78);
+  N.U.uHaut.value.copy(q.haut).multiplyScalar(1.25);
   N.U.uBas.value.setScalar((q.bas.r + q.bas.g + q.bas.b) / 3).lerp(q.bas, 0.4); // la terre chaude les rosirait
 }
 

@@ -5,12 +5,15 @@ import { NA, NE, RAYLEIGH, ajusteHorizon, calcule, soleil } from './atmosphere.j
 import { brume } from './brume.js';
 import * as nuages from './nuages.js';
 
-const HEURE = 10.75; // fin de matinée d'été
-const FORCE = 3.3; // éclairement du soleil hors atmosphère
+const HEURE = 10; // matinée d'été : soleil à 37 degrés, ombres longues, lumière dorée, Canigou éclairé de face depuis la plaine
+const FORCE = 3.3; // éclairement du soleil hors atmosphère, pour peindre le ciel
+const SOLEIL = 4.35; // le même pour éclairer le monde : plus fort, face à une lumière du ciel plus faible, d'où le contraste du Midi
+const AMBIANCE = 0.78;
 const CIEL = 3.4; // le ciel est rendu plus clair que la physique du modèle simple : l'oeil s'adapte
-const BLANC = [1, 1.06, 1.15]; // balance des blancs : soleil haut presque blanc, un rien doré
+const BLANC = [1, 1.06, 1.15]; // balance des blancs du ciel
+const DORE = [1.03, 1.03, 1.02]; // et du soleil : franchement chaud
 const COUCHANT = [1.05, 0.9, 1.0]; // ciel du soir : l'orange plutôt que le jaune verdâtre
-const POUSSIERES = { normal: 6e-6, tramontane: 2.2e-6 };
+const POUSSIERES = { normal: 8.5e-6, tramontane: 2.2e-6 };
 const LUNE = new THREE.Vector3(-0.42, 0.62, 0.45).normalize(); // au sud-ouest, assez haute
 
 const lisse = (a, b, x) => {
@@ -214,7 +217,7 @@ function pose(J, heure, reflets) {
   U.uNuit.value.setRGB(0.0075, 0.0135, 0.031).multiplyScalar(nuit);
 
   // lumière principale
-  const sol = r.soleil.map((v, k) => v * BLANC[k] * FORCE * lisse(-1.2, 2.5, deg)),
+  const sol = r.soleil.map((v, k) => v * DORE[k] * SOLEIL * lisse(-1.2, 2.5, deg)),
     lune = [0.17, 0.22, 0.32].map(v => v * lisse(1, -6, deg));
   const deLune = lune[1] > sol[1];
   const coul = new THREE.Color(...(deLune ? lune : sol));
@@ -223,15 +226,15 @@ function pose(J, heure, reflets) {
     J.dirSoleil.y = 0.07;
     J.dirSoleil.normalize();
   }
-  U.uCoulSoleil.value.setRGB(...sol.map(v => v / 3));
+  U.uCoulSoleil.value.setRGB(...sol.map(v => v / 3.8));
   U.uDisque.value = lisse(-1.5, 0.5, deg);
   U.uEtoiles.value = lisse(0.55, 1, nuit);
 
   // ambiance : éclairement du ciel, un peu désaturé, et rebond chaud du sol
-  const amb = r.ambiance.map((v, k) => v * gain * BLANC[k] + [0.03, 0.048, 0.092][k] * nuit * 1.5),
+  const amb = r.ambiance.map((v, k) => v * gain * AMBIANCE * BLANC[k] + [0.03, 0.048, 0.092][k] * nuit * 1.5),
     l = amb[0] * 0.3 + amb[1] * 0.59 + amb[2] * 0.11;
-  const haut = new THREE.Color(...amb.map(v => mele(v, l, 0.68))),
-    reb = [0.3, 0.255, 0.195].map((a, k) => a * (sol[k] * Math.max(0.05, Math.sin(Math.max(0.05, s.el))) + amb[k] + lune[k] * 0.4));
+  const haut = new THREE.Color(...amb.map(v => mele(v, l, 0.6))),
+    reb = [0.31, 0.255, 0.185].map((a, k) => a * (sol[k] * Math.max(0.05, Math.sin(Math.max(0.05, s.el))) + amb[k] + lune[k] * 0.4));
   const bas = new THREE.Color(...reb);
   for (const [soleilL, hemi] of [
     [J.soleil, E.hemi],
@@ -244,12 +247,12 @@ function pose(J, heure, reflets) {
     hemi.intensity = 1.12;
   }
   E.loin.position.copy(J.dirSoleil);
-  U.uCoulNuage.value.setRGB(...[0, 1, 2].map(k => sol[k] * 0.27 + amb[k] * 0.42 + lune[k] * 0.2));
-  U.uOmbreNuage.value.setRGB(...[0, 1, 2].map(k => sol[k] * 0.1 + amb[k] * 0.46 + lune[k] * 0.1));
+  U.uCoulNuage.value.setRGB(...[0, 1, 2].map(k => sol[k] * 0.21 + amb[k] * 0.54 + lune[k] * 0.2));
+  U.uOmbreNuage.value.setRGB(...[0, 1, 2].map(k => sol[k] * 0.078 + amb[k] * 0.59 + lune[k] * 0.1));
   U.uSol.value.copy(bas).multiplyScalar(0.32);
 
   regleBrume(J, im, mie, s, nuit);
-  J.renderer.toneMappingExposure = 1.06 * mele(1, 1.9, lisse(20, 3, deg)) * mele(1, 1.12, nuit);
+  J.renderer.toneMappingExposure = (J.qualite.niveau > 1 ? 1.1 : 1.18) * mele(1, 1.9, lisse(20, 3, deg)) * mele(1, 1.12, nuit);
   J.lumiere = { heure, hauteur: deg, nuit, soleil: coul.clone(), haut: haut.clone(), bas: bas.clone(), direction: J.dirSoleil };
   nuages.lumiere(J, J.lumiere);
   if (reflets) refletsCiel(J);

@@ -32,7 +32,7 @@ float brumeAir(float a, float b, float h) {
 // au loin on rejoint la vraie densité, pour que les montagnes bleuissent et que la mer se fonde dans le ciel.
 vec3 brumeVoile(vec3 m, float alt, out vec3 T) {
   float d = length(m), a = max(alt, 0.), b = max(alt + m.y, 0.);
-  T = exp(-d * mix(.30, 1., smoothstep(4000., 75000., d)) * (uBrume[0].rgb * brumeAir(a, b, uBrume[1].y) + uBrume[1].x * brumeAir(a, b, uBrume[1].z)));
+  T = exp(-d * mix(.62, 1., smoothstep(5000., 60000., d)) * (uBrume[0].rgb * brumeAir(a, b, uBrume[1].y) + uBrume[1].x * brumeAir(a, b, uBrume[1].z)));
   return brumeHorizon(m / d) * (1. - T);
 }
 `;
@@ -97,15 +97,16 @@ C.fog_fragment = `
 #endif
 `;
 
-// ── courbe de rendu : fidèle dans les tons moyens, épaule douce dans les clairs, noirs un peu plus denses, couleurs vives mais pas fluo ──
+// ── courbe de rendu et étalonnage : tons moyens fidèles et un peu plus contrastés, épaule douce dans les clairs, ombres un rien bleues, plein soleil doré ──
 export const GLSL_COURBE = /* glsl */ `
 vec3 CustomToneMapping(vec3 c) {
   c *= toneMappingExposure;
   float l = dot(c, vec3(.2126, .7152, .0722));
-  c = max(mix(vec3(l), c, 1.14), vec3(0.));
-  c = c * (c * 2.391 + .968) / (c * (c * 2.383 + .796) + 1.165); // 0,18 reste 0,18 ; 1 donne 0,77 ; 2,5 donne 0,96
+  float vif = (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) / (l + .02);
+  c = max(mix(vec3(l), c, 1.20 - .12 * clamp(vif, 0., 1.)), vec3(0.));                  // les teintes ternes se réveillent, les vives restent naturelles
+  c = c * (c * 2.763 + .564) / (c * (c * 2.710 + .501) + .905);                          // 0,02 donne 0,013 ; 0,18 reste 0,18 ; 1 donne 0,81 ; 2,5 donne 0,98
   l = dot(c, vec3(.2126, .7152, .0722));
-  c *= mix(vec3(.985, 1., 1.025), vec3(1.018, 1.002, .972), smoothstep(.05, .75, l));   // ombres un rien bleues, clairs un rien dorés
+  c *= mix(vec3(.950, .995, 1.065), vec3(1.035, 1.003, .945), smoothstep(.02, .55, l));
   return clamp(c, 0., 1.);
 }
 `;

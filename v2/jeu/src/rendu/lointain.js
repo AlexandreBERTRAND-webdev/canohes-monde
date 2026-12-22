@@ -11,7 +11,7 @@ const COTE_BLOC = 2000,
   MAX = 1400; // carreaux dessinés au plus
 const RACINE = 102400,
   NIVEAUX = 6; // 102,4 km à 3,2 km : mailles de 3,2 km à 100 m
-const PORTEES = [9000, 13000, 22000, 30000]; // distance de la maille la plus fine, par niveau de qualité
+const PORTEES = [8000, 11000, 18000, 32000]; // distance de la maille la plus fine, par niveau de qualité
 const PERIODE = 46800; // multiple commun des périodes du grain et du détail, en m
 const NEIGE = 1500; // altitude de la neige si l'option est choisie
 const G = { U: null, geo: null, zones: null, masque: null, noeuds: 0, suivant: 0, vu: '' };
@@ -39,6 +39,32 @@ const cadre = new THREE.Frustum(),
   mp = new THREE.Matrix4(),
   boite = new THREE.Box3();
 
+const plats = new Map();
+/** Vrai si le carreau n'est que de la mer : il reste gros, sans fente possible puisque tout est à zéro. */
+function enMer(x, y, cote) {
+  const k = x + '/' + y + '/' + cote;
+  if (plats.has(k)) return plats.get(k);
+  const [p, l] = G.zones,
+    z = x >= p.x0 && y >= p.y0 && x + cote <= p.x1 && y + cote <= p.y1 ? p : l,
+    borne = (v, n) => Math.min(n - 1, Math.max(0, v));
+  const i0 = borne(Math.floor((x - z.x0) / z.pas), z.nx),
+    i1 = borne(Math.ceil((x + cote - z.x0) / z.pas), z.nx),
+    j0 = borne(Math.floor((y - z.y0) / z.pas), z.ny),
+    j1 = borne(Math.ceil((y + cote - z.y0) / z.pas), z.ny);
+  let plat = true;
+  for (let j = j0; plat && j <= j1; j++) for (let i = i0; plat && i <= i1; i++) if (z.H[j * z.nx + i] > 0.05) plat = false;
+  plats.set(k, plat);
+  return plat;
+}
+/** Vrai si tous les blocs au-dessus du carreau sont affichés : il est entièrement caché dessous. */
+function couvert(x, y, cote) {
+  const { t, x0, y0, n } = G.masque;
+  for (let j = Math.floor(y / COTE_BLOC) - y0; j <= Math.ceil((y + cote) / COTE_BLOC) - y0; j++)
+    for (let i = Math.floor(x / COTE_BLOC) - x0; i <= Math.ceil((x + cote) / COTE_BLOC) - x0; i++)
+      if (i < 0 || j < 0 || i >= n || j >= n || !t.image.data[j * n + i]) return false;
+  return true;
+}
+
 /** Choisit les carreaux visibles : fins près du joueur, deux fois plus gros à chaque doublement de la distance. */
 function choisit(J, cam) {
   const F = J.monde.F,
@@ -58,7 +84,8 @@ function choisit(J, cam) {
     if (!cadre.intersectsBox(boite)) return;
     const d = Math.hypot(Math.max(x - ex, 0, ex - x - cote), Math.max(y - ey, 0, ey - y - cote), ez * 0.5);
     const ici = portee * 2 ** (NIVEAUX - 1 - niv);
-    if (niv < NIVEAUX - 1 && d < ici / 2) {
+    if (cote < 7000 && couvert(x, y, cote)) return;
+    if (niv < NIVEAUX - 1 && d < ici / 2 && !(cote < 26000 && enMer(x, y, cote))) {
       // trop près pour ce niveau : quatre carreaux plus fins
       const c = cote / 2;
       for (let k = 0; k < 4; k++) visite(x + (k & 1) * c, y + (k >> 1) * c, c, niv + 1);

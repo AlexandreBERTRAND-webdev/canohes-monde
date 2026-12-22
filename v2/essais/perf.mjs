@@ -3,7 +3,7 @@
 //   cpu     les appels de dessin ne font rien : mesure le temps du processeur (jeu, chargement des blocs), seul chiffre utile sans carte graphique (réglages automatiques actifs)
 //   lent    fait croire au jeu que chaque image dure 50 ms : la résolution puis les distances doivent baisser
 //   couches répartition de l'image la plus lourde par couche et par passe (toujours affichée ; « couches=N » : N lignes au lieu de 14)
-//   coupe   profil du processeur pendant le chargement : les fonctions les plus longues
+//   coupe   profil du processeur, démarrage puis jeu : les fonctions les plus longues (noms lisibles si le jeu est assemblé avec LISIBLE=1)
 // Lire la répartition : « direct » = scène proche, « ombre » = même objet redessiné dans les cartes d'ombre, « loin » = relief et ciel de l'arrière-plan.
 // Le total est celui de J.mesure. Un objet qui coûte autant en ombre qu'en direct doit être allégé dans ombres.js ou marqué castShadow = false ; un objet dont le nombre
 // d'appels approche son nombre de triangles / 1000 doit être fusionné. Les triangles comptés sont ceux envoyés à la carte graphique, même hors de l'écran.
@@ -108,11 +108,26 @@ ctx.on('requestfinished', async r => {
   const m = r.url().match(/[^/]+\/[dl]\.bin$/);
   if (m) recus[m[0]] = { ...r.timing(), fin: Date.now(), ko: Math.round((await r.sizes().catch(() => ({ responseBodySize: 0 }))).responseBodySize / 1024) };
 });
+const cdp = A.includes('coupe') ? await ctx.newCDPSession(p) : null;
+if (cdp) {
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
+  await cdp.send('Profiler.start');
+}
+/** Temps propre par fonction depuis le dernier appel. */
+async function profil(titre, suite) {
+  if (!cdp) return;
+  const { profile: q } = await cdp.send('Profiler.stop'), T = new Map(), noms = new Map(q.nodes.map(n => [n.id, n.callFrame]));
+  q.samples.forEach((id, i) => { const f = noms.get(id), k = `${f.functionName || 'anonyme'} ${f.url.split('/').pop()}:${f.lineNumber + 1}`; T.set(k, (T.get(k) || 0) + q.timeDeltas[i] / 1000); });
+  console.log(`profil, ${titre} (ms propres) : ` + [...T].filter(([k]) => !/^\((idle|program)\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 18).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(' | '));
+  if (suite) await cdp.send('Profiler.start');
+}
 await p.addInitScript(espion, { cpu: A.includes('cpu'), glisse });
 const t0 = Date.now();
 await p.goto(`${url}?x=${lieu[0]}&y=${lieu[1]}&cap=${lieu[2] || 0}&essai=1${q ? '&q=' + q : ''}${A.includes('lent') || A.includes('cpu') ? '&dyn=1' : ''}`, { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 });
 console.log(`démarrage : ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+await profil('démarrage', true);
 await p.waitForTimeout(3000);
 if (A.includes('lent')) await p.evaluate(() => Object.defineProperty(window.__J, 'dtReel', { get: () => 0.05, set() {} }));
 await p.evaluate(avion => {
@@ -126,6 +141,7 @@ await p.evaluate(avion => {
   window.__perf.actif = true;
 }, A.includes('avion'));
 await p.waitForTimeout(duree * 1000);
+await profil('en jeu', false);
 
 const r = await p.evaluate(() => {
   const P = window.__perf, J = window.__J, tri = v => [...v].sort((a, c) => a - c), I = tri(P.images), S = tri(P.js), R = J.renderer.info.memory;
@@ -135,9 +151,9 @@ const r = await p.evaluate(() => {
     pretA: P.blocs,
     mesures: {
       images: I.length, 'images par seconde (médiane)': I.length ? Math.round(10000 / part(I, 0.5)) / 10 : null,
-      'image la plus longue (ms)': part(I, 1), 'js médian (ms)': part(S, 0.5), 'js 95 % (ms)': part(S, 0.95), 'js 99 % (ms)': part(S, 0.99), 'js le plus long (ms)': part(S, 1),
+      'images de plus de 50 ms': S.filter(v => v > 50).length, 'image la plus longue (ms)': part(I, 1), 'js médian (ms)': part(S, 0.5), 'js 95 % (ms)': part(S, 0.95), 'js 99 % (ms)': part(S, 0.99), 'js le plus long (ms)': part(S, 1),
       'triangles (pic)': P.pic.triangles, 'appels (pic)': P.pic.appels, 'part des images au-dessus du budget de triangles': Math.round((100 * P.trop) / (I.length || 1)) + ' %', géométries: R.geometries, textures: R.textures,
-      'mémoire js (Mo)': performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null,
+      'mémoire graphique estimée (Mo)': J.mesure.memoire ? Math.round(J.mesure.memoire / 1e6) : null, 'mémoire js (Mo)': performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null,
       'résolution interne': J.mesure.echelle, 'distances de vue': J.mesure.portee, 'réduction pour tenir le budget': J.mesure.poids, rayon: J.qualite.rayon, 'rayon léger': J.qualite.rayonLeger,
       parcouru: Math.round(Math.hypot(J.joueur.x - J.depart.x, J.joueur.y - J.depart.y)) + ' m',
     },
