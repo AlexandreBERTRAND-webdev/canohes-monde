@@ -18,17 +18,33 @@ function departDirect(p) {
 }
 function demarre() {
   accueil.montre(J);
-  const d = departDirect(J.prm); if (d) accueil.pars(d);
+  const d = departDirect(J.prm);
+  if (d) accueil.pars(d);
   document.getElementById('chargement')?.remove();
 }
 
 export async function init(jeu) {
-  J = jeu; await charge(J);
-  Object.assign(J.ui, { commenceSiBesoin: () => { if (!J.ui.enJeu) commence(); }, ouvreDestinations: t => ouvreDestinations(J, t), ouvrePause: () => ouvrePause(J), ouvreReglages: () => ouvreReglages(J), ouvreAide: () => ouvreAide(J), ouvreTresors: () => ouvreTresors(J), fiche: d => fiche(J, d) });
+  J = jeu;
+  await charge(J);
+  Object.assign(J.ui, {
+    commenceSiBesoin: () => {
+      if (!J.ui.enJeu) commence();
+    },
+    ouvreDestinations: t => ouvreDestinations(J, t),
+    ouvrePause: () => ouvrePause(J),
+    ouvreReglages: () => ouvreReglages(J),
+    ouvreAide: () => ouvreAide(J),
+    ouvreTresors: () => ouvreTresors(J),
+    fiche: d => fiche(J, d),
+  });
   J.bus.ecoute('pret', demarre);
   // onglet quitté : le jeu attend au lieu de rouler tout seul
-  document.addEventListener('visibilitychange', () => { if (document.hidden && J.ui.enJeu && !ouverte() && !J.prm.has('essai')) ouvrePause(J); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && J.ui.enJeu && !ouverte() && !J.prm.has('essai')) ouvrePause(J);
+  });
   // pas de zoom par erreur (deux doigts, double toucher), pas de menu au toucher long
   for (const n of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(n, e => e.preventDefault(), { passive: false });
 }
-export function maj(jeu, dt, t) { accueil.maj(jeu, t); }
+export function maj(jeu, dt, t) {
+  accueil.maj(jeu, t);
+}

@@ -18,13 +18,36 @@ export function el(balise, props = {}, ...enfants) {
 
 /** Mémoire de l'appareil (localStorage), muette quand le navigateur la refuse. */
 export const memoire = {
-  lis(cle, defaut = null) { try { const v = localStorage.getItem(cle); return v === null ? defaut : JSON.parse(v); } catch { return defaut; } },
-  ecris(cle, valeur) { try { valeur === null ? localStorage.removeItem(cle) : localStorage.setItem(cle, JSON.stringify(valeur)); } catch { /* mémoire pleine ou refusée : le jeu continue */ } },
+  lis(cle, defaut = null) {
+    try {
+      const v = localStorage.getItem(cle);
+      return v === null ? defaut : JSON.parse(v);
+    } catch {
+      return defaut;
+    }
+  },
+  ecris(cle, valeur) {
+    try {
+      valeur === null ? localStorage.removeItem(cle) : localStorage.setItem(cle, JSON.stringify(valeur));
+    } catch {
+      /* mémoire pleine ou refusée : le jeu continue */
+    }
+  },
 };
 
 /** Texte écrit seulement quand il change (on évite de refaire la mise en page à chaque image). */
-export const ecris = (e, t) => { if (e.__t !== t) { e.__t = t; e.textContent = t; } };
-export const classe = (e, nom, oui) => { if (e['__' + nom] !== oui) { e['__' + nom] = oui; e.classList.toggle(nom, oui); } };
+export const ecris = (e, t) => {
+  if (e.__t !== t) {
+    e.__t = t;
+    e.textContent = t;
+  }
+};
+export const classe = (e, nom, oui) => {
+  if (e['__' + nom] !== oui) {
+    e['__' + nom] = oui;
+    e.classList.toggle(nom, oui);
+  }
+};
 
 /** « 850 m », « 3,4 km », « 42 km ». */
 export function distance(m) {
@@ -38,12 +61,21 @@ const PETITS = /(^|[\s'’-])(de|du|des|la|le|les|d|l|et|aux|au|en|sur|sous)(?=[
 export function nomPropre(s) {
   if (!s) return '';
   if (s !== s.toUpperCase()) return s[0].toUpperCase() + s.slice(1);
-  const t = s.toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(PETITS, m => m.toLowerCase());
+  const t = s
+    .toLowerCase()
+    .replace(/(^|[\s'’-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase())
+    .replace(PETITS, m => m.toLowerCase());
   return t[0].toUpperCase() + t.slice(1);
 }
 
 /** Minuscules sans accents, pour chercher « ceret » et trouver « Céret ». */
-export const cleRecherche = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export const cleRecherche = s =>
+  (s || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
 
 export const mouvementDoux = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const attends = ms => new Promise(r => setTimeout(r, ms));
