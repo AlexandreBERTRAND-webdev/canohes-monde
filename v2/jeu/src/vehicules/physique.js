@@ -9,23 +9,84 @@ const borne = (v, a, b) => (v < a ? a : v > b ? b : v);
 const versZero = (v, d) => (Math.abs(v) <= d ? 0 : v - Math.sign(v) * d);
 
 export function creeVoiture(monde) {
-  const e = {                                       // état du véhicule
-    x: 0, y: 0, z: undefined, cap: 0, v: 0, vy: 0, r: 0, dir: 0, frein: 0,
-    vz: 0, tangage: 0, roulis: 0, tangSol: 0, roulSol: 0, tangDyn: 0, vTangDyn: 0, roulDyn: 0, vRoulDyn: 0,
-    acc: 0, ay: 0, roues: [0, 0, 0, 0], surface: SURFACES.route, surRoute: true, route: null, glisse: 0,
-    enLair: false, enEau: 0, contact: 0, choc: 0, bloque: 0, recule: 0, dureeArret: 0, distance: 0, vCible: 0,
+  const e = {
+    // état du véhicule
+    x: 0,
+    y: 0,
+    z: undefined,
+    cap: 0,
+    v: 0,
+    vy: 0,
+    r: 0,
+    dir: 0,
+    frein: 0,
+    vz: 0,
+    tangage: 0,
+    roulis: 0,
+    tangSol: 0,
+    roulSol: 0,
+    tangDyn: 0,
+    vTangDyn: 0,
+    roulDyn: 0,
+    vRoulDyn: 0,
+    acc: 0,
+    ay: 0,
+    roues: [0, 0, 0, 0],
+    surface: SURFACES.route,
+    surRoute: true,
+    route: null,
+    glisse: 0,
+    enLair: false,
+    enEau: 0,
+    contact: 0,
+    choc: 0,
+    bloque: 0,
+    recule: 0,
+    dureeArret: 0,
+    distance: 0,
+    vCible: 0,
   };
-  let F = null, n = 0;
+  let F = null,
+    n = 0;
 
   function pose(x, y, cap, v = 0, z) {
-    Object.assign(e, { x, y, cap, v, vy: 0, r: 0, dir: 0, frein: 0, vz: 0, tangDyn: 0, vTangDyn: 0, roulDyn: 0, vRoulDyn: 0, enLair: false, enEau: 0, contact: 0, choc: 0, bloque: 0, recule: 0, dureeArret: 0 });
-    e.z = monde.hauteurEn(x, y, z); lisSol(true); e.z = sol.z; e.tangage = e.tangSol; e.roulis = e.roulSol; lisSurface();
+    Object.assign(e, {
+      x,
+      y,
+      cap,
+      v,
+      vy: 0,
+      r: 0,
+      dir: 0,
+      frein: 0,
+      vz: 0,
+      tangDyn: 0,
+      vTangDyn: 0,
+      roulDyn: 0,
+      vRoulDyn: 0,
+      enLair: false,
+      enEau: 0,
+      contact: 0,
+      choc: 0,
+      bloque: 0,
+      recule: 0,
+      dureeArret: 0,
+    });
+    e.z = monde.hauteurEn(x, y, z);
+    lisSol(true);
+    e.z = sol.z;
+    e.tangage = e.tangSol;
+    e.roulis = e.roulSol;
+    lisSurface();
   }
-  const regle = f => { F = f; };
+  const regle = f => {
+    F = f;
+  };
 
   // Courbure (1/m) obtenue volant à fond à la vitesse v : grande en ville, douce à haute vitesse. L'accélération latérale reste confortable.
   const courbureMax = (v = e.v, adh = e.surface.adh) => {
-    const serre = Math.tan(F.braquage) / F.empattement, a = Math.min(F.ay, 0.82 * G * F.adh * adh);
+    const serre = Math.tan(F.braquage) / F.empattement,
+      a = Math.min(F.ay, 0.82 * G * F.adh * adh);
     return Math.min(serre, a / Math.max(1, v * v));
   };
 
@@ -36,45 +97,64 @@ export function creeVoiture(monde) {
   // Un pneu enveloppe une marche isolée (bord de chaussée, trottoir) : la hauteur lue ne varie jamais plus vite qu'une forte pente parcourue à cette vitesse.
   function lisSol(net) {
     const vif = (0.7 + Math.abs(e.v) * (e.surRoute ? 0.24 : 0.4)) * pasSol;
-    const c = Math.cos(e.cap), s = Math.sin(e.cap), av = F.av, ar = F.empattement - F.av, d = F.voie / 2;
+    const c = Math.cos(e.cap),
+      s = Math.sin(e.cap),
+      av = F.av,
+      ar = F.empattement - F.av,
+      d = F.voie / 2;
     for (let i = 0; i < 4; i++) {
-      const a = i < 2 ? av : -ar, b = i & 1 ? -d : d;                          // 0 avant gauche, 1 avant droite, 2 arrière gauche, 3 arrière droite
+      const a = i < 2 ? av : -ar,
+        b = i & 1 ? -d : d; // 0 avant gauche, 1 avant droite, 2 arrière gauche, 3 arrière droite
       const h = monde.hauteurEn(e.x + c * a - s * b, e.y + s * a + c * b, e.z);
       L[i] = net || Math.abs(h - L[i]) > 3.5 ? h : L[i] + borne((h - L[i]) * 0.55, -vif, vif);
     }
-    const hav = (L[0] + L[1]) / 2, har = (L[2] + L[3]) / 2;
-    sol.z = har + (hav - har) * ar / F.empattement;
-    const t = Math.atan2(hav - har, F.empattement), r = Math.atan2((L[0] + L[2] - L[1] - L[3]) / 2, F.voie), k = net ? 1 : 0.17;
-    e.tangSol += (borne(t, -0.7, 0.7) - e.tangSol) * k; e.roulSol += (borne(F.penche ? 0 : r, -0.5, 0.5) - e.roulSol) * k;
+    const hav = (L[0] + L[1]) / 2,
+      har = (L[2] + L[3]) / 2;
+    sol.z = har + ((hav - har) * ar) / F.empattement;
+    const t = Math.atan2(hav - har, F.empattement),
+      r = Math.atan2((L[0] + L[2] - L[1] - L[3]) / 2, F.voie),
+      k = net ? 1 : 0.17;
+    e.tangSol += (borne(t, -0.7, 0.7) - e.tangSol) * k;
+    e.roulSol += (borne(F.penche ? 0 : r, -0.5, 0.5) - e.roulSol) * k;
   }
   function lisSurface() {
-    const q = monde.routeEn(e.x, e.y, e.z, 0.4); e.route = q; e.surRoute = !!q && q.r.n !== 5;
+    const q = monde.routeEn(e.x, e.y, e.z, 0.4);
+    e.route = q;
+    e.surRoute = !!q && q.r.n !== 5;
     e.surface = q ? (q.r.n === 5 ? SURFACES.chemin : SURFACES.route) : SURFACES[monde.natureEn(e.x, e.y)] || SURFACES[0];
   }
 
   // ── longitudinal : moteur, freins, pente, air ──
   function longitudinal(dt, cmd, aide) {
-    const s = e.surface, vmax = Math.min((cmd.vmax || 90) / 3.6, F.vmax / 3.6), vSol = F.toutTerrain ? Math.max(s.v, 14) : s.v;
+    const s = e.surface,
+      vmax = Math.min((cmd.vmax || 90) / 3.6, F.vmax / 3.6),
+      vSol = F.toutTerrain ? Math.max(s.v, 14) : s.v;
     let cible = Math.min(vmax, e.enEau > 0 ? 3 : vSol);
     if (aide && aide.v < cible) cible = Math.max(0, aide.v);
     e.vCible = cible;
-    e.frein += (cmd.frein - e.frein) * Math.min(1, dt * (cmd.frein > e.frein ? 9 : 16));   // pédale de frein progressive
-    const pousse = Math.min(F.amax * Math.min(1, s.adh + 0.15), F.kW * 1000 / (F.masse * Math.max(2.5, Math.abs(e.v)))), adh = F.frein * s.adh;
-    let a = 0, retient = 0;                                                                  // a : pousse ; retient : freine sans jamais inverser
+    e.frein += (cmd.frein - e.frein) * Math.min(1, dt * (cmd.frein > e.frein ? 9 : 16)); // pédale de frein progressive
+    const pousse = Math.min(F.amax * Math.min(1, s.adh + 0.15), (F.kW * 1000) / (F.masse * Math.max(2.5, Math.abs(e.v)))),
+      adh = F.frein * s.adh;
+    let a = 0,
+      retient = 0; // a : pousse ; retient : freine sans jamais inverser
     if (cmd.gaz > 0.02) {
       if (e.v < -0.2) retient += adh * cmd.gaz;
       else a += pousse * cmd.gaz * borne((cible - e.v) / 1.6, 0, 1);
     }
-    if (e.v > cible) retient += Math.min(5.8 * s.adh, 0.3 + (e.v - cible) * 4);             // limiteur, terrain mou ou virage annoncé par l'aide
-    if (cmd.gaz <= 0.02 && cmd.frein <= 0.02) retient += 1.15 + 0.012 * Math.abs(e.v);       // frein moteur
+    if (e.v > cible) retient += Math.min(5.8 * s.adh, 0.3 + (e.v - cible) * 4); // limiteur, terrain mou ou virage annoncé par l'aide
+    if (cmd.gaz <= 0.02 && cmd.frein <= 0.02) retient += 1.15 + 0.012 * Math.abs(e.v); // frein moteur
     if (e.v > 0.4 || !cmd.recule) retient += adh * e.frein;
     else if (cmd.frein > 0.3) a -= Math.min(pousse, 2.6) * cmd.frein * borne((F.vmaxAR / 3.6 + e.v) / 1.2, 0, 1);
     retient += cmd.main * 6.5 * s.adh;
-    retient += 0.12 + 0.5 * 1.2 * F.aireCx / F.masse * e.v * e.v;
+    retient += 0.12 + ((0.5 * 1.2 * F.aireCx) / F.masse) * e.v * e.v;
     const pente = -G * Math.sin(e.tangSol);
-    if (Math.abs(e.v) < 0.35 && cmd.gaz <= 0.02 && a === 0) retient += 3.6;                   // à l'arrêt, la voiture tient dans la côte
-    if (e.enLair) { a = 0; retient = 0; }
-    const v0 = e.v, libre = e.v + (a + pente) * dt;
+    if (Math.abs(e.v) < 0.35 && cmd.gaz <= 0.02 && a === 0) retient += 3.6; // à l'arrêt, la voiture tient dans la côte
+    if (e.enLair) {
+      a = 0;
+      retient = 0;
+    }
+    const v0 = e.v,
+      libre = e.v + (a + pente) * dt;
     e.v = versZero(libre, retient * dt);
     e.acc += ((e.v - v0) / dt - e.acc) * Math.min(1, dt * 14);
   }
@@ -82,114 +162,290 @@ export function creeVoiture(monde) {
   // ── latéral : bicyclette, pneus saturés, stabilisation ; cinématique pure à très basse vitesse ──
   const pneu = a => Math.sin(1.45 * Math.atan(11 * a));
   function lateral(dt, dirVoulue, cmd) {
-    const v = e.v, av = Math.abs(v), vite = 2.6 - 1.1 * Math.min(1, av / 40);                 // vitesse de rotation du volant : plus calme quand on roule vite
+    const v = e.v,
+      av = Math.abs(v),
+      vite = 2.6 - 1.1 * Math.min(1, av / 40); // vitesse de rotation du volant : plus calme quand on roule vite
     const pas = (Math.abs(dirVoulue) < Math.abs(e.dir) || dirVoulue * e.dir < 0 ? 1.7 : 1) * vite * dt;
     e.dir += borne(dirVoulue - e.dir, -pas, pas);
-    const mu = F.adh * e.surface.adh, k = e.dir * courbureMax(v), a = F.av, b = F.empattement - F.av, rVoulu = v * k;
-    const rc = rVoulu, vyc = b * rc;                                                          // cinématique : l'essieu arrière suit
-    if (av < 2.5 || F.penche) { e.r += (rc - e.r) * Math.min(1, dt * 14); e.vy += (vyc * (av < 2.5 ? 1 : 0.2) - e.vy) * Math.min(1, dt * 12); e.glisse = 0; e.ay = v * e.r; return; }
-    const delta = Math.atan(k * F.empattement), sg = Math.sign(v), lache = cmd.main > 0.4 ? 0.45 : 1;
-    const af = Math.atan2(e.vy + a * e.r, av) - delta * sg, ar = Math.atan2(e.vy - b * e.r, av);
-    const Ff = -mu * G * (b / F.empattement) * pneu(af), Fr = -mu * G * (a / F.empattement) * pneu(ar) * lache;     // forces par kilo
-    const Iz = a * b * 1.05;                                                                  // inertie en lacet par kilo
+    const mu = F.adh * e.surface.adh,
+      k = e.dir * courbureMax(v),
+      a = F.av,
+      b = F.empattement - F.av,
+      rVoulu = v * k;
+    const rc = rVoulu,
+      vyc = b * rc; // cinématique : l'essieu arrière suit
+    if (av < 2.5 || F.penche) {
+      e.r += (rc - e.r) * Math.min(1, dt * 14);
+      e.vy += (vyc * (av < 2.5 ? 1 : 0.2) - e.vy) * Math.min(1, dt * 12);
+      e.glisse = 0;
+      e.ay = v * e.r;
+      return;
+    }
+    const delta = Math.atan(k * F.empattement),
+      sg = Math.sign(v),
+      lache = cmd.main > 0.4 ? 0.45 : 1;
+    const af = Math.atan2(e.vy + a * e.r, av) - delta * sg,
+      ar = Math.atan2(e.vy - b * e.r, av);
+    const Ff = -mu * G * (b / F.empattement) * pneu(af),
+      Fr = -mu * G * (a / F.empattement) * pneu(ar) * lache; // forces par kilo
+    const Iz = a * b * 1.05; // inertie en lacet par kilo
     e.vy += (Ff + Fr - v * e.r) * dt;
-    e.r += (a * Ff - b * Fr) / Iz * dt + (rVoulu - e.r) * Math.min(1, dt * (lache < 1 ? 1.2 : 5));  // stabilisation électronique
-    const m = borne((av - 2.5) / 4, 0, 1);                                                    // fondu avec la cinématique entre 9 et 23 km/h
-    e.r += (rc - e.r) * (1 - m) * Math.min(1, dt * 14); e.vy += (vyc - e.vy) * (1 - m) * Math.min(1, dt * 12);
-    e.vy *= 1 - dt * 0.8; e.ay = Ff + Fr; e.glisse = Math.abs(ar) > 0.12 ? Math.min(1, (Math.abs(ar) - 0.12) * 5) : 0;
+    e.r += ((a * Ff - b * Fr) / Iz) * dt + (rVoulu - e.r) * Math.min(1, dt * (lache < 1 ? 1.2 : 5)); // stabilisation électronique
+    const m = borne((av - 2.5) / 4, 0, 1); // fondu avec la cinématique entre 9 et 23 km/h
+    e.r += (rc - e.r) * (1 - m) * Math.min(1, dt * 14);
+    e.vy += (vyc - e.vy) * (1 - m) * Math.min(1, dt * 12);
+    e.vy *= 1 - dt * 0.8;
+    e.ay = Ff + Fr;
+    e.glisse = Math.abs(ar) > 0.12 ? Math.min(1, (Math.abs(ar) - 0.12) * 5) : 0;
   }
 
   // ── collisions : cercles le long du véhicule contre les cases d'un mètre ; on glisse, on ne traverse pas ──
-  const cercles = () => { const R = Math.min(F.larg / 2 + 0.05, 1.1), n = Math.max(2, Math.ceil(F.long / (R * 1.6))), t = [];
-    for (let i = 0; i < n; i++) t.push([-F.long / 2 + R + (F.long - 2 * R) * i / (n - 1) + (F.av - F.empattement / 2) * 0, R]); return t; };
-  let CER = null, cerPour = null;
+  const cercles = () => {
+    const R = Math.min(F.larg / 2 + 0.05, 1.1),
+      n = Math.max(2, Math.ceil(F.long / (R * 1.6))),
+      t = [];
+    for (let i = 0; i < n; i++) t.push([-F.long / 2 + R + ((F.long - 2 * R) * i) / (n - 1) + (F.av - F.empattement / 2) * 0, R]);
+    return t;
+  };
+  let CER = null,
+    cerPour = null;
   // Une case pleine qui mord sur la chaussée ne compte pas : les murs sont arrondis au mètre, et une ruelle de 3 m doit rester praticable.
   const obst = (x, y) => monde.obstacleEn(x, y, e.z) && !monde.routeEn(x, y, e.z, 0, w => w.n < 5);
-  function penetre(cx, cy, R) {                                                                // vecteur qui sort le cercle des cases pleines, ou null
-    let px = 0, py = 0, prof = 0, dedans = false;
-    const x0 = Math.floor(cx - R), x1 = Math.floor(cx + R), y0 = Math.floor(cy - R), y1 = Math.floor(cy + R);
-    for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) {
-      if (!obst(i + 0.5, j + 0.5)) continue;
-      const qx = borne(cx, i, i + 1), qy = borne(cy, j, j + 1), dx = cx - qx, dy = cy - qy, d = Math.hypot(dx, dy);
-      if (d > R) continue;
-      if (d < 1e-6) { dedans = true; const ux = cx - i - 0.5, uy = cy - j - 0.5, u = Math.hypot(ux, uy) || 1; px += ux / u; py += uy / u; prof = Math.max(prof, R); continue; }
-      const w = R - d; px += dx / d * w; py += dy / d * w; prof = Math.max(prof, w);
-    }
-    if (!prof) return null; const l = Math.hypot(px, py); return l < 1e-6 ? { nx: 0, ny: 0, prof, dedans } : { nx: px / l, ny: py / l, prof, dedans };
+  function penetre(cx, cy, R) {
+    // vecteur qui sort le cercle des cases pleines, ou null
+    let px = 0,
+      py = 0,
+      prof = 0,
+      dedans = false;
+    const x0 = Math.floor(cx - R),
+      x1 = Math.floor(cx + R),
+      y0 = Math.floor(cy - R),
+      y1 = Math.floor(cy + R);
+    for (let i = x0; i <= x1; i++)
+      for (let j = y0; j <= y1; j++) {
+        if (!obst(i + 0.5, j + 0.5)) continue;
+        const qx = borne(cx, i, i + 1),
+          qy = borne(cy, j, j + 1),
+          dx = cx - qx,
+          dy = cy - qy,
+          d = Math.hypot(dx, dy);
+        if (d > R) continue;
+        if (d < 1e-6) {
+          dedans = true;
+          const ux = cx - i - 0.5,
+            uy = cy - j - 0.5,
+            u = Math.hypot(ux, uy) || 1;
+          px += ux / u;
+          py += uy / u;
+          prof = Math.max(prof, R);
+          continue;
+        }
+        const w = R - d;
+        px += (dx / d) * w;
+        py += (dy / d) * w;
+        prof = Math.max(prof, w);
+      }
+    if (!prof) return null;
+    const l = Math.hypot(px, py);
+    return l < 1e-6 ? { nx: 0, ny: 0, prof, dedans } : { nx: px / l, ny: py / l, prof, dedans };
   }
   function collisions(dt) {
-    if (cerPour !== F) { CER = cercles(); cerPour = F; }
-    let touche = false;
-    for (let tour = 0; tour < 2; tour++) for (const [a, R] of CER) {
-      const c = Math.cos(e.cap), s = Math.sin(e.cap), p = penetre(e.x + c * a, e.y + s * a, R);
-      if (!p) continue; touche = true;
-      if (p.dedans && !p.nx && !p.ny) { echappe(); return; }
-      const d = Math.min(p.prof, 0.25); e.x += p.nx * d; e.y += p.ny * d;
-      const vx = c * e.v - s * e.vy - s * e.r * a, vyM = s * e.v + c * e.vy + c * e.r * a, vn = vx * p.nx + vyM * p.ny;    // vitesse du point touché
-      if (vn >= 0) continue;
-      const bras = a * (c * p.ny - s * p.nx), Iz = F.long * F.long / 10, j = -(1.12) * vn / (1 + bras * bras / Iz);         // choc presque mou
-      const wx = c * e.v - s * e.vy + p.nx * j, wy = s * e.v + c * e.vy + p.ny * j;
-      e.v = c * wx + s * wy; e.vy = -s * wx + c * wy; e.r = borne(e.r + bras * j / Iz, -2.2, 2.2);
-      e.v *= 1 - Math.min(0.5, 0.3 * dt * 10); if (-vn > 0.8) e.choc = Math.max(e.choc, -vn);
+    if (cerPour !== F) {
+      CER = cercles();
+      cerPour = F;
     }
+    let touche = false;
+    for (let tour = 0; tour < 2; tour++)
+      for (const [a, R] of CER) {
+        const c = Math.cos(e.cap),
+          s = Math.sin(e.cap),
+          p = penetre(e.x + c * a, e.y + s * a, R);
+        if (!p) continue;
+        touche = true;
+        if (p.dedans && !p.nx && !p.ny) {
+          echappe();
+          return;
+        }
+        const d = Math.min(p.prof, 0.25);
+        e.x += p.nx * d;
+        e.y += p.ny * d;
+        const vx = c * e.v - s * e.vy - s * e.r * a,
+          vyM = s * e.v + c * e.vy + c * e.r * a,
+          vn = vx * p.nx + vyM * p.ny; // vitesse du point touché
+        if (vn >= 0) continue;
+        const bras = a * (c * p.ny - s * p.nx),
+          Iz = (F.long * F.long) / 10,
+          j = (-1.12 * vn) / (1 + (bras * bras) / Iz); // choc presque mou
+        const wx = c * e.v - s * e.vy + p.nx * j,
+          wy = s * e.v + c * e.vy + p.ny * j;
+        e.v = c * wx + s * wy;
+        e.vy = -s * wx + c * wy;
+        e.r = borne(e.r + (bras * j) / Iz, -2.2, 2.2);
+        e.v *= 1 - Math.min(0.5, 0.3 * dt * 10);
+        if (-vn > 0.8) e.choc = Math.max(e.choc, -vn);
+      }
     e.contact = touche ? Math.min(1, e.contact + dt * 8) : Math.max(0, e.contact - dt * 1.5);
   }
-  const libreEn = (x, y, cap) => { const c = Math.cos(cap), s = Math.sin(cap); return (CER || cercles()).every(([a, R]) => !penetre(x + c * a, y + s * a, R * 0.95)); };
-  function echappe() {                                                                          // vraiment dans un mur : place libre la plus proche
-    for (let r = 0.5; r <= 14; r += 0.5) for (let k = 0; k < 16; k++) {
-      const a = k * Math.PI / 8, x = e.x + Math.cos(a) * r, y = e.y + Math.sin(a) * r;
-      if (libreEn(x, y, e.cap)) { e.x = x; e.y = y; e.v = 0; e.vy = 0; e.r = 0; return true; }
-    }
+  const libreEn = (x, y, cap) => {
+    const c = Math.cos(cap),
+      s = Math.sin(cap);
+    return (CER || cercles()).every(([a, R]) => !penetre(x + c * a, y + s * a, R * 0.95));
+  };
+  function echappe() {
+    // vraiment dans un mur : place libre la plus proche
+    for (let r = 0.5; r <= 14; r += 0.5)
+      for (let k = 0; k < 16; k++) {
+        const a = (k * Math.PI) / 8,
+          x = e.x + Math.cos(a) * r,
+          y = e.y + Math.sin(a) * r;
+        if (libreEn(x, y, e.cap)) {
+          e.x = x;
+          e.y = y;
+          e.v = 0;
+          e.vy = 0;
+          e.r = 0;
+          return true;
+        }
+      }
     return false;
   }
 
   // ── suspension : la caisse suit le plan des roues sans vibrer, plonge au freinage, penche en virage ──
   function suspension(dt) {
-    const w = 8, h = sol.z, vSol = e.v * Math.tan(e.tangSol), ecart = e.z - h;
-    if (ecart < -1.6 || ecart > 60) { e.z = h; e.vz = vSol; }
-    if (ecart > 0.5 || (e.enLair && ecart > 0.03)) { e.enLair = true; e.vz -= G * dt; }           // la voiture décolle d'une bosse et retombe
-    else {
-      if (e.enLair) { e.enLair = false; const chute = vSol - e.vz; if (chute > 4) e.choc = Math.max(e.choc, chute * 0.35); }
-      e.vz += borne(w * w * borne(h - e.z, -0.4, 0.4) + 1.8 * w * (vSol - e.vz), -9.8, h - e.z > 0.14 ? 90 : 34) * dt;   // vers le bas, jamais plus fort que la gravité
+    const w = 8,
+      h = sol.z,
+      vSol = e.v * Math.tan(e.tangSol),
+      ecart = e.z - h;
+    if (ecart < -1.6 || ecart > 60) {
+      e.z = h;
+      e.vz = vSol;
     }
-    e.z += e.vz * dt; if (e.z < h - 0.3) { e.z = h - 0.3; e.vz = Math.max(e.vz, vSol); }            // butée de suspension
-    const rude = e.surface.rude * Math.min(1, Math.abs(e.v) / 9) * 0.011, t = e.distance;       // hors-piste : balancement lent, jamais de vibration
-    const tv = borne(e.acc, -9, 7) * F.tangage + rude * Math.sin(t * 0.55), rv = borne(e.ay, -9, 9) * F.roulis + rude * 1.3 * Math.sin(t * 0.41 + 1.3);
-    e.vTangDyn += (70 * (tv - e.tangDyn) - 10.5 * e.vTangDyn) * dt; e.tangDyn += e.vTangDyn * dt;
-    e.vRoulDyn += (60 * (rv - e.roulDyn) - 9.5 * e.vRoulDyn) * dt; e.roulDyn += e.vRoulDyn * dt;
-    if (F.penche) e.roulDyn += (-Math.atan(e.v * e.r / G) * 0.95 - e.roulDyn) * Math.min(1, dt * 6);   // deux-roues : penche dans le virage
-    e.tangage = e.tangSol + e.tangDyn; e.roulis = e.roulSol + e.roulDyn;
-    const c = F.voie / 2, av = F.av, ar = F.empattement - F.av, tt = Math.tan(e.tangSol), tr = Math.tan(e.roulSol);
-    for (let i = 0; i < 4; i++) { const a = i < 2 ? av : -ar, b = i & 1 ? -c : c; e.roues[i] = borne(L[i] - (e.z + a * tt + b * tr), -0.12, 0.12); }
+    if (ecart > 0.5 || (e.enLair && ecart > 0.03)) {
+      e.enLair = true;
+      e.vz -= G * dt;
+    } // la voiture décolle d'une bosse et retombe
+    else {
+      if (e.enLair) {
+        e.enLair = false;
+        const chute = vSol - e.vz;
+        if (chute > 4) e.choc = Math.max(e.choc, chute * 0.35);
+      }
+      e.vz += borne(w * w * borne(h - e.z, -0.4, 0.4) + 1.8 * w * (vSol - e.vz), -9.8, h - e.z > 0.14 ? 90 : 34) * dt; // vers le bas, jamais plus fort que la gravité
+    }
+    e.z += e.vz * dt;
+    if (e.z < h - 0.3) {
+      e.z = h - 0.3;
+      e.vz = Math.max(e.vz, vSol);
+    } // butée de suspension
+    const rude = e.surface.rude * Math.min(1, Math.abs(e.v) / 9) * 0.011,
+      t = e.distance; // hors-piste : balancement lent, jamais de vibration
+    const tv = borne(e.acc, -9, 7) * F.tangage + rude * Math.sin(t * 0.55),
+      rv = borne(e.ay, -9, 9) * F.roulis + rude * 1.3 * Math.sin(t * 0.41 + 1.3);
+    e.vTangDyn += (70 * (tv - e.tangDyn) - 10.5 * e.vTangDyn) * dt;
+    e.tangDyn += e.vTangDyn * dt;
+    e.vRoulDyn += (60 * (rv - e.roulDyn) - 9.5 * e.vRoulDyn) * dt;
+    e.roulDyn += e.vRoulDyn * dt;
+    if (F.penche) e.roulDyn += (-Math.atan((e.v * e.r) / G) * 0.95 - e.roulDyn) * Math.min(1, dt * 6); // deux-roues : penche dans le virage
+    e.tangage = e.tangSol + e.tangDyn;
+    e.roulis = e.roulSol + e.roulDyn;
+    const c = F.voie / 2,
+      av = F.av,
+      ar = F.empattement - F.av,
+      tt = Math.tan(e.tangSol),
+      tr = Math.tan(e.roulSol);
+    for (let i = 0; i < 4; i++) {
+      const a = i < 2 ? av : -ar,
+        b = i & 1 ? -c : c;
+      e.roues[i] = borne(L[i] - (e.z + a * tt + b * tr), -0.12, 0.12);
+    }
   }
 
   // ── eau et blocage ──
   function eauEtBlocage(dt, cmd) {
     const eau = !e.route && monde.natureEn(e.x, e.y) === 13;
-    if (eau) { e.enEau += dt; e.v -= e.v * Math.min(1, dt * 2.6); } else e.enEau = Math.max(0, e.enEau - dt * 2);
+    if (eau) {
+      e.enEau += dt;
+      e.v -= e.v * Math.min(1, dt * 2.6);
+    } else e.enEau = Math.max(0, e.enEau - dt * 2);
     const veut = cmd.gaz > 0.3 || (cmd.frein > 0.3 && cmd.recule);
-    if (veut && Math.abs(e.v) < 0.9 && !e.enLair) e.bloque += dt; else if (Math.abs(e.v) > 1.6) e.bloque = Math.max(0, e.bloque - dt * 3);
+    if (veut && Math.abs(e.v) < 0.9 && !e.enLair) e.bloque += dt;
+    else if (Math.abs(e.v) > 1.6) e.bloque = Math.max(0, e.bloque - dt * 3);
   }
   // Tout autour, est-ce de l'eau ? (au large : il faut ramener la voiture)
-  const auLarge = () => monde.natureEn(e.x, e.y) === 13 && [0, 1, 2, 3].every(k => monde.natureEn(e.x + 6 * Math.cos(k * 1.571), e.y + 6 * Math.sin(k * 1.571)) === 13);
+  const auLarge = () =>
+    monde.natureEn(e.x, e.y) === 13 && [0, 1, 2, 3].every(k => monde.natureEn(e.x + 6 * Math.cos(k * 1.571), e.y + 6 * Math.sin(k * 1.571)) === 13);
 
   // Un pas de 1/120 s. cmd : { gaz, frein, dir, main, vmax, recule } ; aide : { v } vitesse conseillée ou null.
   function pas(cmd, aide) {
-    const dt = PAS; n++;
-    longitudinal(dt, cmd, aide); lateral(dt, borne(cmd.dir, -1, 1), cmd);
-    const c = Math.cos(e.cap), s = Math.sin(e.cap), ct = Math.cos(e.tangSol);
-    e.x += (c * e.v * ct - s * e.vy) * dt; e.y += (s * e.v * ct + c * e.vy) * dt; e.cap += e.r * dt; e.distance += Math.abs(e.v) * dt;
-    collisions(dt); if (n & 1) lisSol(false); if (n % 6 === 0) lisSurface();
-    suspension(dt); eauEtBlocage(dt, cmd);
+    const dt = PAS;
+    n++;
+    longitudinal(dt, cmd, aide);
+    lateral(dt, borne(cmd.dir, -1, 1), cmd);
+    const c = Math.cos(e.cap),
+      s = Math.sin(e.cap),
+      ct = Math.cos(e.tangSol);
+    e.x += (c * e.v * ct - s * e.vy) * dt;
+    e.y += (s * e.v * ct + c * e.vy) * dt;
+    e.cap += e.r * dt;
+    e.distance += Math.abs(e.v) * dt;
+    collisions(dt);
+    if (n & 1) lisSol(false);
+    if (n % 6 === 0) lisSurface();
+    suspension(dt);
+    eauEtBlocage(dt, cmd);
   }
   // Piloté de l'extérieur (conduite automatique) : la position est imposée, on ne calcule que le contact au sol et la suspension.
-  let vuCap = 0, vuV = 0;
+  let vuCap = 0,
+    vuV = 0;
   function suit(x, y, cap, v, dt, dir = 0) {
-    if (Math.hypot(x - e.x, y - e.y) > 60 + Math.abs(v) * dt * 3) { pose(x, y, cap, v); vuCap = cap; vuV = v; return; }
-    const net = Math.max(1e-3, dt), dc = Math.atan2(Math.sin(cap - vuCap), Math.cos(cap - vuCap)), a = borne((v - vuV) / net, -9, 6), r = dc / net; vuCap = cap; vuV = v;
-    e.x = x; e.y = y; e.cap = cap; e.v = v; e.vy = 0; e.distance += Math.abs(v) * dt; e.dir += (dir - e.dir) * Math.min(1, dt * 8);
-    e.acc += (a - e.acc) * Math.min(1, dt * 5); e.r += (r - e.r) * Math.min(1, dt * 8); e.ay = borne(v * e.r, -7, 7); e.frein = e.acc < -0.8 ? 0.5 : 0; e.contact = 0; e.bloque = 0; e.enEau = 0; e.glisse = 0;
-    lisSurface(); const n = Math.max(1, Math.round(dt / PAS)), pasGarde = pasSol; pasSol = dt; lisSol(false); pasSol = pasGarde; for (let i = 0; i < n; i++) suspension(dt / n);
+    if (Math.hypot(x - e.x, y - e.y) > 60 + Math.abs(v) * dt * 3) {
+      pose(x, y, cap, v);
+      vuCap = cap;
+      vuV = v;
+      return;
+    }
+    const net = Math.max(1e-3, dt),
+      dc = Math.atan2(Math.sin(cap - vuCap), Math.cos(cap - vuCap)),
+      a = borne((v - vuV) / net, -9, 6),
+      r = dc / net;
+    vuCap = cap;
+    vuV = v;
+    e.x = x;
+    e.y = y;
+    e.cap = cap;
+    e.v = v;
+    e.vy = 0;
+    e.distance += Math.abs(v) * dt;
+    e.dir += (dir - e.dir) * Math.min(1, dt * 8);
+    e.acc += (a - e.acc) * Math.min(1, dt * 5);
+    e.r += (r - e.r) * Math.min(1, dt * 8);
+    e.ay = borne(v * e.r, -7, 7);
+    e.frein = e.acc < -0.8 ? 0.5 : 0;
+    e.contact = 0;
+    e.bloque = 0;
+    e.enEau = 0;
+    e.glisse = 0;
+    lisSurface();
+    const n = Math.max(1, Math.round(dt / PAS)),
+      pasGarde = pasSol;
+    pasSol = dt;
+    lisSol(false);
+    pasSol = pasGarde;
+    for (let i = 0; i < n; i++) suspension(dt / n);
   }
-  return { etat: e, obst, pas, suit, pose, regle, courbureMax, libreEn, echappe, auLarge, get fiche() { return F; } };
+  return {
+    etat: e,
+    obst,
+    pas,
+    suit,
+    pose,
+    regle,
+    courbureMax,
+    libreEn,
+    echappe,
+    auLarge,
+    get fiche() {
+      return F;
+    },
+  };
 }

@@ -5,77 +5,226 @@ import { routeProche, plusLoin } from './placement.js';
 const attends = ms => new Promise(r => setTimeout(r, ms));
 
 export function creeModes(J, { V, C, A }) {
-  const S = J.joueur, M = J.monde, choix = { voiture: 'citadine', avion: 'avion' };
+  const S = J.joueur,
+    M = J.monde,
+    choix = { voiture: 'citadine', avion: 'avion' };
   const libre = (x, y, cap) => V.libreEn(x, y, cap) && !(J.trafic && J.trafic.touche && J.trafic.touche(x, y, cap, 7, 2.4));
-  let voile = null, numero = 0;
+  let voile = null,
+    numero = 0;
 
   // ── voile doux pendant les remises en place ──
-  function creeVoile() { const d = document.createElement('div'); d.id = 'voile'; d.style.cssText = 'position:fixed;inset:0;z-index:8;background:#cfe8f3;opacity:0;pointer-events:none;transition:opacity .22s ease'; document.body.append(d); return d; }
-  const couvre = oui => { voile ||= creeVoile(); voile.style.opacity = oui ? 1 : 0; return oui ? attends(230) : Promise.resolve(); };
+  function creeVoile() {
+    const d = document.createElement('div');
+    d.id = 'voile';
+    d.style.cssText = 'position:fixed;inset:0;z-index:8;background:#cfe8f3;opacity:0;pointer-events:none;transition:opacity .22s ease';
+    document.body.append(d);
+    return d;
+  }
+  const couvre = oui => {
+    voile ||= creeVoile();
+    voile.style.opacity = oui ? 1 : 0;
+    return oui ? attends(230) : Promise.resolve();
+  };
 
   // ── poser le joueur ──
-  function poseVoiture(p) { V.pose(p.x, p.y, p.cap, 0, p.z); C.oublie(); Object.assign(S, { x: p.x, y: p.y, z: V.etat.z, cap: p.cap, v: 0, dir: 0, tangage: 0, roulis: 0, hauteurSol: 0, auSol: true }); J.voitureRecale?.(); }
-  function poseAvion(p) { A.pose(p.x, p.y, p.cap, p); Object.assign(S, { x: p.x, y: p.y, z: A.etat.z, cap: p.cap, v: A.etat.v, dir: 0, tangage: 0, roulis: 0, hauteurSol: A.etat.hauteur, auSol: A.etat.auSol }); }
+  function poseVoiture(p) {
+    V.pose(p.x, p.y, p.cap, 0, p.z);
+    C.oublie();
+    Object.assign(S, { x: p.x, y: p.y, z: V.etat.z, cap: p.cap, v: 0, dir: 0, tangage: 0, roulis: 0, hauteurSol: 0, auSol: true });
+    J.voitureRecale?.();
+  }
+  function poseAvion(p) {
+    A.pose(p.x, p.y, p.cap, p);
+    Object.assign(S, {
+      x: p.x,
+      y: p.y,
+      z: A.etat.z,
+      cap: p.cap,
+      v: A.etat.v,
+      dir: 0,
+      tangage: 0,
+      roulis: 0,
+      hauteurSol: A.etat.hauteur,
+      auSol: A.etat.auSol,
+    });
+  }
   // Bloc existant le plus proche, quand on vise hors de la carte.
   function surCarte(x, y) {
-    if (M.existe(M.cle(x, y))) return { x, y }; let mieux = null, d0 = 1e12; const C2 = M.C;
-    for (const c of Object.keys(M.IDX.blocs)) { const [i, j] = c.split('_').map(Number), qx = Math.min(Math.max(x, i * C2 + 60), (i + 1) * C2 - 60), qy = Math.min(Math.max(y, j * C2 + 60), (j + 1) * C2 - 60), d = Math.hypot(qx - x, qy - y); if (d < d0) { d0 = d; mieux = { x: qx, y: qy }; } }
+    if (M.existe(M.cle(x, y))) return { x, y };
+    let mieux = null,
+      d0 = 1e12;
+    const C2 = M.C;
+    for (const c of Object.keys(M.IDX.blocs)) {
+      const [i, j] = c.split('_').map(Number),
+        qx = Math.min(Math.max(x, i * C2 + 60), (i + 1) * C2 - 60),
+        qy = Math.min(Math.max(y, j * C2 + 60), (j + 1) * C2 - 60),
+        d = Math.hypot(qx - x, qy - y);
+      if (d < d0) {
+        d0 = d;
+        mieux = { x: qx, y: qy };
+      }
+    }
     return mieux || { x, y };
   }
   // Pas de route à portée (montagne, plage) : le réseau du domaine Conduite connaît la plus proche.
-  function routeDuReseau(x, y) { try { const r = J.reseau && J.reseau.pret && J.reseau.plusProche(x, y); return r && Number.isFinite(r.x) ? { x: r.x, y: r.y } : null; } catch { return null; } }
+  function routeDuReseau(x, y) {
+    try {
+      const r = J.reseau && J.reseau.pret && J.reseau.plusProche(x, y);
+      return r && Number.isFinite(r.x) ? { x: r.x, y: r.y } : null;
+    } catch {
+      return null;
+    }
+  }
 
   async function chargeAutour(x, y, ordre) {
-    M.recale(x, y); J.charge = true; const t0 = performance.now();
-    while (ordre === numero && performance.now() - t0 < 45000 && !M.pret(x, y)) { if (J.pause) M.maj(0.016, performance.now()); await attends(16); }
-    if (ordre === numero) J.charge = false; return ordre === numero;
+    M.recale(x, y);
+    J.charge = true;
+    const t0 = performance.now();
+    while (ordre === numero && performance.now() - t0 < 45000 && !M.pret(x, y)) {
+      if (J.pause) M.maj(0.016, performance.now());
+      await attends(16);
+    }
+    if (ordre === numero) J.charge = false;
+    return ordre === numero;
   }
 
   /** Va tout de suite ailleurs. En voiture : posé dans la bonne file de la route la plus proche. En avion : en vol au-dessus du lieu. Promesse tenue à l'arrivée. */
   async function teleporte(x, y, cap, { voile: v = true } = {}) {
-    const ordre = ++numero; J.bus.emet('teleport', { x, y }); ({ x, y } = surCarte(x, y)); J.fige = true; if (v) couvre(true);
+    const ordre = ++numero;
+    J.bus.emet('teleport', { x, y });
+    ({ x, y } = surCarte(x, y));
+    J.fige = true;
+    if (v) couvre(true);
     Object.assign(S, { x, y, v: 0, cap: cap ?? S.cap, z: (J.lointain && J.lointain.solEn && J.lointain.solEn(x, y)) ?? S.z ?? 0 });
-    if (!await chargeAutour(x, y, ordre)) return false;
-    if (S.mode === 'avion') { S.z = M.solEn(x, y); poseAvion({ x, y, cap: cap ?? S.cap, z: Math.max(M.solEn(x, y), 0) + (A.fiche.vol.type === 'helico' ? 90 : 220) }); }
-    else {
+    if (!(await chargeAutour(x, y, ordre))) return false;
+    if (S.mode === 'avion') {
+      S.z = M.solEn(x, y);
+      poseAvion({ x, y, cap: cap ?? S.cap, z: Math.max(M.solEn(x, y), 0) + (A.fiche.vol.type === 'helico' ? 90 : 220) });
+    } else {
       let p = routeProche(M, x, y, cap, { libre });
-      if (!p) { const r = routeDuReseau(x, y); if (r) { Object.assign(S, r); if (!await chargeAutour(r.x, r.y, ordre)) return false; p = routeProche(M, r.x, r.y, cap, {}); } }
+      if (!p) {
+        const r = routeDuReseau(x, y);
+        if (r) {
+          Object.assign(S, r);
+          if (!(await chargeAutour(r.x, r.y, ordre))) return false;
+          p = routeProche(M, r.x, r.y, cap, {});
+        }
+      }
       if (!J.auto.actif) poseVoiture(p || { x, y, z: M.hauteurEn(x, y), cap: cap ?? S.cap });
     }
-    J.fige = false; J.vueNette?.(); await attends(60); if (v) couvre(false); return true;
+    J.fige = false;
+    J.vueNette?.();
+    await attends(60);
+    if (v) couvre(false);
+    return true;
   }
 
   /** La voiture est reposée sur la route, un peu plus loin si elle était coincée. */
   let enCours = false;
   async function remetSurRoute() {
-    if (S.mode !== 'voiture' || enCours || J.fige) return false; enCours = true; if (J.auto.actif) J.auto.arrete?.(); await couvre(true);
-    const e = V.etat, bloque = C.etat.coince || e.bloque > 1.5, p = (bloque && plusLoin(M, e, libre)) || routeProche(M, S.x, S.y, S.cap, { libre }) || (J.depart && routeProche(M, J.depart.x, J.depart.y, J.depart.cap));
-    enCours = false; if (!p) { couvre(false); return teleporte(S.x, S.y, S.cap); }
-    if (Math.hypot(p.x - S.x, p.y - S.y) > 80) J.bus.emet('teleport', { x: p.x, y: p.y }); poseVoiture(p); J.vueNette?.(); await attends(80); couvre(false); return true;
+    if (S.mode !== 'voiture' || enCours || J.fige) return false;
+    enCours = true;
+    if (J.auto.actif) J.auto.arrete?.();
+    await couvre(true);
+    const e = V.etat,
+      bloque = C.etat.coince || e.bloque > 1.5,
+      p =
+        (bloque && plusLoin(M, e, libre)) ||
+        routeProche(M, S.x, S.y, S.cap, { libre }) ||
+        (J.depart && routeProche(M, J.depart.x, J.depart.y, J.depart.cap));
+    enCours = false;
+    if (!p) {
+      couvre(false);
+      return teleporte(S.x, S.y, S.cap);
+    }
+    if (Math.hypot(p.x - S.x, p.y - S.y) > 80) J.bus.emet('teleport', { x: p.x, y: p.y });
+    poseVoiture(p);
+    J.vueNette?.();
+    await attends(80);
+    couvre(false);
+    return true;
   }
 
   /** Passe de la voiture à l'avion (décollage tout seul depuis la route) et inversement (posé sur la route la plus proche). */
   function changeMode(mode) {
-    if (mode !== 'avion' && mode !== 'voiture') mode = S.mode === 'avion' ? 'voiture' : 'avion'; if (mode === S.mode) return S.mode;
+    if (mode !== 'avion' && mode !== 'voiture') mode = S.mode === 'avion' ? 'voiture' : 'avion';
+    if (mode === S.mode) return S.mode;
     if (J.auto.actif) J.auto.arrete?.();
-    if (mode === 'avion') { J.parc.montre(choix.avion); A.regle(fiche(choix.avion)); S.mode = 'avion'; poseAvion({ x: S.x, y: S.y, cap: S.cap, v: Math.max(0, S.v) }); A.decolle(); J.bus.emet('mode', { mode }); }
-    else {
-      const haut = S.hauteurSol > 4, { x, y, cap } = S; J.parc.montre(choix.voiture); V.regle(fiche(choix.voiture)); S.mode = 'voiture'; S.v = 0; J.bus.emet('mode', { mode });
-      const p = M.blocEn(x, y) && routeProche(M, x, y, cap, { libre }); if (p) { if (haut) { couvre(true); setTimeout(() => couvre(false), 420); } J.bus.emet('teleport', { x: p.x, y: p.y }); poseVoiture(p); J.vueNette?.(); } else teleporte(x, y, cap);
+    if (mode === 'avion') {
+      J.parc.montre(choix.avion);
+      A.regle(fiche(choix.avion));
+      S.mode = 'avion';
+      poseAvion({ x: S.x, y: S.y, cap: S.cap, v: Math.max(0, S.v) });
+      A.decolle();
+      J.bus.emet('mode', { mode });
+    } else {
+      const haut = S.hauteurSol > 4,
+        { x, y, cap } = S;
+      J.parc.montre(choix.voiture);
+      V.regle(fiche(choix.voiture));
+      S.mode = 'voiture';
+      S.v = 0;
+      J.bus.emet('mode', { mode });
+      const p = M.blocEn(x, y) && routeProche(M, x, y, cap, { libre });
+      if (p) {
+        if (haut) {
+          couvre(true);
+          setTimeout(() => couvre(false), 420);
+        }
+        J.bus.emet('teleport', { x: p.x, y: p.y });
+        poseVoiture(p);
+        J.vueNette?.();
+      } else teleporte(x, y, cap);
     }
     return mode;
   }
 
   /** Choisit un véhicule ; s'il est du mode en cours il apparaît aussitôt, sinon il servira au prochain changement de mode. */
   function choisitVehicule(id) {
-    const f = fiche(id); if (!f) return false; choix[f.mode] = id; if (S.mode !== f.mode) return true;
-    if (f.mode === 'voiture') { V.regle(f); J.parc.montre(id); V.pose(S.x, S.y, S.cap, S.v, S.z); C.oublie(); if (!V.libreEn(S.x, S.y, S.cap)) { const p = plusLoin(M, V.etat, libre, 6); if (p) poseVoiture(p); } J.voitureRecale?.(); }
-    else { const e = A.etat, v = { x: e.x, y: e.y, cap: e.cap, v: e.v, ...(e.auSol ? {} : { z: e.z }) }; A.regle(f); J.parc.montre(id); poseAvion(v); }
-    J.vueNette?.(true); J.bus.emet('vehicule', { id }); return true;
+    const f = fiche(id);
+    if (!f) return false;
+    choix[f.mode] = id;
+    if (S.mode !== f.mode) return true;
+    if (f.mode === 'voiture') {
+      V.regle(f);
+      J.parc.montre(id);
+      V.pose(S.x, S.y, S.cap, S.v, S.z);
+      C.oublie();
+      if (!V.libreEn(S.x, S.y, S.cap)) {
+        const p = plusLoin(M, V.etat, libre, 6);
+        if (p) poseVoiture(p);
+      }
+      J.voitureRecale?.();
+    } else {
+      const e = A.etat,
+        v = { x: e.x, y: e.y, cap: e.cap, v: e.v, ...(e.auSol ? {} : { z: e.z }) };
+      A.regle(f);
+      J.parc.montre(id);
+      poseAvion(v);
+    }
+    J.vueNette?.(true);
+    J.bus.emet('vehicule', { id });
+    return true;
   }
 
-  Object.assign(J, { vehicules: CATALOGUE.map(({ id, nom, mode, icone }) => ({ id, nom, mode, icone })), changeMode, teleporte, remetSurRoute, choisitVehicule });
-  V.regle(fiche(choix.voiture)); A.regle(fiche(choix.avion));
-  const vu = J.prm.get('vehicule'); if (vu && fiche(vu)) choisitVehicule(vu); J.parc.montre(choix.voiture);
-  return { choix, poseVoiture, poseAvion, get teleporteEnCours() { return !!J.fige; } };
+  Object.assign(J, {
+    vehicules: CATALOGUE.map(({ id, nom, mode, icone }) => ({ id, nom, mode, icone })),
+    changeMode,
+    teleporte,
+    remetSurRoute,
+    choisitVehicule,
+  });
+  V.regle(fiche(choix.voiture));
+  A.regle(fiche(choix.avion));
+  const vu = J.prm.get('vehicule');
+  if (vu && fiche(vu)) choisitVehicule(vu);
+  J.parc.montre(choix.voiture);
+  return {
+    choix,
+    poseVoiture,
+    poseAvion,
+    get teleporteEnCours() {
+      return !!J.fige;
+    },
+  };
 }
