@@ -32,8 +32,10 @@
   Poly Haven (https://polyhaven.com), licence CC0 : stone_wall, medieval_blocks_05, brick_wall_006, box_profile_metal_sheet,
   concrete_wall_008, hinoki_planks, clay_roof_tiles_02, roof_09, roof_slates_03, roof_slates_02, corrugated_iron, gravel_floor_02, brown_floor_tiles.
   Les deux enduits et la verrière sont fabriqués par le projet (v2/jeu/outils/textures_batiments.py).
-- `bati/travees_c.webp`, `travees_m.webp`, `travees_n.webp`, `travees_h.webp` : fenêtres, portes et vitrines dessinées par le projet
+- `bati/travees_c.webp`, `travees_m.webp`, `travees_n.webp` : fenêtres, portes et vitrines dessinées par le projet
   (v2/jeu/outils/textures_batiments.py), aucune image extérieure.
+- Baies modelées, volets, tuiles rondes, descentes d'eau, climatiseurs, boîtes aux lettres, jardinières, linge, paraboles, antennes, câbles, pots et appliques : formes fabriquées par le code
+  (v2/jeu/src/rendu/batiments_formes.js), aucun modèle extérieur.
 ## Véhicules
 - Carrosseries, avions, hélicoptère, habitacles : modèles fabriqués par le projet (v2/jeu/src/vehicules), aucune marque ni modèle réel copié, aucun maillage extérieur.
 - `vehicules/trafic.bin` : versions allégées de ces mêmes modèles, produites par v2/jeu/outils/vehicules_trafic.mjs. Cet outil utilise meshoptimizer (Arseny Kapoulkine, licence MIT) ; il n'est pas livré avec le jeu.
