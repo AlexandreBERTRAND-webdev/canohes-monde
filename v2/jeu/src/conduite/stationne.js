@@ -19,7 +19,7 @@ export function creeStationnement(J, R, V, hasard = Math.random) {
     const e = F.arcs[F.rang[i]] >> 1;
     if (!rue(e)) return null;
     const w = R.larg[e] / 10,
-      bord = -(w / 2 + 0.8 - Math.min(w / 4, 4)); // à cheval sur le bord droit, comme on se gare dans un village
+      bord = -(w / 2 + 1 - Math.min(w / 4, 4)); // roues droites sur le trottoir, comme on se gare dans un village : la voie reste libre
     for (let u = -4; u <= 5; u += 1.5) {
       lit(F, s + u, q);
       for (const l of [bord - 0.7, bord + 0.4])
@@ -60,7 +60,7 @@ export function creeStationnement(J, R, V, hasard = Math.random) {
         const d = g.s - o.s;
         if (d < -3 || g.t > 25) return fini(o);
         if (o.v < 0.2 && d < 2.6) Object.assign(g, { etat: 'arrete', t: 0, duree: 10 + hasard() * 25 });
-        return { stop: d + 1.9, bord: d < 20 ? g.bord : 0 };
+        return { stop: d + 1.9, bord: d < 24 ? g.bord : 0 };
       }
       if (g.etat === 'arrete') {
         o.cligno = g.t < 1.5 ? -1 : g.t > g.duree - 2.5 ? 1 : 0;

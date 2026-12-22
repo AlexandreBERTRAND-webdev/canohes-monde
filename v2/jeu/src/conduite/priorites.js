@@ -74,7 +74,8 @@ export function creePriorites(J, V) {
         jb = j;
         break;
       }
-    return ia < 0 ? null : { da: ia * PAS * DS, db: jb * PAS * DS, angle };
+    const demiPas = (PAS * DS) / 2; // la zone commune commence quelque part entre deux points
+    return ia < 0 ? null : { da: Math.max(0, ia * PAS * DS - demiPas), db: Math.max(0, jb * PAS * DS - demiPas), angle };
   }
 
   // Temps pour parcourir d mètres en accélérant doucement jusqu'à 10 m/s

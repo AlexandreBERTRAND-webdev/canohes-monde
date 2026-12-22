@@ -907,8 +907,8 @@ body:not(.en-jeu) #commandes {
 .onglets {
   flex: none;
   display: grid;
-  grid-template-columns: repeat(6, auto);
-  gap: 8px;
+  grid-template-columns: repeat(7, auto);
+  gap: 6px;
   padding: 4px 16px 10px;
 }
 .onglets button {
@@ -917,7 +917,7 @@ body:not(.en-jeu) #commandes {
   justify-content: center;
   gap: 6px;
   min-height: 58px;
-  padding: 4px 14px;
+  padding: 4px 8px;
   border-radius: 20px;
   background: var(--sable);
   border: 3px solid transparent;
@@ -1843,7 +1843,7 @@ body:not(.en-jeu) #commandes {
     height: 34px;
   }
   .onglets {
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, 1fr);
     gap: 6px;
     padding: 0 12px 6px;
   }
@@ -2010,7 +2010,7 @@ body:not(.en-jeu) #commandes {
     text-align: center;
   }
   .onglets {
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, 1fr);
   }
   .onglets button {
     flex-direction: column;
@@ -2165,14 +2165,16 @@ body:not(.en-jeu) #commandes {
     padding: 6px 14px 16px;
   }
   .onglets {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 6px;
     padding: 2px 12px 8px;
   }
   .onglets button {
-    min-height: 56px;
+    flex-direction: column;
+    gap: 0;
+    min-height: 62px;
     padding: 2px;
-    font-size: 14px;
+    font-size: 13px;
   }
   .onglet-icone {
     width: 30px;

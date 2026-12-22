@@ -61,7 +61,7 @@ export function init(J) {
         if (r.s < s) return;
         r.lateral -= dep;
         const c = Math.cos(oc - F.cap[Math.min(F.n - 1, Math.max(0, Math.round(r.s / DS)))]),
-          lim = c > 0.7 ? demi + ow / 2 + 0.25 : c < -0.7 ? 0.7 : (ol / 2) * Math.sqrt(1 - c * c) + demi + 0.2;
+          lim = c > 0.7 ? demi + ow / 2 + (o.place?.immobile ? 0.05 : 0.25) : c < -0.7 ? 0.7 : (ol / 2) * Math.sqrt(1 - c * c) + demi + 0.2;
         // croisement serré : chacun se décale un peu à droite
         if (c < -0.7 && r.lateral > -0.3 && r.s - s < (ov + 8) * 2.5) serre = Math.max(serre, demi + ow / 2 + 0.35 - r.lateral);
         if (Math.abs(r.lateral) > lim || (presse && c > 0.2 && r.s - s > 12 + S.v * 0.55)) return;
@@ -195,12 +195,13 @@ export function init(J) {
     const c = Math.cos(o.cap - r.cap),
       demi = (Math.abs(c) * o.larg + Math.sqrt(1 - c * c) * o.long) / 2,
       manque = 0.9 + demi + (vite ? 0.4 : 0.15) - Math.abs(r.lateral),
-      flanc = Math.abs(r.s - P.s) < o.long / 2 + 2.7;
+      flanc = Math.abs(r.s - P.s) < o.long / 2 + 2.7,
+      travers = o.v < 0.6 && c < 0.97; // arrêté de biais, le nez dans notre chemin (entrée de rond-point)
     // à vitesse normale, celui qui roule devant nous garde sa place ; celui qui se rabat à notre hauteur s'écarte et nous laisse filer
-    if (manque <= 0 || r.d > demi + 3 || !(vite || flanc || c < 0.7)) return null;
+    if (manque <= 0 || r.d > demi + 3 || !(vite || flanc || travers || c < 0.7)) return null;
     if (flanc && c > 0) o.arretA = 0;
     const cote = Math.abs(r.lateral) > 0.4 ? Math.sign(r.lateral) : c > 0 ? -1 : 1;
-    return { cap: r.cap, ecart: cote * Math.min(manque, vite ? 4 : flanc ? 1.6 : 0.6) };
+    return { cap: r.cap, ecart: cote * Math.min(manque, vite ? 4 : flanc ? 1.6 : travers ? 1.2 : 0.6) };
   }
   /** Clignotant : le prochain carrefour où l'on tourne (la voiture qui se gare a déjà réglé le sien). */
   function clignote(o) {
@@ -221,6 +222,8 @@ export function init(J) {
     if (o.place?.immobile) {
       o.v = o.a = 0;
       o.age += dt;
+      o.dep += borne(o.place.bord - o.dep, -0.8 * dt, 0.8 * dt); // finit de se ranger
+      place(o);
       return;
     }
     let a = accelere(o, dt, t);
@@ -243,14 +246,17 @@ export function init(J) {
       o.dep += o.choc * dt;
       if (Math.abs(o.choc) < 0.05) o.choc = 0;
     }
-    lit(F, o.s, r0);
-    o.x = r0.x - Math.sin(r0.cap) * o.dep + o.fuite[0];
-    o.y = r0.y + Math.cos(r0.cap) * o.dep + o.fuite[1];
+    place(o);
     o.cap = capMoyen(F, o.s - o.long * 0.3, o.s + o.long * 0.3) + Math.atan(o.pente);
     o.virage = lit(F, o.s + Math.max(3, o.v * 0.5), r0).k; // courbure à venir : roues braquées et clignotant
     o.age += dt;
     const pres = Math.hypot(o.x - J.joueur.x, o.y - J.joueur.y) < 160;
     if (++o.passe % (pres ? 1 : 4) === 0 || o.z === undefined) pose(o, dt);
+  }
+  function place(o) {
+    lit(o.F, o.s, r0);
+    o.x = r0.x - Math.sin(r0.cap) * o.dep + o.fuite[0];
+    o.y = r0.y + Math.cos(r0.cap) * o.dep + o.fuite[1];
   }
   // Hauteur et assiette : la route sous le milieu, l'avant et l'arrière
   function pose(o, dt) {
