@@ -1,0 +1,31 @@
+// Captures du jeu : node captures.mjs <url> <dossier> temoins | nom:x:y:cap[:actions] ...
+// actions (séparées par des virgules) : avN = avancer N s ; auto = pilote automatique ; rapide = automatique accélérée ; avion ; hN = hauteur de N m en avion ; attN = attendre N s ;
+// ecW_H = taille d'écran ; tactile ; js=<expression sans « : » ni virgule> ; serieN = N captures toutes les 2 s. Résultat : une image par vue et une ligne de mesures.
+import { createRequire } from 'node:module'; import { readFileSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url';
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || '/home/alex/projets/customs-toolbox-transport/node_modules/playwright');
+let [url, dos, ...vues] = process.argv.slice(2); if (vues[0] === 'temoins') vues = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'temoins.json'))).vues.concat(vues.slice(1));
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] }); let mauvais = 0;
+for (const v of vues) {
+  const [nom, x, y, cap, act = ''] = v.split(':'), A = act.split(',').filter(Boolean), ec = (A.find(a => /^ec\d/.test(a)) || 'ec1280_720').slice(2).split('_').map(Number), t0 = Date.now();
+  const ctx = await b.newContext({ viewport: { width: ec[0], height: ec[1] }, hasTouch: A.includes('tactile'), isMobile: A.includes('tactile') }), p = await ctx.newPage(), err = [];
+  p.on('pageerror', e => err.push(e.message)); p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') err.push(m.text().slice(0, 300)); });
+  try {
+    await p.goto(`${url}?x=${x}&y=${y}&cap=${cap}&essai=1`, { waitUntil: 'load', timeout: 120000 }); await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 }); const tc = ((Date.now() - t0) / 1000).toFixed(0);
+    await p.waitForFunction(() => !window.__J || window.__J.monde.enAttente() === 0, null, { timeout: 180000 }).catch(() => {});
+    for (const a of A) { let m;
+      if ((m = a.match(/^av(\d+)/))) { await p.keyboard.down('ArrowUp'); await p.waitForTimeout(m[1] * 1000); await p.keyboard.up('ArrowUp'); }
+      else if (a === 'auto' || a === 'rapide') await p.evaluate(r => window.__J.auto.lance && window.__J.auto.lance({ rapide: r }), a === 'rapide');
+      else if (a === 'avion') await p.evaluate(() => window.__J.changeMode ? window.__J.changeMode('avion') : (window.__J.joueur.mode = 'avion'));
+      else if ((m = a.match(/^h(\d+)/))) await p.evaluate(h => { const S = window.__J.joueur; S.z = window.__J.monde.solEn(S.x, S.y) + h; S.hauteurSol = h; }, +m[1]);
+      else if ((m = a.match(/^att(\d+)/))) await p.waitForTimeout(m[1] * 1000);
+      else if (a.startsWith('js=')) await p.evaluate(a.slice(3));
+      else if ((m = a.match(/^serie(\d+)/))) for (let k = 0; k < m[1]; k++) { await p.screenshot({ path: join(dos, `${nom}_${k}.png`), timeout: 120000 }); await p.waitForTimeout(2000); } }
+    await p.waitForFunction(() => !window.__J || window.__J.monde.enAttente() === 0, null, { timeout: 120000 }).catch(() => {}); await p.waitForTimeout(2500);
+    const i = await p.evaluate(async () => { const J = window.__J; if (!J) return { erreur: window.__erreur }; const n0 = J.images, t0 = performance.now(); await new Promise(r => setTimeout(r, 3000)); const S = J.joueur, R = J.renderer.info;
+      return { blocs: [...J.monde.blocs.values()].filter(b => b.pret).length, legers: [...J.monde.legers.values()].filter(b => b.pret).length, triangles: J.mesure ? J.mesure.triangles : R.render.triangles, appels: J.mesure ? J.mesure.appels : R.render.calls, geometries: R.memory.geometries, textures: R.memory.textures, ips: +((J.images - n0) / (performance.now() - t0) * 1000).toFixed(1),
+        x: Math.round(S.x), y: Math.round(S.y), z: +(+S.z).toFixed(1), kmh: Math.round(S.v * 3.6), mode: S.mode, tas: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null }; });
+    await p.screenshot({ path: join(dos, nom + '.png'), timeout: 180000 }); console.log(nom, 'chargé en', tc, 's', JSON.stringify(i)); if (i.erreur) mauvais++;
+  } catch (e) { mauvais++; console.log(nom, 'ECHEC', e.message.split('\n')[0]); await p.screenshot({ path: join(dos, nom + '_echec.png'), timeout: 60000 }).catch(() => {}); }
+  if (err.length) console.log('   alertes :', JSON.stringify([...new Set(err)].slice(0, 8))); await ctx.close();
+}
+await b.close(); process.exitCode = mauvais ? 1 : 0;
