@@ -14,7 +14,7 @@ const avant = {}, vue = {};
 const boite = { rapport: 1, regime: 0.2, charge: 0 };
 
 export function init(J) {
-  P = J.parc = creeParc(J); FX = J.effets = creeEffets(J); V = creeVoiture(J.monde); C = creeConducteur(J.monde, V); const A = creeVol(J.monde, (x, y) => (J.lointain && J.lointain.solEn ? J.lointain.solEn(x, y) : undefined));
+  outilEssai(J, [maj, (...a) => J.avionMaj?.(...a), (...a) => J.cameraMaj?.(...a)]); P = J.parc = creeParc(J); FX = J.effets = creeEffets(J); V = creeVoiture(J.monde); C = creeConducteur(J.monde, V); const A = creeVol(J.monde, (x, y) => (J.lointain && J.lointain.solEn ? J.lointain.solEn(x, y) : undefined));
   J.engins = { V, C, A, boite }; J.modes = creeModes(J, J.engins); J.voitureRecale = () => { ecrit = null; reste = 0; tCoince = tEau = tBord = 0; for (const k of SUIVIS) avant[k] = V.etat[k]; };
   J.courbureMax = v => V.courbureMax(v);
 }
@@ -94,4 +94,14 @@ function poussieres(J, dt, e, F) {
   if (e.enEau > 0 && Math.abs(e.v) > 1 && nImage % 4 === 0) FX.eclabousse(e.x, e.y, e.z, 4, 1 + Math.abs(e.v) * 0.35);
   const c = COULEUR[e.surface.nom], v = Math.abs(e.v); if ((!c || v < 5) && e.glisse < 0.5) return; tPoussiere -= dt * v; if (tPoussiere > 0) return; tPoussiere = J.qualite.niveau < 1 ? 6 : 2.4;
   const ar = F.empattement - F.av; for (const k of [-1, 1]) FX.poussiere(e.x - Math.cos(e.cap) * ar - Math.sin(e.cap) * k * F.voie / 2, e.y - Math.sin(e.cap) * ar + Math.cos(e.cap) * k * F.voie / 2, e.z, c ? borne(v / 14, 0.4, 1.2) : 0.6, c || 0xd8d8d8);
+}
+
+/** Essais seulement : avance le joueur sans dessiner. J.simule('8 gaz gauche') = huit secondes accélérateur et gauche ; mots : gaz, frein, gauche, droite, monte, descend, main, klaxon, doux (moitié). */
+export function outilEssai(J, modules) {
+  J.simule = phrase => {
+    const [n, ...m] = phrase.split(' '), a = k => (m.includes(k) ? (m.includes('doux') ? 0.5 : 1) : 0), dt = 1 / 30;
+    const touches = { gaz: a('gaz'), frein: a('frein'), dir: a('gauche') - a('droite'), monte: a('monte') - a('descend'), main: a('main'), klaxon: a('klaxon') };
+    for (let k = 0; k < n * 30; k++) { Object.assign(J.entrees, touches); const t = performance.now() + (J.decalageEssai = (J.decalageEssai || 0) + 33); if (k % 8 === 0) J.monde.maj(dt, t); for (const f of modules) f(J, dt, t); }
+    return [J.joueur.mode, Math.round(J.joueur.v * 3.6), Math.round(J.joueur.hauteurSol)].join(' ');
+  };
 }

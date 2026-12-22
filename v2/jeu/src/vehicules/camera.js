@@ -13,9 +13,9 @@ export function init(J) {
   J.regleVue = pose; J.vueSuivante = () => { const l = VUES[J.joueur.mode]; return pose(l[(l.indexOf(J.vue.nom) + 1) % l.length]); };
   J.vueNette = doux => { if (!doux) E.cap = null; libre.a = libre.b = 0; conducteurVisible(J); };
   J.bus.ecoute('mode', () => { J.vue.nom = parMode[J.joueur.mode]; J.vueNette(J.joueur.mode === 'avion'); });
-  regardLibre(J);
+  regardLibre(J); J.cameraMaj = maj;
 }
-const conducteurVisible = J => { const n = J.vue.nom; J.parc.cacheConducteur(n === 'interieur' || n === 'cockpit'); };
+const conducteurVisible = J => { const n = J.vue.nom; J.parc.aBord(n === 'interieur' || n === 'cockpit'); };
 
 // ── regard libre ──
 function regardLibre(J) {
@@ -75,14 +75,14 @@ function poursuiteVol(J, S, f, dt, aile) {
 
 // À bord : capot, place du conducteur, cockpit. La caméra suit la caisse, un peu adoucie pour ne pas donner mal au coeur.
 function aBord(J, S, f, dt, nom) {
-  const vol = S.mode === 'avion', G = J.parc.G, y0 = G.userData.oeil || f.oeil || (f.id === 'helico' ? [1.6, 1.9, 0] : f.id === 'canadair' ? [8.4, 4.3, 0] : [0.35, 1.95, 0]);
-  if (nom === 'capot') point.set(f.long > 5 || f.haut > 2 ? f.long / 2 + 0.05 : f.penche ? 0.55 : y0[0] + 0.62, f.penche ? y0[1] - 0.25 : f.haut > 2 ? y0[1] : f.haut - 0.12, 0); else point.set(y0[0], y0[1], -y0[2]);
+  const vol = S.mode === 'avion', G = J.parc.G, y0 = J.parc.oeil(); J.parc.majBord(dt);
+  if (nom === 'capot') point.set(f.long > 5 || f.haut > 2 ? f.long / 2 + 0.05 : f.penche ? 0.55 : y0[0] + 0.62, f.penche ? y0[1] - 0.25 : f.haut > 2 ? y0[1] : f.haut - 0.12, 0); else point.set(...y0);
   E.tangage += ((S.tangage || 0) - E.tangage) * vers(dt, 7); E.penche += ((S.roulis || 0) * (vol ? 0.85 : 0.5) - E.penche) * vers(dt, 7); if (nom === 'interieur' && f.penche) point.applyAxisAngle(new THREE.Vector3(1, 0, 0), E.penche);
   eul.set(S.roulis || 0, S.cap, S.tangage || 0); G.updateMatrixWorld(); if (vol || f.penche) point.applyEuler(eul).add(G.position); else G.localToWorld(point); J.camera.position.copy(point);
   E.regard += (borne(E.taux * (vol ? 0.35 : 0.42), -0.4, 0.4) - E.regard) * vers(dt, 3); eul.set(E.penche, S.cap + E.regard + libre.a, E.tangage * (vol ? 0.8 : 1) - (vol ? 0.09 : 0.035) - libre.b); q.setFromEuler(eul).multiply(tourneCam); J.camera.quaternion.copy(q);
 }
 
 function dessus(J, S, f, dt) {
-  const vol = S.mode === 'avion', H = (vol ? 90 : 34 + Math.abs(S.v) * 0.7) * J.vue.zoom; E.cap = tour(E.cap + tour(S.cap - E.cap) * vers(dt, 1.8)); E.z += (S.z - E.z) * vers(dt, 4); const a = E.cap + libre.a, c = Math.cos(a), s = Math.sin(a), av = 4 + Math.min(16, Math.abs(S.v) * 0.45), r = H * (0.22 + Math.max(0, libre.b) * 0.8);
+  const vol = S.mode === 'avion', H = (vol ? 80 : 26 + Math.abs(S.v) * 0.7) * J.vue.zoom; E.cap = tour(E.cap + tour(S.cap - E.cap) * vers(dt, 1.8)); E.z += (S.z - E.z) * vers(dt, 4); const a = E.cap + libre.a, c = Math.cos(a), s = Math.sin(a), av = 4 + Math.min(16, Math.abs(S.v) * 0.45), r = H * (0.22 + Math.max(0, libre.b) * 0.8);
   J.monde.versScene(S.x - c * r + c * av * 0.6, S.y - s * r + s * av * 0.6, E.z + H, J.camera.position); J.monde.versScene(S.x + c * av, S.y + s * av, E.z, cible); J.camera.up.set(c, 0, -s); J.camera.lookAt(cible);
 }

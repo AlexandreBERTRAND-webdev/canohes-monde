@@ -4,7 +4,7 @@ const borne = (v, a, b) => (v < a ? a : v > b ? b : v), tour = a => Math.atan2(M
 let A = null, ecrit = null, capVu = 0, taux = 0, tBord = 0, retour = null, roulis = 0, tEcume = 0;
 const cmd = { gaz: 0, frein: 0, dir: 0, monte: 0 }, haut = new THREE.Vector3();
 
-export function init(J) { A = J.engins.A; J.vol = A; }
+export function init(J) { A = J.engins.A; J.vol = A; J.avionMaj = maj; }
 
 export function maj(J, dt, t) {
   const S = J.joueur, F = A.fiche; if (S.mode !== 'avion') { ecrit = null; J.effets.ombreAvion(S, F); return; }
@@ -43,7 +43,7 @@ function affiche(J, dt, e, S, F) {
   if (p) { haut.set(0, p, 0).applyEuler(G.rotation); G.position.x -= haut.x; G.position.y += p - haut.y; G.position.z -= haut.z; }                        // on tourne autour du fuselage, pas des roues
   if (F.vol.type === 'helico' && !e.auSol) G.position.y += Math.sin(performance.now() / 900) * 0.06;
   P.helices(dt, e.regime); P.roues(e.auSol ? e.dir * 0.35 : 0, e.auSol ? e.v * dt : 0, null); for (const v of U.volets || []) { v.visible = e.volets > 0.03; v.rotation.z = e.volets * 0.6; }
-  P.tunnel = 0; P.feux(dt, { gyro: performance.now() % 1200 < 140, stop: 0, clignotant: 0 });
+  P.tunnel = 0; P.angleVolant = (S.dir || 0) * 0.9; P.feux(dt, { gyro: performance.now() % 1200 < 140, stop: 0, clignotant: 0 });
 }
 
 // Canadair : rase la mer ou un lac en descendant pour remplir la soute, puis largue avec le bouton klaxon.

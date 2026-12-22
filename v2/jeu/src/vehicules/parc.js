@@ -1,12 +1,14 @@
 // Le véhicule du joueur à l'écran : fabrique et garde les modèles, les pose sur le sol, fait tourner et braquer les roues, allume les feux.
 import * as THREE from 'three';
 import { fiche } from './catalogue.js';
+import { creeCockpit } from './cockpit.js';
 
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v);
-const CONDUCTEUR = /^(peau|habit|cheveux|casquette|rouge)$/;                       // caché quand la caméra prend sa place
+const CACHES = /^(peau|habit|cheveux|casquette|siege|interieur|noirmat|verre|verrefonce)$/, CAVALIER = /^(peau|habit|bleu|jaune|rouge|verrefonce)$/;   // cachés quand la caméra prend la place du conducteur
 
 export function creeParc(J) {
-  const faits = new Map(), P = { G: null, id: null, fiche: null, montre, pose, roues, feux, helices, cacheConducteur, nuit: 0 };
+  const faits = new Map(), P = { G: null, id: null, fiche: null, montre, pose, roues, feux, helices, aBord, oeil, nuit: 0 };
+  const cockpits = new Map(); let bord = null;
   let phare = null, braque = 0, cligne = 0, tGyro = 0, refletsVus = -1;
 
   /** Montre le véhicule demandé (construit au premier usage) et range les autres. */
@@ -57,6 +59,14 @@ export function creeParc(J) {
       h.disque.visible = flou > 0.02; h.disque.material.opacity = flou * 0.75;
     }
   }
-  function cacheConducteur(oui) { const c = P.G.userData.caisse; if (c) for (const o of c.children) if (o.isMesh && CONDUCTEUR.test(o.name)) o.visible = !oui; }
+  /** Place de l'oeil dans la caisse : [x, y, z], z positif à droite. */
+  function oeil() { const f = P.fiche; if (f.oeil) return [f.oeil[0], f.oeil[1], -f.oeil[2]]; return f.id === 'helico' ? [1.75, 1.95, 0] : f.id === 'canadair' ? [8.3, 4.35, 0] : [0.3, 1.98, 0]; }
+  /** Vue intérieure : cache le conducteur et les sièges, montre l'habitacle détaillé. */
+  function aBord(oui) {
+    const f = P.fiche, c = P.G.userData.caisse, liste = f.penche ? CAVALIER : CACHES; for (const o of c.children) if (o.isMesh && (CACHES.test(o.name) || CAVALIER.test(o.name))) o.visible = !(oui && liste.test(o.name));
+    if (bord && bord.groupe.parent !== c) bord.groupe.visible = false; bord = null; const cle = P.id; if (!oui || f.penche) { if (cockpits.has(cle)) cockpits.get(cle).groupe.visible = false; return; }
+    if (!cockpits.has(cle)) cockpits.set(cle, creeCockpit(J, f, oeil())); bord = cockpits.get(cle); if (bord.groupe.parent !== c) c.add(bord.groupe); bord.groupe.visible = true;
+  }
+  P.majBord = dt => { if (bord) { const S = J.joueur; bord.maj(dt, Math.abs(S.v) * 3.6, S.regime ?? 0.2, P.angleVolant || 0, S.z || 0); } };
   return P;
 }
