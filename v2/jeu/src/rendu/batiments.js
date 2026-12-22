@@ -8,7 +8,7 @@ import fragmentPars from './batiments_fs.glsl';
 // palette des menuiseries, même ordre que « menuiseries » dans styles/batiments.json
 const MENUISERIES = ['#f2f2ee', '#43484d', '#9a6b42', '#5a3b26', '#2f5d43', '#93ab8b', '#3f79a8', '#7d93a3', '#a32a24', '#6b2430', '#b9bcb8', '#d9c9a8', '#c98f35', '#3f9a96', '#24272a', '#c29a6a'];
 // taille réelle (m) d'une image de matière : murs puis toits
-const TAILLES = [3, 3, 2, 2.2, 2.6, 2, 2.7, 1.9, 2.5, 4, 3, 3.2, 1.4, 2, 4, 2.4];
+const TAILLES = [3, 3, 2, 2.2, 2.6, 2, 2.7, 1.9, 4.83, 2.7, 3, 3.2, 1.4, 2, 4, 2.4];
 // première image et nombre de variantes de chaque type de travée
 const TRAVEES = [[0, 1], [1, 4], [5, 2], [7, 3], [10, 2], [12, 1], [13, 2], [15, 2], [17, 2], [19, 1], [20, 3], [23, 2], [25, 2], [27, 1], [28, 1], [29, 1], [30, 1], [31, 1], [32, 2], [34, 1], [35, 1], [36, 1], [37, 1], [38, 1], [39, 1]];
 
@@ -63,7 +63,7 @@ export async function init(J) {
   J.monde.couche('toits', { materiau: facade, ombre: true, recoit: true, ordre: 0 });
   J.monde.couche('details', { materiau: detail, ombre: false, recoit: true, ordre: 1 });
   // tuiles de détails : visibles seulement près de la caméra
-  const tuiles = new Map(), portee = [170, 260, 380, 520][q] ?? 300;
+  const tuiles = new Map(), portee = [140, 200, 280, 400][q] ?? 240;
   J.monde.surBloc(function* (b) {
     const L = [];
     for (const o of b.groupe.children) if (o.name === 'details') { o.visible = false; L.push({ o, x0: b.x0 + o.position.x, y0: b.y0 - o.position.z - o.scale.z, x1: b.x0 + o.position.x + o.scale.x, y1: b.y0 - o.position.z, z: o.position.y }); }

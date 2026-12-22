@@ -21,13 +21,14 @@ from batiments_maille import Maille, T
 import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_ornements, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
 
 _G = None
+DENSE = 6000                                                   # au-delà de ce nombre de bâtiments dans un bloc, les détails se font plus sobres
 
 
 class Site:
     """Ce qui entoure les bâtiments : voisins (grille de 0,5 m), toits modélisés, routes."""
 
     def __init__(self, ctx, lab, Z, nombre=0):
-        self.sobre = nombre > 6000                               # centre de Perpignan : détails réduits à ce qui se voit de la rue
+        self.sobre = nombre > DENSE                              # centre de Perpignan : détails réduits à ce qui se voit de la rue
         self.ctx, self.lab, self.Z = ctx, lab, np.where(np.isfinite(Z), Z, -999).astype(np.float32)
         self._routes()
 
@@ -179,7 +180,7 @@ def murs(M, b, site, ctx, details):
                 if zv > max([w.haut(s0), w.haut(s1)] + [z for s, z in prof if s0 <= s <= s1]) - 0.1:
                     continue                                    # caché par le voisin
                 w.zb = max(w.zb, zv - 0.3)
-                if min(w.haut(s0), w.haut(s1)) - w.zb < 3.4:
+                if min(w.haut(s0), w.haut(s1)) - w.zb < (2.5 if b.type in HABITES else 3.4):
                     w.face = "aveugle"
             for c in b.passages:                                # la rue passe dessous : le mur s'arrête au plafond du passage
                 if c["poly"].distance(shapely.Point(a + t * (s0 + s1) / 2)) < 0.3:
@@ -191,7 +192,7 @@ def murs(M, b, site, ctx, details):
         mur_interne(M, b, site, details, *saut)
 
 
-HABITES = ("immeuble", "hlm", "ville_ancien", "villa", "pavillon", "contemporain", "chalet", "eglise")
+HABITES = ("immeuble", "hlm", "ville_ancien", "villa", "pavillon", "contemporain", "chalet", "mas", "montagne_ancien", "montagne_enduit", "ecole", "eglise")
 
 
 def mur_interne(M, b, site, details, a, t, n, s0, s1, za, ze, va, ve):
@@ -356,12 +357,13 @@ def cheminees(ctx, L, lab, Z):
         b = L[lab[r, c] - 1]
         if b.type not in ("hangar", "commerce", "agricole", "serre", "annexe", "abri", "fort", "eglise") and not b.plat and b.g.area > 35:
             b.cheminees.append((hm[k], (c + 0.5) * 0.5 - ctx.MARGE, ctx.COTE + ctx.MARGE - (r + 0.5) * 0.5, float(ctx.mns[r, c])))
+    petit, moyen = (130, 300) if len(L) <= DENSE else (300, 700)
     for b in L:
         garde = []                                               # les plus nettes, sans doublon à moins de 2 m
         for q in sorted(b.cheminees, reverse=True):
             if all(math.hypot(q[1] - o[0], q[2] - o[1]) > 2 for o in garde):
                 garde.append(q[1:])
-        b.cheminees = garde[: 1 if b.g.area < 130 else 2 if b.g.area < 300 else 4]
+        b.cheminees = garde[: 1 if b.g.area < petit else 2 if b.g.area < moyen else 4]
 
 
 def construire(ctx):

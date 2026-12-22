@@ -87,9 +87,11 @@ float hauteurB(vec2 p, float couche, vec2 dx, vec2 dy) {
 void regardB() {
   float force = 1.0 - smoothstep(24.0, 42.0, length(vViewPosition));
   vec3 V = inverseTransformDirection(normalize(vViewPosition), viewMatrix);
-  float face = dot(V, bN), s = dot(vLoc, bT);
+  float face = dot(V, bN);
   if (force <= 0.0 || face < 0.12) return;
-  vec2 ds = vec2(dFdx(s), dFdy(s)), dz = vec2(dFdx(vLoc.y), dFdy(vLoc.y)), du = vec2(dFdx(vBati.x), dFdy(vBati.x)), dv = vec2(dFdx(vBati.y), dFdy(vBati.y));
+  vec3 px = inverseTransformDirection(-dFdx(vViewPosition), viewMatrix), py = inverseTransformDirection(-dFdy(vViewPosition), viewMatrix);
+  float lx = length(dFdx(vViewPosition)), ly = length(dFdy(vViewPosition));
+  vec2 ds = vec2(dot(px, bT) * lx, dot(py, bT) * ly), dz = vec2(px.y * lx, py.y * ly), du = vec2(dFdx(vBati.x), dFdy(vBati.x)), dv = vec2(dFdx(vBati.y), dFdy(vBati.y));
   vec2 parMetre = vec2(dot(du, ds) / max(dot(ds, ds), 1e-12), dot(dv, dz) / max(dot(dz, dz), 1e-12));
   bPente = vec2(dot(V, bT), V.y) / max(face, 0.3) * parMetre * force;
 }
@@ -130,7 +132,7 @@ float gardeB(vec2 f, vec2 dx, vec2 dy) {
 
 void composeBati(inout vec3 couleur) {
   float type = vInfo.x, mat = vInfo.y;
-  bN = normalize(cross(dFdx(vLoc), dFdy(vLoc)));
+  bN = inverseTransformDirection(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), viewMatrix);   // près de la caméra, vViewPosition est bien plus précis que vLoc
   bRelief = vec2(0.0); bVitre = 0.0; bEclat = vec3(0.0); bMetal = 0.0; bMiroir = 0.0; bRugosite = 0.92;
   float hb = fract(dot(vTeinte, vec3(127.1, 311.7, 74.7)) * 43.7);
   bAlea = hb;
@@ -141,8 +143,9 @@ void composeBati(inout vec3 couleur) {
 
   if (type > 29.5 && type < 30.5) {                        // miroirs du four solaire : facettes d'un demi-mètre, chacune un peu de travers
     vec2 c = vBati * 2.0, j = fract(c), l = fwidth(c);
-    float joint = clamp(1.0 - max(l.x, l.y) * 1.5, 0.0, 1.0) * (1.0 - step(0.05, min(min(j.x, 1.0 - j.x), min(j.y, 1.0 - j.y))));
-    float net = clamp(1.3 - max(l.x, l.y) * 1.3, 0.0, 1.0);                                      // de loin, les facettes se fondent sans moirage
+    float bord = min(min(j.x, 1.0 - j.x), min(j.y, 1.0 - j.y)), pas = max(max(l.x, l.y), 1e-4);
+    float joint = mix(clamp((0.04 - bord) / pas + 0.5, 0.0, 1.0), 0.08, smoothstep(0.08, 0.3, pas));   // joints entre facettes, fondus de loin
+    float net = 1.0 - smoothstep(0.06, 0.35, pas);                                      // de loin, les facettes se fondent sans moirage
     bAlea = mix(0.5, hacheB(floor(c)), net); bRelief = (vec2(bAlea, hacheB(floor(c) + 7.0)) - 0.5) * 0.05 * net;
     bMiroir = 0.85 - 0.6 * joint; bRugosite = 0.3; couleur = vec3(0.05);
     return;
@@ -155,7 +158,7 @@ void composeBati(inout vec3 couleur) {
     float usure = mat < 3.5 ? 0.34 : 0.14;
     couleur = teinte * a * (1.0 - usure * 0.5 + usure * taches);
     if (mat < 3.5) {                                       // aucune tuile n'a tout à fait la couleur de sa voisine, et les réparations font des plaques
-      vec2 t = vBati / (mat < 0.5 ? vec2(0.21, 0.42) : vec2(0.30, 0.36));
+      vec2 t = vBati / (mat < 0.5 ? vec2(0.21, 0.345) : vec2(0.245, 0.45));
       float net = clamp(1.4 - max(fwidth(t.x), fwidth(t.y)) * 1.6, 0.0, 1.0), u = hacheB(floor(t) + floor(hb * 61.0)), plaque = bruitB(vBati * 0.22 + hb * 40.0);
       couleur *= 1.0 + net * 0.34 * (u - 0.5);
       if (mat < 1.5) couleur *= mix(vec3(1.0), u > 0.5 ? vec3(1.08, 0.98, 0.84) : vec3(0.93, 0.95, 0.98), net * 0.8) * mix(vec3(0.90, 0.93, 0.92), vec3(1.07, 1.01, 0.92), plaque);

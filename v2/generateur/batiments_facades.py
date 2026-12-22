@@ -143,7 +143,7 @@ def dresse(M, b, w, z0, h, k0, k1, prog, n, cw, marge, zbas=None, mat=None, col=
 def travees(b, larg):
     """Nombre de travées, largeur et marge de chaque côté."""
     pas = PAS_TRAVEE.get(b.type, CEL)
-    n = int(larg / pas + 0.12)
+    n = max(int(larg / pas + 0.12), int(larg > 2.1 and b.type not in SANS_FENETRE))
     if n < 1:
         return 0, 0, 0
     cw = min(larg / n, pas * 1.1)
@@ -362,13 +362,19 @@ def facade(M, b, w, site, details):
         pignon(M, b, w, zt)
         return
     k0 = max(0, int(math.ceil((w.zb - z0) / hf - 0.12)))         # premier étage visible (mur au-dessus d'un voisin plus bas)
-    k1 = max(k0, int((zt - z0) / hf + 0.22))
-    if k1 <= k0:
-        voile(M, b, w, w.zb)
-        return
-    h = (zt - z0) / k1
-    if abs(h - hf) > 0.22 * hf:
-        h = hf
+    ne = max(1, int(round((zt - w.zb) / hf)))
+    entier = w.s0 - w.profil[0][0] < 0.1 and w.profil[-1][0] - w.s1 < 0.1
+    if k0 > 0 and entier and 2.2 <= (zt - w.zb) / ne <= 1.3 * hf:
+        h = (zt - w.zb) / ne                                     # tout le mur dépasse d'un voisin : ses étages partent du toit de celui-ci
+        z0, k0, k1 = w.zb - h, 1, 1 + ne
+    else:
+        k1 = max(k0, int((zt - z0) / hf + 0.22))
+        if k1 <= k0:
+            voile(M, b, w, w.zb)
+            return
+        h = (zt - z0) / k1
+        if abs(h - hf) > 0.22 * hf:
+            h = hf
     zfin = z0 + k1 * h
     bas = w.zb if k0 == 0 else None
     if k0 > 0 and z0 + k0 * h - w.zb > 0.03:

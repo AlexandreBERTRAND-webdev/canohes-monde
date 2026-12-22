@@ -26,9 +26,9 @@ def ecrete(ctx, b, tourne):
     for o in du_bloc(ctx, 60):
         if "rayon" not in o or not b.g.dwithin(shapely.Point(o["x"], o["y"]), 0.5):
             continue
-        zone = tourne(shapely.Point(o["x"], o["y"]).buffer(o["rayon"] * 1.15), b.ang)
+        zone = tourne(shapely.Point(o["x"], o["y"]).buffer(o.get("emprise", o["rayon"] * 1.3)), b.ang)
         for m in b.modeles:
-            if m.Q.intersection(zone).area > 0.5 * m.Q.area:
+            if m.Q.intersection(zone).area > 0.4 * m.Q.area:
                 m.genre, m.plans = "plat", np.array([[0.0, 0.0, o["z"]]])
 
 

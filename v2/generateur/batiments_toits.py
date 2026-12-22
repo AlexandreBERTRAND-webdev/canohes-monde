@@ -130,6 +130,8 @@ def toit_plat(M, b, m, h, site):
     pl = np.array([0.0, 0.0, z])
     q = F.tourne_poly(m.Q, -m.ang)
     surface(M, b, q, pl)
+    if b.creneaux:                                               # une tourelle au milieu de la terrasse n'empêche pas de créneler le pourtour
+        q = Polygon(q.exterior)
     ep = 0.22 if not b.creneaux else 0.7
     i = q.buffer(-ep, join_style="mitre")
     if i.geom_type != "Polygon" or i.is_empty or i.interiors or q.interiors or q.area < 14:

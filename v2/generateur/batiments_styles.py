@@ -120,8 +120,9 @@ def genre(b, alt):
         return "fort"
     if n in FORTS + ("Tour, donjon", "Tour, donjon, moulin", "Moulin à vent", "Monument", "Arc de triomphe", "Arène ou théâtre antique"):
         return "fort"
-    if u == "Indifférencié" and a > 200 and b.h > 7 and annee(p) is None and S["monuments"].get(b.insee or "", {}).get("remparts"):
-        return "fort"
+    if u == "Indifférencié" and a > 200 and annee(p) is None and S["monuments"].get(b.insee or "", {}).get("remparts"):
+        if b.h > 7 or b.g.length ** 2 / a > 60:                  # courtine : longue et étroite, même basse
+            return "fort"
     if n == "Serre":
         return "serre"
     if b.ecole and a > 90:
