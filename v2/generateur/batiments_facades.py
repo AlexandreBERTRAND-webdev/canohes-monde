@@ -44,8 +44,9 @@ def aveugle(M, b, w, sa, sb, za, zb, mat=None, col=None):
     """Mur sans ouverture, coupé en morceaux pour rester dans le codage de u et de v."""
     for s in np.arange(sa, sb - 0.02, 27 * CEL):
         s2 = min(sb, s + 27 * CEL)
-        for z in np.arange(za, zb - 0.02, 5 * ETAGE):
-            z2 = min(zb, z + 5 * ETAGE)
+        pas = 5 * ETAGE                                          # coupes à des altitudes communes à tous les murs : pas de jour entre deux murs voisins
+        cotes = [za] + [k * pas for k in range(math.ceil(za / pas), math.ceil(zb / pas)) if za + 0.3 < k * pas < zb - 0.3] + [zb]
+        for z, z2 in zip(cotes[:-1], cotes[1:]):
             rect(M, b, w, s, s2, z, z2, 0, (s2 - s) / CEL, 0, (z2 - z) / ETAGE, "AVEUGLE", 31, mat, col)
 
 

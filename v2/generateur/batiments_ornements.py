@@ -22,13 +22,13 @@ def du_bloc(ctx, marge=0.0):
 
 
 def ecrete(ctx, b, tourne):
-    """Aplatit, au pied d'une coupole, les volumes du bâtiment que la coupole remplace. tourne : passage au repère des modèles."""
+    """Aplatit, au pied d'une coupole, les volumes du bâtiment que la coupole remplace. tourne : passage au repère de chaque modèle."""
     for o in du_bloc(ctx, 60):
         if "rayon" not in o or not b.g.dwithin(shapely.Point(o["x"], o["y"]), 0.5):
             continue
-        zone = tourne(shapely.Point(o["x"], o["y"]).buffer(o.get("emprise", o["rayon"] * 1.3)), b.ang)
+        zone = shapely.Point(o["x"], o["y"]).buffer(o.get("emprise", o["rayon"] * 1.3))
         for m in b.modeles:
-            if m.Q.intersection(zone).area > 0.4 * m.Q.area:
+            if m.Q.intersection(tourne(zone, m.ang)).area > 0.4 * m.Q.area:
                 m.genre, m.plans = "plat", np.array([[0.0, 0.0, o["z"]]])
 
 
