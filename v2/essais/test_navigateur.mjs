@@ -84,7 +84,9 @@ for (const mode of ['voiture', 'avion']) {
   dit('boutons ' + mode, !mal.length && noms.length >= (mode === 'avion' ? 6 : 5), mal.join(', ') || noms.join(' '));
 }
 await p.evaluate(() => window.__J.changeMode('voiture'));
-await images(4);
+await p.waitForFunction(() => window.__J.joueur.mode === 'voiture', null, { timeout: 60000 });
+await images(8); // les boutons ont repris leur place de la voiture
+await p.waitForTimeout(500);
 
 // ── doigts ──
 const gaz = await centre('gaz'),
@@ -271,6 +273,7 @@ const niveau = async (nom, prepare, bas, haut) => {
       J.son.noeud.connect(window.__an);
     }
     new Function('J', code)(J);
+    for (let k = 0; k < 3; k++) await new Promise(requestAnimationFrame); // sur une machine lente, laisser passer des images
     let m = 0,
       crete = 0,
       n = 0;
