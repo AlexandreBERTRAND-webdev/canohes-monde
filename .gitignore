@@ -1,5 +1,5 @@
 .venv/
-essais/
+/essais/
 data/
 out/
 __pycache__/
