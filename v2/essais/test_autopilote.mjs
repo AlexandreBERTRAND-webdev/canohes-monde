@@ -5,6 +5,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs'; import { gunzip
 const A = process.argv.slice(2), opt = Object.fromEntries(A.filter(a => a.startsWith('--')).map(a => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; })), [DON, BLOCS] = A.filter(a => !a.startsWith('--'));
 const SRC = join(dirname(dirname(fileURLToPath(import.meta.url))), 'jeu', 'src'), mod = p => import(pathToFileURL(join(SRC, p)).href);
 const graine = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+Math.random = graine(+(opt.graine || 1) + 77);                    // hasard reproductible, trafic compris
 const ecart = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 // ── remplaçants du navigateur ──
@@ -30,7 +31,7 @@ const [{ bus }, monde, reseau, pilote, trafic, THREE] = await Promise.all([mod('
 const J = { bus: bus(), options: { vmax: 130, trafic: !!opt.trafic }, charge: false, entrees: { gaz: 0, frein: 0, dir: 0, monte: 0, main: 0, klaxon: 0 }, auto: {}, scene: new THREE.Scene(), qualite: { niveau: 2, tactile: false, ombres: false, rayon: 700, rayonLeger: 0 }, joueur: { mode: 'voiture', x: 0, y: 0, z: 0, cap: 0, v: 0, dir: 0 } };
 await monde.init(J); reseau.init(J); await J.reseau.charge; if (!J.reseau.pret) throw new Error('réseau illisible');
 pilote.init(J); if (opt.trafic && trafic.init) trafic.init(J); const R = J.reseau.R, S = J.joueur;
-const { voie } = await mod('conduite/fil.js');
+const { voie, lit } = await mod('conduite/fil.js');
 
 const patiente = async ms => { const fin = temps + ms; while (temps < fin) { temps += 50; await livre(); J.monde.maj(0.05, temps); } };
 async function livre() { let n = 0; for (let i = 0; i < courrier.length; i++) if (courrier[i].quand <= temps) { const c = courrier.splice(i--, 1)[0]; c.envoie(); n++; } if (n) { await null; await null; await new Promise(r => setImmediate(r)); } }
@@ -52,7 +53,7 @@ async function trajet(nom, dep, arr, rapide) {
         else { const c = Math.cos(S.cap), s = Math.sin(S.cap); let dehors = false; for (const [u, l] of [[2, .85], [2, -.85], [-2, .85], [-2, -.85]]) if (!J.monde.routeEn(S.x + c * u - s * l, S.y + s * u + c * l, S.z, 0)) dehors = true; if (dehors) M.coin += dt * Math.round(ips / 15); } }
       const f = F(), k = f.arcs[f.rang[Math.min(f.n - 1, Math.floor(J.auto.voiture.P.s / 1.5))]], e = k >> 1, pr = J.reseau.projette(e, S.x, S.y); if (pr && pr.s > 25 && pr.s < R.L[e] - 25 && f.longueur - J.auto.voiture.P.s > 40 && J.auto.voiture.P.s > 40) { const d = voie(R, k).dec, l = k & 1 ? pr.lateral : -pr.lateral, ec = Math.abs(l - d); if (ec > M.lat) { M.lat = ec; M.pire = [S.x | 0, S.y | 0]; } }
       if (z0 !== undefined && b && Math.abs(S.z - z0) > Math.max(0.35, ds * Math.max(1, Math.round(ips / 15)) * 0.35)) M.marche = (M.marche || 0) + 1; z0 = S.z;
-      if (opt.trafic && J.trafic && J.trafic.touche && J.trafic.touche(S.x, S.y, S.cap)) M.contact += dt * Math.round(ips / 15);
+      if (opt.trafic && J.trafic.touche) { const o = J.trafic.touche(S.x, S.y, S.cap); if (o) { M.contact += dt * Math.round(ips / 15); if (opt.detail && o !== M.vu) { M.vu = o; const l = J.auto.voiture.P; console.log('   contact', o.genre.id, S.x | 0, S.y | 0, 's', l.s | 0, 'v', S.v.toFixed(1), 'autre v', o.v.toFixed(1), 'écart cap', (ecart(S.cap, o.cap) * 57.3).toFixed(0), 'dx', ((o.x - S.x) * Math.cos(S.cap) + (o.y - S.y) * Math.sin(S.cap)).toFixed(1), 'dy', (-(o.x - S.x) * Math.sin(S.cap) + (o.y - S.y) * Math.cos(S.cap)).toFixed(1), 'dep', o.dep.toFixed(2), 'fige', o.fige.toFixed(1), 'ignore', l.ignore.toFixed(1), 'larg', R.larg[lit(l.fil, l.s).arc >> 1] / 10, 'nat', R.nat[lit(l.fil, l.s).arc >> 1]); } } }
     }
     v0 = S.v; a0 = a; cap0 = S.cap; x0 = S.x; y0 = S.y;
   }

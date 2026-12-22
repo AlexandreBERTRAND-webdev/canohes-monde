@@ -47,6 +47,8 @@ export function init(J) {
     if (r === 'survol') { auto.survol = true; J.bus.emet('arrivee', { destination: auto.destination, survol: true }); }
     etat(t); const c = pilote.annonce(); if (c && (!auto.rapide || c.type !== 'droite' && c.type !== 'gauche')) J.ui?.annonce?.(c.texte, { icone: c.icone, type: 'etape', duree: 4, voix: true, etape: c });
   };
+  // Essais seulement (sans carte graphique, le jeu tourne à quelques images par seconde) : avance de n secondes d'un coup, sans dessiner
+  auto.simule = n => { for (let k = 0; k < n * 20 && auto.actif && auto.attente !== 'chargement'; k++) { const t = performance.now() + k * 50; J.trafic?.maj?.(0.05, t); auto.maj(0.05, t); } return [J.joueur.x, J.joueur.y]; };
   J.bus.ecoute('teleport', () => { if (auto.actif) fin('teleport'); });
 }
 export const maj = (J, dt, t) => J.auto.maj?.(dt, t);
