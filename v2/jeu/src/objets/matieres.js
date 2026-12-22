@@ -95,7 +95,8 @@ function habille(m, tex, nuit) {
         '#include <color_fragment>',
         `diffuseColor.rgb *= vColor.rgb;
         { vec3 an = abs(vNl); vec2 q = an.y > .7 ? vLoc.xz : an.x > an.z ? vLoc.zy : vLoc.xy; float g = floor(vMat.a * 255.0 / 60.0 + .5); vec4 t = texture2D(grain, q * (g > 3.5 ? 1.3 : g > 2.5 ? .55 : g > 1.5 ? .85 : .6));
-          gGrain = g < .5 ? mix(.5, t.r, .22) : g < 1.5 ? t.r : g < 2.5 ? t.g : g < 3.5 ? t.b : t.a; diffuseColor.rgb *= .42 + 1.16 * gGrain; }`,
+          vec4 t2 = texture2D(grain, q.yx * .137 + .31); float large = texture2D(grain, q * .043 + .7).r - .5;
+          gGrain = g < .5 ? mix(.5, t.r, .22) : g < 1.5 ? mix(t.r, t2.r, .5) + large * .35 : g < 2.5 ? t.g : g < 3.5 ? t.b : t.a; if (g > 2.5) gGrain += large * .3; diffuseColor.rgb *= .42 + 1.16 * gGrain; }`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vMat.r * (.86 + .28 * gGrain), .06, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.g;')

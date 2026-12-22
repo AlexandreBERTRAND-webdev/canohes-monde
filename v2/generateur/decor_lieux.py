@@ -2,7 +2,8 @@
 import math
 import numpy as np
 import shapely
-from shapely.geometry import Point, box
+from shapely import affinity
+from shapely.geometry import LineString, Point, box
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 
@@ -363,14 +364,41 @@ def plage(D):
             D.pose("parasol" if rng.random() < 0.8 else "serviettes", x, y, None, rng.uniform(0, 6.28), rng.random())
 
 
+def _axe_piste(g, demi=14):
+    """Axe de la piste dans une surface qui réunit piste, taxiways et raquettes : la plus longue corde qui tient dans la surface rétrécie de `demi` mètres.
+    Renvoie (x, y, cap, longueur, largeur) ou None."""
+    h = shapely.force_2d(g).buffer(-demi).simplify(0.5)
+    if h.is_empty:
+        return None
+    o, mieux = h.centroid, None
+    for a in np.arange(0, 180, 0.5):
+        r = affinity.rotate(h, -a, origin=o)
+        x0, y0, x1, y1 = r.bounds
+        for corde in shapely.intersection(r, shapely.linestrings([[(x0 - 1, y), (x1 + 1, y)] for y in np.arange(y0 + 1, max(y1, y0 + 2), 4)])):
+            for c in shapely.get_parts(corde):
+                if mieux is None or c.length > mieux[0].length + 0.5:
+                    mieux = (c, a)
+    if mieux is None:
+        return None
+    L, cap = mieux[0].length + 2 * demi, math.radians(mieux[1])
+    c = affinity.rotate(mieux[0], mieux[1], origin=o).centroid
+    n = np.array([-math.sin(cap), math.cos(cap)])
+    P = [np.array([c.x + math.cos(cap) * s, c.y + math.sin(cap) * s]) for s in np.linspace(-0.45, 0.45, 25) * L]
+    travers = [t for t in (g.intersection(LineString([p - n * 60, p + n * 60])) for p in P) if not t.is_empty]
+    larg = float(np.median([min(t.length, 45.0) for t in travers])) if travers else 30.0
+    return c.x, c.y, cap, L * 0.96, larg
+
+
 def aerodrome(D):
     """Marques blanches des pistes en dur et balises de bord de piste."""
     ctx = D.ctx
     for g, p in ctx.couche("piste_d_aerodrome", True):
         for part in shapely.get_parts(shapely.force_2d(g)):
-            if "dur" not in (p.get("nature") or "") or not actif(p) or not part.intersects(ctx.cadre):
+            if "dur" not in (p.get("nature") or "") or not actif(p) or part.area < 5000 or not part.intersects(ctx.cadre):
                 continue
-            q = cadre(part)
+            q = _axe_piste(part)
+            if not q or q[3] < 300:
+                continue
             D.terrains.append(["piste", round(q[0], 2), round(q[1], 2), round(q[2], 5), round(q[3], 2), round(q[4], 2), 0, 0])
             u, v = np.array([math.cos(q[2]), math.sin(q[2])]), np.array([-math.sin(q[2]), math.cos(q[2])])
             for s in np.arange(-q[3] / 2, q[3] / 2 + 1, 60):
