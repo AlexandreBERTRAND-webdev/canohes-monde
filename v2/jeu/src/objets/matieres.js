@@ -32,7 +32,6 @@ function grain() {
     moyen = bruit(32, 5),
     gros = bruit(7, 3),
     fibre = bruit(64, 9),
-    feuille = bruit(24, 21),
     pierres = [];
   let s = 7;
   const h = () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -63,10 +62,8 @@ function grain() {
         } else if (e < b) b = e;
       }
       d[k + 2] = 255 * Math.min(1, (b - a < 0.018 ? 0.26 : 0.42 * q + 0.16) + 0.2 * f + 0.1 * m); // pierre sèche
-      const u = feuille(x, y),
-        v = feuille(x + 0.37, ((y * 2) % 1) + 0.11);
-      d[k + 3] = 255 * Math.min(1, 0.12 + 0.95 * Math.pow(Math.abs(u - v) * 0.9 + f * 0.45, 1.1)); // feuillage
     }
+  feuillage(d, h);
   const t = new THREE.DataTexture(d, T, T);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
@@ -78,8 +75,39 @@ function grain() {
   return t;
 }
 
+/** Feuillage taillé (canal alpha) : des centaines de petites feuilles posées les unes sur les autres, claires au centre, sombres au bord. */
+function feuillage(d, h) {
+  for (let k = 3; k < d.length; k += 4) d[k] = 26;
+  for (let n = 0; n < 1500; n++) {
+    const cx = h() * T,
+      cy = h() * T,
+      a = h() * 6.28,
+      L = 6 + h() * 6,
+      l = L * (0.42 + h() * 0.2),
+      v = 70 + 185 * h() * (0.35 + (0.65 * n) / 1500),
+      c = Math.cos(a),
+      s = Math.sin(a);
+    for (let y = -L; y <= L; y++)
+      for (let x = -L; x <= L; x++) {
+        const u = (x * c + y * s) / L,
+          w = (y * c - x * s) / l,
+          e = u * u + w * w;
+        if (e > 1) continue;
+        const i = ((((cy + y) | 0) + T) % T) * T + ((((cx + x) | 0) + T) % T);
+        d[i * 4 + 3] = v * (1 - 0.55 * e) * (Math.abs(w) < 0.12 ? 0.82 : 1);
+      }
+  }
+}
+
+/** Relief de près (joints des pierres, feuilles des haies) : pente du grain lue un pixel à droite et un pixel au-dessus. */
+const RELIEF = `gRelief = (g > 3.5 ? .03 : g > 2.5 ? .03 : 0.0) * (1.0 - smoothstep(14.0, 40.0, vViewPosition.z));
+          if (gRelief > 0.0) {
+            vec4 dx = textureGrad(grain, q * ech + qx, qx, qy) - t, dy = textureGrad(grain, q * ech + qy, qx, qy) - t;
+            gPente = (g > 3.5 ? vec2(dx.a, dy.a) : vec2(dx.b, dy.b)) * gRelief;
+          }`;
+
 /** Ajoute au matériau standard la lecture de « mat », le grain et la lueur de nuit. */
-function habille(m, tex, nuit) {
+function habille(m, tex, nuit, relief) {
   m.onBeforeCompile = s => {
     s.uniforms.grain = { value: tex };
     s.uniforms.nuit = nuit;
@@ -89,20 +117,46 @@ function habille(m, tex, nuit) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform sampler2D grain; uniform float nuit; varying vec4 vMat; varying vec3 vLoc; varying vec3 vNl; float gGrain;',
+        '#include <common>\nuniform sampler2D grain; uniform float nuit; varying vec4 vMat; varying vec3 vLoc; varying vec3 vNl; float gGrain, gRelief = 0.0; vec2 gPente;',
       )
       .replace(
         '#include <color_fragment>',
         `diffuseColor.rgb *= vColor.rgb;
-        { vec3 an = abs(vNl); vec2 q = an.y > .7 ? vLoc.xz : an.x > an.z ? vLoc.zy : vLoc.xy; float g = floor(vMat.a * 255.0 / 60.0 + .5); vec4 t = texture2D(grain, q * (g > 3.5 ? 1.3 : g > 2.5 ? .55 : g > 1.5 ? .85 : .6));
-          vec4 t2 = texture2D(grain, q.yx * .137 + .31); float large = texture2D(grain, q * .043 + .7).r - .5;
-          gGrain = g < .5 ? mix(.5, t.r, .22) : g < 1.5 ? mix(t.r, t2.r, .5) + large * .35 : g < 2.5 ? t.g : g < 3.5 ? t.b : t.a; if (g > 2.5) gGrain += large * .3; diffuseColor.rgb *= .42 + 1.16 * gGrain; }`,
+        {
+          float g = floor(vMat.a * 255.0 / 60.0 + .5);
+          vec3 lx = dFdx(vLoc), ly = dFdy(vLoc);
+          vec3 an = abs(g > 3.5 ? normalize(cross(lx, ly)) : vNl);      // haies : la vraie face, pas de feuilles étirées sur les arrondis
+          bool haut = an.y > .7, cote = an.x > an.z;
+          vec2 q = haut ? vLoc.xz : cote ? vLoc.zy : vLoc.xy;
+          float ech = g > 3.5 ? 1.5 : g > 2.5 ? .55 : g > 1.5 ? .85 : .6;
+          vec2 qx = (haut ? lx.xz : cote ? lx.zy : lx.xy) * ech, qy = (haut ? ly.xz : cote ? ly.zy : ly.xy) * ech;
+          vec4 t = textureGrad(grain, q * ech, qx, qy);
+          float large = texture2D(grain, q * .043 + .7).r - .5, loin = texture2D(grain, q.yx * .137 + .31).r;
+          if (g > 3.5) {
+            gGrain = t.a * (.5 + loin) + large * .2;
+            diffuseColor.rgb *= vec3(.30, .34, .26) + vec3(1.75, 1.62, 1.35) * gGrain;
+          } else {
+            gGrain = g < .5 ? mix(.5, t.r, .22) : g < 1.5 ? mix(t.r, loin, .5) + large * .35 : g < 2.5 ? t.g : t.b + large * .3;
+            diffuseColor.rgb *= .42 + 1.16 * gGrain;
+          }
+          ${relief ? RELIEF : ''}
+        }`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        relief
+          ? `if (gRelief > 0.0) {
+          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+          float det = dot(sx, r1);
+          normal = normalize(abs(det) * normal - sign(det) * (gPente.x * r1 + gPente.y * r2));
+        }`
+          : '',
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vMat.r * (.86 + .28 * gGrain), .06, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.g;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * vMat.b * 6.0 * nuit;');
   };
-  m.customProgramCacheKey = () => 'mobilier';
+  m.customProgramCacheKey = () => 'mobilier' + !!relief;
   m.userData.partage = true;
   return m;
 }
@@ -165,12 +219,13 @@ function ajours() {
 let M = null;
 export function matieres(J) {
   if (M) return M;
-  const tex = grain(),
+  const relief = J.qualite.niveau >= 1, // pas sur les téléphones les plus lents
+    tex = grain(),
     nuit = { value: 0 },
     clot = new THREE.MeshStandardMaterial({ map: ajours(), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.35 });
   clot.userData.partage = true;
   clot.alphaToCoverage = J.qualite.niveau >= 2;
-  const meubles = habille(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), tex, nuit),
+  const meubles = habille(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), tex, nuit, relief),
     signes = [];
   const plaques = t => {
     const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, roughness: 0.5, metalness: 0.12 });
@@ -178,13 +233,13 @@ export function matieres(J) {
     signes.push(new WeakRef(m));
     return m;
   };
-  const lueur = () => 0.06 + 0.34 * nuit.value; // film rétroréfléchissant : les panneaux restent lisibles dans les phares
+  const lueur = () => 0.1 + 0.3 * nuit.value; // film rétroréfléchissant : les panneaux restent lisibles dans les phares
   return (M = {
     grain: tex,
     meubles,
     clotures: clot,
     plaques,
-    habille: m => habille(m, tex, nuit),
+    habille: m => habille(m, tex, nuit, relief),
     nuit,
     maj() {
       const n = J.lumiere ? J.lumiere.nuit || 0 : 0;

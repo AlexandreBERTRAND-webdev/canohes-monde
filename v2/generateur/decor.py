@@ -56,4 +56,8 @@ def construire(ctx):
                 ctx.journal(f"décor : {m.__name__}.{f.__name__} en échec : {e}")
                 traceback.print_exc()
     ctx.meta["decor"] = D.sortie()
-    ctx.journal("décor :", {k: len(v) // 5 for k, v in sorted(D.o.items())}, f"clôtures {len(D.clot) // 4}, fils {len(D.fils) // 8}, terrains {len(D.terrains)}, voitures {len(D.voitures) // 5}, commerces {len(D.commerces)}")
+    ctx.journal(
+        "décor :", {k: len(v) // 5 for k, v in sorted(D.o.items())},
+        f"clôtures {len(D.clot) // 4}, fils {len(D.fils) // 8}, terrains {len(D.terrains)},",
+        f"voitures {len(D.voitures) // 5}, commerces {len(D.commerces)}",
+    )

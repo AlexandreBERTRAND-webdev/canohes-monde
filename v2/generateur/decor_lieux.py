@@ -14,6 +14,21 @@ actif = lambda p: (p.get("etat_de_l_objet") or "En service") == "En service"
 nombre = lambda v, d: float(v) if str(v).replace(".", "", 1).isdigit() else d
 
 
+def _sport(n, d, os):
+    """Sport d'un terrain : nature et détail de la BD TOPO (n, d), puis sport noté par OpenStreetMap (os)."""
+    if n == "Terrain de tennis": return "tennis"
+    if "padel" in d: return "padel"
+    grand = n.startswith("Grand")
+    if "rugby" in d or ("rugby" in os and grand): return "rugby"
+    if grand: return "foot"
+    if "basket" in d or os.startswith("basket"): return "basket"
+    for mot, sport in (("hand", "hand"), ("volley", "volley")):
+        if mot in d: return sport
+    if n.startswith("Petit"): return "city"
+    return "athle" if "athl" in d else None
+
+
+
 def cadre(g):
     """Rectangle orienté d'une surface : centre, cap du grand côté, longueur, largeur."""
     r = shapely.minimum_rotated_rectangle(shapely.force_2d(g))
@@ -42,7 +57,7 @@ def terrains(D):
             continue
         n, d = p.get("nature") or "", (p.get("nature_detaillee") or "").lower()
         os = " ".join(s for x, y, s in sports if math.hypot(x - q[0], y - q[1]) < max(q[3] / 2, 12))
-        k = "tennis" if n == "Terrain de tennis" else "padel" if "padel" in d else "rugby" if "rugby" in d or "rugby" in os and n.startswith("Grand") else "foot" if n.startswith("Grand") else "basket" if "basket" in d or os.startswith("basket") else "hand" if "hand" in d else "volley" if "volley" in d else "city" if n.startswith("Petit") else "athle" if "athl" in d else None
+        k = _sport(n, d, os)
         if not k:
             continue
         if k == "tennis" and q[4] > 27:                             # plusieurs courts côte à côte
@@ -245,7 +260,13 @@ def constructions(D):
         if not actif(p) or not ctx.dedans(g.x, g.y):
             continue
         n, d, h = p.get("nature"), p.get("nature_detaillee") or "", p.get("hauteur")
-        k = {"Eolienne": ("eolienne", nombre(h, 78)), "Antenne": ("antenne", nombre(h, 24)), "Croix": ("croix" if d != "Oratoire" else "oratoire", 0), "Calvaire": ("croix", 1), "Cheminée": ("cheminee", nombre(h, 25))}.get(n)
+        k = {
+            "Eolienne": ("eolienne", nombre(h, 78)),
+            "Antenne": ("antenne", nombre(h, 24)),
+            "Croix": ("croix" if d != "Oratoire" else "oratoire", 0),
+            "Calvaire": ("croix", 1),
+            "Cheminée": ("cheminee", nombre(h, 25)),
+        }.get(n)
         if d == "Mât d'éclairage":
             k = ("projecteur", nombre(h, 18))
         elif d in ("Vierge", "Statue"):

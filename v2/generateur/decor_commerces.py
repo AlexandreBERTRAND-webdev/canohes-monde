@@ -5,11 +5,19 @@ from shapely.geometry import Point
 
 CLES = ("shop", "amenity", "tourism", "office", "craft", "leisure", "healthcare")
 # lieux qui ont une enseigne ou une plaque sur leur façade
-AMENITES = {"restaurant", "cafe", "bar", "pub", "fast_food", "ice_cream", "pharmacy", "bank", "post_office", "townhall", "school", "kindergarten", "college", "library", "cinema", "theatre", "police", "fire_station",
-            "doctors", "dentist", "clinic", "hospital", "veterinary", "driving_school", "community_centre", "marketplace", "nightclub", "casino", "music_school", "public_bath", "social_centre", "arts_centre", "car_wash", "car_rental", "fuel"}
+AMENITES = {
+    "restaurant", "cafe", "bar", "pub", "fast_food", "ice_cream", "pharmacy", "bank", "post_office", "townhall",
+    "school", "kindergarten", "college", "library", "cinema", "theatre", "police", "fire_station", "doctors",
+    "dentist", "clinic", "hospital", "veterinary", "driving_school", "community_centre", "marketplace", "nightclub",
+    "casino", "music_school", "public_bath", "social_centre", "arts_centre", "car_wash", "car_rental", "fuel",
+}
 TOURISME = {"hotel", "guest_house", "museum", "gallery", "information", "motel", "hostel"}
 # artisans qui reçoivent dans un atelier ou une boutique ; plombiers, peintres et maçons travaillent chez leurs clients, leur maison n'a pas d'enseigne
-ARTISANS = {"winery", "brewery", "distillery", "pottery", "shoemaker", "photographer", "tailor", "dressmaker", "confectionery", "caterer", "jeweller", "watchmaker", "bakery", "glaziery", "upholsterer", "saddler", "bookbinder", "key_cutter", "oil_mill", "beekeeper", "sculptor"}
+ARTISANS = {
+    "winery", "brewery", "distillery", "pottery", "shoemaker", "photographer", "tailor", "dressmaker",
+    "confectionery", "caterer", "jeweller", "watchmaker", "bakery", "glaziery", "upholsterer", "saddler",
+    "bookbinder", "key_cutter", "oil_mill", "beekeeper", "sculptor",
+}
 TERRASSE = {"restaurant", "cafe", "bar", "pub", "fast_food", "ice_cream"}
 
 

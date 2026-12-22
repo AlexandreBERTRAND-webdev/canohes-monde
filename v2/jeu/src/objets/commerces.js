@@ -220,8 +220,19 @@ function croixAnimees(J) {
     vertexShader:
       'varying vec2 v; void main() { v = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
     side: THREE.DoubleSide,
-    fragmentShader: `uniform float t; varying vec2 v; void main() { vec2 a = abs(v); if (min(a.x, a.y) > .33) discard; vec2 g = floor(v * 13.0) / 13.0 + .04; vec2 b = fract(v * 13.0) - .5; float d = min(abs(g.x), abs(g.y)), m = max(abs(g.x), abs(g.y)), k = mod(t, 9.0), l;
-      if (k < 3.0) l = step(abs(m - fract(k) * 1.15), .12) + .25; else if (k < 6.0) l = step(m, fract((k - 3.0) / 3.0) * 1.2) ; else l = .4 + .6 * step(.5, fract(k * 1.5)); l *= smoothstep(.5, .28, length(b)); gl_FragColor = vec4(mix(vec3(.01, .05, .02), vec3(.12, 1.0, .35) * 1.5, l), 1.0); }`,
+    fragmentShader: `uniform float t; varying vec2 v;
+      void main() {
+        vec2 a = abs(v);
+        if (min(a.x, a.y) > .33) discard;                          // forme de croix
+        vec2 g = floor(v * 13.0) / 13.0 + .04;                     // une diode par case
+        vec2 b = fract(v * 13.0) - .5;
+        float m = max(abs(g.x), abs(g.y)), k = mod(t, 9.0), l;
+        if (k < 3.0) l = step(abs(m - fract(k) * 1.15), .12) + .25; // carrés qui s'ouvrent
+        else if (k < 6.0) l = step(m, fract((k - 3.0) / 3.0) * 1.2); // croix qui se remplit
+        else l = .4 + .6 * step(.5, fract(k * 1.5));               // clignotement
+        l *= smoothstep(.5, .28, length(b));
+        gl_FragColor = vec4(mix(vec3(.01, .05, .02), vec3(.12, 1.0, .35) * 1.5, l), 1.0);
+      }`,
   });
   const G = deuxFaces(0.88, 0.056),
     m = new THREE.InstancedMesh(G, mat, 24),
