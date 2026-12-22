@@ -8,6 +8,7 @@ const HAUTS = [0xa8322a, 0x2f6f8f, 0xd9a93a, 0x4f7a52, 0xd8d2c4, 0x66527f, 0xc26
   BAS = [0x26344d, 0x3c3f44, 0x857658, 0x1c2428, 0x55636f, 0x4a3b30],
   JUPES = [0x7b2d3b, 0x2e4a62, 0x3f3a36, 0xb48a5a, 0x5d6b4a],
   CHEVEUX = [0x1a1310, 0x2e1f16, 0x4a2f1c, 0x7a5a34, 0x9a9894, 0x120e0c];
+const BORDURE = 0.14; // hauteur d'un trottoir (H_TROTTOIR du domaine Routes)
 const couleur = (L, hasard) => new THREE.Color(L[Math.floor(hasard() * L.length)]);
 
 export function creePietons(J, hasard) {
@@ -119,8 +120,19 @@ export function creePietons(J, hasard) {
     // sur la chaussée ou sur le trottoir ?
     const p = N.projette(r.arc >> 1, o.x, o.y);
     o.dehors = !!p && p.d < R.larg[r.arc >> 1] / 20 - 0.1;
-    const z = J.monde.hauteurEn(o.x, o.y, o.z);
+    const z = pied(o);
     o.z = o.z === undefined ? z : o.z + (z - o.z) * Math.min(1, dt * 8);
+  }
+
+  // Hauteur sous les pieds. Le relief passe sous la voirie dessinée : à côté de la chaussée, on part du bord de la route,
+  // plus la hauteur de la bordure là où le générateur a posé un trottoir (nature de sol 10).
+  function pied(o) {
+    const M = J.monde,
+      z = M.hauteurEn(o.x, o.y, o.z);
+    if (o.dehors) return z;
+    const r = M.routeEn(o.x, o.y, o.z ?? z, 2.5, q => q.n < 5);
+    if (!r || r.d < r.r.l / 2 || Math.abs(r.z - z) > 0.7) return z;
+    return Math.max(z, r.z + (M.natureEn(o.x, o.y) === 10 ? BORDURE : 0));
   }
 
   const m = new THREE.Matrix4(),

@@ -260,13 +260,27 @@ export function outilsEssai(J, auto) {
     if (auto.details.length) console.warn(`banc détails ${auto.details.slice(0, 12).join(' ; ')}`.slice(0, 295));
     return M;
   };
-  // regarde le joueur d'en haut, à h mètres, pour vérifier la place sur la chaussée
-  auto.vueHaute = h => {
+  const camera = place => {
     J.scene.onBeforeRender = (r, s, c) => {
+      place(c);
+      c.updateMatrixWorld();
+    };
+  };
+  // regarde le joueur d'en haut, à h mètres, pour vérifier la place sur la chaussée
+  auto.vueHaute = h =>
+    camera(c => {
       const S = J.joueur;
       J.monde.versScene(S.x, S.y - h * 0.35, S.z + h, c.position);
       c.lookAt(J.monde.versScene(S.x, S.y, S.z));
-      c.updateMatrixWorld();
-    };
+    });
+  // regarde le plus proche d'une liste (J.trafic.vehicules, J.trafic.pietons.liste), de trois quarts avant, à d mètres
+  auto.vueSur = (liste, d = 5) => {
+    const S = J.joueur,
+      o = [...liste].sort((a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y))[0];
+    if (!o) return console.warn('vueSur : personne à regarder');
+    camera(c => {
+      J.monde.versScene(o.x + Math.cos(o.cap + 0.6) * d, o.y + Math.sin(o.cap + 0.6) * d, o.z + 1.2 + d * 0.12, c.position);
+      c.lookAt(J.monde.versScene(o.x, o.y, o.z + 0.8));
+    });
   };
 }
