@@ -1,0 +1,302 @@
+"""Eau : mer, étangs, lacs, rivières, ruisseaux, canaux, piscines.
+preparer() creuse ctx.Z sous l'eau ; construire() ajoute la couche `eau`.
+Couche `eau`, couleur des sommets (3 octets) = données pour le matériau du jeu : R profondeur / 8 m, G distance au bord / 60 m, B type / 8.
+Types : 0 mer, 1 étang ou lac, 2 rivière, 3 piscine, 4 canal ou ruisseau."""
+import numpy as np
+from scipy import ndimage as ndi
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import unary_union
+from contexte import COTE, MARGE, N, PAS, quads, triangule
+from nature_outils import L, actif, lis, niveau, plaque, routes
+
+MER, LAC, RIVIERE, PISCINE, CANAL = range(5)
+PROF_MAX, DIST_MAX = 8.0, 60.0
+COURANTS = ("Ecoulement naturel", "Ecoulement canalisé", "Canal", "Ecoulement artificiel")
+SECS = ("Réservoir-bassin d'orage", "Marais", "Glacier, névé", "Réservoir-bassin piscicole")
+
+
+def code(prof, dist, typ):
+    prof, dist = np.broadcast_arrays(np.asarray(prof, float), np.asarray(dist, float))
+    return np.stack([np.clip(prof / PROF_MAX, 0, 1), np.clip(dist / DIST_MAX, 0, 1), np.full(prof.shape, typ / 8.0)], -1)
+
+
+# ---- surfaces ----
+def mer(ctx, bas):
+    """Mer : hors des communes, au niveau zéro, en un seul grand morceau."""
+    terre = plaque([g for g, _ in ctx.couche("commune")])
+    m = ~terre & (bas < 0.8)
+    if not m.any():
+        return m
+    lab, n = ndi.label(m)
+    t = ndi.sum(m, lab, range(1, n + 1))
+    grand = np.isin(lab, 1 + np.flatnonzero(t > 2500))                                 # au moins un hectare
+    if not grand.any():
+        return np.zeros_like(m)
+    # le trait de côte des communes date un peu : on suit le laser, la mer mouille tout ce qui est sous 12 cm près d'elle
+    pres = ndi.distance_transform_edt(~grand) * 2 < 45
+    m = grand & (bas < 0.45) | (pres & (bas < 0.12))
+    return ndi.binary_opening(ndi.binary_closing(m, iterations=2), iterations=2) | (grand & (ndi.distance_transform_edt(grand) > 10))
+
+
+def niveau_plan(ctx, g, bas):
+    """Altitude d'un plan d'eau immobile : la valeur la plus fréquente du laser, ou celle de la BD TOPO s'il déborde du bloc."""
+    import shapely
+    zs = shapely.get_coordinates(g, include_z=True)[:, 2]
+    zs = zs[np.isfinite(zs)]
+    zb = float(np.median(zs)) if len(zs) else 0.0
+    v = bas[plaque([g])]
+    v = v[np.isfinite(v)]
+    if len(v) < 8:
+        return zb
+    h, e = np.histogram(v, bins=np.arange(v.min() - 0.1, v.max() + 0.3, 0.1))
+    zl = float(e[np.argmax(h)] + 0.05)
+    deborde = not ctx.cadre_m.contains(g)
+    return zb if deborde and abs(zb - zl) < 1.2 and zb > 1 else zl
+
+
+def surfaces(ctx, bas):
+    """Masque, niveau et type de l'eau, plaques de 2 m."""
+    n = bas.shape[0]
+    W, T = np.full((n, n), np.nan, np.float32), np.zeros((n, n), np.uint8)
+    m_mer = mer(ctx, bas)
+    courant, rares = np.zeros((n, n), bool), np.zeros((n, n), bool)
+    for g, p in sorted(ctx.couche("surface_hydrographique", True), key=lambda o: -o[0].area):
+        nat = p.get("nature") or ""
+        if niveau(p) < 0 or not actif(p) or nat in SECS:
+            continue
+        k = plaque([g])
+        if nat in COURANTS:
+            courant |= k
+            if p.get("persistance") == "Intermittent":
+                rares |= k
+        elif nat == "Lagune" or "portuaire" in nat:
+            W[k] = 0.15 if nat == "Lagune" and not m_mer[k].any() else 0.0; T[k] = LAC if nat == "Lagune" else MER
+        elif p.get("persistance") != "Intermittent" and g.area > 60:
+            W[k] = niveau_plan(ctx, g, bas); T[k] = LAC
+    courant &= ~np.isfinite(W) & ~m_mer
+    if courant.any():                                                                  # niveau d'une rivière : laser lissé dans le lit seulement
+        v = np.where(courant, bas, 0); p = courant.astype(np.float32)
+        s = ndi.gaussian_filter(v, 6) / np.maximum(ndi.gaussian_filter(p, 6), 1e-4)
+        ec = np.sqrt(np.maximum(ndi.gaussian_filter(np.where(courant, (bas - s) ** 2, 0), 6) / np.maximum(ndi.gaussian_filter(p, 6), 1e-4), 0))
+        W[courant] = np.maximum((s - 0.6 * np.minimum(ec, 0.8))[courant], 0.0); T[courant] = RIVIERE
+    W[m_mer] = 0.0; T[m_mer] = MER
+    return W, T, rares & courant
+
+
+def bruit(ctx, res, taille, graine=0):
+    """Bruit doux -1..1 continu d'un bloc à l'autre (somme d'ondes sur coordonnées absolues)."""
+    n = int(round(L / res)); c = np.arange(n) * res
+    X = ctx.XO - MARGE + c[None, :]; Y = ctx.YO + COTE + MARGE - c[:, None]
+    r = np.random.default_rng(graine); a = np.zeros((n, n))
+    for _ in range(7):
+        t = r.uniform(0, 2 * np.pi); f = 2 * np.pi / (taille * r.uniform(0.6, 1.6))
+        a += np.sin((X * np.cos(t) + Y * np.sin(t)) * f + r.uniform(0, 6.28) + 1.7 * np.sin((X * np.sin(t) - Y * np.cos(t)) * f * 0.6))
+    return a / 3.7
+
+
+def preparer(ctx):
+    """Calcule l'eau et creuse le relief final sous elle, jamais sous une route au sol, une voie ferrée ou un bâtiment."""
+    bas = ndi.zoom(ctx.mnt_s, 0.5, order=1, grid_mode=True, mode="nearest").astype(np.float32)
+    W, T, rares = surfaces(ctx, bas)
+    m = np.isfinite(W)
+    e = dict(W=W, T=T, masque=m, rares=rares, bas=bas, sable=[], galets=np.zeros_like(m))
+    ctx.eau = e
+    if m.any():
+        dist = ndi.distance_transform_edt(m) * 2
+        ondul = bruit(ctx, 2.0, 38, 11)
+        prof = np.where(T == MER, np.minimum(0.12 + dist * 0.045, 5.5), np.where(T == LAC, np.minimum(0.15 + dist * 0.09, 4.0), np.minimum(0.12 + dist * 0.12, 1.1)))
+        riv = T == RIVIERE
+        prof = np.where(riv, prof + 0.28 * ondul - np.where(rares, 0.45, 0.1), prof)       # lit de galets : des bancs dépassent du filet d'eau
+        e["prof"] = prof
+        libre = protege(ctx)
+        gx, gy = ctx.gx.ravel(), ctx.gy.ravel()
+        dedans = lis(ctx, m.astype(np.float32), gx, gy, 2.0).reshape(N, N) > 0.5
+        i = ndi.distance_transform_edt(~m, return_distances=False, return_indices=True)
+        Wp = W[i[0], i[1]]
+        w, p = (lis(ctx, a, gx, gy, 2.0).reshape(N, N) for a in (Wp, prof))
+        ok = dedans & libre
+        riviere = lis(ctx, riv.astype(np.uint8), gx, gy, 2.0, 0).reshape(N, N) > 0
+        cible = w - p
+        # en rivière on ne fait que descendre un peu : les bancs de galets gardent leur hauteur
+        ctx.Z[ok & ~riviere] = np.minimum(ctx.Z, cible)[ok & ~riviere]
+        ctx.Z[ok & riviere] = np.minimum(ctx.Z, np.maximum(cible, ctx.Z - 1.6))[ok & riviere]
+        e["Wp"] = Wp
+    natures(ctx, e)
+    return e
+
+
+def protege(ctx):
+    """Noeuds de la grille où l'on a le droit de creuser."""
+    voies = [g.buffer(4.5) for g, p in ctx.couche("troncon_de_voie_ferree", True) if niveau(p) == 0]
+    interdit = plaque(routes(ctx, 4.5, 0) + voies + [g.buffer(3) for g, _ in ctx.couche("batiment")], 2.0, True)
+    # sous un pont, on ne creuse pas près des culées ; au milieu, le lit reste celui de la rivière
+    ponts = [g for g, p in ctx.couche("troncon_de_route") if niveau(p) > 0]
+    culees = [Point(q.coords[k][:2]).buffer(7) for g in ponts for q in getattr(g, "geoms", [g]) for k in (0, -1)]
+    interdit |= plaque(culees, 2.0, True)
+    return lis(ctx, interdit.astype(np.float32), ctx.gx.ravel(), ctx.gy.ravel(), 2.0).reshape(N, N) < 0.25
+
+
+def natures(ctx, e):
+    """Sable des plages et galets des rivières, pour la nature du sol."""
+    est = plaque([g for g, p in ctx.couche("zone_d_estran", True) if p.get("nature") == "Sable"])
+    m_mer = e["masque"] & (e["T"] == MER)
+    if m_mer.any():
+        from nature_outils import reduit
+        ph = reduit(ctx.photo.astype(np.float32) / 255, 2)
+        clair = ndi.uniform_filter(ph.mean(-1), 5) > 0.52
+        neutre = ndi.uniform_filter(ph.max(-1) - ph.min(-1), 5) < 0.22
+        pres = ndi.distance_transform_edt(~m_mer) * 2
+        plage = clair & neutre & (pres < 170) & (e["bas"] < 4.0) & ~plaque([g.buffer(2) for g, _ in ctx.couche("batiment")] + routes(ctx, 2.0))
+        plage = ndi.binary_opening(ndi.binary_closing(plage | (est & ~m_mer), iterations=2), iterations=2)
+        lab, n = ndi.label(plage | m_mer)                                                   # seulement ce qui touche la mer
+        bon = np.unique(lab[m_mer & (lab > 0)])
+        plage = np.isin(lab, bon) & plage & (pres < 170)
+        # pas de sable au pied des rochers ni sur les quais : il faut une vraie largeur
+        t = ndi.binary_opening(plage, iterations=3); t = ndi.binary_propagation(t, mask=plage)
+        e["plage"] = t
+        e["sable"] = [t, m_mer]
+    else:
+        e["sable"] = [est]
+    lit = e["masque"] & (e["T"] == RIVIERE)
+    e["galets"] = ndi.binary_dilation(lit, iterations=2) & ~plaque(routes(ctx, 1.0, 0))
+    lac = e["masque"] & (e["T"] == LAC)
+    e["galets"] |= lac
+
+
+# ---- maillage ----
+def nappes(ctx):
+    """Surface de l'eau posée à son niveau, un peu plus large que le lit : c'est le relief qui dessine la rive."""
+    e = ctx.eau
+    if not e["masque"].any():
+        return
+    gx, gy = ctx.gx.ravel(), ctx.gy.ravel()
+    dist = ndi.distance_transform_edt(e["masque"]) * 2
+    m = lis(ctx, ndi.binary_dilation(e["masque"], iterations=3).astype(np.float32), gx, gy, 2.0).reshape(N, N) > 0.5
+    i = ndi.distance_transform_edt(~e["masque"], return_distances=False, return_indices=True)
+    typ = lis(ctx, e["T"][i[0], i[1]], gx, gy, 2.0, 0).reshape(N, N)
+    W = lis(ctx, e["Wp"], gx, gy, 2.0).reshape(N, N); D = lis(ctx, dist, gx, gy, 2.0).reshape(N, N)
+    W = np.where(typ == RIVIERE, W, np.round(W, 2))
+    P = np.maximum(W - ctx.Z, 0)
+    plein = m[:-1, :-1] & m[1:, :-1] & m[:-1, 1:] & m[1:, 1:]
+    calme = (D >= DIST_MAX - 2) & (P >= 3.9)                                           # au large : grandes mailles
+    libre = plein.copy()
+    for k in (16, 8, 4, 1):
+        for a in range(0, N - 1, k):
+            for b in range(0, N - 1, k):
+                if k == 1:
+                    break
+                if libre[a:a + k, b:b + k].all() and calme[a:a + k + 1, b:b + k + 1].all() and np.ptp(W[a:a + k + 1, b:b + k + 1]) < 1e-3:
+                    libre[a:a + k, b:b + k] = False
+                    carre(ctx, W, P, D, typ, np.array([a]), np.array([b]), k)
+    a, b = np.nonzero(libre)
+    carre(ctx, W, P, D, typ, a, b, 1)
+
+
+def carre(ctx, W, P, D, typ, a, b, k):
+    def s(i, j):
+        return np.column_stack([j * PAS, i * PAS, W[i, j]]), code(P[i, j], D[i, j], 0) + np.column_stack([0 * i, 0 * i, typ[i, j] / 8.0])
+    A, B, C, E = s(a, b), s(a, b + k), s(a + k, b + k), s(a + k, b)
+    ctx.ajoute("eau", quads(A[0], B[0], C[0], E[0]), quads(A[1], B[1], C[1], E[1]))
+
+
+def ruisseaux(ctx):
+    """Ruisseaux permanents et canaux étroits : ruban d'eau au fond du talweg, coupé sous les routes."""
+    e = ctx.eau
+    surf = unary_union([g.buffer(1) for g, p in ctx.couche("surface_hydrographique", True) if niveau(p) >= 0])
+    rt = unary_union(routes(ctx, 0.6, 0) + [g.buffer(1.5) for g, _ in ctx.couche("batiment")])
+    lits = []
+    for g, p in ctx.couche("troncon_hydrographique", True):
+        if p.get("nature") not in COURANTS or niveau(p) != 0 or p.get("fictif") or not actif(p) or p.get("persistance") != "Permanent":
+            continue
+        canal = p["nature"] != "Ecoulement naturel"
+        large = {"Entre 0 et 5 m": 2.2 if canal else 1.8, "Entre 5 et 15 m": 5.0}.get(p.get("classe_de_largeur"), 1.8)
+        k = LineString(np.asarray(g.coords)[:, :2]) if g.geom_type == "LineString" else g
+        k = k.intersection(ctx.cadre).difference(surf).difference(rt)
+        for l in getattr(k, "geoms", [k]):
+            if l.geom_type == "LineString" and l.length > 6:
+                ruban(ctx, l, large, CANAL); lits.append(l.buffer(large / 2 + (0.3 if canal else 1.0)))
+    if lits:
+        e["galets"] |= plaque(lits)
+
+
+def ruban(ctx, l, large, typ):
+    n = max(2, int(l.length / 4) + 1)
+    P = np.array([l.interpolate(t).coords[0] for t in np.linspace(0, l.length, n)])
+    T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1)[:, None] + 1e-9
+    Nn = np.column_stack([-T[:, 1], T[:, 0]]) * large / 2
+    z = np.max([ctx.z(P + Nn * k) for k in (-0.8, 0, 0.8)], axis=0) + 0.06
+    z = np.maximum(z, ndi.maximum_filter1d(z, 3) - 0.25)
+    bord = [np.column_stack([P + Nn * k, z]) for k in (1, 0, -1)]
+    c = [np.tile(code(0.02 if k else 0.45, 0.0 if k else 1.4, typ), (n, 1)) for k in (1, 0, 1)]
+    for a in (0, 1):
+        G, C, D, E = bord[a], c[a], bord[a + 1], c[a + 1]
+        ctx.ajoute("eau", quads(D[:-1], D[1:], G[1:], G[:-1]), quads(E[:-1], E[1:], C[1:], C[:-1]))
+
+
+# ---- piscines ----
+def piscines(ctx):
+    """Bassins turquoise repérés sur la photo dans les jardins : petits, compacts, au ras du sol."""
+    from skimage import measure
+    ph = ctx.photo.astype(np.float32) / 255
+    r, g, b = ph[..., 0], ph[..., 1], ph[..., 2]
+    bleu = (b > r * 1.22) & (g > r * 1.12) & (b > 0.42) & (np.abs(b - g) < 0.26)
+    haut = ndi.zoom(ctx.mnh, 0.5, order=1, grid_mode=True, mode="nearest")
+    bleu &= (haut < 1.0) & ~plaque([q for q, _ in ctx.couche("batiment")], 1.0) & ~plaque(routes(ctx, 0.5), 1.0)
+    pts = []
+    for q in measure.regionprops(measure.label(ndi.binary_closing(bleu, iterations=1))):
+        if not (9 <= q.area <= 420) or q.solidity < 0.72:
+            continue
+        cy, cx = q.centroid
+        x, y = cx + 0.5 - MARGE, COTE + MARGE - cy - 0.5
+        if not ctx.dedans(x, y):
+            continue
+        L_, l_ = q.axis_major_length * 0.89, q.axis_minor_length * 0.89
+        if l_ < 2.0 or L_ / max(l_, 0.1) > 5.5 or L_ > 32:
+            continue
+        d = float(lis(ctx, ctx._nature_dbat, [x], [y], 2.0)[0]) if hasattr(ctx, "_nature_dbat") else 10
+        if d > 45:
+            continue
+        # la photo a 1 m par pixel : on rend au bassin la largeur mangée par le flou
+        pts.append((x, y, min(L_ + 0.6, 30), max(2.6, l_ + 0.4), np.pi / 2 + q.orientation))
+    for x, y, a, b_, cap in pts:
+        bassin(ctx, x, y, a, b_, cap)
+    ctx.journal(f"nature : {len(pts)} piscines")
+
+
+def bassin(ctx, x, y, L_, l_, cap):
+    """Bassin rectangulaire aux coins arrondis, margelle claire, posé sur le point haut du terrain."""
+    ca, sa = np.cos(cap), np.sin(cap)
+    p = Polygon([(x + u * ca - v * sa, y + u * sa + v * ca) for u, v in ((-L_ / 2, -l_ / 2), (L_ / 2, -l_ / 2), (L_ / 2, l_ / 2), (-L_ / 2, l_ / 2))])
+    r = min(0.7, l_ / 4)
+    p = p.buffer(-r).buffer(r, quad_segs=3); m = p.buffer(0.55, quad_segs=2)
+    c = np.asarray(m.exterior.coords)[:-1]
+    z = float(ctx.z(c).max()) + 0.10; bas = float(ctx.z(c).min()) - 0.3
+    centre = np.array([x, y]); pts = np.asarray(p.exterior.coords)[:, :2]
+    tri = np.stack([np.tile(centre, (len(pts) - 1, 1)), pts[:-1], pts[1:]], 1) if p.exterior.is_ccw else np.stack([np.tile(centre, (len(pts) - 1, 1)), pts[1:], pts[:-1]], 1)
+    col = np.stack([code([1.7] * len(tri), [l_ / 2] * len(tri), PISCINE), code([1.2] * len(tri), [0] * len(tri), PISCINE), code([1.2] * len(tri), [0] * len(tri), PISCINE)], 1)
+    ctx.ajoute("eau", np.dstack([tri, np.full(tri.shape[:2], z - 0.05)]), col, ancre=(x, y))
+    A = triangule(m.difference(p)); gris = np.array([0.86, 0.83, 0.77])
+    ctx.ajoute("plein", np.dstack([A, np.full(A.shape[:2], z)]), gris, ancre=(x, y))
+    q = c if m.exterior.is_ccw else c[::-1]; q2 = np.roll(q, -1, 0); un = np.ones(len(q))
+    ctx.ajoute("plein", quads(np.column_stack([q, un * bas]), np.column_stack([q2, un * bas]), np.column_stack([q2, un * z]), np.column_stack([q, un * z])), gris * 0.85, ancre=(x, y))
+
+
+def leger(ctx):
+    """Eau simplifiée pour la version lointaine : triangles (n, 3, 3) et couleurs codées comme la couche `eau` (à ranger dans l.bin par leger.py)."""
+    e = ctx.eau
+    n = 40; k = COTE // n
+    c = np.arange(n + 1) * k
+    X, Y = np.meshgrid(c, c)
+    if not e["masque"].any():
+        return np.zeros((0, 3, 3)), np.zeros((0, 3, 3))
+    lit = lambda a, o=1: lis(ctx, a, X.ravel(), Y.ravel(), 2.0, o).reshape(X.shape)
+    part = lit(ndi.uniform_filter(e["masque"].astype(np.float32), k // 2)); i = ndi.distance_transform_edt(~e["masque"], return_distances=False, return_indices=True)
+    W = lit(e["Wp"]); T = lit(e["T"][i[0], i[1]], 0); D = lit(ndi.distance_transform_edt(e["masque"]) * 2)
+    v = part > 0.3
+    a, b = np.nonzero(v[:-1, :-1] & v[1:, :-1] & v[:-1, 1:] & v[1:, 1:])
+    if not len(a):
+        return np.zeros((0, 3, 3)), np.zeros((0, 3, 3))
+    P = np.minimum(D * 0.06, 6)
+    s = lambda i, j: (np.column_stack([j * k, i * k, W[i, j] + 0.3]), code(P[i, j], D[i, j], 0) + np.column_stack([0 * i, 0 * i, T[i, j] / 8.0]))
+    A, B, C, E = s(a, b), s(a, b + 1), s(a + 1, b + 1), s(a + 1, b)
+    return quads(A[0], B[0], C[0], E[0]), quads(A[1], B[1], C[1], E[1])
