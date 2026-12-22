@@ -10,8 +10,11 @@ const PAR_BLOC = 8,
   RAYON = [160, 230, 330, 420],
   // au-delà : trop fin pour se voir (par niveau de qualité)
   VU_AJOURS = [60, 90, 140, 190],
-  VU_PLAQUES = [100, 150, 220, 300],
-  VU_OMBRE = [0, 35, 60, 90];
+  VU_PLAQUES = [90, 120, 190, 260],
+  VU_OMBRE = [0, 35, 60, 90],
+  // en deçà, les murs et les haies ont leurs couronnements et leurs bosses ; au-delà, quelques faces suffisent
+  VU_DETAIL = [18, 32, 50, 70],
+  CELLULES = 4; // la tuile est partagée en 4 x 4 carrés qui passent de l'un à l'autre séparément
 
 /** Tableau typé qui grandit tout seul. */
 class Pile {
@@ -41,6 +44,7 @@ export class Tas {
     this.pos = new Pile(Float32Array);
     this.nor = new Pile(Int8Array);
     this.idx = new Pile(Uint32Array);
+    this.morceaux = [];
     if (genre === 'meubles') {
       this.col = new Pile(Uint8Array);
       this.mat = new Pile(Uint8Array);
@@ -99,6 +103,15 @@ export class Tas {
       I = this.idx.a;
     for (let i = 0; i < f.idx.length; i++) I[m + i] = f.idx[i] + b;
     return b;
+  }
+  /** Un même objet dessiné deux fois, complet puis simplifié : un seul des deux se montre, selon la distance de son carré. (x, y) locaux à la tuile. */
+  morceau(x, y, complet, simple) {
+    const c = v => Math.min(CELLULES - 1, Math.max(0, Math.floor((v / COTE) * CELLULES))),
+      a = this.idx.n;
+    complet();
+    const b = this.idx.n;
+    simple();
+    this.morceaux.push([c(y) * CELLULES + c(x), a, b, this.idx.n]);
   }
   /** Un sommet coloré (tas « meubles ») : point [x, y, z] local à la tuile, normale, couleur et matière. Rend son numéro. */
   sommet(v, n, col, mat) {
@@ -175,6 +188,36 @@ export class Tas {
     g.computeBoundingSphere();
     g.computeBoundingBox();
     return g;
+  }
+}
+
+/** Choix du dessin des morceaux d'un maillage : la liste d'indices est recopiée quand un carré passe de loin à près. */
+class Niveaux {
+  constructor(maillage, morceaux) {
+    this.g = maillage.geometry;
+    this.tout = this.g.index.array.slice();
+    this.morceaux = morceaux;
+    this.g.index.setUsage(THREE.DynamicDrawUsage);
+    this.masque = -1;
+  }
+  choisit(masque) {
+    if (masque === this.masque) return;
+    this.masque = masque;
+    const A = this.g.index.array;
+    let n = 0,
+      fin = 0;
+    const copie = (a, b) => {
+      A.set(this.tout.subarray(a, b), n);
+      n += b - a;
+    };
+    for (const [c, a, b, d] of this.morceaux) {
+      if (a > fin) copie(fin, a);
+      masque & (1 << c) ? copie(a, b) : copie(b, d);
+      fin = d;
+    }
+    copie(fin, this.tout.length);
+    this.g.index.needsUpdate = true;
+    this.g.setDrawRange(0, n);
   }
 }
 
@@ -268,6 +311,7 @@ export function tuiles(J) {
     }
     yield;
     t.mMurs = t.pose(t.meubles, M.meubles);
+    if (t.mMurs && t.meubles.morceaux.length) t.niveaux = new Niveaux(t.mMurs, t.meubles.morceaux);
     yield;
     t.mAjours = t.pose(t.clotures, M.clotures);
     if (t.mAjours) t.mAjours.renderOrder = 2;
@@ -296,6 +340,17 @@ export function tuiles(J) {
       t.mPlaques.castShadow = ombre && d < 30;
     }
     if (t.mMurs) t.mMurs.castShadow = ombre;
+    if (t.niveaux) t.niveaux.choisit(d > VU_DETAIL[q] ? 0 : carresProches(t, S, VU_DETAIL[q]));
+  }
+  /** Carrés de la tuile à moins de r mètres du joueur, un bit chacun. */
+  function carresProches(t, S, r) {
+    const c = COTE / CELLULES,
+      x = S.x - t.x0,
+      y = S.y - t.y0;
+    let m = 0;
+    for (let j = 0; j < CELLULES; j++)
+      for (let i = 0; i < CELLULES; i++) if (Math.hypot(Math.max(i * c - x, 0, x - (i + 1) * c), Math.max(j * c - y, 0, y - (j + 1) * c)) < r) m |= 1 << (j * CELLULES + i);
+    return m;
   }
   function retire(k, t) {
     t.mort = true;

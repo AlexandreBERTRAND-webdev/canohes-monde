@@ -325,7 +325,7 @@ function bilan(J) {
       if (!o.isMesh || !o.visible) return;
       q.appels_tuiles++;
       const n = o === t.mPlaques ? 'plaques' : o === t.mMurs ? 'murs' : 'ajours';
-      q[n] = (q[n] || 0) + o.geometry.index.count / 3;
+      q[n] = (q[n] || 0) + Math.min(o.geometry.index.count, o.geometry.drawRange.count) / 3;
     });
   }
   return q;

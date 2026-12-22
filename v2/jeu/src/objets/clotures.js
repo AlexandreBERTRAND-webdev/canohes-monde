@@ -25,6 +25,7 @@ const ENDUITS = [
     [98, 118, 62],
     [78, 102, 44],
   ],
+  MONTAGNE = 230, // altitude des villages de pierre
   GRILLES = ['barreaux', 'lames', 'rigide', 'blancs', 'barreaux', 'rigide'];
 const hasard = (x, y) => {
   const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
@@ -70,21 +71,28 @@ export function* clotures(t, sol, lots) {
       libre1: bouts.get(cle(x1, y1)) < 2,
     };
     const enduit = ENDUITS[teinte % 6],
-      vert = VERTS[teinte % 4];
-    if (genre === 0) mur(t.meubles, s, h, 0.2, enduit, teinte % 2 ? 'gratte' : 'enduit', TETES[teinte % 6]);
+      vert = VERTS[teinte % 4],
+      xm = (s.x0 + s.x1) / 2,
+      ym = (s.y0 + s.y1) / 2,
+      M = t.meubles,
+      // une face nette de loin, tout le détail de près
+      droit = (h, ep, col, grain, tete) => M.morceau(xm, ym, () => mur(M, s, h, ep, col, grain, tete), () => murSimple(M, s, h, ep, col, grain, tete)),
+      pierre = h => M.morceau(xm, ym, () => murPierre(M, s, h, 0.42, PIERRES[teinte % 3]), () => murSimple(M, s, h, 0.4, PIERRES[teinte % 3], 'moellon', 'net')),
+      village = s.z0 > MONTAGNE && teinte % 3 > 0; // dans les villages de montagne, les murs sont de pierre deux fois sur trois
+    if (genre === 0) village ? pierre(h) : droit(h, 0.2, enduit, teinte % 2 ? 'gratte' : 'enduit', TETES[teinte % 6]);
     else if (genre === 1) {
       const bas = Math.min(0.75, h * 0.5);
-      mur(t.meubles, s, bas, 0.2, enduit, 'gratte', teinte % 3 ? 'dalle' : 'rond');
+      village ? pierre(bas) : droit(bas, 0.2, enduit, 'gratte', teinte % 3 ? 'dalle' : 'rond');
       bande(t.clotures, s, bas + 0.04, h, GRILLES[teinte % 6]);
     } else if (genre === 2) {
       bande(t.clotures, s, 0.02, h, teinte % 3 ? 'rigide' : 'grillage');
-      piquets(t.meubles, s, h);
-    } else if (genre === 3) haie(t, s, 0, h, 0.85, vert, lots);
-    else if (genre === 4) murPierre(t.meubles, s, h, 0.42, PIERRES[teinte % 3]);
-    else if (genre === 5) mur(t.meubles, s, h, 0.05, teinte % 2 ? [176, 132, 84] : [150, 118, 84], 'bois', 'net');
+      M.morceau(xm, ym, () => piquets(M, s, h), () => {});
+    } else if (genre === 3) M.morceau(xm, ym, () => haie(t, s, 0, h, 0.85, vert, lots), () => haieSimple(M, s, 0, h, 0.85, vert));
+    else if (genre === 4) pierre(h);
+    else if (genre === 5) droit(h, 0.05, teinte % 2 ? [176, 132, 84] : [150, 118, 84], 'bois', 'net');
     else {
-      mur(t.meubles, s, 0.6, 0.2, enduit, 'gratte', 'dalle');
-      haie(t, s, 0.3, h, 0.7, vert, lots);
+      droit(0.6, 0.2, enduit, 'gratte', 'dalle');
+      M.morceau(xm, ym, () => haie(t, s, 0.3, h, 0.7, vert, lots), () => haieSimple(M, s, 0.3, h, 0.7, vert));
     }
     if (++n % 50 === 0) yield;
   }
@@ -98,6 +106,17 @@ function nappe(T, R, mat, sens) {
       [d, c] = k[i + 1];
     sens > 0 ? (T.face(b, a, d), T.face(b, d, c)) : (T.face(a, b, c), T.face(a, c, d));
   }
+}
+
+/** Le même mur vu de loin : deux faces et un dessus. */
+function murSimple(T, s, h, ep, col, grain, tete) {
+  const M = [235, 0, 0, GRAIN[grain]],
+    haut = tete === 'dalle' ? DALLE : tete === 'tuile' ? TUILE : col,
+    H = h + (tete === 'net' ? 0 : 0.05),
+    rang = (e, z, n, c) => ({ a: [s.x0 - s.uy * e, s.y0 + s.ux * e, s.z0 + z], b: [s.x1 - s.uy * e, s.y1 + s.ux * e, s.z1 + z], n, c }),
+    pied = [col[0] * 0.72, col[1] * 0.69, col[2] * 0.64];
+  for (const k of [1, -1]) nappe(T, [rang((ep / 2) * k, -0.3, [-s.uy * k, s.ux * k, 0], pied), rang((ep / 2) * k, H, [-s.uy * k, s.ux * k, 0], col)], M, k);
+  nappe(T, [rang(ep / 2, H, [0, 0, 1], haut), rang(-ep / 2, H, [0, 0, 1], haut)], M, 1);
 }
 
 /** Mur droit fondé 30 cm sous le sol, sali au pied, couronné d'une dalle, d'un arrondi d'enduit ou d'un rang de tuiles. */
@@ -143,6 +162,11 @@ function mur(T, s, h, ep, col, grain, tete) {
       const n = [s.ux * k, s.uy * k, 0],
         a = [P(bout, -ep / 2, -0.3), P(bout, ep / 2, -0.3), P(bout, ep / 2, h), P(bout, -ep / 2, h)].map((p, i) => T.sommet(p, n, i < 2 ? pied : col, M));
       k > 0 ? (T.face(a[0], a[1], a[2]), T.face(a[0], a[2], a[3])) : (T.face(a[1], a[0], a[3]), T.face(a[1], a[3], a[2]));
+      if (tete === 'dalle') {
+        const E = ep / 2 + 0.04,
+          b = [P(bout, -E, h - 0.005), P(bout, E, h - 0.005), P(bout, E, h + 0.045), P(bout, -E, h + 0.045)].map(p => T.sommet(p, n, DALLE, M));
+        k > 0 ? (T.face(b[0], b[1], b[2]), T.face(b[0], b[2], b[3])) : (T.face(b[1], b[0], b[3]), T.face(b[1], b[3], b[2]));
+      }
     }
 }
 
@@ -236,6 +260,17 @@ const PROFIL = [
   [0.5, 0.42],
   [0.44, 0],
 ];
+/** La haie vue de loin : un boudin d'un seul tenant. */
+function haieSimple(T, s, bas, h, large, col) {
+  const M = [245, 0, 0, GRAIN.feuilles],
+    rang = (a, b, nz) => {
+      const q = Math.sqrt(1 - nz * nz) * Math.sign(a),
+        d = [-s.uy * a * large, s.ux * a * large],
+        z = bas + (h - bas) * b - (b ? 0 : 0.1);
+      return { a: [s.x0 + d[0], s.y0 + d[1], s.z0 + z], b: [s.x1 + d[0], s.y1 + d[1], s.z1 + z], n: [-s.uy * q, s.ux * q, nz], c: nuance(col, 0.6 + 0.4 * b) };
+    };
+  nappe(T, [rang(0.44, 0, 0), rang(0.5, 0.5, 0.2), rang(0.26, 0.95, 0.85), rang(-0.26, 0.95, 0.85), rang(-0.5, 0.5, 0.2), rang(-0.44, 0, 0)], M, 1);
+}
 function haie(t, s, bas, h, large, col, lots) {
   const T = t.meubles,
     n = Math.max(1, Math.round(s.L / 2)),
