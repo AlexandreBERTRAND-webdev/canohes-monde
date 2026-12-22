@@ -268,6 +268,10 @@ class Reseau:
     def __init__(self, ctx):
         self.ctx = ctx
         self.voies = lit(ctx)
+        if not self.voies:                                      # montagne ou mer : aucune route ni voie ferrée
+            self.noeuds, self.files, self.suites, self.idx_noeud, self.M = {}, [], [], {}, 0
+            self.P0 = np.zeros((0, 2)); self.zbd = np.zeros(0); self.giratoires = []
+            return
         elargit(ctx, self.voies)
         self.noeuds, self.files = noeuds_et_files(self.voies)
         self._points()
