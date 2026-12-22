@@ -9,7 +9,10 @@ on:
       paquets:
         description: "Nombre de machines en parallèle"
         default: "6"
-permissions: { contents: read }
+      communs_run:
+        description: "Calcul dont on reprend les données communes (0 = tout retélécharger, 17 min)"
+        default: "51051420944"
+permissions: { contents: read, actions: read }
 jobs:
   communs:
     runs-on: ubuntu-latest
@@ -20,6 +23,12 @@ jobs:
       - id: cache
         uses: actions/cache@v4
         with: { path: communs, key: "communs-v2-${{ hashFiles('v2/departement/communs.py') }}" }
+      # communs.py saute les fichiers déjà présents : une couche ajoutée se télécharge seule.
+      - name: Reprend les données communes d'un calcul précédent
+        if: inputs.communs_run != '0' && steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { name: communs, path: communs, run-id: "${{ inputs.communs_run }}", github-token: "${{ github.token }}" }
       - run: pip install -r requirements.txt
       - run: python v2/departement/communs.py communs
       - run: du -sh communs/* | sort -h | tail -20
@@ -29,7 +38,7 @@ jobs:
           for m in reseau lointain lieux; do [ -f v2/departement/$m.py ] && python v2/departement/$m.py communs donnees || true; done
           ls -la donnees
       - uses: actions/upload-artifact@v4
-        with: { name: communs, path: communs, retention-days: 5 }
+        with: { name: communs, path: communs, retention-days: 30 }
       - uses: actions/upload-artifact@v4
         with: { name: donnees, path: donnees, retention-days: 30, if-no-files-found: ignore }
       - id: m
