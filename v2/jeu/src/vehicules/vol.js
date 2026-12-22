@@ -1,5 +1,7 @@
 // Physique de vol simplifiée, sans rendu : avion et hélicoptère. Facile (stabilisé, impossible à écraser) et crédible (inclinaison, inertie, montée limitée).
 // Repères comme physique.js : cap trigonométrique, dir et taux de virage positifs vers la gauche, roulis positif = penche à droite, tangage positif = nez en haut.
+import { estEau as eauIci } from './niveau_eau.js';
+
 const G = 9.81,
   borne = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const PLAFOND = 4000;
@@ -45,7 +47,10 @@ export function creeVol(monde, altitudeLointaine) {
 
   // Sol connu à cet endroit, sinon undefined (monde.solEn invente l'altitude du joueur quand rien n'est chargé).
   function solSur(x, y) {
-    if (monde.blocEn(x, y)) return Math.max(monde.solEn(x, y), monde.hauteurEn(x, y));
+    if (monde.blocEn(x, y)) {
+      const z = Math.max(monde.solEn(x, y), monde.hauteurEn(x, y));
+      return z < -0.3 && eauIci(monde, x, y) ? 0 : z; // en mer : la surface, pas le fond
+    }
     const l = monde.legers && monde.legers.get(monde.cle(x, y));
     if (l && l.donnees) return monde.solEn(x, y);
     const loin = altitudeLointaine ? altitudeLointaine(x, y) : undefined;
@@ -56,7 +61,7 @@ export function creeVol(monde, altitudeLointaine) {
     const s = solSur(x, y);
     return s === undefined ? undefined : s + (monde.obstacleEn(x, y) ? 14 : 0);
   };
-  const estEau = (x, y) => (monde.blocEn(x, y) ? monde.natureEn(x, y) === 13 : (solSur(x, y) ?? 99) < 0.3);
+  const estEau = (x, y) => (monde.blocEn(x, y) ? eauIci(monde, x, y) : (solSur(x, y) ?? 99) < 0.3);
 
   function pose(x, y, cap, { z, v = 0 } = {}) {
     e.x = x;

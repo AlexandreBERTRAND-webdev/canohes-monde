@@ -48,10 +48,22 @@ function plusProche(b, x, y) {
   return z;
 }
 
+const EAU = 13,
+  SABLE = 8,
+  COTE = 695000; // à l'est de cette abscisse, un fond de sable sous zéro est celui de la mer
+
+/** Est-on sur l'eau ? Les données marquent les étangs et les rivières, mais la mer n'y est que du sable sous le niveau zéro. */
+export function estEau(monde, x, y) {
+  if (!monde.blocEn(x, y)) return x > 700000 && monde.solEn(x, y) < 0.3;
+  const n = monde.natureEn(x, y);
+  return n === EAU || (n === SABLE && x > COTE && monde.solEn(x, y) < -0.3);
+}
+
 export function niveauEau(monde, x, y) {
   const b = monde.blocEn(x, y);
-  if (!b) return x > 700000 && monde.solEn(x, y) < 0.3 ? 0 : null;
-  if (!b.pret || monde.natureEn(x, y) !== 13) return null;
+  if (!estEau(monde, x, y)) return null;
+  if (!b || monde.natureEn(x, y) === SABLE) return 0;
+  if (!b.pret) return null;
   const sol = monde.solEn(x, y),
     z = plusProche(b, x, y);
   if (z !== null && z > sol - 0.5) return z;

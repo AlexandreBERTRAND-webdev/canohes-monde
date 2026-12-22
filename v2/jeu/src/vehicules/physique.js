@@ -3,7 +3,7 @@
 // Repère : x est, y nord, cap trigonométrique ; latéral et direction positifs vers la gauche ; roulis positif = penche à droite ; tangage positif = nez en haut.
 import { SURFACES } from './catalogue.js';
 import { creeSolLisse } from './sol_lisse.js';
-import { niveauEau } from './niveau_eau.js';
+import { niveauEau, estEau } from './niveau_eau.js';
 
 export const PAS = 1 / 120;
 const G = 9.81;
@@ -369,7 +369,7 @@ export function creeVoiture(monde) {
 
   // ── eau et blocage ──
   function eauEtBlocage(dt, cmd) {
-    const eau = !e.route && monde.natureEn(e.x, e.y) === 13;
+    const eau = !e.route && estEau(monde, e.x, e.y);
     if (eau) {
       e.enEau += dt;
       e.v -= e.v * Math.min(1, dt * 2.6);
@@ -384,7 +384,7 @@ export function creeVoiture(monde) {
   }
   // Tout autour, est-ce de l'eau ? (au large : il faut ramener la voiture)
   const auLarge = () =>
-    monde.natureEn(e.x, e.y) === 13 && [0, 1, 2, 3].every(k => monde.natureEn(e.x + 6 * Math.cos(k * 1.571), e.y + 6 * Math.sin(k * 1.571)) === 13);
+    estEau(monde, e.x, e.y) && [0, 1, 2, 3].every(k => estEau(monde, e.x + 6 * Math.cos(k * 1.571), e.y + 6 * Math.sin(k * 1.571)));
 
   // Un pas de 1/120 s. cmd : { gaz, frein, dir, main, vmax, recule } ; aide : { v } vitesse conseillée ou null.
   function pas(cmd, aide) {

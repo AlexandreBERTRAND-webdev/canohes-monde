@@ -1,5 +1,7 @@
 // Sons du véhicule et du décor, fabriqués par le navigateur (WebAudio), aucun fichier. Volume doux, coupés par J.options.son, démarrés au premier geste.
 // J.son = { coupe(bool), volume(0..1), joue('choc' | 'tic' | 'bip' | 'klaxon') }.
+import { estEau } from './niveau_eau.js';
+
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v);
 let X = null,
   N = null,
@@ -486,9 +488,11 @@ function ecouteLieu(J, S) {
     n = 0;
   for (let k = 0; k < 8; k++)
     for (const r of [35, 110]) {
-      const c = M.natureEn(S.x + Math.cos(k * 0.785) * r, S.y + Math.sin(k * 0.785) * r);
+      const x = S.x + Math.cos(k * 0.785) * r,
+        y = S.y + Math.sin(k * 0.785) * r,
+        c = M.natureEn(x, y);
       n++;
-      if (c === 13) eau += r < 50 ? 1.6 : 0.8;
+      if (estEau(M, x, y)) eau += r < 50 ? 1.6 : 0.8;
       if ((c >= 1 && c <= 6) || c === 12 || c === 15) vert++;
       if (c === 1 || c === 4 || c === 6) sec++;
     }

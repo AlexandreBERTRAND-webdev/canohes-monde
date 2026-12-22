@@ -90,7 +90,9 @@ const STYLE = `
   background: #f7c42d; color: #1d2b4f; font: 800 18px "Baloo 2", system-ui, sans-serif; pointer-events: auto; }
 #commandes .secours svg { width: 44px; height: 44px; }
 #commandes .secours[hidden] { display: none; }
-@media (max-height: 480px) { #commandes { --t: clamp(66px, 20vmin, 84px); } }
+@media (max-height: 480px) { #commandes { --t: clamp(66px, 20vmin, 84px); }
+  /* téléphone couché : le klaxon laisse la place au panneau d'une commune au long nom */
+  #commandes .klaxon { right: calc(var(--c) + var(--t) * 1.36 + env(safe-area-inset-right, 0px)); } }
 /* téléphone tenu droit : en vol, quatre boutons à droite ; le klaxon passe au-dessus au lieu de toucher la flèche de droite */
 @media (orientation: portrait) and (max-width: 560px) { #commandes { --t: clamp(66px, 19vw, 84px); --c: 14px; }
   #commandes.vol .klaxon { right: calc(var(--c) + var(--t) * 1.24 + env(safe-area-inset-right, 0px)); bottom: calc(var(--b) + var(--t) * 2.22); } }`;
