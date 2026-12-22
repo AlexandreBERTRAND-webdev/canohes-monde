@@ -137,7 +137,8 @@ for (const id of ENGINS) {
   // 3. atterrissages : on tient « Descends » et rien d'autre
   let poses = 0,
     tPose = 0,
-    arrets = 0;
+    arrets = 0,
+    bords = 0;
   for (let k = 0; k < PARTIES; k++) {
     const [x, y] = centre(blocs[k % blocs.length]);
     await va(x, y);
@@ -148,6 +149,20 @@ for (const id of ENGINS) {
       await suit(e);
       if (!M.blocEn(e.x, e.y)) break;
     }
+    if (!e.auSol && !M.blocEn(e.x, e.y)) bords++; // sorti des blocs d'essai avant d'avoir touché : ne compte pas comme un échec
+    if (DETAIL && !e.auSol)
+      console.log(
+        '  pas posé',
+        id,
+        t.toFixed(0),
+        's, hauteur',
+        e.hauteur.toFixed(0),
+        (e.v * 3.6) | 0,
+        'km/h en',
+        e.x | 0,
+        e.y | 0,
+        M.blocEn(e.x, e.y) ? '' : 'bord',
+      );
     if (e.auSol) {
       poses++;
       tPose += t;
@@ -164,7 +179,15 @@ for (const id of ENGINS) {
   const plaf = e.z,
     vm = e.v * 3.6;
   console.log(
-    `${id.padEnd(9)} décollages ${ok}/${essais} (${(temps / essais).toFixed(1)} s pour monter à 40 m) | enfant : ${(m.n / 3600).toFixed(1)} min, garde au sol mini ${m.min.toFixed(1)} m, sous le sol ${m.dessous} images, dans un bâtiment ${m.mur}, au sol ${((100 * m.touches) / m.n).toFixed(0)} %, aide à remonter ${((100 * m.sauve) / m.n).toFixed(0)} %, vz max ${m.vz.toFixed(0)} m/s, roulis max ${(m.roulis * 57.3).toFixed(0)}°, secousses ${Math.sqrt(m.acc / m.n).toFixed(1)} (max ${m.amax.toFixed(0)}) | posés ${poses}/${PARTIES}, arrêtés ${arrets} (${(tPose / Math.max(1, poses)).toFixed(0)} s) | plafond ${plaf.toFixed(0)} m, ${vm.toFixed(0)} km/h`,
+    [
+      `${id.padEnd(9)} décollages ${ok}/${essais} (${(temps / essais).toFixed(1)} s pour monter à 40 m)`,
+      ` | enfant : ${(m.n / 3600).toFixed(1)} min, garde au sol mini ${m.min.toFixed(1)} m`,
+      `, sous le sol ${m.dessous} images, dans un bâtiment ${m.mur}, au sol ${((100 * m.touches) / m.n).toFixed(0)} %`,
+      `, aide à remonter ${((100 * m.sauve) / m.n).toFixed(0)} %, vz max ${m.vz.toFixed(0)} m/s`,
+      `, roulis max ${(m.roulis * 57.3).toFixed(0)}°, secousses ${Math.sqrt(m.acc / m.n).toFixed(1)} (max ${m.amax.toFixed(0)})`,
+      ` | posés ${poses}/${PARTIES - bords} (${bords} sortis des blocs d’essai), arrêtés ${arrets} (${(tPose / Math.max(1, poses)).toFixed(0)} s)`,
+      ` | plafond ${plaf.toFixed(0)} m, ${vm.toFixed(0)} km/h`,
+    ].join(''),
   );
   if (m.dessous || ok < essais || plaf > PLAFOND + 5) rate++;
 }
