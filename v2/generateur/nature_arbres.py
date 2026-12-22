@@ -150,6 +150,14 @@ def vegetal(ctx, x, y, h, l, d):
     return ok, teinte
 
 
+def montagne(ctx, x, y, h, z):
+    """Faux arbres des falaises (le laser y mesure la paroi) et limite des arbres en altitude. Renvoie le tri et la hauteur bornée."""
+    p = lambda dx, dy: ctx.zsol(np.column_stack([np.clip(x + dx, -MARGE, COTE + MARGE), np.clip(y + dy, -MARGE, COTE + MARGE)]))
+    pente = np.hypot(p(5, 0) - p(-5, 0), p(0, 5) - p(0, -5)) / 10
+    ok = ~((pente > 1.5) & (h > 5)) & ~((pente > 1.1) & (h > 14)) & ~((z > 2350) & (h > 3.5)) & (z < 2550)
+    return ok, np.where(z > 1900, np.minimum(h, np.interp(z, [1900, 2350], [22, 5])), h)
+
+
 def lum_jaune(ph, r, k):
     """Teinte sur un octet : clarté (4 bits hauts) et part de jaune (4 bits bas), relevées au sommet éclairé de l'arbre."""
     m = ndi.uniform_filter(ph, (5, 5, 1))[r, k]
@@ -166,6 +174,7 @@ def construire(ctx):
         ctx.meta["arbres"] = dict(n=0, t=[0] * 17); ctx.leger["arbres"] = dict(n=0); return
     sol = lis(ctx, ctx._nature_sol.astype(np.uint8), x, y, 2.0, 0); z = ctx.zsol(np.column_stack([x, y]))
     ok, teinte = vegetal(ctx, x, y, h, l, dict(sol=sol, z=z))
+    ok2, h = montagne(ctx, x, y, h, z); ok &= ok2
     dr = lis(ctx, d_route, x, y, 2.0)
     i = np.flatnonzero(ok & (h > 1.25))
     g, serre = eclaircit(x[i], y[i], h[i], l[i], dr[i]); i = i[g]

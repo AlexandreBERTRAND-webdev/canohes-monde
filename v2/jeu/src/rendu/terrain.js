@@ -2,57 +2,96 @@
 // de loin et en avion, la photo aérienne corrigée prend le relais en fondu. Rien n'est jamais affiché par carrés de 2 m.
 import * as THREE from 'three';
 
-const COTE = 2000, NB_COUCHES = 12, TAILLE = 512;
+const COTE = 2000,
+  NB_COUCHES = 12,
+  TAILLE = 512;
 // couches de public/textures/nature/sols.jpg (voir v2/generateur/nature_textures.py)
-const HERBE = 0, SECHE = 1, TERRE = 2, FEUILLES = 3, AIGUILLES = 4, ROCHE = 5, SABLE = 6, GRAVIER = 7, BITUME = 8, MAIGRE = 9, GALETS = 10, ALPAGE = 11;
+const HERBE = 0,
+  SECHE = 1,
+  TERRE = 2,
+  FEUILLES = 3,
+  AIGUILLES = 4,
+  ROCHE = 5,
+  SABLE = 6,
+  GRAVIER = 7,
+  BITUME = 8,
+  MAIGRE = 9,
+  GALETS = 10,
+  ALPAGE = 11;
 
 // Par nature de sol (numéros du contrat) : couche, taille du motif en m (diviseur de 2000 / 5), part de la photo dans la teinte, relief du grain, couleur moyenne.
 const NATURES = [
-  [SECHE, 4, 0.5, 1.0, '#a39a62'],      // 0 herbe rase
-  [MAIGRE, 5, 0.5, 1.1, '#8f8c58'],     // 1 friche, garrigue
-  [TERRE, 4, 0.45, 1.2, '#a5825c'],     // 2 terre nue
-  [TERRE, 4, 0.35, 1.2, '#a58760'],     // 3 vigne
-  [SECHE, 4, 0.35, 1.0, '#8d9156'],     // 4 verger
+  [SECHE, 4, 0.5, 1.0, '#a39a62'], // 0 herbe rase
+  [MAIGRE, 5, 0.5, 1.1, '#8f8c58'], // 1 friche, garrigue
+  [TERRE, 4, 0.45, 1.2, '#a5825c'], // 2 terre nue
+  [TERRE, 4, 0.35, 1.2, '#a58760'], // 3 vigne
+  [SECHE, 4, 0.35, 1.0, '#8d9156'], // 4 verger
   [FEUILLES, 2.5, 0.12, 1.2, '#6d6243'], // 5 sous-bois feuillu
   [AIGUILLES, 4, 0.12, 1.0, '#75694a'], // 6 sous-bois résineux
-  [ROCHE, 8, 0.5, 1.6, '#96918a'],      // 7 roche
-  [SABLE, 4, 0.25, 0.8, '#d9c8a2'],     // 8 sable
-  [GRAVIER, 4, 0.25, 0.8, '#b5ac9b'],   // 9 cour, gravier, dallage
-  [BITUME, 4, 0.2, 0.6, '#77777a'],     // 10 bitume
-  [ALPAGE, 8, 0.6, 1.1, '#8f9160'],     // 11 pelouse alpine
-  [HERBE, 4, 0.4, 0.9, '#7d9449'],      // 12 prairie
-  [GALETS, 2, 0.15, 1.3, '#a39c8c'],    // 13 fond d'eau
-  [HERBE, 4, 0.12, 0.6, '#6f9a45'],     // 14 terrain de sport
-  [HERBE, 4, 0.22, 0.8, '#7c9550'],     // 15 jardin
-  [TERRE, 4, 0.2, 0.5, '#b8794f'],      // 16 terre battue
-  [GALETS, 1, 0.1, 1.2, '#8d867c'],     // 17 ballast
+  [ROCHE, 8, 0.5, 1.6, '#96918a'], // 7 roche
+  [SABLE, 4, 0.25, 0.8, '#d9c8a2'], // 8 sable
+  [GRAVIER, 4, 0.25, 0.8, '#b5ac9b'], // 9 cour, gravier, dallage
+  [BITUME, 4, 0.2, 0.6, '#77777a'], // 10 bitume
+  [ALPAGE, 8, 0.6, 1.1, '#8f9160'], // 11 pelouse alpine
+  [HERBE, 4, 0.4, 0.9, '#7d9449'], // 12 prairie
+  [GALETS, 2, 0.15, 1.3, '#a39c8c'], // 13 fond d'eau
+  [HERBE, 4, 0.12, 0.6, '#6f9a45'], // 14 terrain de sport
+  [HERBE, 4, 0.22, 0.8, '#7c9550'], // 15 jardin
+  [TERRE, 4, 0.2, 0.5, '#b8794f'], // 16 terre battue
+  [GALETS, 1, 0.1, 1.2, '#8d867c'], // 17 ballast
 ];
 
-const partage = t => { t.userData.partage = true; return t; };
-const uni = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return partage(t); };
+const partage = t => {
+  t.userData.partage = true;
+  return t;
+};
+const uni = (r, g, b) => {
+  const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return partage(t);
+};
 
 /** Charge une image et rend ses pixels. */
 export async function pixels(url) {
-  const im = await new THREE.ImageLoader().loadAsync(url), c = document.createElement('canvas');
-  c.width = im.width; c.height = im.height;
-  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+  const im = await new THREE.ImageLoader().loadAsync(url),
+    c = document.createElement('canvas');
+  c.width = im.width;
+  c.height = im.height;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(im, 0, 0);
   return g.getImageData(0, 0, c.width, c.height);
 }
 
 /** Tableau de textures des sols : couleur (moyenne ramenée à 0,25) et hauteur du grain dans l'alpha. */
 async function tableauSols(J) {
   const [c, h] = await Promise.all([pixels('textures/nature/sols.jpg'), pixels('textures/nature/sols_h.jpg')]);
-  const d = new Uint8Array(c.data.buffer.slice(0)); for (let i = 3; i < d.length; i += 4) d[i] = h.data[i - 3];
+  const d = new Uint8Array(c.data.buffer.slice(0));
+  for (let i = 3; i < d.length; i += 4) d[i] = h.data[i - 3];
   const t = new THREE.DataArrayTexture(d, TAILLE, TAILLE, NB_COUCHES);
-  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true;
-  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = J.qualite.niveau > 1 ? 8 : 4; t.needsUpdate = true;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = J.qualite.niveau > 1 ? 8 : 4;
+  t.needsUpdate = true;
   // la couche de roche seule, pour les rochers posés au sol
-  const o = ROCHE * TAILLE * TAILLE * 4, r = new Uint8Array(d.buffer.slice(o, o + TAILLE * TAILLE * 4)); for (let i = 3; i < r.length; i += 4) r[i] = 255;
-  const tr = new THREE.DataTexture(r, TAILLE, TAILLE); tr.colorSpace = THREE.SRGBColorSpace; tr.wrapS = tr.wrapT = THREE.RepeatWrapping; tr.generateMipmaps = true; tr.minFilter = THREE.LinearMipmapLinearFilter; tr.magFilter = THREE.LinearFilter; tr.needsUpdate = true; tr.userData.opaque = true;
+  const o = ROCHE * TAILLE * TAILLE * 4,
+    r = new Uint8Array(d.buffer.slice(o, o + TAILLE * TAILLE * 4));
+  for (let i = 3; i < r.length; i += 4) r[i] = 255;
+  const tr = new THREE.DataTexture(r, TAILLE, TAILLE);
+  tr.colorSpace = THREE.SRGBColorSpace;
+  tr.wrapS = tr.wrapT = THREE.RepeatWrapping;
+  tr.generateMipmaps = true;
+  tr.minFilter = THREE.LinearMipmapLinearFilter;
+  tr.magFilter = THREE.LinearFilter;
+  tr.needsUpdate = true;
+  tr.userData.opaque = true;
   return { sols: partage(t), roche: partage(tr) };
 }
 
-const COMMUN = /* glsl */`
+const COMMUN = /* glsl */ `
 uniform sampler2D tPhoto; uniform float uNeige;
 varying vec3 vLoc; varying vec3 vNorm;
 // Photo IGN : on éclaircit les ombres, on retire le voile bleu et les dominantes roses.
@@ -68,7 +107,7 @@ vec3 corrige(vec3 c) {
 vec3 neige(vec3 c, float alt, vec3 n, float g) { float k = smoothstep(0., 260., alt - uNeige + g * 160.) * smoothstep(.55, .8, n.y); return mix(c, vec3(.82, .86, .92), k); }
 `;
 
-const DETAIL = /* glsl */`
+const DETAIL = /* glsl */ `
 precision highp sampler2DArray;
 uniform sampler2D tNat, tSens; uniform sampler2DArray tSols; uniform vec4 uMat[18]; uniform vec3 uTeinte[18]; uniform vec4 uLim;
 float gHaut = .5, gRelief = 0.;
@@ -117,7 +156,7 @@ vec3 solProche(vec2 p, float d, vec3 floue, vec3 dxp, vec3 dyp) {
 }
 `;
 
-const COULEUR_DETAIL = /* glsl */`
+const COULEUR_DETAIL = /* glsl */ `
 {
   float d = length(vViewPosition); vec2 uvb = vLoc.xy / 2000.; vec3 n = normalize(vNorm), dxp = dFdx(vLoc), dyp = dFdy(vLoc);
   float proche = 1. - smoothstep(uLim.x, uLim.y, d + (texture(tSols, vec3(vLoc.xy / 100., 1.)).a - .5) * 90.);
@@ -137,7 +176,7 @@ const COULEUR_DETAIL = /* glsl */`
 }
 `;
 
-const NORMALE = /* glsl */`
+const NORMALE = /* glsl */ `
 #ifdef GRAIN
 if (gRelief > .01) {
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
@@ -146,54 +185,131 @@ if (gRelief > .01) {
 #endif
 `;
 
-const SOMMET = s => s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uOrg; varying vec3 vLoc; varying vec3 vNorm;')
-  .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec4 w = modelMatrix * vec4(position, 1.); vLoc = vec3(w.x - uOrg.x, uOrg.z - w.z, w.y); vNorm = vec3(normal.x, normal.y, normal.z); }');
+const SOMMET = s =>
+  (s.vertexShader = s.vertexShader
+    .replace('#include <common>', '#include <common>\nuniform vec3 uOrg; varying vec3 vLoc; varying vec3 vNorm;')
+    .replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n{ vec4 w = modelMatrix * vec4(position, 1.); vLoc = vec3(w.x - uOrg.x, uOrg.z - w.z, w.y); vNorm = vec3(normal.x, normal.y, normal.z); }',
+    ));
 
 /** Texture des rangs : angle de la parcelle, et décalage de phase pour que les rayures tombent sur les rangs instanciés, d'un bloc à l'autre. */
 function textureSens(b) {
-  const s = b.tab(b.meta.sens.d), n = b.meta.sens.n, d = new Uint8Array(n * n * 2), ph = new Uint8Array(256);
-  for (let v = 1; v < 181; v++) ph[v] = Math.round(phaseRang(b.x0, b.y0, (v - 1) * Math.PI / 180) * 255);
-  for (let i = 0; i < s.length; i++) { d[i * 2] = s[i]; d[i * 2 + 1] = ph[s[i]]; }
+  const s = b.tab(b.meta.sens.d),
+    n = b.meta.sens.n,
+    d = new Uint8Array(n * n * 2),
+    ph = new Uint8Array(256);
+  for (let v = 1; v < 181; v++) ph[v] = Math.round(phaseRang(b.x0, b.y0, ((v - 1) * Math.PI) / 180) * 255);
+  for (let i = 0; i < s.length; i++) {
+    d[i * 2] = s[i];
+    d[i * 2 + 1] = ph[s[i]];
+  }
   b.sens = s.slice();
-  const t = new THREE.DataTexture(d, n, n, THREE.RGFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+  const t = new THREE.DataTexture(d, n, n, THREE.RGFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
 }
 /** Phase (0..1) des rangs de vigne à l'angle sud-ouest du bloc : les rangs suivent une trame commune à tout le département. */
-export const phaseRang = (x0, y0, a) => { const u = (-Math.sin(a) * x0 + Math.cos(a) * y0) / 2.5; return u - Math.floor(u); };
+export const phaseRang = (x0, y0, a) => {
+  const u = (-Math.sin(a) * x0 + Math.cos(a) * y0) / 2.5;
+  return u - Math.floor(u);
+};
 
 function chargePhoto(b, cote, u, mat, attente) {
-  const im = new Image(); im.crossOrigin = 'anonymous';
+  const im = new Image();
+  im.crossOrigin = 'anonymous';
   im.onload = async () => {
     if (b.mort) return;
-    let src = im; if (cote < 1024) { try { src = await createImageBitmap(im, { resizeWidth: cote, resizeHeight: cote, resizeQuality: 'high', imageOrientation: 'flipY' }); } catch { src = im; } }
-    const t = new THREE.Texture(src); t.colorSpace = THREE.SRGBColorSpace; t.flipY = src === im; t.anisotropy = 4; t.needsUpdate = true;
-    if (b.mort) return t.dispose(); mat.userData.textures.push(t); u.tPhoto.value = t;
+    let src = im;
+    if (cote < 1024) {
+      try {
+        src = await createImageBitmap(im, { resizeWidth: cote, resizeHeight: cote, resizeQuality: 'high', imageOrientation: 'flipY' });
+      } catch {
+        src = im;
+      }
+    }
+    const t = new THREE.Texture(src);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.flipY = src === im;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    if (b.mort) return t.dispose();
+    mat.userData.textures.push(t);
+    u.tPhoto.value = t;
   };
-  im.onerror = () => { if (!b.mort && attente < 3) setTimeout(() => chargePhoto(b, cote, u, mat, attente + 1), 3000 * (attente + 1)); };
+  im.onerror = () => {
+    if (!b.mort && attente < 3) setTimeout(() => chargePhoto(b, cote, u, mat, attente + 1), 3000 * (attente + 1));
+  };
   im.src = b.url + 'p.jpg';
 }
 
 export async function init(J) {
-  const { sols, roche } = await tableauSols(J), beige = uni(150, 142, 105), riche = J.qualite.niveau > 1;
-  const uMat = NATURES.map(n => new THREE.Vector4(n[0], n[1], n[2], n[3])), uTeinte = NATURES.map(n => { const c = new THREE.Color(n[4]); return new THREE.Vector3(c.r, c.g, c.b); });
+  const { sols, roche } = await tableauSols(J),
+    beige = uni(150, 142, 105),
+    riche = J.qualite.niveau > 1;
+  const uMat = NATURES.map(n => new THREE.Vector4(n[0], n[1], n[2], n[3])),
+    uTeinte = NATURES.map(n => {
+      const c = new THREE.Color(n[4]);
+      return new THREE.Vector3(c.r, c.g, c.b);
+    });
   // limites : début et fin du fondu vers la photo, distance où les rangs dessinés remplacent les rangs plantés
-  const uLim = { value: new THREE.Vector4(...[[120, 260], [200, 420], [280, 600], [320, 700]][J.qualite.niveau], [60, 120, 190, 240][J.qualite.niveau], 0) };
-  const uNeige = { value: 1e5 }; const regle = () => { uNeige.value = J.options.neige ? 1500 : 1e5; }; regle(); J.bus.ecoute('option', regle);
+  const uLim = {
+    value: new THREE.Vector4(
+      ...[
+        [120, 260],
+        [200, 420],
+        [280, 600],
+        [320, 700],
+      ][J.qualite.niveau],
+      [60, 120, 190, 240][J.qualite.niveau],
+      0,
+    ),
+  };
+  const uNeige = { value: 1e5 };
+  const regle = () => {
+    uNeige.value = J.options.neige ? 1500 : 1e5;
+  };
+  regle();
+  J.bus.ecoute('option', regle);
   J.nature = Object.assign(J.nature || {}, { uLim, sols, roche });
   J.monde.relief(b => {
-    const m = new THREE.MeshLambertMaterial({ color: 0xffffff }), u = { uOrg: { value: b.groupe.position }, tPhoto: { value: beige }, uNeige, uLim };
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff }),
+      u = { uOrg: { value: b.groupe.position }, tPhoto: { value: beige }, uNeige, uLim };
     m.userData.textures = [];
     if (!b.leger) {
-      const n = new THREE.DataTexture(b.natures, b.meta.sol.n, b.meta.sol.n, THREE.RedFormat); n.minFilter = n.magFilter = THREE.NearestFilter; n.unpackAlignment = 1; n.needsUpdate = true; m.userData.textures.push(n);
+      const n = new THREE.DataTexture(b.natures, b.meta.sol.n, b.meta.sol.n, THREE.RedFormat);
+      n.minFilter = n.magFilter = THREE.NearestFilter;
+      n.unpackAlignment = 1;
+      n.needsUpdate = true;
+      m.userData.textures.push(n);
       Object.assign(u, { tNat: { value: n }, tSols: { value: sols }, uMat: { value: uMat }, uTeinte: { value: uTeinte }, tSens: { value: beige } });
-      if (b.meta.sens) { u.tSens.value = textureSens(b); m.userData.textures.push(u.tSens.value); } else { u.tSens.value = J.nature.sansRang ||= (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return partage(t); })(); }
+      if (b.meta.sens) {
+        u.tSens.value = textureSens(b);
+        m.userData.textures.push(u.tSens.value);
+      } else {
+        u.tSens.value = J.nature.sansRang ||= (() => {
+          const t = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+          t.needsUpdate = true;
+          return partage(t);
+        })();
+      }
       if (riche) m.defines = { GRAIN: '' };
     }
     chargePhoto(b, b.leger ? (riche ? 512 : 256) : 1024, u, m, 0);
     m.customProgramCacheKey = () => (b.leger ? 'relief-leger' : 'relief-detail') + riche;
-    m.onBeforeCompile = s => { Object.assign(s.uniforms, u); SOMMET(s);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMUN + (b.leger ? '' : DETAIL))
-        .replace('#include <map_fragment>', b.leger ? 'diffuseColor.rgb = neige(corrige(texture2D(tPhoto, vLoc.xy / 2000.).rgb), vLoc.z, normalize(vNorm), 0.);' : COULEUR_DETAIL)
-        .replace('#include <normal_fragment_maps>', b.leger ? '' : NORMALE); };
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, u);
+      SOMMET(s);
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + COMMUN + (b.leger ? '' : DETAIL))
+        .replace(
+          '#include <map_fragment>',
+          b.leger ? 'diffuseColor.rgb = neige(corrige(texture2D(tPhoto, vLoc.xy / 2000.).rgb), vLoc.z, normalize(vNorm), 0.);' : COULEUR_DETAIL,
+        )
+        .replace('#include <normal_fragment_maps>', b.leger ? '' : NORMALE);
+    };
     return m;
   });
 }

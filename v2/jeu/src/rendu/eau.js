@@ -4,22 +4,55 @@ import * as THREE from 'three';
 const T_ONDES = 256;
 /** Ondes répétables : pente x, pente y, hauteur, écume (somme de vagues à fréquences entières). */
 function textureOndes() {
-  const n = T_ONDES, H = new Float32Array(n * n), d = new Uint8Array(n * n * 4); let g = 7; const al = () => (g = (g * 16807) % 2147483647) / 2147483647;
-  for (let k = 0; k < 46; k++) { const f = 2 + Math.floor(al() ** 1.6 * 22), a = al() * 6.283, kx = Math.round(Math.cos(a) * f), ky = Math.round(Math.sin(a) * f), am = 1 / Math.pow(Math.hypot(kx, ky) + 1, 1.05), ph = al() * 6.283;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] += am * (1 - Math.abs(Math.sin((kx * i + ky * j) / n * Math.PI + ph)) * 1.3); }
-  let mn = 1e9, mx = -1e9; for (const v of H) { if (v < mn) mn = v; if (v > mx) mx = v; }
-  const h = (i, j) => (H[((j + n) % n) * n + (i + n) % n] - mn) / (mx - mn), q = v => Math.max(0, Math.min(255, Math.round(127.5 + v * 1100)));
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = (j * n + i) * 4, e = al(); d[o] = q((h(i - 1, j) - h(i + 1, j)) / 2); d[o + 1] = q((h(i, j - 1) - h(i, j + 1)) / 2); d[o + 2] = h(i, j) * 255; d[o + 3] = 255 * Math.max(0, Math.min(1, h(i * 3, j * 3) * .75 + e * .35)); }
-  const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; t.userData.partage = true; return t;
+  const n = T_ONDES,
+    H = new Float32Array(n * n),
+    d = new Uint8Array(n * n * 4);
+  let g = 7;
+  const al = () => (g = (g * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 46; k++) {
+    const f = 2 + Math.floor(al() ** 1.6 * 22),
+      a = al() * 6.283,
+      kx = Math.round(Math.cos(a) * f),
+      ky = Math.round(Math.sin(a) * f),
+      am = 1 / Math.pow(Math.hypot(kx, ky) + 1, 1.05),
+      ph = al() * 6.283;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] += am * (1 - Math.abs(Math.sin(((kx * i + ky * j) / n) * Math.PI + ph)) * 1.3);
+  }
+  let mn = 1e9,
+    mx = -1e9;
+  for (const v of H) {
+    if (v < mn) mn = v;
+    if (v > mx) mx = v;
+  }
+  const h = (i, j) => (H[((j + n) % n) * n + ((i + n) % n)] - mn) / (mx - mn),
+    q = v => Math.max(0, Math.min(255, Math.round(127.5 + v * 1100)));
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const o = (j * n + i) * 4,
+        e = al();
+      d[o] = q((h(i - 1, j) - h(i + 1, j)) / 2);
+      d[o + 1] = q((h(i, j - 1) - h(i, j + 1)) / 2);
+      d[o + 2] = h(i, j) * 255;
+      d[o + 3] = 255 * Math.max(0, Math.min(1, h(i * 3, j * 3) * 0.75 + e * 0.35));
+    }
+  const t = new THREE.DataTexture(d, n, n);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  t.userData.partage = true;
+  return t;
 }
 
-const FRAG_ENTETE = /* glsl */`
+const FRAG_ENTETE = /* glsl */ `
 uniform sampler2D tOndes; uniform float uT; uniform vec3 uHoriz, uHaut; uniform vec2 uDec;
 varying vec3 vEau; varying vec3 vMonde;
 vec3 gNormEau; vec4 gEau;                                     // normale dans le monde ; reflet (couleur, part)
 vec4 ondes(vec2 p, float v) { vec4 a = texture2D(tOndes, p + vec2(.031, .017) * v), b = texture2D(tOndes, vec2(-p.y, p.x) * 1.7 - vec2(.023, .037) * v); return vec4(a.xy + vec2(b.y, -b.x) - vec2(.5, .5) + vec2(0., 1.) - vec2(.5), a.zw * .5 + b.zw * .5); }
 `;
-const FRAG_COULEUR = /* glsl */`
+const FRAG_COULEUR = /* glsl */ `
 {
   vec2 p = mod(vMonde.xz + uDec, 400.); float d = length(vViewPosition);
   #ifdef LARGE
@@ -64,23 +97,38 @@ const FRAG_COULEUR = /* glsl */`
 
 /** Matériau de l'eau. options.large : mer du lointain, sans données par sommet (toujours profonde, sans écume de bord). */
 export function creeMateriauEau(J, { large = false } = {}) {
-  const u = uniformes(J), m = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0xfff2d8, shininess: 220, transparent: true, depthWrite: large });
-  m.userData.partage = true; if (large) m.defines = { LARGE: '' };
+  const u = uniformes(J),
+    m = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0xfff2d8, shininess: 220, transparent: true, depthWrite: large });
+  m.userData.partage = true;
+  if (large) m.defines = { LARGE: '' };
   m.customProgramCacheKey = () => 'eau' + large;
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + (large ? '' : 'attribute vec3 color; ') + 'varying vec3 vEau; varying vec3 vMonde;')
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\n' + (large ? '' : 'attribute vec3 color; ') + 'varying vec3 vEau; varying vec3 vMonde;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n vEau = ${large ? 'vec3(1., 1., 0.)' : 'color'}; vMonde = (modelMatrix * vec4(position, 1.)).xyz;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_ENTETE)
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + FRAG_ENTETE)
       .replace('#include <map_fragment>', FRAG_COULEUR)
-      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(gNormEau, 0.)).xyz); float faceDirection = 1.; vec3 nonPerturbedNormal = normal;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gEau.rgb * gEau.a; diffuseColor.rgb *= 1. - gEau.a;'); };
+      .replace(
+        '#include <normal_fragment_begin>',
+        'vec3 normal = normalize((viewMatrix * vec4(gNormEau, 0.)).xyz); float faceDirection = 1.; vec3 nonPerturbedNormal = normal;',
+      )
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gEau.rgb * gEau.a; diffuseColor.rgb *= 1. - gEau.a;');
+  };
   return m;
 }
 
 let U = null;
 function uniformes(J) {
-  return U ||= { tOndes: { value: textureOndes() }, uT: { value: 0 }, uHoriz: { value: new THREE.Color(0xcfe0ec) }, uHaut: { value: new THREE.Color(0x3f7fc0) }, uDec: { value: new THREE.Vector2() } };
+  return (U ||= {
+    tOndes: { value: textureOndes() },
+    uT: { value: 0 },
+    uHoriz: { value: new THREE.Color(0xcfe0ec) },
+    uHaut: { value: new THREE.Color(0x3f7fc0) },
+    uDec: { value: new THREE.Vector2() },
+  });
 }
 
 export function init(J) {
@@ -90,9 +138,13 @@ export function init(J) {
 
 const bleu = new THREE.Color(0x3a78bd);
 export function maj(J, dt, t) {
-  if (!U) return; const F = J.monde.F;
-  U.uT.value = (U.uT.value + (J.dtReel ?? dt)) % 10000; U.uDec.value.set(F.x % 400, -(F.y % 400));
+  if (!U) return;
+  const F = J.monde.F;
+  U.uT.value = (U.uT.value + (J.dtReel ?? dt)) % 10000;
+  U.uDec.value.set(F.x % 400, -(F.y % 400));
   // le ciel vu dans l'eau : couleur du brouillard à l'horizon, bleu au zénith, assombris ensemble le soir et la nuit
   if (J.scene.fog) U.uHoriz.value.copy(J.scene.fog.color);
-  const h = U.uHoriz.value, l = Math.min(1, (h.r * .3 + h.g * .59 + h.b * .11) / .68); U.uHaut.value.copy(bleu).multiplyScalar(l).lerp(h, .12);
+  const h = U.uHoriz.value,
+    l = Math.min(1, (h.r * 0.3 + h.g * 0.59 + h.b * 0.11) / 0.68);
+  U.uHaut.value.copy(bleu).multiplyScalar(l).lerp(h, 0.12);
 }
