@@ -1,11 +1,12 @@
 // Caméras : poursuite douce, capot, intérieur, dessus ; cockpit et aile en vol. Regard libre au doigt ou à la souris, qui revient tout seul.
 // J.vueSuivante(), J.regleVue(nom), J.vue = { nom, zoom }. La poursuite regarde dans le virage, ne traverse ni les murs ni le relief, et ne tremble pas.
 import * as THREE from 'three';
+import { niveauEau } from './niveau_eau.js';
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v),
   tour = a => Math.atan2(Math.sin(a), Math.cos(a)),
   vers = (dt, k) => 1 - Math.exp(-k * dt);
 const VUES = { voiture: ['poursuite', 'capot', 'interieur', 'dessus'], avion: ['poursuite', 'cockpit', 'aile', 'dessus'] };
-const E = { cap: null, z: 0, dist: 1, leve: 0, penche: 0, tangage: 0, taux: 0, capVu: 0, fov: 0, base: 0, mur: 1, regard: 0 },
+const E = { cap: null, z: 0, dist: 1, leve: 0, penche: 0, tangage: 0, taux: 0, capVu: 0, fov: -4, base: 0, mur: 1, regard: 0, elan: 0, vVue: 0, t: 0 },
   libre = { a: 0, b: 0, tenu: false, t: 9 };
 const cible = new THREE.Vector3(),
   q = new THREE.Quaternion(),
@@ -111,10 +112,14 @@ function revient(J, dt) {
   if (Math.abs(libre.a) < 0.002) libre.a = 0;
 }
 
+const SAUT = 14; // mètres : au-delà, le véhicule a été déplacé (téléportation, prise d'altitude d'un coup), la caméra le rejoint tout de suite
 export function maj(J, dt) {
   const S = J.joueur,
     f = J.parc.fiche,
     z = S.z ?? 0;
+  // image très lente : on suit le temps réel, sinon la caméra reste loin derrière (avion hors du cadre)
+  if (J.dtReel > dt) dt = Math.min(0.25, J.dtReel);
+  if (Math.abs(z - E.z) > SAUT) E.cap = null;
   if (E.cap === null || !Number.isFinite(E.cap)) {
     E.cap = S.cap;
     E.z = z;
@@ -125,7 +130,12 @@ export function maj(J, dt) {
     E.mur = 1;
     E.leve = 0;
     E.regard = 0;
+    E.elan = 0;
+    E.vVue = S.v;
   }
+  E.t += dt;
+  E.elan += (borne((S.v - E.vVue) / Math.max(1e-3, dt), -8, 6) - E.elan) * vers(dt, 2.2);
+  E.vVue = S.v;
   E.taux += (borne(tour(S.cap - E.capVu) / Math.max(1e-3, dt), -2, 2) - E.taux) * vers(dt, 5);
   E.capVu = S.cap;
   revient(J, dt);
@@ -137,18 +147,30 @@ export function maj(J, dt) {
   ouverture(J, S, dt);
 }
 
-// L'image s'ouvre un peu avec la vitesse. La valeur de base (62, 78 en portrait) est fixée par scene.js au changement de taille.
+// L'image s'ouvre avec la vitesse : serrée à l'arrêt (la voiture garde de belles proportions), large à 130 km/h.
+// La valeur de base (62, 78 en portrait) est fixée par scene.js au changement de taille.
 function ouverture(J, S, dt) {
   const c = J.camera,
     base = c.aspect < 1 ? 78 : 62,
-    plus = S.mode === 'avion' ? borne((S.v - 40) * 0.05, 0, 7) : borne((Math.abs(S.v) - 8) * 0.24, 0, 11),
+    v = Math.abs(S.v),
+    serre = /poursuite|aile/.test(J.vue.nom) ? -6 : 0,
+    plus = S.mode === 'avion' ? serre * 0.5 + borne((v - 40) * 0.08, 0, 9) : serre + borne((v - 4) * 0.42, 0, 15),
     int = J.vue.nom === 'interieur' ? 6 : 0;
-  E.fov += (plus + int - E.fov) * vers(dt, 1.5);
-  const v = base + E.fov;
-  if (Math.abs(c.fov - v) > 0.03) {
-    c.fov = v;
+  E.fov += (plus + int - E.fov) * vers(dt, 1.3);
+  const angle = base + E.fov;
+  if (Math.abs(c.fov - angle) > 0.03) {
+    c.fov = angle;
     c.updateProjectionMatrix();
   }
+}
+
+// Au-delà de 110 km/h l'image vit un peu : moins d'un pixel, assez pour sentir la vitesse. Coupé si l'appareil demande moins d'animations.
+const calme = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function vibre(J, v) {
+  const k = calme ? 0 : borne((v - 30) / 26, 0, 1) * 0.0009;
+  if (!k) return;
+  J.camera.rotateX(k * (Math.sin(E.t * 47) + 0.6 * Math.sin(E.t * 71 + 1.3)));
+  J.camera.rotateY(k * 0.6 * Math.sin(E.t * 39 + 0.7));
 }
 
 function poursuite(J, S, f, dt) {
@@ -164,8 +186,9 @@ function poursuite(J, S, f, dt) {
   E.z += (S.z - E.z) * vers(dt, 7);
   E.z = borne(E.z, S.z - 1.2, S.z + 1.2);
   const tunnel = S.z < M.solEn(S.x, S.y) - 2.2,
-    D = D0 * J.vue.zoom * (1 + Math.min(0.34, v * 0.0085)) * (tunnel ? 0.8 : 1),
-    H = (tunnel ? Math.min(H0, 2.1) : H0 * (0.75 + 0.25 * J.vue.zoom)) * (1 + Math.min(0.12, v * 0.003));
+    // la voiture prend un peu d'avance quand elle accélère et se rapproche au freinage
+    D = D0 * J.vue.zoom * (1 + Math.min(0.12, v * 0.003) + borne(E.elan * 0.016, -0.1, 0.09)) * (tunnel ? 0.8 : 1),
+    H = (tunnel ? Math.min(H0, 2.1) : H0 * (0.75 + 0.25 * J.vue.zoom)) * (1 + Math.min(0.1, v * 0.002));
   const a = E.cap + libre.a,
     c = Math.cos(a),
     s = Math.sin(a),
@@ -181,7 +204,7 @@ function poursuite(J, S, f, dt) {
   let z = E.z + hh + (1 - E.mur) * dh * 0.32;
   // relief : la caméra reste au-dessus du sol et voit la voiture par-dessus les bosses
   if (!tunnel) {
-    let mini = M.hauteurEn(x, y, S.z) + 1.0;
+    let mini = Math.max(M.hauteurEn(x, y, S.z), niveauEau(M, x, y) ?? -1e9) + 1.0;
     for (let k = 1; k <= 4; k++) {
       const u = k / 5,
         h = M.solEn(S.x - c * d * u, S.y - s * d * u) + 0.35;
@@ -193,10 +216,18 @@ function poursuite(J, S, f, dt) {
     z += E.leve;
   } else E.leve = 0;
   M.versScene(x, y, z, J.camera.position);
-  const l = 5 + v * 0.22,
-    w = libre.a ? borne(1 - Math.abs(libre.a) * 1.5, 0, 1) : 1;
-  M.versScene(S.x + Math.cos(E.cap + E.regard * 0.6) * l * w, S.y + Math.sin(E.cap + E.regard * 0.6) * l * w, E.z + f.haut * 0.62 + l * 0.02, cible);
+  E.tangage += ((S.tangage || 0) - E.tangage) * vers(dt, 1.8);
+  // le regard porte loin sur la route : l'horizon passe au-dessus de la voiture, elle occupe le tiers bas de l'image
+  const l = 14 + v * 0.5,
+    w = libre.a ? borne(1 - Math.abs(libre.a) * 1.5, 0, 1) : 1,
+    zRoute = E.z + borne(l * Math.tan(E.tangage), -3, 3) * 0.5, // en côte, on lève un peu les yeux
+    zVise = zRoute + H0 * 0.62 * (0.35 + 0.65 * w);
+  M.versScene(S.x + Math.cos(E.cap + E.regard * 0.6) * l * w, S.y + Math.sin(E.cap + E.regard * 0.6) * l * w, zVise, cible);
   J.camera.lookAt(cible);
+  // l'horizon penche à peine dans les virages, du côté où l'on tourne
+  E.penche += (borne(E.taux * v * 0.0032, -0.04, 0.04) - E.penche) * vers(dt, 2.4);
+  J.camera.rotateZ(E.penche * w);
+  vibre(J, v);
 }
 // Distance libre derrière la voiture. Une case isolée (barrière, muret, poteau) ne compte pas : il faut au moins trois mètres pleins.
 function murDerriere(M, S, c, s, D) {
@@ -229,7 +260,7 @@ function poursuiteVol(J, S, f, dt, aile) {
     x = S.x - c * D * Math.cos(b),
     y = S.y - s * D * Math.cos(b);
   let z = E.z + H0 * (0.7 + 0.3 * J.vue.zoom) + D * Math.sin(b);
-  const mini = Math.max(M.solEn(x, y), sol ? M.hauteurEn(x, y) : -1e9) + 1.2;
+  const mini = Math.max(M.solEn(x, y), sol ? M.hauteurEn(x, y) : -1e9, niveauEau(M, x, y) ?? -1e9) + 1.2;
   if (z < mini) z = mini;
   M.versScene(x, y, z, J.camera.position);
   // le regard porte devant et un peu vers le bas : on voit le paysage, pas le ciel

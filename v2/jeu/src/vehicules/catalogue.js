@@ -20,7 +20,7 @@ const route = {
   ay: 6.4,
   roulis: 0.0105,
   tangage: 0.006,
-  camera: [5.7, 1.95],
+  camera: [8.4, 2.0],
   oeil: [0.1, 1.17, 0.36],
 };
 const deux = { roulis: 0, tangage: 0.004, penche: true };
@@ -44,7 +44,7 @@ export const CATALOGUE = [
     larg: 1.8,
     haut: 1.43,
     rayon: 0.33,
-    camera: [6.3, 2.0],
+    camera: [9.2, 2.1],
   },
   {
     id: 'police',
@@ -64,7 +64,7 @@ export const CATALOGUE = [
     larg: 1.8,
     haut: 1.5,
     rayon: 0.33,
-    camera: [6.3, 2.05],
+    camera: [9.0, 2.15],
   },
   {
     id: 'camionnette',
@@ -88,7 +88,7 @@ export const CATALOGUE = [
     rayon: 0.35,
     ay: 5.0,
     roulis: 0.016,
-    camera: [7.8, 3.0],
+    camera: [10.8, 2.9],
     oeil: [1.05, 1.95, 0.46],
   },
   {
@@ -116,7 +116,7 @@ export const CATALOGUE = [
     braquage: 0.66,
     ay: 4.0,
     roulis: 0.017,
-    camera: [10.8, 3.9],
+    camera: [14.6, 3.9],
     oeil: [2.75, 2.45, 0.55],
   },
   {
@@ -143,7 +143,7 @@ export const CATALOGUE = [
     braquage: 0.76,
     ay: 3.6,
     roulis: 0.016,
-    camera: [14.5, 4.2],
+    camera: [19.5, 4.4],
     oeil: [5.05, 2.2, 0.62],
   },
   {
@@ -172,7 +172,7 @@ export const CATALOGUE = [
     braquage: 0.8,
     ay: 4.2,
     roulis: 0.008,
-    camera: [7.2, 3.2],
+    camera: [9.6, 3.2],
     oeil: [-0.35, 2.15, 0],
   },
   {
@@ -197,7 +197,7 @@ export const CATALOGUE = [
     rayon: 0.31,
     braquage: 0.6,
     ay: 6.8,
-    camera: [4.4, 1.85],
+    camera: [6.2, 1.9],
     oeil: [0.05, 1.58, 0],
   },
   {
@@ -225,7 +225,7 @@ export const CATALOGUE = [
     rayon: 0.34,
     braquage: 0.7,
     ay: 5.0,
-    camera: [4.0, 1.8],
+    camera: [5.6, 1.8],
     oeil: [0.1, 1.55, 0],
   },
 
@@ -235,7 +235,7 @@ export const CATALOGUE = [
     mode: 'avion',
     icone: 'vehicules/avion.webp',
     vol: { type: 'avion', vmin: 25, croisiere: 58, vmax: 167, inclinaison: 0.96, helices: 1, envergure: 8.8, sol: 1.32 },
-    camera: [13, 3.6],
+    camera: [15.5, 3.8],
   },
   {
     id: 'canadair',
@@ -243,7 +243,7 @@ export const CATALOGUE = [
     mode: 'avion',
     icone: 'vehicules/canadair.webp',
     vol: { type: 'avion', vmin: 28, croisiere: 64, vmax: 125, inclinaison: 0.8, helices: 2, envergure: 28.6, ecope: true, sol: 2.25 },
-    camera: [30, 8],
+    camera: [38, 8.6],
   },
   {
     id: 'helico',
@@ -251,7 +251,7 @@ export const CATALOGUE = [
     mode: 'avion',
     icone: 'vehicules/helico.webp',
     vol: { type: 'helico', vmin: 0, croisiere: 45, vmax: 75, inclinaison: 0.6, helices: 1, envergure: 11, sol: 0.0 },
-    camera: [15, 4],
+    camera: [17.5, 4.3],
   },
 ].map(f => (f.mode === 'voiture' ? { ...route, ...f } : f));
 

@@ -314,6 +314,7 @@ export function outilEssai(J, modules) {
       main: a('main'),
       klaxon: a('klaxon'),
     };
+    J.dtReel = dt;
     for (let k = 0; k < n * 30; k++) {
       Object.assign(J.entrees, touches);
       const t = performance.now() + (J.decalageEssai = (J.decalageEssai || 0) + 33);
