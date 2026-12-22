@@ -122,7 +122,7 @@ export function init(J) {
   function butte(o) {
     const S = J.joueur;
     if (S.mode !== 'voiture' || o.v > 12 || Math.abs(o.x - S.x) + Math.abs(o.y - S.y) > 24) return false;
-    const d = 0.4 + o.v * 0.45;
+    const d = 0.45 + o.v * 0.6;
     Object.assign(bas, { x: o.x + Math.cos(o.cap) * d, y: o.y + Math.sin(o.cap) * d, cap: o.cap, long: o.long, larg: o.larg });
     if (Math.hypot(bas.x - S.x, bas.y - S.y) > Math.hypot(o.x - S.x, o.y - S.y)) return false; // il s'éloigne déjà
     return Math.abs((o.z ?? S.z) - S.z) < 3 && mord({ x: S.x, y: S.y, cap: S.cap, long: 4.2, larg: 1.75 }, bas);

@@ -1769,7 +1769,7 @@ body:not(.en-jeu) #commandes {
   }
   #fil {
     top: calc(var(--hh) + var(--btn) + 40px);
-    width: min(420px, 100% - 24px);
+    width: min(404px, 100% - 24px);
     gap: 5px;
   }
   .eb10 {

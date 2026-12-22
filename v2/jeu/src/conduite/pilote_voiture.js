@@ -190,7 +190,7 @@ export function creePiloteVoiture(J) {
   // Dernier garde-fou, à petite allure : si la voiture allait toucher quelqu'un au prochain mètre, elle s'arrête et l'autre s'écarte.
   function retientContact(F, dt) {
     if (P.v > 12 || !J.trafic?.touche) return Infinity;
-    const d = 0.5 + P.v * 0.45,
+    const d = 0.55 + P.v * 0.6,
       p = lit(F, P.s + d, devant),
       o = J.trafic.touche(p.x - Math.sin(p.cap) * P.dep, p.y + Math.cos(p.cap) * P.dep, p.cap);
     if (!o) {
