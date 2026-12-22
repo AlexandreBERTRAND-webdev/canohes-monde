@@ -27,9 +27,11 @@ float brumeAir(float a, float b, float h) {
   float x = exp(-a / h), d = (b - a) / h;
   return x * (abs(d) < .01 ? 1. - .5 * d : (1. - exp(-d)) / d);
 }
+// Les premiers kilomètres sont plus clairs que la physique (le ciel du jeu est rendu plus lumineux qu'en vrai, un voile exact bleuirait tout) ;
+// au loin on rejoint la vraie densité, pour que les montagnes bleuissent et que la mer se fonde dans le ciel.
 vec3 brumeVoile(vec3 m, float alt, out vec3 T) {
   float d = length(m), a = max(alt, 0.), b = max(alt + m.y, 0.);
-  T = exp(-d * (uBrume[0].rgb * brumeAir(a, b, uBrume[1].y) + uBrume[1].x * brumeAir(a, b, uBrume[1].z)));
+  T = exp(-d * mix(.30, 1., smoothstep(4000., 75000., d)) * (uBrume[0].rgb * brumeAir(a, b, uBrume[1].y) + uBrume[1].x * brumeAir(a, b, uBrume[1].z)));
   return brumeHorizon(m / d) * (1. - T);
 }
 `;

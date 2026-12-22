@@ -27,9 +27,15 @@ void main() {
 const FS = /* glsl */ `
 uniform sampler2D tNuages; uniform vec3 uLum, uCoul, uHaut, uBas; varying vec2 vUv2; varying vec4 vForme; varying vec3 vVers, vR, vH, vM;
 ${GLSL_BRUME}
-vec3 bande(float b) { vec2 q = vec2(vForme.z > .5 ? 1. - vUv2.x : vUv2.x, vUv2.y); return texture2D(tNuages, vec2((vForme.x + q.x) / 3., 1. - (b + (vForme.y + 1. - q.y) * .5) / 3.)).rgb; }
+// une des trois bandes de la planche (voir outils/nuages.py), à la case de ce nuage ; on reste à l'écart des cases voisines
+vec3 bande(float b) {
+  vec2 q = clamp(vec2(vForme.z > .5 ? 1. - vUv2.x : vUv2.x, vUv2.y), .012, .988);
+  return texture2D(tNuages, vec2((vForme.x + q.x) / 3., 1. - (b + (vForme.y + 1. - q.y) * .5) / 3.), -.5).rgb;
+}
 void main() {
-  float a = bande(2.).r * vForme.w; if (a < .004) discard;
+  vec2 bord = smoothstep(vec2(.012), vec2(.06, .05), min(vUv2, 1. - vUv2));
+  float a = bande(2.).r * vForme.w * bord.x * bord.y;
+  if (a < .004) discard;
   vec3 A = bande(0.), B = bande(1.), l = vec3(dot(uLum, vR), dot(uLum, vH), dot(uLum, vVers)), k = l * l;
   float dir = k.x * (l.x > 0. ? A.r : A.g) + k.y * (l.y > 0. ? A.b : B.r) + k.z * (l.z > 0. ? B.b : B.g);
   float face = max(-l.z, 0.); dir *= 1. + 1.6 * pow(face, 10.) * (1. - a);
@@ -70,7 +76,7 @@ export async function init(J) {
 
 export function lumiere(J, q) {
   if (!N.U) return;
-  N.U.uLum.value.copy(q.direction); N.U.uCoul.value.copy(q.soleil); N.U.uHaut.value.copy(q.haut); N.U.uBas.value.copy(q.bas);
+  N.U.uLum.value.copy(q.direction); N.U.uCoul.value.copy(q.soleil); N.U.uHaut.value.copy(q.haut); N.U.uBas.value.setScalar((q.bas.r + q.bas.g + q.bas.b) / 3).lerp(q.bas, 0.4);     // la terre chaude les rosirait
 }
 
 const tourne = (v, c) => ((v - c + COTE / 2) % COTE + COTE) % COTE - COTE / 2;       // le champ de nuages suit le joueur en se répétant

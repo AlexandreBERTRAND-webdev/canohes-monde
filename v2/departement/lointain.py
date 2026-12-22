@@ -298,6 +298,39 @@ def lit_noeuds(a, zone, gx, gy):
     return ndi.map_coordinates(a, [(gy - zone["y0"]) / zone["pas"], (gx - zone["x0"]) / zone["pas"]], order=1, mode="nearest")
 
 
+# ---- grain du sol ----
+# trois carrés de 5 km de BD ORTHO, sans ville : plaine agricole, forêt et maquis, haute montagne
+MODELES = [(676500, 6163500), (661000, 6163000), (648500, 6158500)]
+COTE_DETAIL = 768                                              # pixels, pour 3 900 m : le motif se répète
+
+
+def raccorde(a, n):
+    """Rend une image répétable : la bande qui dépasse de n pixels est fondue sur le bord opposé."""
+    m = a.shape[0] - n
+    t = np.linspace(0, 1, m)[:, None]
+    t = t * t * (3 - 2 * t)
+    b = a[:n].copy()
+    b[:m] = a[:m] * t + a[n:n + m] * (1 - t)
+    c = b[:, :n].copy()
+    c[:, :m] = b[:, :m] * t.T + b[:, n:n + m] * (1 - t.T)
+    return c
+
+
+def grain(dos):
+    """Ce que la photo à 48 m par pixel ne montre pas : parcelles, chemins, arbres, éboulis. Écart de clarté par rapport au flou, 128 = aucun."""
+    n, res = COTE_DETAIL, 3900 / COTE_DETAIL
+    plus = n // 4
+    can = []
+    for k, (x, y) in enumerate(MODELES):
+        bb = (x, y, x + (n + plus) * res, y + (n + plus) * res)
+        im = garde(dos, f"grain_{k}_{x}_{y}", lambda: image_ign(bb, res)).astype(np.float32)[:n + plus, :n + plus]
+        l = np.maximum(im @ np.array([0.3, 0.59, 0.11], np.float32), 12) / 255
+        l = raccorde((l ** 2.2) / ndi.gaussian_filter(l ** 2.2, 48 / res, mode="reflect") - 1, n)
+        l = np.clip(l - l.mean(), -1.2, 1.2)
+        can.append(l / max(l.std(), 1e-3) * 0.30)              # même contraste pour les trois sols
+    return np.stack(can, -1) * 0.5 * 255 + 128
+
+
 # ---- écriture ----
 def code_relief(z, dz):
     """Altitude en pas de dz m, prédite par les trois voisins déjà lus (gauche + bas - diagonale), reste en zigzag, octets faibles puis forts :
@@ -338,7 +371,8 @@ def main():
     im, ref = image_pres(dos, rp)
     ecrit_image(im, os.path.join(sortie, PRES["image"]), 85)
     ecrit_image(image_loin(dos, rl, ref), os.path.join(sortie, LOIN["image"]), 80)
-    ent = dict(v=2, sources="IGN RGE ALTI et BD ORTHO, Copernicus DEM GLO-30, Sentinel-2 cloudless 2016 par EOX (CC BY 4.0)",
+    ecrit_image(grain(dos), os.path.join(sortie, "lointain_detail.webp"), 62)
+    ent = dict(v=2, detail="lointain_detail.webp", sources="IGN RGE ALTI et BD ORTHO, Copernicus DEM GLO-30, Sentinel-2 cloudless 2016 par EOX (CC BY 4.0)",
                pres=niveau(PRES, zp, rp, 0.5, 10), loin=niveau(LOIN, zl, rl, 1.0, 50))
     f = os.path.join(sortie, "lointain.bin")
     export.conteneur(ent, f)

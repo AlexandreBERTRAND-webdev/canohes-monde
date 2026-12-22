@@ -1,5 +1,9 @@
 """Version légère du bloc (l.bin), affichée au-delà du détail : volumes des bâtiments, plans d'eau. Le relief à 20 m est écrit par export.py,
-les arbres clairsemés par le domaine Nature (ctx.leger["arbres"]). Budget : 150 Ko en moyenne par bloc."""
+les arbres clairsemés par le domaine Nature (ctx.leger["arbres"]). Budget : 150 Ko en moyenne par bloc.
+
+Bâtiments : presque tous tiennent dans une boîte (position, angle, longueur, largeur, hauteur, deux couleurs, 17 octets) que le jeu
+transforme en murs et toit (src/rendu/loinbati.js). Seuls les grands bâtiments de forme compliquée gardent leurs triangles (couche « bati »).
+Les boîtes sont rangées de la plus grande à la plus petite : de loin, le jeu ne dessine que le début de la liste."""
 import numpy as np
 import shapely
 from shapely.geometry import Polygon, box
@@ -8,20 +12,24 @@ import export
 from contexte import quads, triangule
 
 SURFACE_MIN = 45.0                                              # m2 : plus petit, un bâtiment ne se voit pas à 1 km
+GRAND = 350.0                                                   # m2 : au-delà, une forme compliquée garde son vrai contour
 MUR = np.array([0.86, 0.80, 0.70])
-ORIENTATION = 0.86                                              # part du rectangle englobant au-dessus de laquelle un toit à deux pans tombe juste
+ORIENTATION = 0.86                                              # part du rectangle englobant au-dessus de laquelle une boîte tombe juste
+PENTE_MAX = 20.0                                                # m : plus large, le toit est plat
 
 
 def construire(ctx):
     couches = {}
-    tri, col = batiments(ctx)
+    boites, (tri, col) = batiments(ctx)
     if len(tri):
         couches["bati"] = export.maillage(export.trois(tri.reshape(-1, 3)), col.reshape(-1, 3))
     tri, col = eau(ctx)
     if len(tri):
         couches["eau"] = export.maillage(export.trois(tri.reshape(-1, 3)), np.asarray(col).reshape(-1, 3))
     ctx.leger["tuiles"] = {"0_0": couches} if couches else {}
-    ctx.journal("léger :", {k: v["pos"].size // 9 for k, v in couches.items()}, "triangles")
+    if boites is not None:
+        ctx.leger["boites"] = boites
+    ctx.journal("léger :", boites["n"] if boites else 0, "boîtes,", {k: v["pos"].size // 9 for k, v in couches.items()}, "triangles")
 
 
 # ---- bâtiments ----
@@ -46,30 +54,70 @@ def volumes(ctx):
 
 
 def batiments(ctx):
-    V = [v for v in volumes(ctx) if v[0].area >= SURFACE_MIN]
+    """Les boîtes, et les triangles des grands bâtiments compliqués."""
+    V = sorted((v for v in volumes(ctx) if v[0].area >= SURFACE_MIN), key=lambda v: -v[0].area)
+    vide = (np.zeros((0, 3, 3)), np.zeros((0, 3, 3)))
     if not V:
-        return np.zeros((0, 3, 3)), np.zeros((0, 3, 3))
+        return None, vide
     arbre = shapely.STRtree([v[0] for v in V])
-    T, C = [], []
+    B, T, C = [], [], []
     for k, (q, zb, zh, toit, mur) in enumerate(V):
-        t, estmur = volume(q, zb, zh)
-        t2, garde = t, np.ones(len(t), bool)
-        garde[estmur] = visibles(t[estmur], q, V, arbre, k)
-        t2 = t[garde]
-        T.append(t2)
-        c = np.where(estmur[garde][:, None], np.asarray(mur, float), np.asarray(toit, float))
-        C.append(np.repeat(c[:, None, :], 3, 1))
-    return np.concatenate(T), np.concatenate(C)
+        P, a, b, juste = rectangle(q)
+        if P is None:
+            continue
+        if juste or q.area < GRAND:
+            m = murs(P, zb, np.full(4, zh))
+            vus = visibles(m, V, arbre, k).reshape(2, 4).any(0)      # quads() range les premiers triangles, puis les seconds
+            pans = min(a, b) < PENTE_MAX
+            B.append((P.mean(0), P[1] - P[0], a, b, zb, zh, int(vus @ [1, 2, 4, 8]) | (16 if pans else 0), toit, mur))
+        else:
+            t, estmur = extrusion(q, zb, zh)
+            garde = np.ones(len(t), bool)
+            garde[estmur] = visibles(t[estmur], V, arbre, k)
+            T.append(t[garde])
+            c = np.where(estmur[garde][:, None], np.asarray(mur, float), np.asarray(toit, float))
+            C.append(np.repeat(c[:, None, :], 3, 1))
+    return code_boites(B), (np.concatenate(T), np.concatenate(C)) if T else vide
 
 
-def volume(q, zb, zh):
-    """Murs et toit : deux pans si l'emprise est presque un rectangle de moins de 20 m de large, sinon toit plat. zh est la hauteur moyenne du toit."""
+def rectangle(q):
+    """Rectangle orienté de même surface que l'emprise, premier côté le plus long. `juste` : l'emprise est déjà presque ce rectangle."""
     r = q.minimum_rotated_rectangle
-    if r.geom_type == "Polygon" and q.area > ORIENTATION * r.area:
-        P = np.asarray(shapely.geometry.polygon.orient(r).exterior.coords)[:-1, :2]
-        a, b = np.linalg.norm(P[1] - P[0]), np.linalg.norm(P[2] - P[1])
-        if min(a, b) < 20:
-            return deux_pans(P if a >= b else np.roll(P, -1, 0), min(a, b), zb, zh)
+    if r.geom_type != "Polygon":
+        return None, 0, 0, False
+    P = np.asarray(shapely.geometry.polygon.orient(r).exterior.coords)[:-1, :2]
+    a, b = np.linalg.norm(P[1] - P[0]), np.linalg.norm(P[2] - P[1])
+    if a < b:
+        P, a, b = np.roll(P, -1, 0), b, a
+    plein = q.area / max(r.area, 1e-6)
+    if plein < ORIENTATION:
+        k = plein ** 0.5
+        c = np.asarray(q.centroid.coords[0])
+        P, a, b = c + (P - P.mean(0)) * k, a * k, b * k
+    return P, a, b, plein >= ORIENTATION
+
+
+def code_boites(B):
+    """Un tableau par grandeur : la compression y gagne. Centre au quart de mètre, angle sur 256 pas d'un demi-tour, dimensions en demi-mètres."""
+    if not B:
+        return None
+    c = np.array([b[0] for b in B])
+    d = np.array([b[1] for b in B])
+    zb, zh = np.array([b[4] for b in B]), np.array([b[5] for b in B])
+    pas = np.round(np.arctan2(d[:, 1], d[:, 0]) / np.pi * 256).astype(int) % 512
+    angle, demi = pas % 256, pas >= 256                          # l'angle est gardé modulo un demi-tour : murs 0-2 et 1-3 échangés
+    masque = np.array([b[6] for b in B])
+    masque = np.where(demi, (masque & 16) | ((masque & 3) << 2) | ((masque & 12) >> 2), masque)
+    u8 = lambda v: np.clip(np.round(v), 0, 255).astype("u1")
+    coul = lambda i: u8(np.array([np.asarray(b[i], float) for b in B]) * 255).ravel()
+    u16 = lambda v, bas=0: np.clip(np.round(v), bas, 65535).astype("<u2")
+    dim = lambda i: u16(np.array([b[i] for b in B]) * 2, 1)
+    return dict(n=len(B), x=u16(c[:, 0] * 4), y=u16(c[:, 1] * 4), a=angle.astype("u1"), l=dim(2), w=dim(3),
+                z=u16(zb * 5), h=u8((zh - zb) * 4), m=masque.astype("u1"), toit=coul(7), mur=coul(8))
+
+
+def extrusion(q, zb, zh):
+    """Murs et toit plat sur le vrai contour."""
     P = np.asarray(shapely.geometry.polygon.orient(q).exterior.coords)[:-1, :2]
     m = murs(P, zb, np.full(len(P), zh))
     t = triangule(q)
@@ -84,23 +132,10 @@ def murs(P, zb, zh):
     return quads(A, B, np.roll(H, -1, 0), H)
 
 
-def deux_pans(P, large, zb, zh):
-    """P : rectangle, premier côté le plus long. Faîtage dans la longueur, pente de 30 %."""
-    d = large * 0.075
-    z = np.full(4, zh - d)
-    m = murs(P, zb, z)
-    H = np.column_stack([P, z])
-    f0, f1 = np.r_[(P[3] + P[0]) / 2, zh + d], np.r_[(P[1] + P[2]) / 2, zh + d]
-    t = np.array([[H[0], H[1], f1], [H[0], f1, f0], [H[2], H[3], f0], [H[2], f0, f1]])
-    pignons = np.array([[H[1], H[2], f1], [H[3], H[0], f0]])
-    return np.concatenate([m, pignons, t]), np.r_[np.ones(len(m) + 2, bool), np.zeros(4, bool)]
-
-
-def visibles(tri, q, V, arbre, k):
+def visibles(tri, V, arbre, k):
     """Écarte les murs mitoyens : milieu du mur, poussé de 40 cm vers le dehors, à l'intérieur d'un voisin au moins aussi haut."""
     if not len(tri):
         return np.zeros(0, bool)
-    a, b = tri[:, 0, :2], tri[:, 1, :2]
     m = tri[:, :, :2].mean(1)
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])[:, :2]
     n /= np.linalg.norm(n, axis=1)[:, None] + 1e-9

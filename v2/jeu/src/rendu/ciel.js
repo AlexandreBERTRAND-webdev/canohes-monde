@@ -171,7 +171,7 @@ function pose(J, heure, reflets) {
 
   // ambiance : éclairement du ciel, un peu désaturé, et rebond chaud du sol
   const amb = r.ambiance.map((v, k) => v * gain * BLANC[k] + [0.030, 0.048, 0.092][k] * nuit * 1.5), l = amb[0] * 0.3 + amb[1] * 0.59 + amb[2] * 0.11;
-  const haut = new THREE.Color(...amb.map(v => mele(v, l, 0.5))), reb = [0.30, 0.255, 0.195].map((a, k) => a * (sol[k] * Math.max(0.05, Math.sin(Math.max(0.05, s.el))) + amb[k] + lune[k] * 0.4));
+  const haut = new THREE.Color(...amb.map(v => mele(v, l, 0.68))), reb = [0.30, 0.255, 0.195].map((a, k) => a * (sol[k] * Math.max(0.05, Math.sin(Math.max(0.05, s.el))) + amb[k] + lune[k] * 0.4));
   const bas = new THREE.Color(...reb);
   for (const [soleilL, hemi] of [[J.soleil, E.hemi], [E.loin, E.hemiLoin]]) {
     soleilL.color.copy(coul); soleilL.intensity = 1;
@@ -183,7 +183,7 @@ function pose(J, heure, reflets) {
   U.uSol.value.copy(bas).multiplyScalar(0.32);
 
   regleBrume(J, im, mie, s, nuit);
-  J.renderer.toneMappingExposure = mele(1, 1.45, lisse(16, 2, deg)) * mele(1, 1.5, nuit);
+  J.renderer.toneMappingExposure = mele(1, 2.0, lisse(20, 3, deg)) * mele(1, 1.12, nuit);
   J.lumiere = { heure, hauteur: deg, nuit, soleil: coul.clone(), haut: haut.clone(), bas: bas.clone(), direction: J.dirSoleil };
   nuages.lumiere(J, J.lumiere);
   if (reflets) refletsCiel(J);
