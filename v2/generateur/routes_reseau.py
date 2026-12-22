@@ -560,7 +560,16 @@ class Reseau:
         lignes, vals, cols, b = [], [], [], []
         n = 0
         self.contacts = []                                      # (voie, k, voie prioritaire, segment, u, lat)
-        fait = {}
+        fait, lisiere = {}, []
+        def colle(v, a, f, seg, u, lat):
+            """Même hauteur que le plan de la route prioritaire."""
+            nonlocal n
+            g0, g1 = f.idx[seg], f.idx[seg + 1]
+            self.contacts.append((v, loc[a], f, seg, u, lat))
+            if glob[a] in (g0, g1):
+                return
+            lignes.extend([n] * 3); cols.extend([glob[a], g0, g1]); vals.extend([20.0, -20.0 * (1 - u), -20.0 * u]); b.append(20.0 * lat * self._relevement(f, seg, u))
+            n += 1
         for a, c in zip(i, j):
             v, f = self.voies[qui[a]], self.voies[qui[c]]
             p, k = npt[a], loc[c]
@@ -568,18 +577,21 @@ class Reseau:
             if m is None:
                 continue
             seg, u, lat, dist, cap = m
-            if dist - hw[a] * abs(float(T[a] @ cap)) - (f.hw[seg] * (1 - u) + f.hw[seg + 1] * u) > 0.05:
+            jeu = dist - hw[a] * abs(float(T[a] @ cap)) - (f.hw[seg] * (1 - u) + f.hw[seg + 1] * u)
+            if jeu > 0.05:
+                if jeu < H:
+                    lisiere.append((a, f, seg, u, lat))
                 continue
             if a in fait and fait[a] < f.rang:
                 continue
             fait[a] = f.rang
             v.cede[loc[a]] = True; v.chez[loc[a]] = f.rang
-            g0, g1 = f.idx[seg], f.idx[seg + 1]
-            self.contacts.append((v, loc[a], f, seg, u, lat))
-            if glob[a] in (g0, g1):
-                continue
-            lignes += [n] * 3; cols += [glob[a], g0, g1]; vals += [20.0, -20.0 * (1 - u), -20.0 * u]; b.append(20.0 * lat * self._relevement(f, seg, u))
-            n += 1
+            colle(v, a, f, seg, u, lat)
+        for a, f, seg, u, lat in lisiere:                       # première section libre : elle part encore à plat, sinon une marche apparaît au bord du carrefour
+            v = self.voies[qui[a]]
+            if a not in fait and any(fait.get(e) == f.rang for e in (a - 1, a + 1) if 0 <= e < len(qui) and qui[e] == qui[a]):
+                fait[a] = -1
+                colle(v, a, f, seg, u, lat)
         self.Cb = np.array(b)
         return sp.csr_matrix((vals, (lignes, cols)), shape=(n, self.M)) if n else None
 

@@ -364,18 +364,25 @@ def _tete(ctx, v, bout, trous):
             if 0 <= i_ < ctx.N - 1 and 0 <= j_ < ctx.N - 1 and ctx.Z[j_:j_ + 2, i_:i_ + 2].max() > z - 0.02:
                 mailles.add((i_, j_))
     trous |= mailles
-    # le sol percé est redessiné derrière la façade, au-dessus de la voûte
+    # le sol percé est redessiné : derrière la façade il passe par-dessus la voûte, devant il s'ouvre en tranchée jusqu'à la route
     pas = ctx.PAS; R = []
     for i_, j_ in mailles:
         R += [shapely.box(i_ * pas + a * pas / 2, j_ * pas + b * pas / 2, i_ * pas + (a + 1) * pas / 2, j_ * pas + (b + 1) * pas / 2) for a in (0, 1) for b in (0, 1)]
-    q = [p + n * 40 + t * 0.4, p - n * 40 + t * 0.4, p - n * 40 + t * 40, p + n * 40 + t * 40]
-    R = [g for g in shapely.intersection(np.array(R), Polygon(q)) if g.geom_type == "Polygon" and g.area > 0.01]
-    if R:
-        T = np.concatenate([delaunay(g) for g in R]); zr = z + 5.75
-        fz = lambda m: np.where(np.abs((m - p) @ n) < hw + 0.4, np.maximum(triangle(ctx, m), zr), triangle(ctx, m))
-        c = _terre(np.array([ctx.teinte(min(max(x, 0), ctx.COTE - 1), min(max(y, 0), ctx.COTE - 1), 3) for x, y in T.mean(1)]))
-        d = np.zeros((len(T), 3, 2)); d[:, :, 0] = 5.0
-        pose(ctx, "trottoir", leve(T, fz), d, np.repeat(c[:, None], 3, 1), REV["accotement"])
+    e = hw + 0.1; c0, zr = z - 0.14, z + 5.75
+    coin = lambda u, d: p + n * u + t * d
+    ecart = lambda m: np.maximum(np.abs((m - p) @ n) - e, 0)
+    dessus = lambda m: np.maximum(triangle(ctx, m), zr - 2.0 * ecart(m))
+    devant = lambda m: np.minimum(triangle(ctx, m), c0 + 1.2 * ecart(m))
+    for d0, d1, fz in ((0.0, 40.0, dessus), (-40.0, 0.0, devant)):
+        for u0, u1 in ((-40.0, -e), (-e, e), (e, 40.0)):
+            G = shapely.intersection(np.array(R), Polygon([coin(u0, d0), coin(u1, d0), coin(u1, d1), coin(u0, d1)])) if R else []
+            G = [g for g in G if g.geom_type == "Polygon" and g.area > 0.01]
+            if not G:
+                continue
+            T = np.concatenate([delaunay(g) for g in G])
+            c = _terre(np.array([ctx.teinte(min(max(x, 0), ctx.COTE - 1), min(max(y, 0), ctx.COTE - 1), 3) for x, y in T.mean(1)]))
+            d = np.zeros((len(T), 3, 2)); d[:, :, 0] = 5.0
+            pose(ctx, "trottoir", leve(T, fz), d, np.repeat(c[:, None], 3, 1), REV["accotement"])
 
 
 # ---------------------------------------------------------------- péages

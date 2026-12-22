@@ -351,7 +351,7 @@ class Surfaces:
         chemins = shapely.union_all([ruban(v.P, v.N, v.hw + 0.3) for v in self.voies if v.niv == 0 and v.n == 5] or [Polygon()])
         rentre = self.contour0.buffer(-0.05, join_style="mitre")        # 5 cm sous le bord de l'enrobé : aucun jour possible
         libre = U.difference(prises).buffer(0.25, join_style="mitre").buffer(-0.25, join_style="mitre")      # pas de fente entre deux parcelles
-        libre = libre.difference(shapely.union_all([rentre, ilots, chemins, self.plateforme])).intersection(self.zone)
+        libre = libre.difference(shapely.union_all([rentre, ilots, chemins, self.plateforme, self._bouches()])).intersection(self.zone)
         T = libre.intersection(self.contour0.buffer(2.7, quad_segs=3))
         T = T.buffer(-0.42, quad_segs=2).buffer(0.42, quad_segs=2).intersection(T)
         self.trottoirs = self._propre(self._allege(T, 0.22), 2.5)
@@ -392,10 +392,14 @@ class Surfaces:
     def _propre(g, aire):
         return shapely.union_all([q for q in getattr(g, "geoms", [g]) if q.geom_type == "Polygon" and q.area > aire]) if not g.is_empty else Polygon()
 
+    def _bouches(self):
+        """Entrées des passages souterrains : ni trottoir ni accotement en travers de la route."""
+        return shapely.union_all([ruban(v.P[k], v.N[k], v.hw[k] + 0.6) for v in self.voies if v.niv < 0 for k in (slice(0, 3), slice(-3, None)) if len(v.P) > 1] or [Polygon()])
+
     def _accotements(self):
         """Bande de 1,3 m le long des routes hors agglomération : raccorde l'enrobé au terrain. En ville, une simple jupe suffit (voir routes_maille)."""
         self.urbain = shapely.union_all([ruban(v.P[a:b + 1], v.N[a:b + 1], v.hw[a:b + 1] + 2.5) for v in self.voies if v.niv == 0 and v.urb for a, b in self._habite(v)] or [Polygon()])
         ponts = shapely.union_all([self.E[n] for n in self.E if n > 0] or [Polygon()])
-        autres = [self.contour0.buffer(-0.06, join_style="mitre"), self.trottoirs, self.bords, ponts, self.urbain, self.plateforme] + [i["poly"] for i in self.ilots]
+        autres = [self.contour0.buffer(-0.06, join_style="mitre"), self.trottoirs, self.bords, ponts, self.urbain, self.plateforme, self._bouches()] + [i["poly"] for i in self.ilots]
         A = self.contour0.buffer(1.3, quad_segs=2).difference(shapely.union_all(autres)).intersection(self.zone)
         self.accotements = self._propre(self._allege(A, 0.12, self.trottoirs), 0.05)

@@ -400,10 +400,11 @@ def talus(ctx, L, z, mini=0.35, plus_loin=7.0):
     ok = (bout > 0) & (np.abs(dz) > mini)
     seg = inv.reshape(-1, 2); fait = ok[seg].any(1) & (bout[seg] > 0).all(1)
     pied = u + nu * bout[:, None]
+    marge = np.where(bute[seg].max(1) > 0.5, 0.8, 0.12)          # un perré peut mordre un peu sur le trottoir d'en bas
     for f in (0.25, 0.5, 0.75):                                 # un pan de talus ne passe jamais par-dessus une chaussée ou un trottoir
         for g in (0.5, 1.0):
             m = (u[seg[:, 0]] * (1 - g) + pied[seg[:, 0]] * g) * (1 - f) + (u[seg[:, 1]] * (1 - g) + pied[seg[:, 1]] * g) * f
-            fait &= ~(shapely.contains_xy(vo._occupe, *m.T) & (vo._pres(m) > 0.12))
+            fait &= ~(shapely.contains_xy(vo._occupe, *m.T) & (vo._pres(m) > marge))
     if not fait.any():
         return fait
     s = seg[fait]
