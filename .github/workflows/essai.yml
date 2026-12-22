@@ -8,7 +8,7 @@ on:
         default: ""
       url: { description: "Adresse du jeu en ligne à tester à la place", default: "" }
       vues:
-        description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs)"
+        description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs), ou « controle [formats] [écrans] » (v2/essais/chevauchements.mjs)"
         default: "temoins"
 permissions: { contents: read, actions: read }
 jobs:
@@ -33,7 +33,10 @@ jobs:
       - run: |
           mkdir -p captures
           if [ -z "$URL" ]; then (cd site && python3 -m http.server 8000 >/dev/null 2>&1 &); sleep 2; URL=http://127.0.0.1:8000/; fi
-          PLAYWRIGHT=/tmp/pw/node_modules/playwright node v2/essais/captures.mjs "$URL" captures $VUES | tee captures/rapport.txt
+          export PLAYWRIGHT=/tmp/pw/node_modules/playwright
+          # « controle [formats] [écrans] » : contrôle de l'interface (chevauchements, cibles, textes coupés) au lieu des vues du monde
+          if [ "${VUES%% *}" = controle ]; then node v2/essais/chevauchements.mjs "$URL" captures ${VUES#controle} | tee captures/rapport.txt; exit; fi
+          node v2/essais/captures.mjs "$URL" captures $VUES | tee captures/rapport.txt
         env: { VUES: "${{ inputs.vues }}", URL: "${{ inputs.url }}" }
       - uses: actions/upload-artifact@v4
         if: always()
