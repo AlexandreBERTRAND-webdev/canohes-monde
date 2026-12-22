@@ -25,6 +25,11 @@ export async function init(J) {
     bord(i => v(i, 0), 0, true); bord(i => v(i, cel), 1, false); bord(j => v(0, j), 2, false); bord(j => v(cel, j), 3, true);
     const t = new THREE.BufferAttribute(new Uint16Array(I), 1); indices.set(k, t); return t; }
 
+  // entrées de tunnel (meta.trous = [[i, j], ...] en mailles de 5 m) : indices propres au morceau, sans ces mailles, au détail le plus fin
+  function indexMorceau(b, o, pas) { const T = o.userData.trous; if (!T || pas !== 1) return indexRelief(b.cel, pas); if (o.userData.indexTroue) return o.userData.indexTroue;
+    const src = indexRelief(b.cel, 1).array, n = b.cel + 1, I = []; for (let k = 0; k < src.length; k += 3) { const m = Math.min(src[k], src[k + 1], src[k + 2]), q = Math.max(src[k], src[k + 1], src[k + 2]); if (q < n * n && T.has(m)) continue; I.push(src[k], src[k + 1], src[k + 2]); }
+    return o.userData.indexTroue = new THREE.BufferAttribute(new Uint16Array(I), 1); }
+
   // ── couches ──
   const plein = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }); plein.userData.partage = true;
   plein.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = pow(vColor.rgb, vec3(2.2));'); };
@@ -45,7 +50,9 @@ export async function init(J) {
     const mat = matRelief(b); b.matRelief = mat;
     for (const m of rep.relief) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 4, true)); g.setIndex(indexRelief(b.cel, 1));
       const r = b.cel * ent.ter.pas / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(r, (m.zmin + m.zmax) / 2, -r), Math.hypot(r, r, (m.zmax - m.zmin) / 2 + 3));
-      const o = new THREE.Mesh(g, mat); o.name = 'relief'; o.position.set(m.x, 0, -m.y); o.receiveShadow = J.qualite.ombres && !b.leger; o.updateMatrix(); o.matrixAutoUpdate = false; o.userData.centre = [b.x0 + m.x + r, b.y0 + m.y + r]; b.morceaux.push(o); G.add(o); yield; }
+      const o = new THREE.Mesh(g, mat); o.name = 'relief'; o.position.set(m.x, 0, -m.y); o.receiveShadow = J.qualite.ombres && !b.leger; o.updateMatrix(); o.matrixAutoUpdate = false; o.userData.centre = [b.x0 + m.x + r, b.y0 + m.y + r];
+      if (!b.leger && ent.trous) { const i0 = Math.round(m.x / ent.ter.pas), j0 = Math.round(m.y / ent.ter.pas), T = new Set(); for (const [i, j] of ent.trous) if (i >= i0 && i < i0 + b.cel && j >= j0 && j < j0 + b.cel) T.add((j - j0) * (b.cel + 1) + i - i0); if (T.size) { o.userData.trous = T; g.setIndex(indexMorceau(b, o, 1)); } }
+      b.morceaux.push(o); G.add(o); yield; }
     for (const t of Object.values(ent.tuiles || {})) for (const [nom, d] of Object.entries(t)) { G.add(mailleCouche(b, nom, d)); yield; }
     if (!b.leger) for (const f of constructeurs) { const it = f(b); if (it && it.next) yield* it; else yield; }
   }
@@ -87,13 +94,14 @@ export async function init(J) {
       try { if (q.it.next().done) { attente.shift(); q.b.pret = true; racine.add(q.b.groupe); place(q.b); visibilite(); J.bus.emet('bloc', q.b); } } catch (e) { console.error('construction du bloc', q.b.cle, e); attente.shift(); q.b.pret = true; racine.add(q.b.groupe); place(q.b); } } }
   function visibilite() { for (const b of legers.values()) { const d = blocs.get(b.cle); b.groupe.visible = !(d && d.pret); } }
   // niveau de détail du relief selon la distance
-  function detailRelief() { const S = J.joueur; for (const b of blocs.values()) if (b.pret) for (const o of b.morceaux) { const d = Math.hypot(Math.max(0, Math.abs(o.userData.centre[0] - S.x) - 125), Math.max(0, Math.abs(o.userData.centre[1] - S.y) - 125)), h = S.hauteurSol || 0, q = Math.hypot(d, h), n = q < 260 ? 1 : q < 700 ? 2 : q < 1600 ? 5 : 10; if (o.userData.n !== n) { o.userData.n = n; o.geometry.setIndex(indexRelief(b.cel, n)); } } }
+  function detailRelief() { const S = J.joueur; for (const b of blocs.values()) if (b.pret) for (const o of b.morceaux) { const d = Math.hypot(Math.max(0, Math.abs(o.userData.centre[0] - S.x) - 125), Math.max(0, Math.abs(o.userData.centre[1] - S.y) - 125)), h = S.hauteurSol || 0, q = Math.hypot(d, h), n = q < 260 ? 1 : q < 700 ? 2 : q < 1600 ? 5 : 10; if (o.userData.n !== n) { o.userData.n = n; o.geometry.setIndex(indexMorceau(b, o, n)); } } }
 
   // ── interrogation ──
   const blocEn = (x, y) => { const b = blocs.get(cle(x, y)); return b && b.donnees ? b : null; }, legerEn = (x, y) => { const b = legers.get(cle(x, y)); return b && b.donnees ? b : null; };
   const lisH = (b, x, y) => { const T = b.meta.ter, n = T.n, fx = Math.min(n - 1.0001, Math.max(0, (x - b.x0) / T.pas)), fy = Math.min(n - 1.0001, Math.max(0, (y - b.y0) / T.pas)), i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, k = j * n + i, H = b.H; return T.z0 + T.dz * ((H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + n] * (1 - u) + H[k + n + 1] * u) * v); };
   const solEn = (x, y) => { const b = blocEn(x, y) || legerEn(x, y); if (b) return lisH(b, x, y); const z = J.lointain && J.lointain.solEn ? J.lointain.solEn(x, y) : undefined; return z !== undefined ? z : (J.joueur && J.joueur.z) || 0; };
-  const projette = (r, i, x, y) => { const p = r.p, x0 = p[i * 3], y0 = p[i * 3 + 1], dx = p[i * 3 + 3] - x0, dy = p[i * 3 + 4] - y0, L2 = dx * dx + dy * dy || 1e-9, u = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / L2)), qx = x0 + dx * u, qy = y0 + dy * u, L = Math.sqrt(L2); return { d: Math.hypot(x - qx, y - qy), u, x: qx, y: qy, z: p[i * 3 + 2] + (p[i * 3 + 5] - p[i * 3 + 2]) * u, cap: Math.atan2(dy, dx), lateral: ((x - x0) * -dy + (y - y0) * dx) / L, r, i, s: r.cum[i] + L * u }; };
+  // z tient compte du dévers r.dv (millièmes, positif quand la gauche monte) : virages relevés et raccords de carrefour (domaine Routes)
+  const projette = (r, i, x, y) => { const p = r.p, x0 = p[i * 3], y0 = p[i * 3 + 1], dx = p[i * 3 + 3] - x0, dy = p[i * 3 + 4] - y0, L2 = dx * dx + dy * dy || 1e-9, u = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / L2)), qx = x0 + dx * u, qy = y0 + dy * u, L = Math.sqrt(L2), lateral = ((x - x0) * -dy + (y - y0) * dx) / L, m = r.l / 2 + 0.5, dv = r.dv ? (r.dv[i] + (r.dv[i + 1] - r.dv[i]) * u) / 1000 * Math.max(-m, Math.min(m, lateral)) : 0; return { d: Math.hypot(x - qx, y - qy), u, x: qx, y: qy, z: p[i * 3 + 2] + (p[i * 3 + 5] - p[i * 3 + 2]) * u + dv, cap: Math.atan2(dy, dx), lateral, r, i, s: r.cum[i] + L * u }; };
   function routeEn(x, y, zRef, rayon = 0, filtre) { const b = blocEn(x, y); if (!b) return null; const t = b.cases.get(Math.floor(x / CASE) * 100000 + Math.floor(y / CASE)); let best = null; if (t) for (let k = 0; k < t.length; k += 2) { const r = t[k]; if (filtre && !filtre(r)) continue; const q = projette(r, t[k + 1], x, y); if (q.d > r.l / 2 + Math.min(12, rayon)) continue; if (zRef !== undefined && Math.abs(q.z - zRef) > 4) continue; if (!best || q.d < best.d) best = q; } return best; }
   function hauteurEn(x, y, zRef) { const g = solEn(x, y), b = blocEn(x, y); if (!b) return g; const t = b.cases.get(Math.floor(x / CASE) * 100000 + Math.floor(y / CASE)); if (!t) return g;
     let sw = 0, sz = 0, zb = g, eb = zRef === undefined ? 1e9 : Math.abs(g - zRef), sol = true;
