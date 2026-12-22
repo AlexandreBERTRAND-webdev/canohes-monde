@@ -1,6 +1,7 @@
 // Mesures de fluidité : node perf.mjs <url> [secondes] [x:y:cap] [options]
 //   q=N     niveau de qualité ; avion ; tactile ; ecL_H taille d'écran (ec1180_820) ; glisse=N : le joueur avance tout droit à N m/s, à travers tout
 //   cpu     les appels de dessin ne font rien : mesure le temps du processeur (jeu, chargement des blocs), seul chiffre utile sans carte graphique (réglages automatiques actifs)
+//   vrai    départ comme chez un joueur (sans le mode essai) : niveau et finesse choisis par le jeu lui-même
 //   lent    fait croire au jeu que chaque image dure 50 ms : la résolution puis les distances doivent baisser
 //   couches répartition de l'image la plus lourde par couche et par passe (toujours affichée ; « couches=N » : N lignes au lieu de 14)
 //   coupe   profil du processeur, démarrage puis jeu : les fonctions les plus longues (noms lisibles si le jeu est assemblé avec LISIBLE=1)
@@ -130,6 +131,7 @@ const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
 const b = await chromium.launch({ args: [...args, '--autoplay-policy=no-user-gesture-required'] });
 const ctx = await b.newContext({ viewport: { width: ec[0], height: ec[1] }, hasTouch: tactile, isMobile: tactile }), p = await ctx.newPage(), err = [], recus = {};
 p.on('pageerror', e => err.push(e.message));
+p.on('console', m => { if (m.type() === 'error') err.push(m.text().slice(0, 200)); });
 ctx.on('requestfinished', async r => {
   const m = r.url().match(/[^/]+\/[dl]\.bin$/);
   if (m) recus[m[0]] = { ...r.timing(), fin: Date.now(), ko: Math.round((await r.sizes().catch(() => ({ responseBodySize: 0 }))).responseBodySize / 1024) };
@@ -150,7 +152,7 @@ async function profil(titre, suite) {
 }
 await p.addInitScript(espion, { cpu: A.includes('cpu'), glisse });
 const t0 = Date.now();
-await p.goto(`${url}?x=${lieu[0]}&y=${lieu[1]}&cap=${lieu[2] || 0}&essai=1${q ? '&q=' + q : ''}${A.includes('lent') || A.includes('cpu') ? '&dyn=1' : ''}`, { waitUntil: 'load', timeout: 120000 });
+await p.goto(`${url}?x=${lieu[0]}&y=${lieu[1]}&cap=${lieu[2] || 0}${A.includes('vrai') ? '' : '&essai=1'}${q ? '&q=' + q : ''}${A.includes('lent') || A.includes('cpu') ? '&dyn=1' : ''}`, { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 });
 console.log(`démarrage : ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 await profil('démarrage', true);
@@ -181,7 +183,7 @@ const r = await p.evaluate(() => {
       'images de plus de 50 ms': S.filter(v => v > 50).length, 'image la plus longue (ms)': part(I, 1), 'js médian (ms)': part(S, 0.5), 'js 95 % (ms)': part(S, 0.95), 'js 99 % (ms)': part(S, 0.99), 'js le plus long (ms)': part(S, 1),
       'triangles (pic)': P.pic.triangles, 'appels (pic)': P.pic.appels, 'part des images au-dessus du budget de triangles': Math.round((100 * P.trop) / (I.length || 1)) + ' %', géométries: R.geometries, textures: R.textures,
       'mémoire graphique estimée (Mo)': J.mesure.memoire ? Math.round(J.mesure.memoire / 1e6) : null, 'mémoire js (Mo)': performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null,
-      'résolution interne': J.mesure.echelle, 'distances de vue': J.mesure.portee, 'réduction pour tenir le budget': J.mesure.poids, rayon: J.qualite.rayon, 'rayon léger': J.qualite.rayonLeger,
+      'niveau de qualité': J.qualite.niveau, 'résolution interne': J.mesure.echelle, 'distances de vue': J.mesure.portee, 'réduction pour tenir le budget': J.mesure.poids, rayon: J.qualite.rayon, 'rayon léger': J.qualite.rayonLeger,
       parcouru: Math.round(Math.hypot(J.joueur.x - J.depart.x, J.joueur.y - J.depart.y)) + ' m',
     },
   };
