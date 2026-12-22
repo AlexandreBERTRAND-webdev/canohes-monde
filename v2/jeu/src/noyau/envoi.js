@@ -9,7 +9,7 @@ function prepare() {
   E.scene = new THREE.Scene();
   E.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   E.rt = new THREE.WebGLRenderTarget(2, 2, { depthBuffer: false });
-  E.mat = new THREE.MeshBasicMaterial({ colorWrite: false, depthTest: false, depthWrite: false, fog: false });
+  E.mat = new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = vec4(position, 1.); }', fragmentShader: 'void main() { gl_FragColor = vec4(1.); }', depthTest: false, depthWrite: false });
   E.maille = new THREE.Mesh(new THREE.BufferGeometry(), E.mat);
   E.maille.frustumCulled = false;
   E.scene.add(E.maille);
@@ -17,7 +17,7 @@ function prepare() {
 
 /** Dessine un seul triangle de la géométrie dans une image de 2 pixels : three.js envoie alors tous ses tableaux. */
 function envoieGeometrie(r, g) {
-  if (g.userData.envoyee || !g.attributes.position) return 0;
+  if (g.userData.envoyee || !g.attributes.position) return;
   g.userData.envoyee = true;
   if (!E.scene) prepare();
   let o = g.index ? g.index.array.byteLength : 0;
@@ -31,33 +31,27 @@ function envoieGeometrie(r, g) {
   r.setRenderTarget(rt);
   g.setDrawRange(start, count);
   g.userData.octets = o;
-  return o;
 }
 
 const texturesDe = m => [...Object.values(m), ...(m.userData.textures || [])].filter(t => t && t.isTexture);
 
 /**
  * Prépare un objet et ses enfants : range les gros maillages à indices, envoie géométries et textures, compile les shaders nouveaux.
- * Générateur : une étape vaut un à deux millisecondes. L'objet reste caché (calques à zéro) jusqu'à la fin, puis `fini` est appelé.
+ * Générateur : une étape vaut une à deux millisecondes. L'objet reste caché jusqu'à la fin.
  */
 export function* envoie(J, racine) {
   const r = J.renderer,
     L = [],
     matieres = new Set();
   racine.traverse(o => o.geometry && L.push(o));
-  let octets = 0;
   for (const o of L) {
     for (const m of [].concat(o.material)) matieres.add(m);
     if (o.isMesh && o.name === 'mobilier' && !o.isInstancedMesh) yield* range(o);
     if (o.castShadow && !o.userData.cases) limiteOmbre(o);
     ombreLoin(o);
-    octets += envoieGeometrie(r, o.geometry);
-    if (octets > 700e3) {
-      octets = 0;
-      yield;
-    }
+    envoieGeometrie(r, o.geometry);
+    yield; // c'est l'appelant qui compte le temps : il enchaîne tant que sa tranche n'est pas finie
   }
-  yield;
   for (const m of matieres)
     for (const t of texturesDe(m)) {
       if (t.userData.envoyee === t.version || !t.image || (t.image.complete === false)) continue;

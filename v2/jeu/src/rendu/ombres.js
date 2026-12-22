@@ -67,9 +67,22 @@ function demiLargeur(base, h) {
   return base * 2 ** Math.ceil(Math.log2(k) - 0.01);
 }
 
+// Voiture fermée : l'ombre de ces pièces se confond avec celle de la caisse et des pneus, les redessiner coûterait une quinzaine d'appels par image.
+const DEDANS = /^(interieur|siege|peau|habit|cheveux|casquette|chrome|noir)$/;
+function allegeVoiture(G) {
+  if (!G || G.userData.ombresTriees) return;
+  G.userData.ombresTriees = true;
+  let fermee = false;
+  G.traverse(o => (fermee ||= o.name === 'interieur'));
+  if (!fermee) return;
+  G.traverse(o => DEDANS.test(o.name) && (o.castShadow = false));
+  for (const roue of G.userData.roues || []) roue.traverse(o => o.isMesh && o.name !== 'pneu' && (o.castShadow = false));
+}
+
 /** Recadre les cascades. À appeler à chaque image, avant le rendu. Rend la lumière qui porte la carte proche. */
 export function maj(J) {
   if (!J.cascades) return null;
+  allegeVoiture(J.voiture);
   const S = J.joueur,
     F = J.monde.F,
     h = Math.max(0, S.hauteurSol || 0),

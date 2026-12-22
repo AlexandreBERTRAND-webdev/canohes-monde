@@ -44,7 +44,6 @@ export const cascades = L => {
   L.forEach((s, i) => E.ombres.set(s.shadow.getFrustum(0), i));
 };
 export const oeil = p => E.oeil.copy(p);
-export const rangOmbre = cadre => E.ombres.get(cadre);
 
 export const porteeOmbre = (nom, rang) => {
   for (const [re, pres, loin] of OMBRE) if (re.test(nom)) return rang ? loin : pres;
@@ -147,6 +146,27 @@ const FONCTIONS = {
 export function decoupe(o, cases) {
   o.userData.cases = { ...cases, vue: plage(), ombre: plage(), portee: PORTEE[o.name], porteesOmbre: [porteeOmbre(o.name, 0), porteeOmbre(o.name, 1)] };
   Object.assign(o, FONCTIONS);
+}
+
+/**
+ * Derrière l'écran d'attente : la prochaine image dessine un peu de TOUT, vues et ombres comprises, même hors du champ. Chaque shader est ainsi prêt avant de jouer.
+ * Rend la fonction qui remet tout en ordre.
+ */
+export function montreTout(scene) {
+  const L = [];
+  scene.traverse(o => {
+    if (!o.geometry || !o.frustumCulled) return;
+    o.frustumCulled = false;
+    L.push(o);
+    const C = o.userData.cases;
+    if (C)
+      for (const p of [C.vue, C.ombre]) {
+        p.n = 1;
+        p.debuts[0] = C.debuts[0];
+        p.total = p.nombres[0] = C.fins[0] - C.debuts[0];
+      }
+  });
+  return () => L.forEach(o => (o.frustumCulled = true));
 }
 
 export const CALQUE_LOIN = 5;

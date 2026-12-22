@@ -363,7 +363,9 @@ export async function chauffe(J, marque) {
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, un);
       return performance.now() - t;
     };
+  const range = plages.montreTout(J.scene);
   image();
+  range();
   marque('première image');
   if (J.prm.has('essai')) return;
   await patience(0);

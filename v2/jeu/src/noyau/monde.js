@@ -6,7 +6,7 @@ export const C = 2000;
 const TAB = { i8: Int8Array, u8: Uint8Array, i16: Int16Array, u16: Uint16Array, i32: Int32Array, u32: Uint32Array, f32: Float32Array };
 const VIDE = new Uint8Array(0);
 const CASE = 50;                                                   // cases de l'index des routes, en m
-const CEL = 50, CEL_L = 50;                                        // cellules par morceau de relief (détail : 250 m, léger : 1 000 m)
+const CEL = 100, CEL_L = 100;                                      // cellules par morceau de relief (détail : 500 m, léger : 2 000 m) : quatre fois moins d'appels de dessin que des morceaux de moitié
 
 export async function init(J) {
   const IDX = await (await fetch('blocs.json')).json();
@@ -55,7 +55,7 @@ export async function init(J) {
     const mat = matRelief(b); b.matRelief = mat;
     for (const m of rep.relief) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3).onUpload(oublie)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 4, true).onUpload(oublie)); g.setIndex(indexRelief(b.cel, 1));
       const r = b.cel * ent.ter.pas / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(r, (m.zmin + m.zmax) / 2, -r), Math.hypot(r, r, (m.zmax - m.zmin) / 2 + 3));
-      const o = new THREE.Mesh(g, mat); o.name = 'relief'; o.position.set(m.x, 0, -m.y); o.receiveShadow = J.qualite.ombres && !b.leger; o.updateMatrix(); o.matrixAutoUpdate = false; o.userData.centre = [b.x0 + m.x + r, b.y0 + m.y + r];
+      const o = new THREE.Mesh(g, mat); o.name = 'relief'; o.position.set(m.x, 0, -m.y); o.receiveShadow = J.qualite.ombres && !b.leger; o.updateMatrix(); o.matrixAutoUpdate = false; o.userData.centre = [b.x0 + m.x + r, b.y0 + m.y + r]; o.userData.demi = r;
       if (!b.leger && ent.trous) { const i0 = Math.round(m.x / ent.ter.pas), j0 = Math.round(m.y / ent.ter.pas), T = new Set(); for (const [i, j] of ent.trous) if (i >= i0 && i < i0 + b.cel && j >= j0 && j < j0 + b.cel) T.add((j - j0) * (b.cel + 1) + i - i0); if (T.size) { o.userData.trous = T; g.setIndex(indexMorceau(b, o, 1)); } }
       b.morceaux.push(o); G.add(o); yield; }
     for (const c of rep.couches) { G.add(mailleCouche(c, b)); yield; }
@@ -112,8 +112,14 @@ export async function init(J) {
   // priorité : le bloc du joueur, puis ceux de devant
   const rang = b => { const S = J.joueur; return dist(b.cle, S.x, S.y) - (((b.ix + .5) * C - S.x) * Math.cos(S.cap) + ((b.iy + .5) * C - S.y) * Math.sin(S.cap) > 0 ? 400 : 0); };
   function visibilite() { for (const b of legers.values()) { const d = blocs.get(b.cle); b.groupe.visible = !(d && d.pret); } }
-  // niveau de détail du relief selon la distance
-  function detailRelief() { const S = J.joueur; for (const b of blocs.values()) if (b.pret) for (const o of b.morceaux) { const d = Math.hypot(Math.max(0, Math.abs(o.userData.centre[0] - S.x) - 125), Math.max(0, Math.abs(o.userData.centre[1] - S.y) - 125)), h = S.hauteurSol || 0, q = Math.hypot(d, h), n = q < 260 ? 1 : q < 700 ? 2 : q < 1600 ? 5 : 10; if (o.userData.n !== n) { o.userData.n = n; o.geometry.setIndex(indexMorceau(b, o, n)); } } }
+  // niveau de détail du relief selon la distance : mailles de 5, 10, 25 puis 50 m
+  function detailRelief() {
+    const S = J.joueur, h = S.hauteurSol || 0, fin = J.qualite.niveau < 2 ? 180 : 260;
+    for (const b of blocs.values()) if (b.pret) for (const o of b.morceaux) {
+      const { centre, demi } = o.userData, q = Math.hypot(Math.max(0, Math.abs(centre[0] - S.x) - demi), Math.max(0, Math.abs(centre[1] - S.y) - demi), h), n = q < fin ? 1 : q < 700 ? 2 : q < 1600 ? 5 : 10;
+      if (o.userData.n !== n) { o.userData.n = n; o.geometry.setIndex(indexMorceau(b, o, n)); }
+    }
+  }
 
   // ── interrogation ──
   const blocEn = (x, y) => { const b = blocs.get(cle(x, y)); return b && b.donnees ? b : null; }, legerEn = (x, y) => { const b = legers.get(cle(x, y)); return b && b.donnees ? b : null; };

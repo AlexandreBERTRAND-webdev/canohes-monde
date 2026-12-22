@@ -175,7 +175,8 @@ function simplifieRelief(J, b, k) {
   const S = J.joueur;
   for (const o of b.morceaux) {
     const [x, y] = o.userData.centre,
-      d = Math.hypot(Math.max(0, Math.abs(x - S.x) - 500), Math.max(0, Math.abs(y - S.y) - 500), S.hauteurSol || 0) * k;
+      m = o.userData.demi,
+      d = Math.hypot(Math.max(0, Math.abs(x - S.x) - m), Math.max(0, Math.abs(y - S.y) - m), S.hauteurSol || 0) * k;
     const pas = d < 1800 ? 1 : d < 5000 ? 2 : 5;
     if (o.userData.n === pas) continue;
     o.userData.n = pas;

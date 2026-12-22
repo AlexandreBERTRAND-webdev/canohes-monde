@@ -144,7 +144,7 @@ if (cdp) {
 async function profil(titre, suite) {
   if (!cdp) return;
   const { profile: q } = await cdp.send('Profiler.stop'), T = new Map(), noms = new Map(q.nodes.map(n => [n.id, n.callFrame]));
-  q.samples.forEach((id, i) => { const f = noms.get(id), k = `${f.functionName || 'anonyme'} ${f.url.split('/').pop()}:${f.lineNumber + 1}`; T.set(k, (T.get(k) || 0) + q.timeDeltas[i] / 1000); });
+  q.samples.forEach((id, i) => { const f = noms.get(id), k = `${f.functionName || 'anonyme'}${f.url ? `@${f.lineNumber + 1}:${f.columnNumber + 1}` : ''}`; T.set(k, (T.get(k) || 0) + q.timeDeltas[i] / 1000); });
   console.log(`profil, ${titre} (ms propres) : ` + [...T].filter(([k]) => !/^\((idle|program)\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 18).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(' | '));
   if (suite) await cdp.send('Profiler.start');
 }
