@@ -64,3 +64,14 @@ JSON de `l.bin` : `{ v:2, bloc, ter:{ n:101, pas:20, h, z0, dz }, tuiles:{ "0_0"
 - Budget tablette : moins de 1,2 million de triangles et de 350 appels de dessin par image, moins de 500 Mo. Bureau : le double.
 - Pas de dépendance réseau pendant le jeu, sauf blocs, API des comptes, géocodage IGN et mesure d'audience.
 - Sources affichées dans le jeu : IGN (BD TOPO, LiDAR HD, BD ORTHO), RPG, cadastre, © contributeurs OpenStreetMap, Copernicus, textures CC0.
+
+## Interfaces entre domaines (chacun fournit les siennes, appelle les autres avec `?.`)
+- Véhicules : `J.changeMode('voiture'|'avion')`, `J.teleporte(x, y, cap)` (charge les blocs, pose sur la route la plus proche en voiture), `J.remetSurRoute()`, `J.klaxonne()`, `J.vehicules` = `[{ id, nom, mode, icone }]`, `J.choisitVehicule(id)`, `J.vueSuivante()`, `J.modeles.fabrique(id, options)` → `THREE.Group` (avant vers +X, posé à y = 0, roues dans `userData.roues`), utilisé aussi par le trafic.
+- Conduite automatique : `J.reseau` = `{ pret, noeuds, plusProche(x, y), itineraire({x,y}, {x,y}) → { longueur, duree, points:[[x,y],...], etapes } | null, dessine(boite, fn) }` ; `J.auto` = `{ actif, rapide, destination, restant, lance({ destination?, rapide? }), accelere(bool), arrete() }`. Sans destination : promenade par les belles routes. Marche en voiture ET en avion. Toucher la direction ou le frein rend la main au joueur. Écrit `J.entrees` ou pilote directement `J.joueur`, au choix du domaine, mais la voiture reste sur sa voie, à droite, sans à-coups.
+- Lointain et ciel : `J.lointain.solEn(x, y)` altitude grossière partout (undefined hors carte), `J.heure` (0..24), `J.regleHeure(h)`, `J.mesure` = `{ triangles, appels }` cumulés de l'image, `J.regleQualite(niveau)`.
+- Interface enfant : `J.ui.annonce(texte, { icone, duree, voix, type })`, `J.lieux` (destinations de `donnees/lieux.json` : `{ nom, x, y, cap?, type, icone, enfant, texte }`), `J.voix.dit(texte)`.
+- Panneaux et décor : `J.objets.lieuProche(x, y)` → `{ nom, type, couleur, lien, x, y }` ou null.
+- `J.options` : `vmax` (km/h), `aide` (aide à la conduite, vrai par défaut), `son`, `voix`, `trafic`, `heure`, `qualite`. Enregistrées dans localStorage par l'interface ; changement annoncé par l'événement `option`.
+- Ordre de `init` et de `maj` : voir `src/main.js`. Tous les fichiers de module existent déjà ; on les remplit, on n'ajoute pas d'import dans `main.js` (un domaine peut créer d'autres fichiers et les importer depuis les siens).
+- Données statiques du jeu : `v2/jeu/public/` (textures CC0, sons, images), copiées telles quelles dans le site. Budget total 12 Mo, chargées à la demande si possible. Licences notées dans `v2/jeu/public/LICENCES.md` (une section par domaine).
+- Données calculées une fois : `python v2/departement/<reseau|lointain|lieux>.py <communs> <sortie>`, publiées dans `donnees/`.

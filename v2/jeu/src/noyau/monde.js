@@ -28,7 +28,7 @@ export async function init(J) {
   // ── couches ──
   const plein = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }); plein.userData.partage = true;
   plein.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = pow(vColor.rgb, vec3(2.2));'); };
-  let matRelief = () => plein;                                      // remplacé par le domaine Nature : (b, tex) => matériau
+  const herbe = new THREE.MeshLambertMaterial({ color: 0x7d8a5a }); herbe.userData.partage = true; let matRelief = () => herbe;                                      // remplacé par le domaine Nature : (b, tex) => matériau
   const infoCouche = n => couches.get(n) || couches.get('plein') || { materiau: plein, ombre: true, recoit: true, ordre: 0 };
 
   function mailleCouche(b, nom, t) {

@@ -2,11 +2,33 @@
 import { bus } from './noyau/bus.js';
 import * as scene from './rendu/scene.js';
 import * as monde from './noyau/monde.js';
+import * as ciel from './rendu/ciel.js';
+import * as routes from './rendu/routes.js';
+import * as batiments from './rendu/batiments.js';
+import * as terrain from './rendu/terrain.js';
+import * as vegetation from './rendu/vegetation.js';
+import * as eau from './rendu/eau.js';
+import * as lointain from './rendu/lointain.js';
+import * as panneaux from './objets/panneaux.js';
+import * as commerces from './objets/commerces.js';
+import * as monuments from './objets/monuments.js';
+import * as mobilier from './objets/mobilier.js';
+import * as reseau from './conduite/reseau.js';
+import * as autopilote from './conduite/autopilote.js';
+import * as trafic from './conduite/trafic.js';
 import * as commandes from './interface/commandes.js';
+import * as modeles from './vehicules/modeles.js';
 import * as voiture from './vehicules/voiture.js';
+import * as avion from './vehicules/avion.js';
 import * as camera from './vehicules/camera.js';
-// Modules des domaines : ajoutés à l'intégration, dans cet ordre.
-const APRES_SCENE = [], APRES_MONDE = [], JEU = [commandes, voiture, camera];
+import * as sons from './vehicules/sons.js';
+import * as hud from './interface/hud.js';
+import * as menus from './interface/menus.js';
+import * as carte from './interface/carte.js';
+import * as comptes from './interface/comptes.js';
+import * as voix from './interface/voix.js';
+const APRES_SCENE = [ciel], APRES_MONDE = [lointain, terrain, eau, vegetation, routes, batiments, panneaux, commerces, monuments, mobilier, reseau],
+  JEU = [commandes, autopilote, modeles, voiture, avion, trafic, camera, sons, voix, hud, menus, carte, comptes];
 
 const prm = new URLSearchParams(location.search), tactile = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const niveau = prm.has('q') ? +prm.get('q') : tactile ? 1 : 2;

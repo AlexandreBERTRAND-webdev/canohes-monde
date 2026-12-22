@@ -3,7 +3,7 @@ import * as THREE from 'three';
 export function init(J) {
   const canvas = document.getElementById('gl'), q = J.qualite;
   const r = J.renderer = new THREE.WebGLRenderer({ canvas, antialias: q.niveau > 0, powerPreference: 'high-performance' });
-  r.setPixelRatio(q.pixel); r.shadowMap.enabled = q.ombres; r.shadowMap.type = THREE.PCFSoftShadowMap; r.autoClear = false;
+  r.setPixelRatio(q.pixel); r.shadowMap.enabled = q.ombres; r.shadowMap.type = THREE.PCFShadowMap; r.autoClear = false;
   J.scene = new THREE.Scene(); J.sceneLoin = new THREE.Scene(); J.scene.fog = new THREE.Fog(0xcfe0ec, 1500, q.rayonLeger * 1.1 + 2000); J.sceneLoin.background = new THREE.Color(0x9cc4e4);
   J.camera = new THREE.PerspectiveCamera(62, 1, 0.4, 16000); J.cameraLoin = new THREE.PerspectiveCamera(62, 1, 60, 200000);
   J.scene.add(new THREE.HemisphereLight(0xdfeeff, 0xb9a98c, 1.6)); const s = J.soleil = new THREE.DirectionalLight(0xfff1dc, 2.6); J.dirSoleil = new THREE.Vector3(-0.35, 0.75, 0.55).normalize(); s.castShadow = q.ombres;
