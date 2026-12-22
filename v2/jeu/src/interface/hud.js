@@ -26,7 +26,7 @@ const rond = (id, icone, mot, action, classe_ = '') => {
   );
   b.addEventListener('click', e => {
     action();
-    if (e.detail) document.getElementById('gl').focus({ preventScroll: true });
+    if (e.detail && !ouverte()) document.getElementById('gl').focus({ preventScroll: true });
   }); // toucher ou souris : le clavier revient à la conduite
   return b;
 };
@@ -201,7 +201,7 @@ const secours = () =>
 function majSecours(dt) {
   const S = J.joueur,
     q = S.mode === 'voiture' && !J.auto.actif && J.monde.routeEn(S.x, S.y, S.z, 3),
-    perdu = S.mode === 'voiture' && !J.auto.actif && !!J.remetSurRoute && (!q || (Math.abs(S.v) < 0.4 && J.entrees.gaz > 0.5));
+    perdu = S.mode === 'voiture' && !J.auto.actif && !!J.remetSurRoute && (S.coince || !q || (Math.abs(S.v) < 0.4 && J.entrees.gaz > 0.5));
   horsRoute = perdu ? horsRoute + dt : 0;
   const montre = horsRoute > 6;
   if (H.secours.hidden === montre) H.secours.hidden = !montre;

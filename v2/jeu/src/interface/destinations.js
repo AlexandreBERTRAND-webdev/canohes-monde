@@ -176,8 +176,9 @@ function panneauRecherche(J) {
       liste.replaceChildren(...alphabet());
       return;
     }
-    const lieux = D.lieux.filter(l => cleRecherche(l.nom + ' ' + l.enfant).includes(q)).slice(0, 5),
-      cs = communes.filter(c => c.cle.startsWith(q) || c.cle.includes(' ' + q)).slice(0, 8);
+    const parNom = D.lieux.filter(l => (' ' + cleRecherche(l.nom)).includes(' ' + q)),
+      lieux = (parNom.length ? parNom : D.lieux.filter(l => (' ' + cleRecherche(l.enfant)).includes(' ' + q))).slice(0, 5),
+      cs = communes.filter(c => (' ' + c.cle).includes(' ' + q)).slice(0, 8);
     liste.replaceChildren(
       ...lieux.map(l => ligne('ou', l.nom, 'À voir', () => fiche(J, l))),
       ...cs.map(c => ligneCommune(c, 'Village ou ville')),

@@ -1,7 +1,19 @@
 // Réglages du jeu : valeurs de départ, mémoire de l'appareil, annonce aux autres domaines (événement « option »).
 import { memoire } from './dom.js';
 
-export const DEFAUTS = { vmax: 90, aide: true, son: true, voix: true, trafic: true, heure: null, qualite: null, simple: true, joueurs: true };
+export const DEFAUTS = {
+  vmax: 90,
+  aide: true,
+  commande: 'boutons', // sur tablette : boutons, volant ou inclinaison (domaine Véhicules)
+  gazAuto: false, // la voiture avance toute seule, l'enfant ne fait que tourner et freiner
+  son: true,
+  voix: true,
+  trafic: true,
+  heure: null,
+  qualite: null,
+  simple: true,
+  joueurs: true,
+};
 
 /** Lit les réglages mémorisés ; l'adresse l'emporte (&q= pour la qualité). Les autres domaines sont prévenus une fois le monde prêt. */
 export function charge(J) {

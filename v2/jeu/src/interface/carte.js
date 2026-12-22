@@ -355,9 +355,9 @@ function creeVue(cv) {
     v.h = cv.height;
     v.kmin = Math.min(v.w / (cadre[2] - cadre[0]), (v.h * 0.94) / (cadre[3] - cadre[1]));
     if (!v.k) {
-      v.k = v.kmin;
-      v.cx = (cadre[0] + cadre[2]) / 2;
-      v.cy = (cadre[1] + cadre[3]) / 2;
+      const debout = v.h > v.w; // écran debout : le département entier serait une fine bande, on ouvre donc autour du joueur
+      v.k = debout ? Math.min(v.kmin * 2, (v.h * 0.72) / (cadre[3] - cadre[1])) : v.kmin;
+      [v.cx, v.cy] = debout ? [J.joueur.x, J.joueur.y] : [(cadre[0] + cadre[2]) / 2, (cadre[1] + cadre[3]) / 2];
     }
     v.peint();
   };
@@ -557,7 +557,7 @@ function peintCarte(k, v) {
     }
   }
   itineraire(k, X, Y, 4 * d);
-  const taille = Math.min(15, 8 + z) * d,
+  const taille = Math.min(15, (v.w / d < 600 ? 6 : 8) + z) * d,
     etoiles = D.lieux.filter(q => q.cx > vu[0] && q.cx < vu[2] && q.cy > vu[1] && q.cy < vu[3]).map(q => ({ q, x: X(q.cx), y: Y(q.cy) }));
   for (const { q, x, y } of etoiles) etoile(k, x, y, taille, collection.aEtoile(q.id));
   noms(k, v, X, Y, z, etoiles, taille);
@@ -575,24 +575,30 @@ function peintCarte(k, v) {
 /** Noms des communes : les plus peuplées d'abord, sans se couvrir ni couvrir une étoile ; noms des lieux quand on zoome. */
 function noms(k, v, X, Y, z, etoiles, rayon) {
   const r = rayon * 0.8,
-    prises = etoiles.map(e => [e.x - r, e.y - r, 2 * r, 2 * r]),
+    prises = [],
+    surEtoile = (x, y, w, h) => etoiles.some(e => x < e.x + r && x + w > e.x - r && y < e.y + r && y + h > e.y - r),
     d = v.d,
     libre = (x, y, w, h) => !prises.some(b => x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]);
   const ecrit = (t, x, y, taille, gras, dy) => {
     k.font = `${gras ? 700 : 600} ${taille * d}px "Baloo 2", sans-serif`;
     const w = k.measureText(t).width + 6 * d,
       h = taille * 1.15 * d,
-      bx = x - w / 2,
-      by = [y + dy * d, y - h / 2, y - h - dy * d, y + h, y - 2 * h].find(q => libre(bx, q, w, h)); // sous le point, dessus, au-dessus...
-    if (bx < 0 || bx + w > v.w || by === undefined) return;
+      e = dy * d,
+      milieu = x - w / 2,
+      // sous le point, au-dessus, à droite, à gauche, puis un peu plus loin
+      places = [[milieu, y + e], [milieu, y - h - e], [x + e, y - h / 2], [x - w - e, y - h / 2], [milieu, y + h], [milieu, y - 2 * h]], // prettier-ignore
+      bonne = ([a, b]) => a > 0 && a + w < v.w && libre(a, b, w, h),
+      p = places.find(q => bonne(q) && !surEtoile(...q, w, h)) || (taille > 18 && places.find(bonne)); // une grande ville s'écrit toujours
+    if (!p) return;
+    const [bx, by] = p;
     prises.push([bx, by, w, h]);
-    k.textAlign = 'center';
+    k.textAlign = 'left';
     k.textBaseline = 'top';
     k.lineWidth = 3.4 * d;
     k.strokeStyle = 'rgba(255,253,245,.92)';
-    k.strokeText(t, x, by);
+    k.strokeText(t, bx + 3 * d, by);
     k.fillStyle = ENCRE;
-    k.fillText(t, x, by);
+    k.fillText(t, bx + 3 * d, by);
   };
   const min = z < 1.6 ? 5200 : z < 2.6 ? 2200 : z < 4.5 ? 700 : z < 8 ? 150 : 0;
   for (const c of (v.tri ||= [...D.communes].sort((a, b) => b.h - a.h))) {

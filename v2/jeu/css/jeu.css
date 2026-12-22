@@ -485,7 +485,7 @@ body:not(.en-jeu) #commandes {
   font-variant-numeric: tabular-nums;
 }
 .chiffre small {
-  font-size: calc(var(--cadran) * 0.115);
+  font-size: max(11px, var(--cadran) * 0.115);
   font-weight: 700;
   color: var(--gris);
   margin-top: 5%;
@@ -524,8 +524,9 @@ body:not(.en-jeu) #commandes {
 #fil {
   position: absolute;
   top: calc(var(--hh) + var(--btn) + 34px);
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  margin: 0 auto; /* pas de « transform » ici : sur téléphone, #pilote se place par rapport à l'écran */
   width: min(520px, 100% - 24px);
   display: flex;
   flex-direction: column;
@@ -839,15 +840,12 @@ body:not(.en-jeu) #commandes {
 
 .onglets {
   flex: none;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(6, auto);
   gap: 8px;
   padding: 4px 16px 10px;
-  overflow-x: auto;
-  touch-action: pan-x;
-  scrollbar-width: none;
 }
 .onglets button {
-  flex: 1 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1080,16 +1078,18 @@ body:not(.en-jeu) #commandes {
   color: var(--gris);
 }
 .vehicules {
-  display: flex;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
   gap: 10px;
-  padding: 16px 2px 14px;
-  overflow-x: auto;
-  touch-action: pan-x;
-  scrollbar-width: none;
+  padding: 16px 0 14px;
+}
+/* Maison et Vue sont déjà des boutons du jeu, sauf sur les tout petits écrans */
+.deja {
+  display: none;
 }
 .vehicule {
-  flex: 1 0 104px;
-  max-width: 170px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1589,7 +1589,8 @@ body:not(.en-jeu) #commandes {
   max-width: 1320px;
   width: 100%;
   margin: 0 auto;
-  justify-content: safe center;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 170px));
+  justify-content: center;
 }
 #accueil .vehicule {
   background: rgba(255, 253, 247, 0.92);
@@ -1725,6 +1726,11 @@ body:not(.en-jeu) #commandes {
   }
   #altitude {
     font-size: 15px;
+    top: 50%;
+    right: calc(100% + 8px);
+  }
+  #b-auto {
+    width: 78px; /* le mot « Automatique » dépasse du rond */
   }
   .sources {
     display: none;
@@ -1754,7 +1760,18 @@ body:not(.en-jeu) #commandes {
     height: 34px;
   }
   .onglets {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
     padding: 0 12px 6px;
+  }
+  .onglets button {
+    min-height: 56px;
+    padding: 2px 4px;
+    font-size: 14px;
+  }
+  .onglet-icone {
+    width: 28px;
+    height: 28px;
   }
   .zone {
     padding: 4px 14px 14px;
@@ -1845,10 +1862,19 @@ body:not(.en-jeu) #commandes {
   #accueil .vehicules {
     padding: 10px 2px 4px;
   }
+  .vehicules {
+    gap: 6px;
+  }
   .vehicule {
-    flex-basis: 96px;
     padding: 3px 4px;
-    font-size: 13.5px;
+    font-size: 12.5px;
+  }
+  #accueil .vehicules {
+    grid-template-columns: repeat(auto-fit, minmax(70px, 130px));
+  }
+  #accueil .vehicule {
+    min-height: 56px;
+    font-size: 11px;
   }
   .vehicule-image,
   .vehicule-image svg,
@@ -1891,11 +1917,20 @@ body:not(.en-jeu) #commandes {
     align-items: center;
   }
   #plaque {
-    left: calc(var(--hg) + var(--mini) + 12px);
-    right: calc(var(--hd) + var(--cadran) + 18px);
+    left: 50%;
     top: var(--hh);
-    max-width: none;
+    max-width: calc(100% - 2 * (var(--mini) + var(--hg) + 12px));
+    transform: translateX(-50%);
     text-align: center;
+  }
+  .onglets {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .onglets button {
+    flex-direction: column;
+    gap: 0;
+    padding: 4px;
+    font-size: 15px;
   }
   #passage {
     justify-content: center;
@@ -1915,6 +1950,9 @@ body:not(.en-jeu) #commandes {
   .choix-depart {
     grid-template-columns: 1fr 1fr;
   }
+  #accueil .vehicules {
+    grid-template-columns: repeat(auto-fit, minmax(max(62px, 17%), 1fr));
+  }
   .carte-mot {
     font-size: clamp(18px, 4.4vw, 30px);
   }
@@ -1922,7 +1960,7 @@ body:not(.en-jeu) #commandes {
     font-size: clamp(13.5px, 2.6vw, 18px);
   }
   #accueil main {
-    justify-content: center;
+    padding-bottom: 3dvh;
   }
 }
 @media (orientation: portrait) and (max-width: 520px) {
@@ -1935,9 +1973,11 @@ body:not(.en-jeu) #commandes {
     --hd: max(8px, env(safe-area-inset-right));
   }
   #plaque {
-    left: calc(var(--hg) + var(--mini) + 10px);
-    right: calc(var(--hd) + var(--cadran) + 14px);
-    padding: 3px 6px 4px;
+    max-width: calc(100% - var(--hg) - var(--hd) - var(--mini) - var(--cadran) - 28px);
+    padding: 3px 8px 4px;
+  }
+  .g1 .bouton {
+    width: 74px;
   }
   #rue {
     font-size: 15px;
@@ -2023,13 +2063,38 @@ body:not(.en-jeu) #commandes {
     padding: 6px 14px 16px;
   }
   .onglets {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
     padding: 2px 12px 8px;
   }
   .onglets button {
-    flex-direction: column;
-    gap: 0;
-    padding: 4px 10px;
+    min-height: 56px;
+    padding: 2px;
     font-size: 14px;
+  }
+  .onglet-icone {
+    width: 30px;
+    height: 30px;
+  }
+  .conseil {
+    display: grid;
+    grid-template-columns: 60px 1fr;
+    gap: 0 14px;
+    align-items: center;
+    padding: 10px 14px;
+  }
+  .conseil span {
+    grid-row: span 2;
+  }
+  .conseil b {
+    align-self: end;
+  }
+  .conseil small {
+    align-self: start;
+  }
+  .choix button {
+    min-width: 58px;
+    padding: 4px 11px;
   }
   .grille {
     grid-template-columns: 1fr 1fr;
@@ -2055,12 +2120,13 @@ body:not(.en-jeu) #commandes {
     font-size: 19px;
   }
   .actions-pause {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 7px;
   }
   .actions-pause .gros {
     min-height: 92px;
-    font-size: 14.5px;
+    padding: 10px 2px 8px;
+    font-size: 13.5px;
   }
   .reprendre {
     min-height: 72px;
@@ -2068,6 +2134,27 @@ body:not(.en-jeu) #commandes {
   }
   .medailles {
     grid-template-columns: 1fr 1fr;
+  }
+  .vehicules {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 7px;
+  }
+  .vehicule {
+    padding: 5px 2px;
+    border-radius: 16px;
+    font-size: 12.5px;
+  }
+  .vehicule-image,
+  .vehicule-image svg,
+  .vehicule-image img {
+    height: 44px;
+  }
+  #accueil .vehicules {
+    padding: 12px 0 6px;
+  }
+  #accueil .vehicule {
+    font-size: 11px;
+    hyphens: auto;
   }
   .recherche form {
     flex-direction: column;
@@ -2103,6 +2190,10 @@ body:not(.en-jeu) #commandes {
     border-radius: 0 0 17px 17px;
     padding: 7px 6px;
   }
+  .marque {
+    flex: 1;
+    min-width: 0;
+  }
   .accueil-outils {
     gap: 6px;
   }
@@ -2124,9 +2215,74 @@ body:not(.en-jeu) #commandes {
   #b-maison {
     display: none;
   }
+  .g1 .bouton {
+    width: var(--btn);
+  }
+  #b-auto {
+    width: 76px;
+  }
+  .deja {
+    display: flex;
+  }
+  .carte-image svg {
+    aspect-ratio: 200 / 96;
+  }
+  .carte-mot {
+    padding: 4px;
+    font-size: 16.5px;
+  }
+  .carte-mot small {
+    font-size: 12.5px;
+  }
+  #accueil .vehicules {
+    display: flex; /* une seule rangée à faire glisser du doigt */
+    overflow-x: auto;
+    touch-action: pan-x;
+    scrollbar-width: none;
+  }
+  #accueil .vehicule {
+    flex: 0 0 74px;
+  }
+  .actions-pause .gros {
+    min-height: 84px;
+  }
   #fil {
-    top: calc(var(--hh) + var(--mini) + 102px);
+    top: calc(var(--hh) + var(--mini) + 100px);
     width: calc(100% - 24px);
+  }
+  #annonce {
+    flex-direction: row;
+    text-align: left;
+    padding: 6px 14px 6px 8px;
+  }
+  #annonce b {
+    font-size: 15.5px;
+  }
+  #annonce small {
+    font-size: 13px;
+  }
+  #annonce .image {
+    width: 74px;
+    height: 48px;
+  }
+  #annonce .icone {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media (max-width: 385px) and (orientation: portrait) {
+  #accueil h1 {
+    font-size: 29px;
+  }
+}
+/* sur téléphone, le trajet en cours descend au milieu en bas : le haut de la route reste dégagé */
+@media (orientation: portrait) and (max-width: 520px), (orientation: landscape) and (max-height: 520px) {
+  #pilote {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--hb) + 34px);
+    max-width: calc(100% - 24px);
+    transform: translateX(-50%);
   }
 }
 @media (prefers-reduced-motion: reduce) {

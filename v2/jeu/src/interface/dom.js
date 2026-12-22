@@ -12,9 +12,13 @@ export function el(balise, props = {}, ...enfants) {
     else e.setAttribute(k, v === true ? '' : v);
   }
   if (balise === 'button' && !props.type) e.type = 'button';
-  e.append(...enfants.flat().filter(q => q !== null && q !== undefined && q !== false));
+  const utiles = enfants.flat().filter(q => q !== null && q !== undefined && q !== false);
+  e.append(...utiles.map(q => (typeof q === 'string' ? insecable(q) : q)));
   return e;
 }
+
+/** Espace insécable devant « ! ? : ; » et dans les guillemets : jamais de ponctuation seule en début de ligne. */
+export const insecable = t => t.replace(/ ([!?:;»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
 
 /** Mémoire de l'appareil (localStorage), muette quand le navigateur la refuse. */
 export const memoire = {

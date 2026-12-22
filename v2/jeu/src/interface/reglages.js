@@ -10,14 +10,17 @@ import { regle } from './options.js';
 
 // ── véhicules : les images viennent du domaine Véhicules (SVG, adresse d'image) ou d'un dessin de secours ──
 const REPLI = [
-  { id: 'voiture', nom: 'Voiture', mode: 'voiture' },
-  { id: 'avion', nom: 'Avion', mode: 'avion' },
+  { id: 'voiture', nom: 'Voiture', mode: 'voiture', repli: true },
+  { id: 'avion', nom: 'Avion', mode: 'avion', repli: true },
 ];
 export const vehicules = J => (J.vehicules?.length ? J.vehicules : REPLI);
+/** Photo du véhicule prise dans l'atelier du domaine Véhicules ; à défaut, un dessin. */
 export function imageDe(v) {
-  const i = v.icone || '';
-  if (/^\s*<svg/.test(i)) return i;
-  return /\.(png|webp|jpg|svg)$|^data:/.test(i) ? `<img src="${i}" alt="">` : imageVehicule(v.mode);
+  const e = el('span', { class: 'vehicule-image' }),
+    dessine = () => (e.innerHTML = imageVehicule(v.mode));
+  if (v.repli) dessine();
+  else e.append(el('img', { src: v.image || `vehicules/${v.id}.webp`, alt: '', on: { error: dessine } }));
+  return e;
 }
 export function rangeeVehicules(J, mode, courant, action) {
   const r = el('div', { class: 'vehicules', role: 'radiogroup', 'aria-label': 'Choisir le véhicule' });
@@ -35,7 +38,7 @@ export function rangeeVehicules(J, mode, courant, action) {
           },
         },
       },
-      el('span', { class: 'vehicule-image', html: imageDe(v) }),
+      imageDe(v),
       el('span', {}, v.nom),
     );
     r.append(b);
@@ -77,11 +80,16 @@ export function ouvrePause(J) {
           'div',
           { class: 'actions-pause' },
           gros('medaille', 'Mes trésors', () => ouvreTresors(J)),
-          gros('maison', 'Maison', () => fiche(J, maison())),
-          gros('vue', 'Vue', () => {
-            reprise();
-            J.vueSuivante?.();
-          }),
+          gros('maison', 'Maison', () => fiche(J, maison()), { classe: 'deja' }),
+          gros(
+            'vue',
+            'Vue',
+            () => {
+              reprise();
+              J.vueSuivante?.();
+            },
+            { classe: 'deja' },
+          ),
           J.remetSurRoute &&
             J.joueur.mode === 'voiture' &&
             gros('route', 'Sur la route', () => {
@@ -130,6 +138,11 @@ const sources = () =>
   );
 
 // ── réglages ──
+const TOURNER = [
+  ['boutons', 'Boutons'],
+  ['volant', 'Volant'],
+  ['inclinaison', 'Pencher'],
+];
 const OUINON = [
   [true, 'Oui'],
   [false, 'Non'],
@@ -158,6 +171,11 @@ export function ouvreReglages(J) {
         'div',
         { class: 'zone' },
         ligne('volant', 'Aide à la conduite', 'La voiture suit la route quand on lâche tout.', r('aide', OUINON, 'Aide à la conduite')),
+        J.commandes &&
+          ligne('voiture', 'Avance toute seule', 'Il reste juste à tourner et à freiner. Bien pour les tout petits.', r('gazAuto', OUINON, 'Avance toute seule')),
+        J.commandes &&
+          J.qualite.tactile &&
+          ligne('ici', 'Pour tourner', 'Des boutons, un volant, ou en penchant la tablette.', r('commande', TOURNER, 'Pour tourner')),
         ligne(
           'vitesse',
           'Vitesse maximale',
@@ -225,8 +243,11 @@ export function ouvreAide(J) {
   const t = J.qualite.tactile,
     carte = (icone, titre, texte) => el('div', { class: 'conseil' }, el('span', { html: dessin(icone) }), el('b', {}, titre), el('small', {}, texte));
   const touches = [
-    ['Conduire', 'Flèches ou ZQSD'],
-    ['Freiner', 'Espace'],
+    ['Conduire, voler', 'Flèches ou ZQSD'],
+    ['Freiner', 'Flèche du bas, espace'],
+    ['Monter, descendre', 'E et C'],
+    ['Klaxon', 'H'],
+    ['Retour sur la route', 'R'],
     ['Automatique', '1'],
     ['Accéléré', '2'],
     ['Où aller', '3'],
