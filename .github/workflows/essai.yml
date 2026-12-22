@@ -10,6 +10,9 @@ on:
       vues:
         description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs)"
         default: "temoins"
+      avec:
+        description: "Branches d'autres domaines à réunir le temps de l'essai, séparées par des espaces (rien n'est poussé)"
+        default: ""
 permissions: { contents: read, actions: read }
 jobs:
   captures:
@@ -17,6 +20,13 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Réunit d'autres branches (dans cette machine seulement)
+        if: inputs.avec != ''
+        run: |
+          git config user.name essai && git config user.email essai@localhost
+          for b in $AVEC; do git merge --no-edit -X theirs "origin/$b"; done
+        env: { AVEC: "${{ inputs.avec }}" }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - if: inputs.url == ''
