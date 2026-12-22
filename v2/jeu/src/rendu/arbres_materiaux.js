@@ -1,269 +1,388 @@
-// Matériaux de la végétation : feuillage instancié (près), imposteurs (loin), atlas de feuilles et photographie des imposteurs au démarrage.
+// Matériaux de la végétation : modèles lus dans la texture de sommets (près), imposteurs (loin), atlas de feuillages, photographie des imposteurs au démarrage.
+// Modèles et imposteurs partagent la même lumière (LUMIERE) : rien ne change de ton quand un arbre passe de l'un à l'autre.
 import * as THREE from 'three';
 import { pixels } from './terrain.js';
-import { ESSENCES } from './arbres_modeles.js';
+import { COLONNES, LIGNES, maille } from './arbres_modeles.js';
 
-export const U = { uT: { value: 0 }, uOeil: { value: new THREE.Vector3() } };
+export const U = { uT: { value: 0 }, uOeil: { value: new THREE.Vector3() }, tModeles: { value: null } };
 const VUES = 4,
-  PAS_VUE = (27 * Math.PI) / 180,
-  COL = 8,
-  MARGE = 1.16; // 4 hauteurs de regard : 0, 27, 54 et 81 degrés
+  PAS_VUE = (27 * Math.PI) / 180, // 4 hauteurs de regard : 0, 27, 54 et 81 degrés
+  COL = 16,
+  MARGE = 1.18;
 
-/** Atlas de feuilles avec ses réductions : à chaque niveau on garde la même part de feuilles visibles, sinon les arbres maigrissent au loin. */
-export async function atlasFeuilles() {
-  const [c, a] = await Promise.all([pixels('textures/nature/feuilles.jpg'), pixels('textures/nature/feuilles_a.png')]),
-    n = c.width,
-    cases = 4;
-  let d = new Uint8Array(c.data.buffer.slice(0)),
-    t = n;
-  for (let i = 0; i < d.length; i += 4) d[i + 3] = a.data[i];
-  const part = (d, t, i, j, s) => {
-    const k = t / cases;
-    let v = 0;
-    for (let y = j * k; y < (j + 1) * k; y++) for (let x = i * k; x < (i + 1) * k; x++) if (d[(y * t + x) * 4 + 3] > s) v++;
-    return v / (k * k);
-  };
-  const vise = [];
-  for (let j = 0; j < cases; j++) for (let i = 0; i < cases; i++) vise.push(part(d, t, i, j, 127));
-  // lignes inversées : v = 0 en bas, comme les coordonnées calculées par Forme.uv
-  const retourne = (d, t) => {
-    const r = new Uint8Array(d.length);
-    for (let y = 0; y < t; y++) r.set(d.subarray(y * t * 4, (y + 1) * t * 4), (t - 1 - y) * t * 4);
-    return r;
-  };
-  const mips = [{ data: retourne(d, t), width: t, height: t }];
-  while (t > 1) {
-    const m = t >> 1,
-      e = new Uint8Array(m * m * 4);
-    for (let y = 0; y < m; y++)
-      for (let x = 0; x < m; x++)
-        for (let k = 0; k < 4; k++) {
-          const o = (y * 2 * t + x * 2) * 4 + k;
-          e[(y * m + x) * 4 + k] = (d[o] + d[o + 4] + d[o + t * 4] + d[o + t * 4 + 4] + 2) >> 2;
-        }
-    d = e;
-    t = m;
-    let f = e;
-    if (t >= 32) {
-      f = e.slice();
-      const k = t / cases;
-      for (let j = 0; j < cases; j++)
-        for (let i = 0; i < cases; i++) {
-          let lo = 4,
-            hi = 250;
-          for (let q = 0; q < 7; q++) {
-            const s = (lo + hi) / 2;
-            part(e, t, i, j, s) > vise[j * cases + i] ? (lo = s) : (hi = s);
-          }
-          const g = 127 / ((lo + hi) / 2);
-          for (let y = j * k; y < (j + 1) * k; y++)
-            for (let x = i * k; x < (i + 1) * k; x++) {
-              const o = (y * t + x) * 4 + 3;
-              f[o] = Math.min(255, e[o] * g);
-            }
+// ── atlas ──
+/** Réduit de moitié une image RVBA (dernière ligne ou colonne répétée si la taille est impaire). */
+function moitie(d, l, h) {
+  const a = Math.max(1, l >> 1),
+    b = Math.max(1, h >> 1),
+    e = new Uint8Array(a * b * 4);
+  for (let y = 0; y < b; y++)
+    for (let x = 0; x < a; x++) {
+      const x1 = Math.min(l - 1, x * 2 + 1),
+        y1 = Math.min(h - 1, y * 2 + 1),
+        o = (y * 2 * l + x * 2) * 4,
+        p = (y * 2 * l + x1) * 4,
+        q = (y1 * l + x * 2) * 4,
+        r = (y1 * l + x1) * 4,
+        s = (y * a + x) * 4;
+      for (let k = 0; k < 4; k++) e[s + k] = (d[o + k] + d[p + k] + d[q + k] + d[r + k] + 2) >> 2;
+    }
+  return [e, a, b];
+}
+/** Histogramme cumulé de l'opacité d'une case : part[s] = part des pixels plus opaques que s. */
+function parts(d, l, h, i, j) {
+  const a = l / COLONNES,
+    b = h / LIGNES,
+    H = new Float64Array(257);
+  let n = 0;
+  for (let y = Math.floor(j * b); y < Math.floor((j + 1) * b); y++)
+    for (let x = Math.floor(i * a); x < Math.floor((i + 1) * a); x++) {
+      H[d[(y * l + x) * 4 + 3]]++;
+      n++;
+    }
+  for (let s = 255; s >= 0; s--) H[s] += H[s + 1];
+  return s => H[s + 1] / n;
+}
+/** À chaque réduction on garde la même part de feuilles visibles, sinon les arbres maigrissent au loin. */
+function gardeOpacite(d, l, h, vise) {
+  const f = d.slice(),
+    a = l / COLONNES,
+    b = h / LIGNES;
+  for (let j = 0; j < LIGNES; j++)
+    for (let i = 0; i < COLONNES; i++) {
+      const p = parts(d, l, h, i, j);
+      let s = 6;
+      while (s < 200 && p(s) > vise[j * COLONNES + i]) s++;
+      const g = 127 / s;
+      for (let y = Math.floor(j * b); y < Math.floor((j + 1) * b); y++)
+        for (let x = Math.floor(i * a); x < Math.floor((i + 1) * a); x++) {
+          const o = (y * l + x) * 4 + 3;
+          f[o] = Math.min(255, d[o] * g);
         }
     }
-    mips.push({ data: retourne(f, t), width: t, height: t });
+  return f;
+}
+const retourne = (d, l, h) => {
+  const r = new Uint8Array(d.length); // v = 0 en bas
+  for (let y = 0; y < h; y++) r.set(d.subarray(y * l * 4, (y + 1) * l * 4), (h - 1 - y) * l * 4);
+  return r;
+};
+
+/** Atlas de feuillages (couleur et découpe). Rend la texture et la couleur moyenne, en lumière linéaire, de chaque case. */
+export async function atlasFeuilles(fin) {
+  const [c, a] = await Promise.all([pixels('textures/nature/feuilles.webp', fin ? 1 : 0.5), pixels('textures/nature/feuilles_a.webp', fin ? 1 : 0.5)]);
+  let d = new Uint8Array(c.data.buffer),
+    l = c.width,
+    h = c.height;
+  for (let i = 0; i < d.length; i += 4) d[i + 3] = a.data[i];
+  const vise = [],
+    L = l,
+    H = h;
+  for (let j = 0; j < LIGNES; j++) for (let i = 0; i < COLONNES; i++) vise.push(parts(d, l, h, i, j)(127));
+  const mips = [{ data: retourne(d, l, h), width: l, height: h }];
+  let moyennes = null;
+  while (l > 1 || h > 1) {
+    [d, l, h] = moitie(d, l, h);
+    mips.push({ data: retourne(l / COLONNES >= 12 ? gardeOpacite(d, l, h, vise) : d, l, h), width: l, height: h });
+    if (!moyennes && l / COLONNES <= 24) moyennes = moyennesCases(d, l, h);
   }
-  const tx = new THREE.DataTexture(mips[0].data, n, n);
-  tx.mipmaps = mips;
-  tx.colorSpace = THREE.SRGBColorSpace;
-  tx.generateMipmaps = false;
-  tx.minFilter = THREE.LinearMipmapLinearFilter;
-  tx.magFilter = THREE.LinearFilter;
-  tx.anisotropy = 2;
-  tx.needsUpdate = true;
-  tx.userData.partage = true;
-  return tx;
+  const t = new THREE.DataTexture(mips[0].data, L, H);
+  t.mipmaps = mips;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.generateMipmaps = false;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = fin ? 4 : 2;
+  t.needsUpdate = true;
+  t.userData.partage = true;
+  return { texture: t, moyennes };
+}
+function moyennesCases(d, l, h) {
+  const M = [],
+    a = l / COLONNES,
+    b = h / LIGNES;
+  for (let j = 0; j < LIGNES; j++)
+    for (let i = 0; i < COLONNES; i++) {
+      const s = [0, 0, 0, 0];
+      for (let y = Math.floor(j * b); y < Math.floor((j + 1) * b); y++)
+        for (let x = Math.floor(i * a); x < Math.floor((i + 1) * a); x++) {
+          const o = (y * l + x) * 4,
+            w = d[o + 3];
+          for (let k = 0; k < 3; k++) s[k] += w * (d[o + k] / 255) ** 2.2;
+          s[3] += w;
+        }
+      M.push(s.slice(0, 3).map(v => v / (s[3] || 1)));
+    }
+  return M;
 }
 
-const OUTILS = /* glsl */ `
+// ── lumière des feuillages ──
+/** Feuillage éclairé : la lumière contourne la couronne, traverse les feuilles à contre-jour, et une ombre portée n'y est jamais noire. */
+function lumiere(s) {
+  s.fragmentShader = s.fragmentShader
+    .replace(
+      '#include <lights_lambert_pars_fragment>',
+      THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
+        'vec3 irradiance = dotNL * directLight.color;',
+        /* glsl */ `float nl = dot(geometryNormal, directLight.direction), dos = saturate(dot(-geometryViewDir, directLight.direction)); dos *= dos;
+        vec3 irradiance = (vec3(saturate(nl * .66 + .30)) + vec3(1.10, 1.06, .55) * (.16 * saturate(.35 - nl) + .34 * dos * dos)) * directLight.color;`,
+      ),
+    )
+    .replace(
+      '#include <lights_fragment_begin>',
+      THREE.ShaderChunk.lights_fragment_begin.replace('directLight.color *= ombreSoleil();', 'directLight.color *= mix(.26, 1., ombreSoleil());'),
+    );
+}
+
+const COMMUN = /* glsl */ `
 uniform float uT; uniform vec3 uOeil; uniform vec4 uFondu;   // début, largeur du fondu, fin, largeur
-varying vec3 vTeinte; varying float vPres;
-// part des pixels déjà passés au modèle suivant (0 près, 1 loin)
+varying vec3 vTeinte;
+// part déjà passée au modèle suivant (0 près, 1 loin)
 float passe(float d, float b, float l) { return smoothstep(b - l, b, d); }
-vec3 couleurArbre(float c) { float a = floor(c / 16.) / 15., b = mod(c, 16.) / 15.; return vec3(1. + .30 * (b - .45), 1. + .05 * (b - .45), 1. - .30 * (b - .45)) * (.80 + .46 * a); }
+// teinte relevée sur la photo aérienne : clarté et part de jaune (4 bits chacune)
+vec3 couleurArbre(float c) { float a = floor(c / 16.) / 15., b = mod(c, 16.) / 15.; return vec3(1. + .26 * (b - .45), 1. + .03 * (b - .45), 1. - .30 * (b - .45)) * (.80 + .42 * a); }
 `;
 
-const SOMMET_PROCHE = /* glsl */ `
-float ca = cos(aP.w), sa = sin(aP.w); mat2 tour = mat2(ca, -sa, sa, ca);
-vec3 pied = (modelMatrix * vec4(aP.xyz, 1.)).xyz; float dOeil = distance(pied, uOeil), rang = fract(souple.y + fract(aP.x * .371 + aP.z * .737));
-bool cache = (uFondu.x > 0. && rang >= passe(dOeil, uFondu.x, uFondu.y)) || rang < passe(dOeil, uFondu.z, uFondu.w);
+const LIT_MODELE = /* glsl */ `
+attribute vec4 aP, aQ; uniform highp sampler2D tModeles;     // aP : x, y, z, cap ; aQ : hauteur, largeur, teinte, ligne du modèle (+ épaisseur / 8 pour la vigne)
+varying vec2 vFeuille;
+vec4 mA, mB, mC;
+void litModele() {
+  int v = gl_VertexID, y = int(aQ.w) + v / 512, x = (v % 512) * 3;
+  mA = texelFetch(tModeles, ivec2(x, y), 0); mB = texelFetch(tModeles, ivec2(x + 1, y), 0); mC = texelFetch(tModeles, ivec2(x + 2, y), 0);
+}
+vec3 rvb(float c) { return vec3(mod(c, 256.), mod(floor(c / 256.), 256.), floor(c / 65536.)) / 127.5; }
+`;
+const POSE = /* glsl */ `
+litModele();
+float ca = cos(aP.w), sa = sin(aP.w), ep = fract(aQ.w) * 8.; mat2 tour = mat2(ca, -sa, sa, ca);
+vec3 pied = (modelMatrix * vec4(aP.xyz, 1.)).xyz; float dOeil = distance(pied, uOeil), rang = floor(mC.w) / 255.; bool plein = mB.x == 0. && mB.y == 0. && mB.z == 0.;
+vec3 centre = vec3(mA.x * aQ.y, mA.y * aQ.x, mA.z * (ep > 0. ? ep : aQ.y));
+// fondus entre modèles : chaque rameau grandit ou rapetisse à son tour, jamais de trame de points
+float taille = 1.;
+#ifdef FONDU
+  float f1 = uFondu.x > 0. ? passe(dOeil, uFondu.x, uFondu.y) : 1., f2 = passe(dOeil, uFondu.z, uFondu.w);
+  taille = plein ? step(.5, f1) * step(f2, FIN_PLEIN) : clamp((f1 * 1.3 - rang) / .3, 0., 1.) * (1. - clamp((f2 * 1.3 - rang) / .3, 0., 1.));
+#endif
+#ifdef EFFACE
+  // un rameau collé à la caméra se replie : la voiture reste visible sous les arbres, sans pointillés
+  if (!plein) { vec3 m = centre; m.xz = tour * m.xz; taille *= smoothstep(EFFACE, EFFACE * 3.4, distance(pied + m, uOeil)); }
+#endif
+bool cache = mA.w < 0. || taille < .02;
 `;
 const PLACE = /* glsl */ `
-vec3 transformed = vec3(position.x * aQ.y, position.y * aQ.x, position.z * (aQ.w > 0. ? aQ.w : aQ.y)) + coin * sqrt(aQ.x * aQ.y);
-transformed.xz = tour * transformed.xz;
-float phase = pied.x * .11 + pied.z * .07; float vent = (sin(uT * 1.1 + phase) + .5 * sin(uT * 2.7 + phase * 2.3)) * .012 * aQ.x + sin(uT * 4.3 + phase * 5. + position.x * 23. + position.y * 17.) * .012;
-transformed.x += vent * souple.x; transformed.z += vent * .6 * souple.x;
+vec3 transformed = centre + mB.xyz * sqrt(aQ.x * aQ.y) * taille; transformed.xz = tour * transformed.xz;
+float souple = fract(mC.w), phase = pied.x * .11 + pied.z * .07, vent = (sin(uT * 1.1 + phase) + .5 * sin(uT * 2.7 + phase * 2.3)) * .012 * aQ.x + sin(uT * 4.3 + phase * 5. + mA.x * 23. + mA.y * 17.) * .012;
+transformed.x += vent * souple; transformed.z += vent * .6 * souple;
 transformed += aP.xyz; if (cache) transformed = vec3(0., -9999., 0.);
-vTeinte = teinte * couleurArbre(aQ.z); vPres = aQ.x < 2.2 ? .5 : 1.;    // vigne et buissons cachent moins : effacés de moins loin
+vFeuille = vec2(mod(mA.w, 4096.), floor(mA.w / 4096.)) / 4095.;
+#ifdef TEINTE_SOL
+  vTeinte = rvb(mB.w) * rvb(aQ.z);
+#else
+  vTeinte = rvb(mB.w) * couleurArbre(aQ.z);
+#endif
 `;
 
-/** Matériau de feuillage instancié, et son double pour les ombres. fondu = [début, largeur, fin, largeur]. */
-export function materiauFeuillage(atlas, fondu) {
-  const uFondu = { value: new THREE.Vector4(...fondu) },
-    u = { ...U, uFondu };
-  const attr = '#include <common>\nattribute vec4 aP, aQ; attribute vec3 teinte, coin; attribute vec2 souple;\n' + OUTILS;
-  const decoupe = !atlas.userData.opaque,
-    m = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: decoupe ? 0.5 : 0, side: decoupe ? THREE.DoubleSide : THREE.FrontSide });
-  m.userData.partage = true;
-  m.userData.uFondu = uFondu;
-  m.customProgramCacheKey = () => 'feuillage' + decoupe;
+/** Matériau des modèles instanciés, et son double pour les ombres.
+ *  fondu = [début, largeur, fin, largeur] ou null ; efface : distance où un rameau se replie devant la caméra ; sol : éclairé comme le sol (herbe) ; roche : texture pleine répétée. */
+export function materiauModeles(texture, { fondu = null, efface = 0, sol = false, roche = false, teinteSol = sol, finPlein = 0.98 } = {}) {
+  const uFondu = { value: new THREE.Vector4(...(fondu || [0, 1, 1e6, 1])) },
+    u = { ...U, uFondu, map: { value: texture } },
+    defs = { FIN_PLEIN: finPlein.toFixed(2) };
+  if (fondu) defs.FONDU = '';
+  if (teinteSol) defs.TEINTE_SOL = '';
+  const m = new THREE.MeshLambertMaterial({ alphaTest: roche ? 0 : 0.5, side: roche ? THREE.FrontSide : THREE.DoubleSide, alphaToCoverage: !roche });
+  m.defines = { ...defs, ...(efface ? { EFFACE: efface.toFixed(2) } : {}) };
+  m.userData = { partage: true, uFondu };
+  const cle = 'modeles' + [!!fondu, efface, sol, roche, teinteSol, finPlein].join('/');
+  m.customProgramCacheKey = () => cle;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', attr)
+      .replace('#include <common>', '#include <common>\n' + COMMUN + LIT_MODELE)
       .replace(
         '#include <beginnormal_vertex>',
-        SOMMET_PROCHE +
-          'vec3 objectNormal = vec3(normal.x / aQ.y, normal.y / aQ.x, normal.z / aQ.y); objectNormal.xz = tour * objectNormal.xz; objectNormal = normalize(objectNormal);',
+        POSE + 'vec3 objectNormal = vec3(mC.x / aQ.y, mC.y / aQ.x, mC.z / aQ.y); objectNormal.xz = tour * objectNormal.xz; objectNormal = normalize(objectNormal);',
       )
       .replace('#include <begin_vertex>', PLACE);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTeinte; varying float vPres;')
-      .replace(
-        '#include <map_fragment>',
-        // un feuillage collé à la caméra s'efface en pointillé : la voiture reste visible sous les arbres
-        `#include <map_fragment>
-        if (length(vViewPosition) < vPres * (3.6 + 2.2 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))))) discard;
-        diffuseColor.rgb *= vTeinte;`,
-      )
-      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); float faceDirection = 1.; vec3 nonPerturbedNormal = normal;')
-      // lumière qui traverse les feuilles : le côté à l'ombre n'est jamais noir
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse += diffuseColor.rgb * .10;');
+      .replace('#include <common>', '#include <common>\nuniform sampler2D map; varying vec3 vTeinte; varying vec2 vFeuille;')
+      .replace('#include <map_fragment>', roche ? 'diffuseColor.rgb = texture2D(map, vFeuille * 4.).rgb * vTeinte;' : 'diffuseColor = texture2D(map, vFeuille); diffuseColor.rgb *= vTeinte;')
+      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); float faceDirection = 1.; vec3 nonPerturbedNormal = normal;');
+    if (!roche && !sol) lumiere(s);
   };
-  const o = new THREE.MeshDepthMaterial({ map: atlas, alphaTest: decoupe ? 0.5 : 0, side: THREE.DoubleSide });
-  o.userData.partage = true;
-  o.customProgramCacheKey = () => 'feuillage-ombre' + decoupe;
+  const o = new THREE.MeshDepthMaterial({ alphaTest: roche ? 0 : 0.5, side: THREE.DoubleSide });
+  o.defines = defs;
+  o.userData = { partage: true };
+  o.customProgramCacheKey = () => cle + 'ombre';
   o.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', attr).replace('#include <begin_vertex>', SOMMET_PROCHE + PLACE);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + COMMUN + LIT_MODELE).replace('#include <begin_vertex>', POSE + PLACE);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D map; varying vec2 vFeuille;')
+      .replace('#include <map_fragment>', roche ? '' : 'diffuseColor.a = texture2D(map, vFeuille).a;');
   };
   m.userData.ombre = o;
   return m;
 }
 
-/** Photographie chaque essence sous quatre hauteurs de regard, puis réduit de moitié en gardant la couleur des feuilles sous la transparence. */
-export function photographie(J, atlas, modeles, cote = 128) {
+// ── imposteurs ──
+const VS_PHOTO = /* glsl */ `
+uniform highp sampler2D tModeles; uniform vec2 taille; uniform int ligne; varying vec2 vF; varying vec3 vT, vN;
+void main() {
+  int v = gl_VertexID, y = ligne + v / 512, x = (v % 512) * 3; vec4 a = texelFetch(tModeles, ivec2(x, y), 0), b = texelFetch(tModeles, ivec2(x + 1, y), 0), c = texelFetch(tModeles, ivec2(x + 2, y), 0);
+  vF = vec2(mod(a.w, 4096.), floor(a.w / 4096.)) / 4095.; vT = vec3(mod(b.w, 256.), mod(floor(b.w / 256.), 256.), floor(b.w / 65536.)) / 127.5;
+  vN = (viewMatrix * vec4(normalize(vec3(c.x / taille.y, c.y, c.z / taille.y)), 0.)).xyz;
+  gl_Position = a.w < 0. ? vec4(0., 0., -9., 1.) : projectionMatrix * viewMatrix * vec4(a.xyz * vec3(taille.y, taille.x, taille.y) + b.xyz * sqrt(taille.x * taille.y), 1.);
+}`;
+const FS_PHOTO = `uniform sampler2D map; uniform bool relief; varying vec2 vF; varying vec3 vT, vN;
+void main() { vec4 c = texture2D(map, vF); if (c.a < .5) discard; gl_FragColor = vec4(relief ? normalize(vN) * .5 + .5 : pow(clamp(c.rgb * vT, 0., 1.), vec3(1. / 2.2)), 1.); }`;
+// réduction : moyenne pondérée par la transparence ; sous la transparence, la couleur du feuillage voisin (pas de liseré sombre)
+const FS_REDUIT = /* glsl */ `uniform sampler2D t; uniform vec2 px; varying vec2 vUv;
+void main() { vec4 s = vec4(0.), l = vec4(0.);
+  for (int i = -5; i <= 5; i++) for (int j = -5; j <= 5; j++) { vec4 c = texture2D(t, vUv + px * (vec2(float(i), float(j)) * 1.5)); l += vec4(c.rgb * c.a, c.a); }
+  for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) { vec4 c = texture2D(t, vUv + px * (vec2(float(i), float(j)) - .5)); s += vec4(c.rgb * c.a, c.a); }
+  gl_FragColor = vec4(s.a > .5 ? s.rgb / s.a : l.a > .01 ? l.rgb / l.a : vec3(.42, .47, .30), s.a / 4.); }`;
+
+/** Photographie chaque modèle fin sous quatre hauteurs de regard : une image de couleur, une image de relief (normales vues par l'appareil). */
+export function photographie(J, atlas, arbres, cote) {
   const r = J.renderer,
-    n = ESSENCES.length * VUES,
-    lig = Math.ceil(n / COL),
-    grand = cote * 2;
-  const g = new THREE.WebGLRenderTarget(COL * grand, lig * grand, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }),
-    p = new THREE.WebGLRenderTarget(COL * cote, lig * cote, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
-  const scene = new THREE.Scene(),
-    cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 20),
+    ne = arbres.essences.length * arbres.variantes,
+    lig = Math.ceil((ne * VUES) / COL),
+    grand = cote * 2,
+    cible = () => new THREE.WebGLRenderTarget(COL * cote, lig * cote, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }),
+    g = new THREE.WebGLRenderTarget(COL * grand, grand, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }),
+    couleur = cible(),
+    relief = cible(),
     taille = new THREE.Vector2(1, 1);
   const mat = new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
-    uniforms: { map: { value: atlas }, taille: { value: taille } },
-    vertexShader:
-      'attribute vec3 teinte, coin; varying vec2 vUv; varying vec3 vT; uniform vec2 taille; void main() { vUv = uv; vT = teinte; gl_Position = projectionMatrix * viewMatrix * vec4(position * vec3(taille.y, taille.x, taille.y) + coin * sqrt(taille.x * taille.y), 1.); }',
-    fragmentShader:
-      'uniform sampler2D map; varying vec2 vUv; varying vec3 vT; void main() { vec4 c = texture2D(map, vUv); if (c.a < .5) discard; gl_FragColor = vec4(pow(clamp(c.rgb * vT, 0., 1.), vec3(1. / 2.2)), 1.); }',
-  });
-  const m = new THREE.Mesh(new THREE.BufferGeometry(), mat);
-  m.frustumCulled = false;
-  scene.add(m);
-  const av = { rt: r.getRenderTarget(), ac: r.autoClear, coul: r.getClearColor(new THREE.Color()), al: r.getClearAlpha(), tm: r.toneMapping };
+      side: THREE.DoubleSide,
+      uniforms: { map: { value: atlas }, tModeles: U.tModeles, taille: { value: taille }, ligne: { value: 0 }, relief: { value: false } },
+      vertexShader: VS_PHOTO,
+      fragmentShader: FS_PHOTO,
+    }),
+    cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 20),
+    m = new THREE.Mesh(maille(arbres.max[0]), mat),
+    red = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        depthTest: false,
+        depthWrite: false,
+        uniforms: { t: { value: g.texture }, px: { value: new THREE.Vector2(1 / g.width, 1 / g.height) } },
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+        fragmentShader: FS_REDUIT,
+      }),
+    );
+  m.frustumCulled = red.frustumCulled = false;
+  const av = { rt: r.getRenderTarget(), ac: r.autoClear, coul: r.getClearColor(new THREE.Color()), al: r.getClearAlpha(), tm: r.toneMapping, om: r.shadowMap.enabled };
   r.autoClear = false;
   r.toneMapping = THREE.NoToneMapping;
+  r.shadowMap.enabled = false;
   r.setClearColor(0x000000, 0);
-  r.setRenderTarget(g);
-  r.clear();
-  ESSENCES.forEach((e, i) => {
-    m.geometry = modeles[i];
-    taille.set(1, e.forme);
-    for (let k = 0; k < VUES; k++) {
-      const j = i * VUES + k,
-        x = (j % COL) * grand,
-        y = Math.floor(j / COL) * grand,
-        a = k * PAS_VUE,
-        H = ((Math.cos(a) + e.forme * Math.sin(a)) * MARGE) / 2,
-        L = (e.forme * MARGE) / 2;
-      cam.left = -L;
-      cam.right = L;
-      cam.top = H;
-      cam.bottom = -H;
-      cam.updateProjectionMatrix();
-      cam.position.set(0, 0.5 + 5 * Math.sin(a), 5 * Math.cos(a));
-      cam.up.set(0, 1, 0);
-      cam.lookAt(0, 0.5, 0);
-      cam.updateMatrixWorld();
-      g.viewport.set(x, y, grand, grand);
-      g.scissor.set(x, y, grand, grand);
-      g.scissorTest = true;
+  for (const [but, estRelief] of [
+    [couleur, false],
+    [relief, true],
+  ]) {
+    mat.uniforms.relief.value = estRelief;
+    but.scissorTest = false;
+    r.setRenderTarget(but);
+    r.clear();
+    for (let y = 0; y < lig; y++) {
+      g.scissorTest = false;
+      g.viewport.set(0, 0, g.width, g.height);
       r.setRenderTarget(g);
-      r.render(scene, cam);
+      r.clear();
+      for (let x = 0; x < COL; x++) {
+        const j = y * COL + x,
+          i = Math.floor(j / VUES),
+          k = j % VUES;
+        if (i >= ne) break;
+        const f = arbres.essences[Math.floor(i / arbres.variantes)].forme,
+          a = k * PAS_VUE,
+          H = ((Math.cos(a) + f * Math.sin(a)) * MARGE) / 2,
+          L = (f * MARGE) / 2;
+        taille.set(1, f);
+        mat.uniforms.ligne.value = arbres.ligne(Math.floor(i / arbres.variantes), i % arbres.variantes, 0);
+        mat.uniformsNeedUpdate = true;
+        Object.assign(cam, { left: -L, right: L, top: H, bottom: -H });
+        cam.updateProjectionMatrix();
+        cam.position.set(0, 0.5 + 5 * Math.sin(a), 5 * Math.cos(a));
+        cam.lookAt(0, 0.5, 0);
+        g.viewport.set(x * grand, 0, grand, grand);
+        r.setRenderTarget(g);
+        r.render(m, cam);
+      }
+      but.viewport.set(0, y * cote, but.width, cote);
+      r.setRenderTarget(but);
+      r.render(red, cam);
     }
-  });
-  // réduction : couleur moyenne pondérée par la transparence, élargie autour du feuillage
-  const reduit = new THREE.Mesh(
-    new THREE.PlaneGeometry(2, 2),
-    new THREE.ShaderMaterial({
-      depthTest: false,
-      depthWrite: false,
-      uniforms: { t: { value: g.texture }, px: { value: new THREE.Vector2(1 / g.width, 1 / g.height) } },
-      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-      fragmentShader: `uniform sampler2D t; uniform vec2 px; varying vec2 vUv; void main() { vec4 s = vec4(0.), l = vec4(0.); for (int i = -5; i <= 5; i++) for (int j = -5; j <= 5; j++) { vec4 c = texture2D(t, vUv + px * (vec2(float(i), float(j)) * 1.5)); l += vec4(c.rgb * c.a, c.a); }
-      for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) { vec4 c = texture2D(t, vUv + px * (vec2(float(i), float(j)) - .5)); s += vec4(c.rgb * c.a, c.a); }
-      vec3 rgb = s.a > .5 ? s.rgb / s.a : l.a > .01 ? l.rgb / l.a : vec3(.42, .47, .30); gl_FragColor = vec4(rgb, s.a / 4.); }`,
-    }),
-  );
-  reduit.frustumCulled = false;
-  const s2 = new THREE.Scene();
-  s2.add(reduit);
-  r.setRenderTarget(p);
-  r.clear();
-  r.render(s2, cam);
+    but.viewport.set(0, 0, but.width, but.height);
+  }
   r.setRenderTarget(av.rt);
   r.autoClear = av.ac;
   r.toneMapping = av.tm;
+  r.shadowMap.enabled = av.om;
   r.setClearColor(av.coul, av.al);
   g.dispose();
   mat.dispose();
-  reduit.material.dispose();
-  reduit.geometry.dispose();
-  p.texture.userData.partage = true;
-  p.texture.anisotropy = 2;
-  return { texture: p.texture, lignes: lig };
+  red.material.dispose();
+  red.geometry.dispose();
+  m.geometry.dispose();
+  for (const c of [couleur, relief]) c.texture.userData.partage = true;
+  return { couleur: couleur.texture, relief: relief.texture, lignes: lig, variantes: arbres.variantes };
 }
 
-/** Arbres lointains : un rectangle tourné vers l'oeil, image choisie selon la hauteur du regard. */
-export function materiauImposteur(photo, fondu) {
+/** Arbres lointains : un rectangle tourné vers l'oeil, image choisie selon la hauteur du regard.
+ *  part = [distance, minimum] : au-delà de la distance on n'affiche plus qu'une partie des arbres, élargis d'autant. */
+export function materiauImposteur(photo, fondu, part) {
   const uFondu = { value: new THREE.Vector4(...fondu) },
-    u = { ...U, uFondu, tImp: { value: photo.texture } };
+    uPart = { value: new THREE.Vector2(...part) },
+    u = { ...U, uFondu, uPart, tImp: { value: photo.couleur }, tRel: { value: photo.relief } };
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  m.userData.partage = true;
-  m.userData.uFondu = uFondu;
-  m.customProgramCacheKey = () => 'imposteur';
+  m.userData = { partage: true, uFondu, uPart };
+  m.customProgramCacheKey = () => 'imposteur' + photo.lignes;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aP; attribute vec4 aQ; varying vec2 vImp;\n' + OUTILS)
+      .replace('#include <common>', '#include <common>\nattribute vec4 aP, aQ; uniform vec2 uPart; varying vec2 vImp; varying float vSeuil; flat out vec3 vDr, vV; flat out float vMiroir;\n' + COMMUN)
       .replace(
         '#include <beginnormal_vertex>',
         /* glsl */ `
-        float h = aQ.x * .2, l = aQ.y * .1; vec3 pied = (modelMatrix * vec4(aP, 1.)).xyz, mil = pied + vec3(0., h * .5, 0.), v = uOeil - mil; float dOeil = length(v); v /= dOeil;
-        // chaque arbre change de modèle à sa propre distance, un peu avant que son modèle de près ne s'efface
-        bool absent = uFondu.x > 0. && fract(aQ.w * .61803) >= passe(distance(pied, uOeil), uFondu.x, uFondu.y);
+        vec3 pied = (modelMatrix * vec4(aP.xyz, 1.)).xyz; float dPied = distance(pied, uOeil), hasard = fract(aP.w * 91.7);
+        // au loin, une part seulement des arbres ; ceux qui restent s'élargissent pour couvrir la même surface
+        float part = clamp(uPart.x / max(dPied, 1.), uPart.y, 1.), reste = part >= 1. ? 1. : clamp((part * 1.15 - aP.w) / (part * .15), 0., 1.);
+        float h = aQ.x * 51. * pow(part, -.10) * reste, l = aQ.y * 25.5 * pow(part, -.38) * reste;
+        // chaque arbre change de modèle à sa propre distance, un peu avant que son modèle de près ne s'efface, et s'épaissit peu à peu
+        float venu = uFondu.x > 0. ? clamp((passe(dPied, uFondu.x, uFondu.y) * 1.3 - hasard) / .3, 0., 1.) : 1.; vSeuil = mix(.98, .40, venu);
+        vec3 mil = pied + vec3(0., h * .5, 0.), v = normalize(uOeil - mil);
         float k = clamp(floor(asin(clamp(v.y, 0., 1.)) / ${PAS_VUE.toFixed(5)} + .5), 0., ${VUES - 1}.), el = k * ${PAS_VUE.toFixed(5)};
         vec3 dr = normalize(vec3(v.z, 0., -v.x) + vec3(1e-4, 0., 0.)), ht = cross(v, dr);
-        float miroir = fract(aP.x * .37 + aP.z * .73) < .5 ? -1. : 1.; vec2 q = position.xy * 2.;
+        float miroir = fract(aP.w * 37.3) < .5 ? -1. : 1.; vec2 q = position.xy * 2.;
         vec3 place = mil + dr * q.x * l * ${(MARGE / 2).toFixed(3)} + ht * q.y * (h * cos(el) + l * sin(el)) * ${(MARGE / 2).toFixed(3)};
-        float c = aQ.z * ${VUES}. + k; vImp = vec2((mod(c, ${COL}.) + .5 + q.x * miroir * .492) / ${COL}., (floor(c / ${COL}.) + .5 + q.y * .492) / ${photo.lignes}.);
-        vec3 objectNormal = normalize(dr * q.x * .85 + ht * q.y * .8 + v * .55 + vec3(0., .35, 0.)); vTeinte = couleurArbre(aQ.w);`,
+        float c = (floor(aQ.z * 255. + .5) * ${photo.variantes}. + floor(fract(aP.w * 53.1) * ${photo.variantes}.)) * ${VUES}. + k;
+        vImp = vec2((mod(c, ${COL}.) + .5 + q.x * miroir * .49) / ${COL}., (floor(c / ${COL}.) + .5 + q.y * .49) / ${photo.lignes}.);
+        vDr = dr; vV = v; vMiroir = miroir; vTeinte = couleurArbre(floor(aQ.w * 255. + .5));
+        if (venu <= 0. || reste <= 0.) place = vec3(0., -9999., 0.);
+        vec3 objectNormal = v;`,
       )
-      .replace('#include <begin_vertex>', 'vec3 transformed = place - modelMatrix[3].xyz; if (absent) transformed = vec3(0., -9999., 0.);');
+      .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = (viewMatrix * vec4(objectNormal, 0.)).xyz;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = position;')
+      .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4(place, 1.); gl_Position = projectionMatrix * mvPosition;')
+      .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(place, 1.);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tImp; varying vec2 vImp; varying vec3 vTeinte;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tImp, tRel; varying vec2 vImp; varying float vSeuil; varying vec3 vTeinte; flat in vec3 vDr, vV; flat in float vMiroir;')
       .replace(
         '#include <map_fragment>',
         /* glsl */ `
         { vec2 px = fwidth(vImp) * vec2(textureSize(tImp, 0)); float niv = max(0., log2(max(px.x, px.y) + 1e-4));
-          vec4 c = texture2D(tImp, vImp); if (c.a * (1. + niv * .28) < .42) discard; diffuseColor.rgb = pow(c.rgb, vec3(2.2)) * vTeinte; }`,
+          vec4 c = texture2D(tImp, vImp); if (c.a * (1. + niv * .28) < vSeuil) discard; diffuseColor.rgb = pow(c.rgb, vec3(2.2)) * vTeinte; }`,
       )
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse += diffuseColor.rgb * .10;');
+      .replace(
+        '#include <normal_fragment_begin>',
+        /* glsl */ `vec3 nr = texture2D(tRel, vImp).xyz * 2. - 1.; float faceDirection = 1.;
+        vec3 normal = normalize((viewMatrix * vec4(normalize(vDr * nr.x * vMiroir + cross(vV, vDr) * nr.y + vV * nr.z), 0.)).xyz), nonPerturbedNormal = normal;`,
+      );
+    lumiere(s);
   };
   return m;
 }

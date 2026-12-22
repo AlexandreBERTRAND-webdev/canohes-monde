@@ -2,6 +2,7 @@
 Numéros des natures : voir v2/CONTRAT.md."""
 import numpy as np
 from scipy import ndimage as ndi
+from contexte import MARGE
 from nature_outils import actif, coeur, majorite, plaque, reduit, valeurs, lis, routes
 
 HERBE, GARRIGUE, TERRE, VIGNE, VERGER, SB_FEUILLU, SB_RESINEUX, ROCHE, SABLE, GRAVIER, BITUME, ALPINE, PRAIRIE, FOND, SPORT, JARDIN, BATTUE, BALLAST = range(18)
@@ -75,6 +76,11 @@ def urbain(ctx, I, a):
     a[ville & (v < 0.03) & (c > 0.56) & (s < 0.24)] = GRAVIER
     coeur_ville = ville & (dense > 0.42) & (v < 0.05)                                 # vieux centres : tout est dallé
     a[coeur_ville] = GRAVIER
+    # entre le trottoir et la façade, un sol minéral : ni pelouse ni terre au pied des immeubles et des maisons de rue
+    voirie = np.pad(ctx.sol > 0, int(round(MARGE / 2.0)))                             # déjà peint par Routes ; la marge du bloc reste vide
+    if voirie.any():
+        d_voie = ndi.distance_transform_edt(~voirie) * 2
+        a[ville & (d_bat + d_voie < 9) & (d_bat < 7) & (v < 0.07)] = GRAVIER
     pro = act & ville                                                                 # zones d'activités, écoles, places : béton et bitume
     a[pro & gris & (c > 0.50)] = GRAVIER
     a[pro & gris & (c <= 0.50) & (c > 0.27)] = BITUME
