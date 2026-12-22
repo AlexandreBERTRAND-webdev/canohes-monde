@@ -3,11 +3,14 @@
 import * as THREE from 'three';
 import { GLSL_BRUME, brume } from './brume.js';
 
-const NB = [0, 14, 30, 42], COTE = 64000, RATIO = 176 / 320, VENT = [9, -3.5];      // m/s, vent de nord-ouest
+const NB = [0, 14, 30, 42],
+  COTE = 64000,
+  RATIO = 176 / 320,
+  VENT = [9, -3.5]; // m/s, vent de nord-ouest
 const N = { geo: null, U: null, liste: [], meshes: [], suivant: 0 };
 
 const VS = /* glsl */ `
-attribute vec4 lieu; attribute vec4 forme;                                          // position et taille ; case de la planche, miroir, opacité
+attribute vec4 lieu; attribute vec4 forme; // position et taille ; case de la planche, miroir, opacité
 uniform float uLimite; varying vec2 vUv2; varying vec4 vForme; varying vec3 vVers, vR, vH, vM;
 void main() {
   vec3 vers = cameraPosition - lieu.xyz; float d = length(vers); vers /= d;
@@ -51,47 +54,104 @@ const lit = url => new Promise((oui, non) => new THREE.TextureLoader().load(url,
 
 export async function init(J) {
   let t;
-  try { t = await lit('ciel/cumulus.webp'); } catch { console.warn('nuages absents'); return; }
+  try {
+    t = await lit('ciel/cumulus.webp');
+  } catch {
+    console.warn('nuages absents');
+    return;
+  }
   t.anisotropy = 2;
-  const geo = (N.geo = new THREE.InstancedBufferGeometry()), base = new THREE.PlaneGeometry(1, RATIO), max = NB[3];
-  geo.index = base.index; geo.setAttribute('position', base.getAttribute('position')); geo.setAttribute('uv', base.getAttribute('uv'));
+  const geo = (N.geo = new THREE.InstancedBufferGeometry()),
+    base = new THREE.PlaneGeometry(1, RATIO),
+    max = NB[3];
+  geo.index = base.index;
+  geo.setAttribute('position', base.getAttribute('position'));
+  geo.setAttribute('uv', base.getAttribute('uv'));
   geo.setAttribute('lieu', new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('forme', new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage));
   const c = () => ({ value: new THREE.Color() });
-  N.U = { tNuages: { value: t }, uLum: { value: new THREE.Vector3(0, 1, 0) }, uCoul: c(), uHaut: c(), uBas: c(), uLimite: { value: 4000 }, uBrume: { value: brume } };
-  for (const [scene, proche] of [[J.sceneLoin, false], [J.scene, true]]) {
-    const m = new THREE.ShaderMaterial({ uniforms: N.U, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, fog: false, defines: proche ? { PROCHE: '' } : {} });
+  N.U = {
+    tNuages: { value: t },
+    uLum: { value: new THREE.Vector3(0, 1, 0) },
+    uCoul: c(),
+    uHaut: c(),
+    uBas: c(),
+    uLimite: { value: 4000 },
+    uBrume: { value: brume },
+  };
+  for (const [scene, proche] of [
+    [J.sceneLoin, false],
+    [J.scene, true],
+  ]) {
+    const m = new THREE.ShaderMaterial({
+      uniforms: N.U,
+      vertexShader: VS,
+      fragmentShader: FS,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      defines: proche ? { PROCHE: '' } : {},
+    });
     m.userData.partage = true;
     const o = new THREE.Mesh(geo, m);
-    o.name = 'nuages'; o.frustumCulled = false; o.renderOrder = 60;
-    scene.add(o); N.meshes.push(o);
+    o.name = 'nuages';
+    o.frustumCulled = false;
+    o.renderOrder = 60;
+    scene.add(o);
+    N.meshes.push(o);
   }
-  let g = 5; const al = () => (g = (g * 16807) % 2147483647) / 2147483647;
+  let g = 5;
+  const al = () => (g = (g * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < max; i++) {
     const grand = al() ** 1.7;
-    N.liste.push({ x: al() * COTE, y: al() * COTE, z: 1500 + al() * 500 + grand * 250, l: 1100 + grand * 3000, i: Math.floor(al() * 6), miroir: al() > 0.5 ? 1 : 0, o: 0.72 + al() * 0.28 });
+    N.liste.push({
+      x: al() * COTE,
+      y: al() * COTE,
+      z: 1500 + al() * 500 + grand * 250,
+      l: 1100 + grand * 3000,
+      i: Math.floor(al() * 6),
+      miroir: al() > 0.5 ? 1 : 0,
+      o: 0.72 + al() * 0.28,
+    });
   }
   N.ordre = N.liste.map((_, i) => i);
 }
 
 export function lumiere(J, q) {
   if (!N.U) return;
-  N.U.uLum.value.copy(q.direction); N.U.uCoul.value.copy(q.soleil); N.U.uHaut.value.copy(q.haut); N.U.uBas.value.setScalar((q.bas.r + q.bas.g + q.bas.b) / 3).lerp(q.bas, 0.4);     // la terre chaude les rosirait
+  N.U.uLum.value.copy(q.direction);
+  N.U.uCoul.value.copy(q.soleil);
+  N.U.uHaut.value.copy(q.haut);
+  N.U.uBas.value.setScalar((q.bas.r + q.bas.g + q.bas.b) / 3).lerp(q.bas, 0.4); // la terre chaude les rosirait
 }
 
-const tourne = (v, c) => ((v - c + COTE / 2) % COTE + COTE) % COTE - COTE / 2;       // le champ de nuages suit le joueur en se répétant
+const tourne = (v, c) => ((((v - c + COTE / 2) % COTE) + COTE) % COTE) - COTE / 2; // le champ de nuages suit le joueur en se répétant
 
 export function maj(J, dt, t) {
   if (!N.U) return;
   const n = J.options.tramontane ? Math.round(NB[J.qualite.niveau] * 0.25) : NB[J.qualite.niveau];
   for (const o of N.meshes) o.visible = n > 0;
   if (!n) return;
-  const S = J.joueur, F = J.monde.F, P = N.geo.getAttribute('lieu'), Q = N.geo.getAttribute('forme'), k = t / 1000;
+  const S = J.joueur,
+    F = J.monde.F,
+    P = N.geo.getAttribute('lieu'),
+    Q = N.geo.getAttribute('forme'),
+    k = t / 1000;
   N.U.uLimite.value = Math.max(1500, J.qualite.rayonLeger - 800);
-  const lieux = N.liste.slice(0, n).map(c => {
-    const x = tourne(c.x + VENT[0] * k, S.x), y = tourne(c.y + VENT[1] * k, S.y);
-    return { c, x: x + S.x - F.x, y: y + S.y - F.y, d: Math.hypot(x, y), bord: Math.min(1, (COTE / 2 - Math.max(Math.abs(x), Math.abs(y))) / 5000) };
-  }).sort((a, b) => b.d - a.d);                                                        // du plus loin au plus près
+  const lieux = N.liste
+    .slice(0, n)
+    .map(c => {
+      const x = tourne(c.x + VENT[0] * k, S.x),
+        y = tourne(c.y + VENT[1] * k, S.y);
+      return {
+        c,
+        x: x + S.x - F.x,
+        y: y + S.y - F.y,
+        d: Math.hypot(x, y),
+        bord: Math.min(1, (COTE / 2 - Math.max(Math.abs(x), Math.abs(y))) / 5000),
+      };
+    })
+    .sort((a, b) => b.d - a.d); // du plus loin au plus près
   lieux.forEach((q, i) => {
     P.setXYZW(i, q.x, q.c.z, -q.y, q.c.l);
     Q.setXYZW(i, q.c.i % 3, Math.floor(q.c.i / 3), q.c.miroir, q.c.o * q.bord);

@@ -5,14 +5,17 @@ import { NA, NE, RAYLEIGH, ajusteHorizon, calcule, soleil } from './atmosphere.j
 import { brume } from './brume.js';
 import * as nuages from './nuages.js';
 
-const HEURE = 10.75;                                                 // fin de matinée d'été
-const FORCE = 3.3;                                                   // éclairement du soleil hors atmosphère
-const CIEL = 3.4;                                                    // le ciel est rendu plus clair que la physique du modèle simple : l'oeil s'adapte
-const BLANC = [1, 1.07, 1.22];                                       // balance des blancs : soleil haut presque blanc
+const HEURE = 10.75; // fin de matinée d'été
+const FORCE = 3.3; // éclairement du soleil hors atmosphère
+const CIEL = 3.4; // le ciel est rendu plus clair que la physique du modèle simple : l'oeil s'adapte
+const BLANC = [1, 1.07, 1.22]; // balance des blancs : soleil haut presque blanc
 const POUSSIERES = { normal: 6e-6, tramontane: 2.2e-6 };
-const LUNE = new THREE.Vector3(-0.42, 0.62, 0.45).normalize();        // au sud-ouest, assez haute
+const LUNE = new THREE.Vector3(-0.42, 0.62, 0.45).normalize(); // au sud-ouest, assez haute
 
-const lisse = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lisse = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 const mele = (a, b, t) => a + (b - a) * t;
 
 const E = { but: HEURE, U: null, dome: null, pmrem: null, env: null, loin: null, hemi: null, hemiLoin: null, sceneEnv: null, dernier: 0 };
@@ -43,13 +46,17 @@ vec3 couleurCiel(vec3 d) {
 }
 // étoiles : une par case d'une grille tournée, taille constante à l'écran
 vec3 etoiles(vec3 d) {
-  vec3 q = d * 140., i = floor(q); float h = hache(i); if (h < .965) return vec3(0.);
-  vec3 c = i + .5 + (vec3(hache(i + 7.), hache(i + 13.), hache(i + 19.)) - .5) * .6; float r = length(normalize(c) * 140. - q), e = fract(h * 877.);
+  vec3 q = d * 140., i = floor(q);
+  float h = hache(i);
+  if (h < .965) return vec3(0.);
+  vec3 c = i + .5 + (vec3(hache(i + 7.), hache(i + 13.), hache(i + 19.)) - .5) * .6;
+  float r = length(normalize(c) * 140. - q), e = fract(h * 877.);
   return mix(vec3(1., .85, .7), vec3(.75, .87, 1.), fract(h * 331.)) * smoothstep(.16, .02, r) * (.25 + 2.2 * e * e * e);
 }
 // voile de cirrus et petits nuages très hauts : deux lectures d'un bruit répétable
 float voile(vec2 p) {
-  vec4 a = texture2D(tBruit, p * .11 + uVent), b = texture2D(tBruit, p * vec2(.37, .52) + uVent * 1.7 + a.xy * .10), c = texture2D(tBruit, p * vec2(1.3, 1.9) + uVent * 2.3 + b.zw * .06);
+  vec4 a = texture2D(tBruit, p * .11 + uVent);
+  vec4 b = texture2D(tBruit, p * vec2(.37, .52) + uVent * 1.7 + a.xy * .10), c = texture2D(tBruit, p * vec2(1.3, 1.9) + uVent * 2.3 + b.zw * .06);
   return clamp((a.r * .55 + b.g * .32 + c.b * .16) * 1.02 + uCouvert, 0., 1.);
 }
 void main() {
@@ -57,43 +64,62 @@ void main() {
   float mu = dot(d, uSoleil), haut = smoothstep(.0, .13, d.y);
   if (uEtoiles > .01 && d.y > 0.) {
     c += etoiles(d) * uEtoiles * smoothstep(.02, .25, d.y);
-    float m = dot(d, uLune);                                                                          // lune : disque ombré, taches, halo
+    float m = dot(d, uLune); // lune : disque ombré, taches, halo
     c += vec3(.55, .68, .9) * uEtoiles * (.05 * exp((m - 1.) * 260.) + .012 * exp((m - 1.) * 18.));
-    if (m > .9998) { vec3 g = normalize(cross(uLune, vec3(0., 1., 0.))), h = cross(g, uLune); vec2 q = vec2(dot(d, g), dot(d, h)) / .0165;
+    if (m > .9998) {
+      vec3 g = normalize(cross(uLune, vec3(0., 1., 0.))), h = cross(g, uLune);
+      vec2 q = vec2(dot(d, g), dot(d, h)) / .0165;
       float r = length(q), taches = texture2D(tBruit, q * .09 + .3).r * .7 + texture2D(tBruit, q * .23).g * .3;
-      c = mix(c, vec3(1.25, 1.22, 1.1) * mix(.62, 1.05, smoothstep(.35, .62, taches)) * (.75 + .25 * sqrt(max(0., 1. - r * r))) * uEtoiles, smoothstep(1., .94, r) * min(1., uEtoiles)); }
+      vec3 disque = vec3(1.25, 1.22, 1.1) * mix(.62, 1.05, smoothstep(.35, .62, taches)) * (.75 + .25 * sqrt(max(0., 1. - r * r)));
+      c = mix(c, disque * uEtoiles, smoothstep(1., .94, r) * min(1., uEtoiles));
+    }
   }
   if (d.y > .015) {
     float v = voile(d.xz / (d.y + .16)); v = smoothstep(.50, .86, v) * haut;
-    float devant = pow(max(mu, 0.), 6.); vec3 n = mix(uOmbreNuage, uCoulNuage, .55 + .45 * v) + uCoulSoleil * devant * .55 * (1. - v * .6);
+    float devant = pow(max(mu, 0.), 6.);
+    vec3 n = mix(uOmbreNuage, uCoulNuage, .55 + .45 * v) + uCoulSoleil * devant * .55 * (1. - v * .6);
     c = mix(c, n, v * .62);
   }
   if (uEnv < .5) {
-    float a = acos(clamp(mu, -1., 1.));                                                                // disque et halo du soleil
+    float a = acos(clamp(mu, -1., 1.)); // disque et halo du soleil
     c += uCoulSoleil * (uDisque * smoothstep(.0085, .0062, a) * 26. + .85 * exp(-a * 42.) + .20 * exp(-a * 9.)) * smoothstep(-.02, .01, d.y);
   } else c = min(c, vec3(6.));
   c = mix(uEnv > .5 ? uSol : c, c, smoothstep(-.03, .0, d.y + uPlonge));
   gl_FragColor = vec4(c, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  gl_FragColor.rgb += (hache(vec3(gl_FragCoord.xy, 1.)) - .5) / 255.;                                    // tramage : pas de bandes dans le dégradé
+  gl_FragColor.rgb += (hache(vec3(gl_FragCoord.xy, 1.)) - .5) / 255.; // tramage : pas de bandes dans le dégradé
 }`;
 
 /** Bruit répétable à quatre canaux, somme d'octaves de valeurs lissées. */
 export function textureBruit(n = 256) {
   let g = 11;
-  const al = () => (g = (g * 16807) % 2147483647) / 2147483647, d = new Uint8Array(n * n * 4);
+  const al = () => (g = (g * 16807) % 2147483647) / 2147483647,
+    d = new Uint8Array(n * n * 4);
   for (let k = 0; k < 4; k++) {
     const H = new Float32Array(n * n);
-    let mn = 1e9, mx = -1e9;
+    let mn = 1e9,
+      mx = -1e9;
     for (let o = 0, f = 4 + k * 2, a = 1; o < 5; o++, f *= 2, a *= 0.52) {
-      const R = Float32Array.from({ length: f * f }, al), s = t => t * t * (3 - 2 * t);
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-        const x = (i / n) * f, y = (j / n) * f, i0 = x | 0, j0 = y | 0, u = s(x - i0), v = s(y - j0), i1 = (i0 + 1) % f, j1 = (j0 + 1) % f;
-        H[j * n + i] += a * ((R[j0 * f + i0] * (1 - u) + R[j0 * f + i1] * u) * (1 - v) + (R[j1 * f + i0] * (1 - u) + R[j1 * f + i1] * u) * v);
-      }
+      const R = Float32Array.from({ length: f * f }, al),
+        s = t => t * t * (3 - 2 * t);
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const x = (i / n) * f,
+            y = (j / n) * f,
+            i0 = x | 0,
+            j0 = y | 0,
+            u = s(x - i0),
+            v = s(y - j0),
+            i1 = (i0 + 1) % f,
+            j1 = (j0 + 1) % f;
+          H[j * n + i] += a * ((R[j0 * f + i0] * (1 - u) + R[j0 * f + i1] * u) * (1 - v) + (R[j1 * f + i0] * (1 - u) + R[j1 * f + i1] * u) * v);
+        }
     }
-    for (const v of H) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
+    for (const v of H) {
+      mn = Math.min(mn, v);
+      mx = Math.max(mx, v);
+    }
     for (let i = 0; i < n * n; i++) d[i * 4 + k] = ((H[i] - mn) / (mx - mn)) * 255;
   }
   const t = new THREE.DataTexture(d, n, n);
@@ -110,14 +136,30 @@ export async function init(J) {
   const tCiel = new THREE.DataTexture(new Uint16Array(NA * NE * 4), NA, NE, THREE.RGBAFormat, THREE.HalfFloatType);
   tCiel.minFilter = tCiel.magFilter = THREE.LinearFilter;
   J.bruit = textureBruit();
-  const c = () => ({ value: new THREE.Color() }), v = () => ({ value: new THREE.Vector3(0, 1, 0) });
-  const U = (E.U = { tCiel: { value: tCiel }, tBruit: { value: J.bruit }, uSoleil: v(), uLune: { value: LUNE }, uCoulSoleil: c(), uCoulNuage: c(), uOmbreNuage: c(), uNuit: c(), uSol: c(),
-    uVent: { value: new THREE.Vector2() }, uDisque: { value: 1 }, uEtoiles: { value: 0 }, uPlonge: { value: 0 }, uEnv: { value: 0 }, uCouvert: { value: -0.02 } });
+  const c = () => ({ value: new THREE.Color() }),
+    v = () => ({ value: new THREE.Vector3(0, 1, 0) });
+  const U = (E.U = {
+    tCiel: { value: tCiel },
+    tBruit: { value: J.bruit },
+    uSoleil: v(),
+    uLune: { value: LUNE },
+    uCoulSoleil: c(),
+    uCoulNuage: c(),
+    uOmbreNuage: c(),
+    uNuit: c(),
+    uSol: c(),
+    uVent: { value: new THREE.Vector2() },
+    uDisque: { value: 1 },
+    uEtoiles: { value: 0 },
+    uPlonge: { value: 0 },
+    uEnv: { value: 0 },
+    uCouvert: { value: -0.02 },
+  });
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VS, fragmentShader: FS, side: THREE.BackSide, depthWrite: false, fog: false });
   E.dome = new THREE.Mesh(new THREE.IcosahedronGeometry(10, 3), mat);
   E.dome.name = 'ciel';
   E.dome.frustumCulled = false;
-  E.dome.renderOrder = 50;                                                // après le relief : seulement là où il n'y a rien
+  E.dome.renderOrder = 50; // après le relief : seulement là où il n'y a rien
   J.sceneLoin.add(E.dome);
 
   // lumières : la même dans les deux scènes
@@ -138,21 +180,30 @@ export async function init(J) {
     J.options.heure = E.but = ((h % 24) + 24) % 24;
     if (direct || !J.heure) pose(J, E.but, true);
   };
-  J.bus.ecoute('option', ({ cle }) => { if (cle === 'tramontane') pose(J, J.heure, true); });
+  J.bus.ecoute('option', ({ cle }) => {
+    if (cle === 'tramontane') pose(J, J.heure, true);
+  });
   const h = J.prm.has('heure') ? +J.prm.get('heure') : (J.options.heure ?? HEURE);
   const choisie = J.options.heure;
   J.regleHeure(h);
-  J.options.heure = choisie ?? null;                                      // l'heure par défaut n'est pas un choix du joueur
+  J.options.heure = choisie ?? null; // l'heure par défaut n'est pas un choix du joueur
 }
 
 /** Applique une heure : ciel, soleil ou lune, lumière ambiante, brume, exposition, reflets. */
 function pose(J, heure, reflets) {
   J.heure = heure;
-  const U = E.U, s = soleil(heure), deg = s.el * 57.2958, tram = !!J.options.tramontane, mie = tram ? POUSSIERES.tramontane : POUSSIERES.normal;
-  const nuit = 1 - lisse(-9, 0.5, deg), jour = lisse(-7, 1.5, deg);
+  const U = E.U,
+    s = soleil(heure),
+    deg = s.el * 57.2958,
+    tram = !!J.options.tramontane,
+    mie = tram ? POUSSIERES.tramontane : POUSSIERES.normal;
+  const nuit = 1 - lisse(-9, 0.5, deg),
+    jour = lisse(-7, 1.5, deg);
   U.uSoleil.value.set(Math.cos(s.el) * Math.cos(s.az), Math.sin(s.el), -Math.cos(s.el) * Math.sin(s.az));
 
-  const r = calcule(Math.max(s.el, -0.6 / 57.3), mie), gain = FORCE * CIEL * jour, im = r.image;
+  const r = calcule(Math.max(s.el, -0.6 / 57.3), mie),
+    gain = FORCE * CIEL * jour,
+    im = r.image;
   for (let i = 0; i < NA * NE; i++) for (let k = 0; k < 3; k++) im[i * 4 + k] *= gain * BLANC[k];
   const d = U.tCiel.value.image.data;
   for (let i = 0; i < im.length; i++) d[i] = THREE.DataUtils.toHalfFloat(im[i]);
@@ -160,26 +211,38 @@ function pose(J, heure, reflets) {
   U.uNuit.value.setRGB(0.0075, 0.0135, 0.031).multiplyScalar(nuit);
 
   // lumière principale
-  const sol = r.soleil.map((v, k) => v * BLANC[k] * FORCE * lisse(-1.2, 2.5, deg)), lune = [0.17, 0.22, 0.32].map(v => v * lisse(1, -6, deg));
+  const sol = r.soleil.map((v, k) => v * BLANC[k] * FORCE * lisse(-1.2, 2.5, deg)),
+    lune = [0.17, 0.22, 0.32].map(v => v * lisse(1, -6, deg));
   const deLune = lune[1] > sol[1];
   const coul = new THREE.Color(...(deLune ? lune : sol));
   J.dirSoleil.copy(deLune ? LUNE : U.uSoleil.value);
-  if (J.dirSoleil.y < 0.07) { J.dirSoleil.y = 0.07; J.dirSoleil.normalize(); }
+  if (J.dirSoleil.y < 0.07) {
+    J.dirSoleil.y = 0.07;
+    J.dirSoleil.normalize();
+  }
   U.uCoulSoleil.value.setRGB(...sol.map(v => v / 3));
   U.uDisque.value = lisse(-1.5, 0.5, deg);
   U.uEtoiles.value = lisse(0.55, 1, nuit);
 
   // ambiance : éclairement du ciel, un peu désaturé, et rebond chaud du sol
-  const amb = r.ambiance.map((v, k) => v * gain * BLANC[k] + [0.030, 0.048, 0.092][k] * nuit * 1.5), l = amb[0] * 0.3 + amb[1] * 0.59 + amb[2] * 0.11;
-  const haut = new THREE.Color(...amb.map(v => mele(v, l, 0.68))), reb = [0.30, 0.255, 0.195].map((a, k) => a * (sol[k] * Math.max(0.05, Math.sin(Math.max(0.05, s.el))) + amb[k] + lune[k] * 0.4));
+  const amb = r.ambiance.map((v, k) => v * gain * BLANC[k] + [0.03, 0.048, 0.092][k] * nuit * 1.5),
+    l = amb[0] * 0.3 + amb[1] * 0.59 + amb[2] * 0.11;
+  const haut = new THREE.Color(...amb.map(v => mele(v, l, 0.68))),
+    reb = [0.3, 0.255, 0.195].map((a, k) => a * (sol[k] * Math.max(0.05, Math.sin(Math.max(0.05, s.el))) + amb[k] + lune[k] * 0.4));
   const bas = new THREE.Color(...reb);
-  for (const [soleilL, hemi] of [[J.soleil, E.hemi], [E.loin, E.hemiLoin]]) {
-    soleilL.color.copy(coul); soleilL.intensity = 1;
-    hemi.color.copy(haut); hemi.groundColor.copy(bas); hemi.intensity = 1.12;
+  for (const [soleilL, hemi] of [
+    [J.soleil, E.hemi],
+    [E.loin, E.hemiLoin],
+  ]) {
+    soleilL.color.copy(coul);
+    soleilL.intensity = 1;
+    hemi.color.copy(haut);
+    hemi.groundColor.copy(bas);
+    hemi.intensity = 1.12;
   }
   E.loin.position.copy(J.dirSoleil);
   U.uCoulNuage.value.setRGB(...[0, 1, 2].map(k => sol[k] * 0.27 + amb[k] * 0.42 + lune[k] * 0.2));
-  U.uOmbreNuage.value.setRGB(...[0, 1, 2].map(k => sol[k] * 0.10 + amb[k] * 0.46 + lune[k] * 0.1));
+  U.uOmbreNuage.value.setRGB(...[0, 1, 2].map(k => sol[k] * 0.1 + amb[k] * 0.46 + lune[k] * 0.1));
   U.uSol.value.copy(bas).multiplyScalar(0.32);
 
   regleBrume(J, im, mie, s, nuit);
@@ -191,7 +254,10 @@ function pose(J, heure, reflets) {
 }
 
 function regleBrume(J, im, mie, s, nuit) {
-  const [A, B, C] = ajusteHorizon(im), n = E.U.uNuit.value, voileNuit = [n.r, n.g, n.b].map(v => v * 2.6), h = Math.hypot(Math.cos(s.az), Math.sin(s.az));
+  const [A, B, C] = ajusteHorizon(im),
+    n = E.U.uNuit.value,
+    voileNuit = [n.r, n.g, n.b].map(v => v * 2.6),
+    h = Math.hypot(Math.cos(s.az), Math.sin(s.az));
   brume.set([...RAYLEIGH, 1], 0);
   brume.set([mie * 1.1, 8000, 1500, 90], 4);
   brume.set([Math.cos(s.az) / h, -Math.sin(s.az) / h, 0, 0], 8);
@@ -205,12 +271,13 @@ function regleBrume(J, im, mie, s, nuit) {
 }
 
 function refletsCiel(J) {
-  const avant = E.env, rt = J.renderer.getRenderTarget();
+  const avant = E.env,
+    rt = J.renderer.getRenderTarget();
   E.env = E.pmrem.fromScene(E.sceneEnv, 0, 0.1, 100, { size: 256 });
   J.renderer.setRenderTarget(rt);
   E.env.texture.userData.partage = true;
   J.envCiel = E.env.texture;
-  if (avant) setTimeout(() => avant.dispose(), 500);                      // le temps que chaque domaine prenne la nouvelle
+  if (avant) setTimeout(() => avant.dispose(), 500); // le temps que chaque domaine prenne la nouvelle
 }
 
 export function maj(J, dt, t) {

@@ -8,6 +8,8 @@ export async function litConteneur(url) {
   let brut;
   if (typeof DecompressionStream !== 'undefined') brut = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   else brut = gunzipSync(new Uint8Array(await r.arrayBuffer())).slice().buffer;
-  const lj = new DataView(brut).getUint32(0, true), entete = JSON.parse(new TextDecoder().decode(new Uint8Array(brut, 4, lj))), base = Math.ceil((4 + lj) / 4) * 4;
+  const lj = new DataView(brut).getUint32(0, true),
+    entete = JSON.parse(new TextDecoder().decode(new Uint8Array(brut, 4, lj))),
+    base = Math.ceil((4 + lj) / 4) * 4;
   return { entete, tab: q => new TAB[q[2]](brut, base + q[0], q[1]) };
 }

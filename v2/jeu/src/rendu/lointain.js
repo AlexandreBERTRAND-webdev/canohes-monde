@@ -7,21 +7,27 @@ import { dans, decode, lis, texDetail, texHauteur, texImage, texNormale } from '
 import { CASES, TERRE, matiere } from './lointain_matiere.js';
 import * as loinbati from './loinbati.js';
 
-const COTE_BLOC = 2000, MAX = 1400;                                          // carreaux dessinés au plus
-const RACINE = 102400, NIVEAUX = 6;                                          // 102,4 km à 3,2 km : mailles de 3,2 km à 100 m
-const PORTEES = [9000, 13000, 22000, 30000];                                 // distance de la maille la plus fine, par niveau de qualité
-const PERIODE = 46800;                                                       // multiple commun des périodes du grain et du détail, en m
-const NEIGE = 1500;                                                          // altitude de la neige si l'option est choisie
+const COTE_BLOC = 2000,
+  MAX = 1400; // carreaux dessinés au plus
+const RACINE = 102400,
+  NIVEAUX = 6; // 102,4 km à 3,2 km : mailles de 3,2 km à 100 m
+const PORTEES = [9000, 13000, 22000, 30000]; // distance de la maille la plus fine, par niveau de qualité
+const PERIODE = 46800; // multiple commun des périodes du grain et du détail, en m
+const NEIGE = 1500; // altitude de la neige si l'option est choisie
 const G = { U: null, geo: null, zones: null, masque: null, noeuds: 0, suivant: 0, vu: '' };
 
 // ── maillage ──
 function carreauUnite() {
-  const g = new THREE.InstancedBufferGeometry(), n = CASES + 1, P = new Float32Array(n * n * 3), I = [];
+  const g = new THREE.InstancedBufferGeometry(),
+    n = CASES + 1,
+    P = new Float32Array(n * n * 3),
+    I = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) P.set([i / CASES, j / CASES, 0], (j * n + i) * 3);
-  for (let j = 0; j < CASES; j++) for (let i = 0; i < CASES; i++) {
-    const a = j * n + i;
-    I.push(a, a + 1, a + n + 1, a, a + n + 1, a + n);
-  }
+  for (let j = 0; j < CASES; j++)
+    for (let i = 0; i < CASES; i++) {
+      const a = j * n + i;
+      I.push(a, a + 1, a + n + 1, a, a + n + 1, a + n);
+    }
   g.setAttribute('position', new THREE.BufferAttribute(P, 3));
   g.setIndex(I);
   g.setAttribute('carreau', new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage));
@@ -29,12 +35,18 @@ function carreauUnite() {
   return g;
 }
 
-const cadre = new THREE.Frustum(), mp = new THREE.Matrix4(), boite = new THREE.Box3();
+const cadre = new THREE.Frustum(),
+  mp = new THREE.Matrix4(),
+  boite = new THREE.Box3();
 
 /** Choisit les carreaux visibles : fins près du joueur, deux fois plus gros à chaque doublement de la distance. */
 function choisit(J, cam) {
-  const F = J.monde.F, A = G.geo.getAttribute('carreau'), [, l] = G.zones;
-  const ex = cam.position.x + F.x, ey = F.y - cam.position.z, ez = cam.position.y;
+  const F = J.monde.F,
+    A = G.geo.getAttribute('carreau'),
+    [, l] = G.zones;
+  const ex = cam.position.x + F.x,
+    ey = F.y - cam.position.z,
+    ez = cam.position.y;
   const portee = PORTEES[J.qualite.niveau] * (J.qualite.echelleLoin || 1);
   mp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
   cadre.setFromProjectionMatrix(mp, THREE.WebGLCoordinateSystem, cam.reversedDepth);
@@ -46,7 +58,8 @@ function choisit(J, cam) {
     if (!cadre.intersectsBox(boite)) return;
     const d = Math.hypot(Math.max(x - ex, 0, ex - x - cote), Math.max(y - ey, 0, ey - y - cote), ez * 0.5);
     const ici = portee * 2 ** (NIVEAUX - 1 - niv);
-    if (niv < NIVEAUX - 1 && d < ici / 2) {                                  // trop près pour ce niveau : quatre carreaux plus fins
+    if (niv < NIVEAUX - 1 && d < ici / 2) {
+      // trop près pour ce niveau : quatre carreaux plus fins
       const c = cote / 2;
       for (let k = 0; k < 4; k++) visite(x + (k & 1) * c, y + (k >> 1) * c, c, niv + 1);
     } else if (n < MAX) A.setXYZW(n++, x - F.x, y - F.y, cote, ici * 0.72);
@@ -61,8 +74,12 @@ function choisit(J, cam) {
 // ── raccord avec les blocs ──
 /** Un point par coin de bloc : 1 si les quatre blocs autour sont affichés. Entre deux, l'interpolation enfonce doucement le relief grossier. */
 function masque(J) {
-  const cles = Object.keys(J.monde.IDX.blocs).map(c => c.split('_').map(Number)), X = cles.map(c => c[0]), Y = cles.map(c => c[1]);
-  const x0 = Math.min(...X) - 1, y0 = Math.min(...Y) - 1, n = Math.max(Math.max(...X) - x0, Math.max(...Y) - y0) + 3;
+  const cles = Object.keys(J.monde.IDX.blocs).map(c => c.split('_').map(Number)),
+    X = cles.map(c => c[0]),
+    Y = cles.map(c => c[1]);
+  const x0 = Math.min(...X) - 1,
+    y0 = Math.min(...Y) - 1,
+    n = Math.max(Math.max(...X) - x0, Math.max(...Y) - y0) + 3;
   const t = new THREE.DataTexture(new Uint8Array(n * n), n, n, THREE.RedFormat);
   t.minFilter = t.magFilter = THREE.LinearFilter;
   t.unpackAlignment = 1;
@@ -71,40 +88,64 @@ function masque(J) {
   return t;
 }
 function majMasque(J) {
-  const { t, x0, y0, n } = G.masque, M = J.monde, la = new Set();
+  const { t, x0, y0, n } = G.masque,
+    M = J.monde,
+    la = new Set();
   for (const b of [...M.legers.values(), ...M.blocs.values()]) if (b.pret) la.add(b.cle);
   const vu = [...la].sort().join();
   if (vu === G.vu) return;
   G.vu = vu;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = x0 + i, y = y0 + j, plein = la.has(`${x}_${y}`) && la.has(`${x - 1}_${y}`) && la.has(`${x}_${y - 1}`) && la.has(`${x - 1}_${y - 1}`);
-    t.image.data[j * n + i] = plein ? 255 : 0;
-  }
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i,
+        y = y0 + j,
+        plein = la.has(`${x}_${y}`) && la.has(`${x - 1}_${y}`) && la.has(`${x}_${y - 1}`) && la.has(`${x - 1}_${y - 1}`);
+      t.image.data[j * n + i] = plein ? 255 : 0;
+    }
   t.needsUpdate = true;
 }
 
 // ── mise en place ──
 async function uniformes(J, pres, loin, detail) {
-  const max = [1024, 2048, 4096, 4096][J.qualite.niveau], v = value => ({ value });
+  const max = [1024, 2048, 4096, 4096][J.qualite.niveau],
+    v = value => ({ value });
   const [i1, i2, det] = await Promise.all([texImage(J, pres.image, max), texImage(J, loin.image, Math.min(max, 2048)), texDetail(J, detail)]);
   const zone = q => v(new THREE.Vector4(0, 0, 1 / (q.x1 - q.x0), 1 / (q.y1 - q.y0)));
   return {
-    tH1: v(texHauteur(pres)), tH2: v(texHauteur(loin)), tN1: v(texNormale(pres)), tN2: v(texNormale(loin)), tI1: v(i1), tI2: v(i2),
-    tDetail: v(det), tGrain: v(J.bruit), tMasque: v(masque(J)),
-    uZ1: zone(pres), uZ2: zone(loin), uMasque: v(new THREE.Vector4(0, 0, 1, 0)), uOeil: v(new THREE.Vector3()), uTerre: v(TERRE),
-    uOrg: v(new THREE.Vector2()), uSoleilDir: v(J.dirSoleil), uSoleilCoul: v(new THREE.Color()), uNeige: v(1e5), uT: v(0),
+    tH1: v(texHauteur(pres)),
+    tH2: v(texHauteur(loin)),
+    tN1: v(texNormale(pres)),
+    tN2: v(texNormale(loin)),
+    tI1: v(i1),
+    tI2: v(i2),
+    tDetail: v(det),
+    tGrain: v(J.bruit),
+    tMasque: v(masque(J)),
+    uZ1: zone(pres),
+    uZ2: zone(loin),
+    uMasque: v(new THREE.Vector4(0, 0, 1, 0)),
+    uOeil: v(new THREE.Vector3()),
+    uTerre: v(TERRE),
+    uOrg: v(new THREE.Vector2()),
+    uSoleilDir: v(J.dirSoleil),
+    uSoleilCoul: v(new THREE.Color()),
+    uNeige: v(1e5),
+    uT: v(0),
   };
 }
 
 export async function init(J) {
   loinbati.init(J);
   let c;
-  try { c = await litConteneur('donnees/lointain.bin'); } catch (e) {
+  try {
+    c = await litConteneur('donnees/lointain.bin');
+  } catch (e) {
     console.warn('lointain absent :', e.message);
     J.lointain = { solEn: () => undefined };
     return;
   }
-  const pres = decode(c.entete.pres, c.tab), loin = decode(c.entete.loin, c.tab);
+  const pres = decode(c.entete.pres, c.tab),
+    loin = decode(c.entete.loin, c.tab);
   G.zones = [pres, loin];
   const solEn = (x, y) => (dans(pres, x, y) ? lis(pres, x, y) : dans(loin, x, y) ? lis(loin, x, y) : undefined);
   J.lointain = { pret: true, zones: G.zones, solEn, noeuds: () => G.noeuds };
@@ -114,7 +155,9 @@ export async function init(J) {
   m.name = 'lointain';
   m.frustumCulled = false;
   J.sceneLoin.add(m);
-  const neige = () => { G.U.uNeige.value = J.options.neige ? NEIGE : 1e5; };
+  const neige = () => {
+    G.U.uNeige.value = J.options.neige ? NEIGE : 1e5;
+  };
   J.bus.ecoute('option', neige);
   J.bus.ecoute('heure', l => G.U.uSoleilCoul.value.copy(l.soleil));
   if (J.lumiere) G.U.uSoleilCoul.value.copy(J.lumiere.soleil);
@@ -122,12 +165,21 @@ export async function init(J) {
 }
 
 export function maj(J, dt, t) {
-  if (t > G.suivant) { G.suivant = t + 200; loinbati.maj(J); if (G.U) majMasque(J); }
+  if (t > G.suivant) {
+    G.suivant = t + 200;
+    loinbati.maj(J);
+    if (G.U) majMasque(J);
+  }
   if (!G.U) return;
-  const U = G.U, F = J.monde.F, [p, l] = G.zones, M = G.masque;
+  const U = G.U,
+    F = J.monde.F,
+    [p, l] = G.zones,
+    M = G.masque;
   U.uT.value = t / 1000;
-  U.uZ1.value.x = p.x0 - F.x; U.uZ1.value.y = p.y0 - F.y;
-  U.uZ2.value.x = l.x0 - F.x; U.uZ2.value.y = l.y0 - F.y;
+  U.uZ1.value.x = p.x0 - F.x;
+  U.uZ1.value.y = p.y0 - F.y;
+  U.uZ2.value.x = l.x0 - F.x;
+  U.uZ2.value.y = l.y0 - F.y;
   U.uOrg.value.set(F.x % PERIODE, F.y % PERIODE);
   U.uMasque.value.set(M.x0 * COTE_BLOC - F.x, M.y0 * COTE_BLOC - F.y, 1 / (COTE_BLOC * M.n), 0.5 / M.n);
 }

@@ -1,11 +1,11 @@
 // Domaine Lointain et ciel : matière du relief lointain. Sommets lus dans la texture d'altitude, couleur de la photo aérienne, eau, neige.
 import * as THREE from 'three';
 
-export const CASES = 32;                                                      // quadrilatères par côté d'un carreau
-export const TERRE = 6371e3 * 1.15;                                           // rayon apparent, réfraction comprise
+export const CASES = 32; // quadrilatères par côté d'un carreau
+export const TERRE = 6371e3 * 1.15; // rayon apparent, réfraction comprise
 
 const VS = /* glsl */ `
-attribute vec4 carreau;                                                       // coin sud-ouest (m depuis l'origine flottante), côté, début du fondu de niveau
+attribute vec4 carreau; // coin sud-ouest (m depuis l'origine flottante), côté, début du fondu de niveau
 uniform sampler2D tH1, tH2, tMasque;
 uniform vec4 uZ1, uZ2, uMasque;
 uniform vec3 uOeil;
@@ -85,7 +85,7 @@ vec3 eauLointaine(vec2 w, float d, float rive, float lac, float grain) {
   vec3 zenith = vec3(.10, .24, .52) * dot(uBrume[3].rgb, vec3(.34)) * 1.3;
   vec3 ciel = mix(brumeHorizon(r), zenith, pow(clamp(r.y, 0., 1.), .5));
   float ec = max(dot(r, uSoleilDir), 0.);
-  vec3 s = uSoleilCoul * (pow(ec, 420.) * 5. + pow(ec, 60.) * .35);           // chemin de lumière du soleil
+  vec3 s = uSoleilCoul * (pow(ec, 420.) * 5. + pow(ec, 60.) * .35); // chemin de lumière du soleil
   gMer.rgb = ciel * f + s * f * 4.;
   gNorm = m;
   return te * (1. - f);
@@ -103,7 +103,7 @@ const FS_COULEUR = /* glsl */ `
   gNorm = normalize(gNorm);
   vec4 g1 = texture2D(tGrain, w / 900.);
   c *= clamp(1. + detail(w, gNorm, vAlt) * 1.5, .35, 1.9);
-  c *= mix(1., .55 + .45 * n.a / .72, .8);                                    // creux des vallées
+  c *= mix(1., .55 + .45 * n.a / .72, .8); // creux des vallées
   float roche = smoothstep(.80, .62, gNorm.y);
   c = mix(c, vec3(dot(c, vec3(.333))) * vec3(1.08, 1.02, .94) + .02, roche * .35);
   float neige = smoothstep(0., 260., vAlt - uNeige + (g1.g - .5) * 260.) * smoothstep(.55, .8, gNorm.y);
@@ -135,7 +135,7 @@ export function matiere(U) {
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);')
       .replace('#include <begin_vertex>', VS_POS);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>\n' + FS)      // après les fonctions de brume
+      .replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>\n' + FS) // après les fonctions de brume
       .replace('#include <map_fragment>', FS_COULEUR)
       .replace('#include <normal_fragment_begin>', NORMALE)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gMer.rgb * gMer.a;');

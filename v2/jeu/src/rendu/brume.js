@@ -88,7 +88,7 @@ vec3 CustomToneMapping(vec3 c) {
   c *= toneMappingExposure;
   float l = dot(c, vec3(.2126, .7152, .0722));
   c = max(mix(vec3(l), c, 1.10), vec3(0.));
-  c = c * (c * 2.391 + .968) / (c * (c * 2.383 + .796) + 1.165);          // 0,18 reste 0,18 ; 1 donne 0,77 ; 2,5 donne 0,96
+  c = c * (c * 2.391 + .968) / (c * (c * 2.383 + .796) + 1.165); // 0,18 reste 0,18 ; 1 donne 0,77 ; 2,5 donne 0,96
   l = dot(c, vec3(.2126, .7152, .0722));
   c *= mix(vec3(.985, 1., 1.025), vec3(1.018, 1.002, .972), smoothstep(.05, .75, l));   // ombres un rien bleues, clairs un rien dorés
   return clamp(c, 0., 1.);
@@ -97,7 +97,10 @@ vec3 CustomToneMapping(vec3 c) {
 C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', GLSL_COURBE);
 
 // ── reflets du ciel : la lumière ambiante vient déjà du ciel (HemisphereLight) pour toutes les matières ; on n'ajoute qu'une part de celle de l'image ──
-C.envmap_physical_pars_fragment = C.envmap_physical_pars_fragment.replace('return PI * envMapColor.rgb * envMapIntensity;', 'return PI * envMapColor.rgb * envMapIntensity * .25;');
+C.envmap_physical_pars_fragment = C.envmap_physical_pars_fragment.replace(
+  'return PI * envMapColor.rgb * envMapIntensity;',
+  'return PI * envMapColor.rgb * envMapIntensity * .25;',
+);
 
 // ── ombres : une seule lumière éclaire, plusieurs cartes d'ombre (cascades). Voir ombres.js ──
 const DEBUT = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )',
@@ -117,8 +120,9 @@ C.lights_fragment_begin =
 ` +
   C.lights_fragment_begin.slice(z);
 
+const LU = i => `directionalLightShadows[ ${i} ]`;
 const LIT = i =>
-  `getShadow( directionalShadowMap[ ${i} ], directionalLightShadows[ ${i} ].shadowMapSize, 1., directionalLightShadows[ ${i} ].shadowBias, directionalLightShadows[ ${i} ].shadowRadius, vDirectionalShadowCoord[ ${i} ] )`;
+  `getShadow( directionalShadowMap[ ${i} ], ${LU(i)}.shadowMapSize, 1., ${LU(i)}.shadowBias, ${LU(i)}.shadowRadius, vDirectionalShadowCoord[ ${i} ] )`;
 C.shadowmap_pars_fragment += `
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
   // 0 au bord de la carte, 1 à l'intérieur
@@ -133,4 +137,7 @@ C.shadowmap_pars_fragment += `
   }
 #endif
 `;
-C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace('float ombreSoleil() {', 'float ombreSoleil() {\n    float uOmbre = directionalLightShadows[ 0 ].shadowIntensity;');
+C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(
+  'float ombreSoleil() {',
+  'float ombreSoleil() {\n    float uOmbre = directionalLightShadows[ 0 ].shadowIntensity;',
+);
