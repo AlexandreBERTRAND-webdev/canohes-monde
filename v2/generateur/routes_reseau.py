@@ -152,6 +152,22 @@ def _connus(ctx, ln, Q):
     return np.all([((Q >= b - 130) & (Q <= b + C + 130)).all(1) for b in blocs], 0)
 
 
+def _sol_en_travers(ctx, Q):
+    """Hauteurs du sol le long d'une rue : sur l'axe, et médiane sur 3 m de large. Un muret, un fossé ou un tracé décalé ne trompe pas les deux."""
+    t = np.gradient(Q, axis=0); n = np.column_stack([-t[:, 1], t[:, 0]]) / (np.hypot(*t.T)[:, None] + 1e-9)
+    z = [ctx.zsol(Q + n * e) for e in (0.0, -1.5, -0.75, 0.75, 1.5)]
+    return [ndi.median_filter(q, 3, mode="nearest") for q in (z[0], np.median(z, 0))]
+
+
+def _trop_raide(s, z):
+    """Vrai si la rue monte franchement d'un bout à l'autre (une bosse est un pont ou un talus que la rue traverse), avec une pente que l'on
+    ne ramène pas à 25 % sans terrassement de plus de MARCHES mètres."""
+    if np.ptp(z) < 2.0 or np.abs(np.diff(z)).sum() > 1.8 * abs(z[-1] - z[0]):
+        return False
+    k = min(3, len(z) - 1); local = np.abs(z[k:] - z[:-k]) / np.maximum(s[k:] - s[:-k], 1.0)
+    return local.max() > 0.33 and ((np.abs(z[:, None] - z[None]) - 0.25 * np.abs(s[:, None] - s[None])) / 2).max() > MARCHES
+
+
 def escaliers(ctx, voies):
     """Rues qu'aucune voiture ne monte : pour rester sous 25 %, il faudrait creuser ou remblayer de plus de MARCHES mètres. Elles deviennent des
     escaliers (classe PISTE, drapeau `esc`), hors du réseau roulable."""
@@ -163,10 +179,7 @@ def escaliers(ctx, voies):
             continue
         s = np.arange(0.0, L + 0.01, 1.5); Q = shapely.get_coordinates(shapely.line_interpolate_point(ln, s))
         ok = _connus(ctx, ln, Q)
-        if ok.sum() < 4:
-            continue
-        s, z = s[ok], ndi.median_filter(ctx.zsol(Q[ok]), 3, mode="nearest")
-        if ((np.abs(z[:, None] - z[None]) - 0.25 * np.abs(s[:, None] - s[None])) / 2).max() > MARCHES:
+        if ok.sum() >= 4 and all(_trop_raide(s[ok], z[ok]) for z in _sol_en_travers(ctx, Q)):
             v.esc, v.n, v.imp = True, PISTE, 6
             v.l = 2.4; v._cle(ctx)
     voies.sort(key=lambda v: v.cle)
