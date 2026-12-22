@@ -349,6 +349,21 @@ export function outilsEssai(J, auto) {
     }
     J.pause = false;
   };
+  // Commence une mission, saute de but en but jusqu'à l'étape voulue, puis s'arrête 13 m avant l'objet : __J.auto.mission('chat')(2)
+  auto.mission = id => async etape => {
+    await J.missions.lance(id);
+    for (let k = 0; k < 300; k++) {
+      const m = J.missions.enCours();
+      if (!m) return console.warn(`mission ${id} : finie avant l'étape ${etape}`);
+      const p = J.reseau.plusProche(m.x, m.y, { rayon: 60 }),
+        recul = m.etape >= etape ? 13 : 0;
+      if (p && m.etape !== auto.mission.vue) await J.teleporte(p.x - Math.cos(p.cap) * recul, p.y - Math.sin(p.cap) * recul, p.cap);
+      if (recul) return;
+      auto.mission.vue = m.etape;
+      await attend(500);
+    }
+    console.warn(`mission ${id} : bloquée avant l'étape ${etape}`);
+  };
   const camera = place => {
     J.scene.onBeforeRender = (r, s, c) => {
       place(c);
