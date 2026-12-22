@@ -1,0 +1,43 @@
+// Prépare les véhicules du trafic : part des modèles détaillés, retire l'intérieur, simplifie le maillage à deux niveaux, écrit public/vehicules/trafic.bin.
+// À relancer quand un modèle change : npm i --no-save meshoptimizer (licence MIT, outil seulement), puis node outils/vehicules_trafic.mjs [chemin de meshoptimizer]
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as THREE from 'three';
+globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => ({ addColorStop() {} }) }) }) };
+const { Piece } = await import('../src/vehicules/forge.js'), { ROUTIERS } = await import('../src/vehicules/carrosseries.js'), { VOLANTS } = await import('../src/vehicules/aeronefs.js'), { TEINTES } = await import('../src/vehicules/materiaux.js');
+const { MeshoptSimplifier: S } = await import(process.argv[2] ? pathToFileURL(process.argv[2]).href : 'meshoptimizer'); await S.ready;
+
+const PLANS = { ...ROUTIERS, ...VOLANTS }, NIVEAUX = { moyen: 2600, leger: 790 }, PALETTE = Object.keys(TEINTES);
+const GENS = ['peau', 'habit', 'cheveux', 'casquette'], DEDANS = ['interieur', 'siege'];
+const OTE = { citadine: [...DEDANS, ...GENS, 'rouge'], berline: [...DEDANS, ...GENS, 'rouge'], police: [...DEDANS, ...GENS, 'rouge', 'bleu'], camionnette: [...DEDANS, ...GENS, 'rouge', 'vert'], pompiers: [...DEDANS, ...GENS], bus: [...DEDANS, ...GENS, 'rouge', 'vert', 'orange', 'bleu'], avion: DEDANS, canadair: DEDANS, helico: DEDANS };
+const DEVIENT = { verre: 'verrefonce', 'image:plaque': 'blanc', 'image:police': 'bleu', 'image:volet': 'gris', 'image:busGirouette': 'noir', 'image2:cadran': 'noir', chrome: 'jante' };
+
+function assemble(id) {
+  const plan = PLANS[id]({ leger: false }), P = new Piece(); P.fusionne(plan.P); const M = new THREE.Matrix4(), demi = new THREE.Matrix4().makeRotationY(Math.PI);
+  for (const q of plan.roues) { M.makeTranslation(q.x, q.y, q.z); if (q.z < 0) M.multiply(demi); P.fusionne(plan.roue(q), M); }
+  for (const h of plan.helices || []) P.fusionne(h.P, new THREE.Matrix4().makeTranslation(...h.p));
+  const pos = [], att = [], ind = [], coul = [], vus = new Map();
+  for (const m of P.lots.keys()) {
+    if ((OTE[id] || []).includes(m)) continue; const n = DEVIENT[m] || m; if (n.startsWith('image')) continue; const c = PALETTE.indexOf(n); if (c < 0) { console.warn('teinte inconnue', n); continue; }
+    const g = P.geometrie(m), a = g.attributes.position.array, b = g.attributes.normal.array, I = g.index ? g.index.array : Uint32Array.from({ length: a.length / 3 }, (_, i) => i);
+    for (const i of I) { const k = [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]].map(v => Math.round(v * 1500)).join() + '|' + [b[i * 3], b[i * 3 + 1], b[i * 3 + 2]].map(v => Math.round(v * 12)).join() + '|' + c; let j = vus.get(k); if (j === undefined) { j = coul.length; vus.set(k, j); pos.push(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]); att.push(b[i * 3], b[i * 3 + 1], b[i * 3 + 2]); coul.push(c); } ind.push(j); }
+  }
+  return { pos: new Float32Array(pos), nor: new Float32Array(att), coul, ind: new Uint32Array(ind) };
+}
+
+const tetes = [], blocs = []; let decalage = 0; const range = t => { const o = decalage; blocs.push(Buffer.from(t.buffer, t.byteOffset, t.byteLength)); decalage += t.byteLength; const r = (4 - decalage % 4) % 4; if (r) { blocs.push(Buffer.alloc(r)); decalage += r; } return o; };
+for (const id of Object.keys(PLANS)) {
+  const A = assemble(id), plein = A.ind.length / 3;
+  for (const [niveau, but] of Object.entries(NIVEAUX)) {
+    // la couleur compte comme un attribut très lourd : une vitre ne bave jamais sur la tôle
+    const att = new Float32Array(A.coul.length * 4); for (let i = 0; i < A.coul.length; i++) { att.set(A.nor.subarray(i * 3, i * 3 + 3), i * 4); att[i * 4 + 3] = A.coul[i]; }
+    let [I] = S.simplifyWithAttributes(A.ind, A.pos, 3, att, 4, niveau === 'moyen' ? [0.35, 0.35, 0.35, 4] : [0.15, 0.15, 0.15, 4], null, but * 3, 0.2, ['Prune']); if (I.length / 3 > but * 1.12) [I] = S.simplifySloppy(I, A.pos, 3, null, but * 3, 0.3);
+    const num = new Map(), ordre = []; const J = Uint16Array.from(I, i => { let j = num.get(i); if (j === undefined) { j = ordre.length; num.set(i, j); ordre.push(i); } return j; });
+    const min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9]; for (const i of ordre) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], A.pos[i * 3 + k]); max[k] = Math.max(max[k], A.pos[i * 3 + k]); } const pas = Math.max(...max.map((v, k) => v - min[k])) / 65535;
+    const p = new Uint16Array(ordre.length * 3), n = new Int8Array(ordre.length * 4); ordre.forEach((i, j) => { for (let k = 0; k < 3; k++) { p[j * 3 + k] = Math.round((A.pos[i * 3 + k] - min[k]) / pas); n[j * 4 + k] = Math.round(A.nor[i * 3 + k] * 127); } n[j * 4 + 3] = A.coul[i]; });
+    tetes.push({ id, niveau, sommets: ordre.length, triangles: J.length / 3, min: min.map(v => +v.toFixed(5)), pas, p: range(p), n: range(n), i: range(J) }); console.log(id.padEnd(12), niveau.padEnd(6), plein, '→', J.length / 3, 'triangles', ordre.length, 'sommets');
+  }
+}
+const ent = Buffer.from(JSON.stringify({ palette: PALETTE, modeles: tetes })), long = Buffer.alloc(4), bourre = Buffer.alloc((4 - ent.length % 4) % 4, 32); long.writeUInt32LE(ent.length + bourre.length);
+const dos = join(dirname(dirname(fileURLToPath(import.meta.url))), 'public/vehicules'); mkdirSync(dos, { recursive: true }); const tout = Buffer.concat([long, ent, bourre, ...blocs]); writeFileSync(join(dos, 'trafic.bin'), tout); console.log('trafic.bin', (tout.length / 1024).toFixed(0), 'ko');

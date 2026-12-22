@@ -96,10 +96,10 @@ function poussieres(J, dt, e, F) {
   const ar = F.empattement - F.av; for (const k of [-1, 1]) FX.poussiere(e.x - Math.cos(e.cap) * ar - Math.sin(e.cap) * k * F.voie / 2, e.y - Math.sin(e.cap) * ar + Math.cos(e.cap) * k * F.voie / 2, e.z, c ? borne(v / 14, 0.4, 1.2) : 0.6, c || 0xd8d8d8);
 }
 
-/** Essais seulement : avance le joueur sans dessiner. J.simule('8 gaz gauche') = huit secondes accélérateur et gauche ; mots : gaz, frein, gauche, droite, monte, descend, main, klaxon, doux (moitié). */
+/** Essais seulement : avance le joueur sans dessiner. J.simule('8_gaz_gauche') = huit secondes accélérateur et gauche ; mots : gaz, frein, gauche, droite, monte, descend, main, klaxon, doux (moitié). */
 export function outilEssai(J, modules) {
   J.simule = phrase => {
-    const [n, ...m] = phrase.split(' '), a = k => (m.includes(k) ? (m.includes('doux') ? 0.5 : 1) : 0), dt = 1 / 30;
+    const [n, ...m] = phrase.split(/[ _]/), a = k => (m.includes(k) ? (m.includes('doux') ? 0.5 : 1) : 0), dt = 1 / 30;
     const touches = { gaz: a('gaz'), frein: a('frein'), dir: a('gauche') - a('droite'), monte: a('monte') - a('descend'), main: a('main'), klaxon: a('klaxon') };
     for (let k = 0; k < n * 30; k++) { Object.assign(J.entrees, touches); const t = performance.now() + (J.decalageEssai = (J.decalageEssai || 0) + 33); if (k % 8 === 0) J.monde.maj(dt, t); for (const f of modules) f(J, dt, t); }
     return [J.joueur.mode, Math.round(J.joueur.v * 3.6), Math.round(J.joueur.hauteurSol)].join(' ');
