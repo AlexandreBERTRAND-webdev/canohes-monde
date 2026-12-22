@@ -206,10 +206,20 @@ const ECRANS = {
       ),
     apres: p => p.evaluate(() => window.__J.ui.silence()),
   },
+  // le jeu cache lui-même ce bouton dès que la voiture est sur la route : on le tient affiché le temps de la photo
   secours: {
     enJeu: true,
-    va: p => p.evaluate(() => (window.__J.ui.H.secours.hidden = false)),
-    apres: p => p.evaluate(() => (window.__J.ui.H.secours.hidden = true)),
+    va: p =>
+      p.evaluate(() => {
+        const b = window.__J.ui.H.secours;
+        b.hidden = false;
+        Object.defineProperty(b, 'hidden', { get: () => false, set() {}, configurable: true });
+      }),
+    apres: p =>
+      p.evaluate(() => {
+        delete window.__J.ui.H.secours.hidden;
+        window.__J.ui.H.secours.hidden = true;
+      }),
   },
   avion: {
     enJeu: true,
