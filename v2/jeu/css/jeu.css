@@ -2302,6 +2302,7 @@ body:not(.en-jeu) #commandes {
   #pilote,
   #secours {
     position: fixed;
+    width: max-content;
     left: 50%;
     bottom: calc(var(--hb) + 34px);
     max-width: calc(100% - 24px);
