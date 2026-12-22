@@ -133,6 +133,12 @@ void composeBati(inout vec3 couleur) {
     bRugosite = mat < 0.5 ? 0.86 : mat < 1.5 ? 0.74 : mat < 2.5 ? 0.52 : mat < 3.5 ? 0.82 : mat < 4.5 ? 0.42 : mat > 5.5 && mat < 6.5 ? 0.12 : 0.92;
     float usure = mat < 3.5 ? 0.34 : 0.14;
     couleur = teinte * a * (1.0 - usure * 0.5 + usure * taches);
+    if (mat < 3.5) {                                       // aucune tuile n'a tout à fait la couleur de sa voisine, et les réparations font des plaques
+      vec2 t = vBati / (mat < 0.5 ? vec2(0.21, 0.42) : vec2(0.30, 0.36));
+      float net = clamp(1.4 - max(fwidth(t.x), fwidth(t.y)) * 1.6, 0.0, 1.0), u = hacheB(floor(t) + floor(hb * 61.0)), plaque = bruitB(vBati * 0.22 + hb * 40.0);
+      couleur *= 1.0 + net * 0.34 * (u - 0.5);
+      if (mat < 1.5) couleur *= mix(vec3(1.0), u > 0.5 ? vec3(1.08, 0.98, 0.84) : vec3(0.93, 0.95, 0.98), net * 0.8) * mix(vec3(0.90, 0.93, 0.92), vec3(1.07, 1.01, 0.92), plaque);
+    }
     if (mat < 3.5) couleur = mix(couleur, couleur * vec3(0.80, 0.86, 0.70), smoothstep(0.62, 0.9, taches) * 0.5 * hb);   // mousse et lichen
     if (mat > 5.5 && mat < 6.5) { bVitre = 0.8; couleur = vec3(0.30, 0.38, 0.35) * a; }
     return;

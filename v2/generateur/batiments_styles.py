@@ -197,8 +197,8 @@ def habille(ctx, b):
     b.mur = matiere_mur(b, {**t, **({"matieres": com["matieres"]} if "matieres" in com else {})}, r)
     pal = com.get("facades") or t["facades"]
     b.col = hexa(pal[r.integers(len(pal))])
-    mon = S["monuments"].get(b.insee or "")
-    if mon and b.type in ("fort", "eglise"):
+    mon = S["monuments"].get(b.insee or "") if b.type in ("fort", "eglise") else None
+    if mon:
         mon = mon.get("eglise", mon) if b.type == "eglise" else mon
         b.mur, b.col = mon["matiere"], hexa(mon["teintes"][b.graine % len(mon["teintes"])])
     seul = S["particuliers"].get(b.p.get("cleabs"))
