@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ESSENCES, PETITS } from './arbres_modeles.js';
 import { U, atlasFeuilles, materiauFeuillage, materiauImposteur, photographie } from './arbres_materiaux.js';
 import { LIMITES, phaseRang } from './terrain.js';
+import { bilan } from './nature_bilan.js';
 
 const CASE = 50; // cases de l'index des arbres, en m
 // distances par niveau de qualité : modèle fin jusqu'à, modèle simple jusqu'à, vigne fine, vigne simple, herbe
@@ -29,6 +30,7 @@ class Lot {
     m.receiveShadow = ombre;
     m.customDepthMaterial = mat.userData.ombre;
     m.visible = false;
+    m.name = 'végétal';
     groupe.add(m);
   }
   debut() {
@@ -150,7 +152,7 @@ export async function init(J) {
     new Semis(J, 16, { herbe: lot('herbe', mHerbe, false), seche: lot('seche', mHerbe, false) }, semeHerbe),
     new Semis(J, 40, { romarin: lot('romarin', mBuisson), genet: lot('genet', mBuisson), rocher: lot('rocher', mRocher) }, semeGarrigue),
   ];
-  J.nature = Object.assign(J.nature || {}, { arbresLegers: b => arbresLegers(J, b), photo, regleQualite: n => regle(J, n) });
+  J.nature = Object.assign(J.nature || {}, { arbresLegers: b => arbresLegers(J, b), photo, bilan: () => bilan(J), regleQualite: n => regle(J, n) });
   G.mat = { mFin, mSimple, mImp, mVigne, mRang, mHerbe, mBuisson, mRocher };
   regle(J, niv);
   J.bus.ecoute('option', () => {
