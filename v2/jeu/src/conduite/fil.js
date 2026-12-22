@@ -559,7 +559,7 @@ export function projetteFil(F, x, y, s, fenetre = 60) {
     q = Math.sin(F.cap[bi]),
     dx = x - F.x[bi],
     dy = y - F.y[bi];
-  return { s: bi * DS + dx * c + dy * q, d: Math.sqrt(best), lateral: -dx * q + dy * c };
+  return { s: bi * DS + dx * c + dy * q, d: Math.sqrt(best), lateral: -dx * q + dy * c, cap: F.cap[bi] };
 }
 
 // ── raccord : chemin de Dubins (arcs de rayon r et droites) d'une pose à une autre, pour rejoindre la route depuis n'importe où ──

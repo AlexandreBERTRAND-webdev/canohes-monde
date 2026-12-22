@@ -142,6 +142,7 @@ export function init(J) {
         a: 0,
         dep: 0,
         pente: 0,
+        fuite: [0, 0],
         ecart: 0,
         long: genre.long,
         larg: genre.larg,
@@ -210,7 +211,9 @@ export function init(J) {
         // croisement serré : chacun se décale un peu à droite
         if (c < -0.7 && r.lateral > -0.3 && r.s - s < (ov + 8) * 2.5) serre = Math.max(serre, demi + ow / 2 + 0.35 - r.lateral);
         if (Math.abs(r.lateral) > lim) return;
-        const e = r.s - s - long / 2 - (Math.abs(c) > 0.7 ? ol / 2 : 1.2);
+        const e = r.s - s - long / 2 - (Math.abs(c) > 0.7 ? ol / 2 : 1.2),
+          travers = ov * Math.sqrt(1 - c * c);
+        if (travers > 1.5 && Math.abs(c) < 0.7 && (2 * lim) / travers + 0.5 < e / Math.max(3, moi ? moi.v : S.v)) return; // il sera passé avant nous
         if (e < ecart) {
           ecart = e;
           v = ov * Math.max(0, c);
@@ -306,6 +309,34 @@ export function init(J) {
     }
     return range ? -(w / 2 + 1.35 + (o.larg - 1.8) * 0.7 - borne(w / 4, 0.3, 4)) : -o.serre;
   }
+  // Dernière sécurité : un véhicule dont la caisse mord sur la trajectoire du joueur s'en écarte de côté, franchement quand le joueur est en
+  // accéléré, de quelques décimètres sinon. o.fuite est un déplacement (x, y) ajouté à sa place sur son propre fil.
+  function esquive(o, dt, P) {
+    const S = J.joueur,
+      f = o.fuite,
+      but = [0, 0];
+    if (P && P.fil && !(Math.abs(o.z - S.z) > 4)) {
+      const vite = J.auto.rapide,
+        loin = vite ? Math.max(40, S.v * 2.5) : Math.max(12, S.v * 1.6),
+        x = o.x - f[0],
+        y = o.y - f[1];
+      if (Math.hypot(x - S.x, y - S.y) < loin + o.long) {
+        const r = projetteFil(P.fil, x, y, P.s + loin / 2 - 4, loin / 2 + 4),
+          c = Math.cos(o.cap - r.cap),
+          demi = (Math.abs(c) * o.larg + Math.sqrt(1 - c * c) * o.long) / 2,
+          manque = 0.9 + demi + (vite ? 0.4 : 0.15) - Math.abs(r.lateral);
+        if (manque > 0 && r.d < demi + 3 && (vite || c < 0.7)) {
+          // à vitesse normale, celui qui roule devant nous reste à sa place
+          const cote = Math.abs(r.lateral) > 0.4 ? Math.sign(r.lateral) : c > 0 ? -1 : 1,
+            m = cote * Math.min(manque, vite ? 4 : 0.6);
+          but[0] = -Math.sin(r.cap) * m;
+          but[1] = Math.cos(r.cap) * m;
+        }
+      }
+    }
+    const pas = (J.auto.rapide ? 5 : 1.2) * dt;
+    for (const k of [0, 1]) f[k] += borne(but[k] - f[k], -pas, pas);
+  }
   function avance(o, dt, t) {
     const F = o.F;
     let a = accelere(o, dt, t);
@@ -327,8 +358,8 @@ export function init(J) {
       if (Math.abs(o.choc) < 0.05) o.choc = 0;
     }
     lit(F, o.s, r0);
-    o.x = r0.x - Math.sin(r0.cap) * o.dep;
-    o.y = r0.y + Math.cos(r0.cap) * o.dep;
+    o.x = r0.x - Math.sin(r0.cap) * o.dep + o.fuite[0];
+    o.y = r0.y + Math.cos(r0.cap) * o.dep + o.fuite[1];
     o.cap = capMoyen(F, o.s - o.long * 0.3, o.s + o.long * 0.3) + Math.atan(o.pente);
     o.virage = lit(F, o.s + Math.max(3, o.v * 0.5), r0).k; // courbure à venir : roues braquées et clignotant
     o.age += dt;
@@ -387,6 +418,7 @@ export function init(J) {
           continue;
         }
       }
+      if (P || o.fuite[0] || o.fuite[1]) esquive(o, dt, P);
       avance(o, dt, t);
     }
     if (t > prochain && V.length < but) {

@@ -234,7 +234,9 @@ export function creePiloteVoiture(J) {
       const d = J.trafic.devant(F, P.s, Math.max(40, P.v * 4), m > 0.3);
       serre = d ? d.serre * (1 - m) : 0;
       if (d && d.vehicule) {
-        const f = Math.max(-7, suitIDM(P.v, Math.max(vT, 1), d.ecart, d.v, c));
+        // on ne freine fort que si la distance l'exige vraiment
+        const utile = Math.max(0, P.v - d.v) ** 2 / (2 * Math.max(1, d.ecart - 1.5)),
+          f = Math.max(-7, -Math.max(3.5, utile * 1.3), suitIDM(P.v, Math.max(vT, 1), d.ecart, d.v, c));
         if (f < a) {
           a = f;
           if (P.v < 0.5) P.cause = 'trafic';
