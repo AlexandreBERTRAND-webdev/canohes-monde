@@ -131,7 +131,9 @@ function lumiere(s) {
     .replace(
       '#include <lights_fragment_begin>',
       THREE.ShaderChunk.lights_fragment_begin.replace('directLight.color *= ombreSoleil();', 'directLight.color *= mix(.26, 1., ombreSoleil());'),
-    );
+    )
+    // le ciel éclaire aussi l'intérieur d'une couronne : ses feuilles se renvoient la lumière
+    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= 1.3;');
 }
 
 const COMMUN = /* glsl */ `

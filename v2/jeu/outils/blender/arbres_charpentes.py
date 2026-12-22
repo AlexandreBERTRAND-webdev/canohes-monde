@@ -7,7 +7,7 @@ import gzip, json, math, sys
 import numpy as np
 from scipy.spatial import cKDTree
 
-MAX = dict(fin=496, simple=112, ombre=16)                      # quadrilatères par modèle et par niveau (identique dans arbres_modeles.js)
+MAX = dict(fin=496, simple=96, ombre=16)                       # quadrilatères par modèle et par niveau (identique dans arbres_modeles.js)
 U = 20000.0                                                    # pas des coordonnées en entiers courts
 V = lambda *a: np.array(a, float)
 unit = lambda v: v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-9)
@@ -157,7 +157,7 @@ def feuillu(graine, forme, o):
     tronc = np.hstack([0 * s, s * base * o.get("fourche", 0.92), 0 * s]) + s ** 1.6 * b1 * 1.5 + np.sin(s * math.pi * 1.2) ** 1 * b2 * 0.45
     N, pere = pousse(r, tronc, A, monte=o.get("monteB", 0.10), noueux=o.get("noueux", 0.0), voit=o.get("voit", 0.3)); R, _ = rayons(N, pere, tr, o.get("expo", 2.35)); S = {}
     for niv, (nb, t) in dict(fin=(o["n"], o["t"]), simple=(int(o["n"] * 0.28), o["t"] * 1.6), ombre=(12, o["t"] * 3.5)).items():
-        a = Arbre(graine + 5, forme); q = bois(a, N, pere, R, niv, o["ecorce"], o["bois"], {"fin": 180, "simple": 42, "ombre": 3}[niv], base); rameaux(a, np.random.default_rng(graine + 9), N, pere, R, L, o, min(nb, MAX[niv] - q), t); S[niv] = a
+        a = Arbre(graine + 5, forme); q = bois(a, N, pere, R, niv, o["ecorce"], o["bois"], {"fin": 180, "simple": 27, "ombre": 3}[niv], base); rameaux(a, np.random.default_rng(graine + 9), N, pere, R, L, o, min(nb, MAX[niv] - q), t); S[niv] = a
     return S
 
 
@@ -182,7 +182,7 @@ def conifere(graine, forme, o):
 
 def cypres(graine, forme, o):
     S = {}
-    for niv, (n, t) in dict(fin=(230, 0.058), simple=(66, 0.105), ombre=(9, 0.27)).items():
+    for niv, (n, t) in dict(fin=(340, 0.047), simple=(66, 0.105), ombre=(9, 0.27)).items():
         r = np.random.default_rng(graine); a = Arbre(graine, forme); a.tube([V(0, -0.05, 0), V(0, 0.02, 0), V(0, 0.35, 0)], [0.026, 0.017, 0.012], {"fin": 7, "simple": 5, "ombre": 3}[niv], BRUNE, (0.95, 0.92, 0.9)); f1, f2 = r.uniform(0, 6.28, 2)
         for k in range(n):
             s = (k + 0.5) / n; y = 0.02 + 0.93 * s ** 0.95; prof = min(1, 0.55 + 3.5 * s) * (1 - s ** 2.6) ** 0.72 + 0.05; b = k * 2.39996; R = forme * 0.5 * 0.70 * prof * (1 + 0.12 * math.sin(3 * b + f1 + y * 14) + 0.10 * math.sin(b + f2 + y * 5)) * r.uniform(0.75, 1.0); w = V(math.cos(b), 0, math.sin(b))

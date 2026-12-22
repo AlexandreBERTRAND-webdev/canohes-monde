@@ -343,9 +343,9 @@ function chargePhoto(b, cote, u, mat, attente, fini) {
 /** Par niveau de qualité : début et fin du fondu vers la photo, distance où les rangs dessinés remplacent les rangs plantés. */
 export const LIMITES = [
   [120, 260, 60],
-  [200, 420, 120],
-  [280, 600, 190],
-  [320, 700, 240],
+  [200, 420, 100],
+  [280, 600, 170],
+  [320, 700, 210],
 ];
 
 export async function init(J) {

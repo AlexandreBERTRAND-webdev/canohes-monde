@@ -10,10 +10,10 @@ const CASE = 25; // cases de l'index des arbres, en m
 /** Distances par niveau de qualité, en m : modèle fin, modèle simple, vigne fine, vigne simple, gazon, herbes hautes, buissons et rochers,
  *  ombre proche, ombre lointaine ; puis part des arbres lointains gardés : [distance où l'on commence à éclaircir, part minimale]. */
 const PORTEES = [
-  { fin: 16, simple: 60, vigne: 20, rang: 60, gazon: 9, herbe: 22, brousse: 50, ombre: 0, ombreLoin: 0, part: [220, 0.16] },
-  { fin: 26, simple: 95, vigne: 32, rang: 110, gazon: 13, herbe: 32, brousse: 80, ombre: 0, ombreLoin: 105, part: [320, 0.2] },
-  { fin: 45, simple: 170, vigne: 52, rang: 190, gazon: 20, herbe: 50, brousse: 125, ombre: 66, ombreLoin: 240, part: [480, 0.24] },
-  { fin: 62, simple: 230, vigne: 75, rang: 240, gazon: 26, herbe: 62, brousse: 160, ombre: 76, ombreLoin: 300, part: [680, 0.3] },
+  { fin: 16, simple: 60, vigne: 20, rang: 60, gazon: 9, herbe: 22, brousse: 45, ombre: 0, ombreLoin: 0, part: [200, 0.15] },
+  { fin: 24, simple: 85, vigne: 30, rang: 100, gazon: 12, herbe: 30, brousse: 70, ombre: 0, ombreLoin: 105, part: [300, 0.19] },
+  { fin: 38, simple: 145, vigne: 46, rang: 170, gazon: 17, herbe: 44, brousse: 105, ombre: 66, ombreLoin: 240, part: [430, 0.22] },
+  { fin: 50, simple: 190, vigne: 62, rang: 210, gazon: 22, herbe: 55, brousse: 130, ombre: 76, ombreLoin: 300, part: [560, 0.26] },
 ];
 const VIDE = new THREE.Matrix4();
 
@@ -164,7 +164,7 @@ export async function init(J) {
   // chaque semis a son propre fondu : la vigne simple et le gazon ont besoin de leur matériau
   G.semis[1].lot.m.material = mat.rang = materiauModeles(atlas.texture, { fondu: sans, finPlein: 0.97 });
   G.semis[2].lot.m.material = mat.gazon = materiauModeles(atlas.texture, { fondu: sans, efface: 0.3, sol: true });
-  J.nature = Object.assign(J.nature || {}, { photo, bilan: () => bilan(J), regleQualite: n => regle(J, n) });
+  J.nature = Object.assign(J.nature || {}, { photo, bilan: () => bilan(J, G.lots), regleQualite: n => regle(J, n) });
   regle(J, niv);
   const change = () => G.niveau !== J.qualite.niveau && regle(J, J.qualite.niveau);
   J.bus.ecoute('option', change);
@@ -282,7 +282,7 @@ const CYPRES = 7,
 function lisArbres(b, M) {
   const A = Object.fromEntries(['x', 'y', 'h', 'l', 'e', 'c'].map(k => [k, b.tab(M[k])])),
     e = (A.e = A.e.slice());
-  for (let i = 0; i < e.length; i++) if ((e[i] === CYPRES && A.l[i] > A.h[i] * 0.64) || (e[i] === PEUPLIER && A.l[i] > A.h[i] * 1.2)) e[i] = 0;
+  for (let i = 0; i < e.length; i++) if ((e[i] === CYPRES && A.l[i] > A.h[i] * 0.48) || (e[i] === PEUPLIER && A.l[i] > A.h[i] * 1.2)) e[i] = 0;
   return A;
 }
 
