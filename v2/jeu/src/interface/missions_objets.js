@@ -113,10 +113,14 @@ function repere() {
     mat = (vs, fs) =>
       new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: U, vertexShader: vs, fragmentShader: fs }); // prettier-ignore
   const colonne = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.5, 1.3, 46, 24, 1, true).translate(0, 23, 0),
+    new THREE.CylinderGeometry(1.2, 1.5, 30, 24, 1, true).translate(0, 15, 0),
+    // fondue vers le haut et sur ses bords : un rayon de lumière, pas un tube
     mat(
-      'varying float h; void main(){ h = position.y / 46.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      'varying float h; void main(){ gl_FragColor = vec4(.02, .62, .56, .55 * pow(1. - h, 1.5)); }',
+      `varying float h; varying vec3 n, o;
+      void main(){ h = position.y / 30.; vec4 p = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; o = -p.xyz; gl_Position = projectionMatrix * p; }`,
+      `varying float h; varying vec3 n, o; uniform float t;
+      void main(){ float d = abs(dot(normalize(n.xz), normalize(o.xz))), a = pow(1. - h, 1.8) * smoothstep(.1, .95, d) * (.92 + .08 * sin(t * 3. - h * 14.));
+        gl_FragColor = vec4(mix(vec3(.0, .55, .5), vec3(.75, 1., .95), pow(d, 6.) * .45), .34 * a); }`,
     ),
   );
   const rond = new THREE.Mesh(
@@ -183,6 +187,7 @@ export function objetMission(J, nom) {
     o.name = 'mission ' + nom;
     o.castShadow = !!o.isMesh && J.qualite.ombres;
     o.visible = false;
+    if (nom === 'chat') o.scale.setScalar(1.7); // un gros matou, pour être vu de la voiture
     J.scene.add(o);
   }
   return faits[nom];

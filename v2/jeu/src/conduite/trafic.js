@@ -92,6 +92,10 @@ export function init(J) {
   T.ecarte = (x, y, r = 25) => {
     for (const o of V) if (Math.hypot(o.x - x, o.y - y) < r) o.range = 9;
   };
+  /** Le joueur est retenu depuis un moment derrière o : o se range à droite et le laisse passer, comme un tracteur poli. */
+  T.laissePasser = o => {
+    if (!(o.range > 0) && Math.cos(o.cap - J.joueur.cap) > 0.5) o.range = 8;
+  };
   T.proche = (x, y, r = 30) => V.filter(o => Math.hypot(o.x - x, o.y - y) < r);
   // Un véhicule touche-t-il un rectangle (long, larg) posé en x, y ?
   T.touche = (x, y, cap, long = 4.2, larg = 1.75) => {
@@ -201,7 +205,8 @@ export function init(J) {
   /** Clignotant : le prochain carrefour où l'on tourne (la voiture qui se gare a déjà réglé le sien). */
   function clignote(o) {
     if (o.gare) return;
-    o.cligno = 0;
+    o.cligno = o.range > 0 ? -1 : 0; // il se range à droite pour laisser passer
+    if (o.cligno) return;
     for (const u of o.F.tournants) {
       const d = u.s - o.s;
       if (d < -6) continue;
@@ -222,7 +227,7 @@ export function init(J) {
     if (o.range > 0) o.range -= dt;
     const bord = decalage(o, lit(F, o.s, r0).arc);
     if (!o.age && J.auto.rapide) o.dep = bord; // né pendant l'accéléré : déjà rangé
-    const presse = bord < -1 && !o.place && !(o.gauche && bord > -3.6);
+    const presse = bord < -1 && (!o.place || o.range > 0) && !(o.gauche && bord > -3.6);
     if (presse) a = Math.min(a, (6 - o.v) * 1.2);
     o.a += borne(a - o.a, -14 * dt, 5 * dt);
     o.v = Math.max(0, o.v + o.a * dt);

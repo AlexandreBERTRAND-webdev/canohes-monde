@@ -59,7 +59,7 @@ function suivante() {
     } else gagne();
     return !!M;
   }
-  J.ui.annonce(M.e.mot, { scene: M.d.scene, sous: M.i ? '' : M.d.nom, duree: 4200, voix: (M.i ? '' : M.d.phrase + ' ') + M.e.voix, priorite: 2 });
+  J.ui.annonce(M.e.mot[0].toUpperCase() + M.e.mot.slice(1), { scene: M.d.scene, sous: M.i ? '' : M.d.nom, duree: 4200, voix: (M.i ? '' : M.d.phrase + ' ') + M.e.voix, priorite: 2 });
   if (M.auto) setTimeout(conduis, 1600);
   return true;
 }
@@ -126,7 +126,7 @@ function majBandeau(d) {
     cache = J.auto.actif || M.fini;
   if (H.bandeau.hidden !== cache) H.bandeau.hidden = cache; // le pilote a son propre bandeau
   if (cache) return;
-  ecris(H.mot, M.e.mot);
+  ecris(H.mot, M.e.mot[0].toUpperCase() + M.e.mot.slice(1));
   ecris(H.reste, M.d.avion && d < 400 ? 'Appuie sur la goutte d’eau !' : distance(d));
   H.auto.hidden = !!M.d.avion;
   const p = pointSuivi(),

@@ -252,6 +252,14 @@ export function creePiloteVoiture(J) {
           P.retient = 'véhicule';
           if (P.v < 0.5) P.cause = 'trafic';
         }
+        // retenu derrière plus lent que soi : 5 s à la campagne, 14 s en ville, et il nous laisse passer
+        const ville = reseau().R.drap[q.arc >> 1] & 1;
+        if (P.retient === 'véhicule' && P.v < vT * 0.8 && d.v < vT * 0.85) P.derriere = (P.derriere || 0) + dt;
+        else P.derriere = Math.max(0, (P.derriere || 0) - dt * 2);
+        if (P.derriere > (ville ? 14 : 5)) {
+          J.trafic.laissePasser?.(d.vehicule);
+          P.derriere = 0;
+        }
       }
     }
     // croisement serré : un peu plus à droite ; chaussée plus large ou plus étroite que prévu : au milieu de la voie dessinée
