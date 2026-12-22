@@ -138,7 +138,9 @@ export async function init(J) {
       const S = J.joueur, pres = b => dist(b.cle, S.x, S.y) < rayon; return attente.filter(q => !q.b.leger && pres(q.b)).length + arrivees.filter(q => pres(q.b)).length + [...blocs.values()].filter(b => !b.donnees && pres(b)).length; },
     surBloc: f => constructeurs.push(f), surDecharge: f => liberateurs.push(f), couche: (n, o) => couches.set(n, { ombre: true, recoit: true, ordre: 0, ...o }), relief: f => { matRelief = f; },
     recale(x, y) { F.x = Math.round(x / 100) * 100; F.y = Math.round(y / 100) * 100; for (const b of blocs.values()) place(b); for (const b of legers.values()) place(b); J.bus.emet('origine', F); } };
-  J.monde.maj = (dt, t) => { const S = J.joueur; if (Math.hypot(S.x - F.x, S.y - F.y) > 900) J.monde.recale(S.x, S.y); if (t > prochain) { prochain = t + 250; planifie(); detailRelief(); } construitTranche(J.charge ? 30 : J.qualite.tactile ? 3 : 5); };
+  J.monde.maj = (dt, t) => { const S = J.joueur; if (Math.hypot(S.x - F.x, S.y - F.y) > 900) J.monde.recale(S.x, S.y); if (t > prochain) { prochain = t + 250; planifie(); detailRelief(); } construitTranche(tranche()); };
+  // durée de construction par image : quelques millisecondes ; quand l'image est déjà lente, un dixième de sa durée ne se voit pas et le paysage arrive bien plus tôt
+  const tranche = () => (J.charge ? 30 : Math.min(400, Math.max(J.qualite.tactile ? 3 : 5, (J.dtReel || 0) * 100)));
   J.monde.indexRelief = indexRelief;                                 // sert au domaine Lointain pour simplifier le relief des blocs légers
 }
 export const maj = (J, dt, t) => J.monde.maj(dt, t);

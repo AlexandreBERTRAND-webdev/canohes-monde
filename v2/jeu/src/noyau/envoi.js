@@ -65,10 +65,26 @@ export function* envoie(J, racine) {
       r.initTexture(t);
       yield;
     }
-  const neuves = [...matieres].filter(m => !m.userData.compilee);
-  if (!neuves.length) return;
-  for (const m of neuves) m.userData.compilee = true;
-  let pret = false;
-  compile(J, racine).then(() => (pret = true)); // la carte graphique compile de son côté, le jeu continue
-  for (let t = performance.now(); !pret && performance.now() - t < 4000; ) yield 'attend';
+  yield* prepareShaders(J, L);
+}
+
+// Une même matière donne un shader différent selon ce que porte l'objet : exemplaires, couleurs, secondes coordonnées de texture, ombres reçues.
+const signature = o =>
+  [o.isInstancedMesh, !!o.instanceColor, o.receiveShadow, ...['color', 'normal', 'tangent', 'uv1', 'uv2', 'uv3'].map(n => o.geometry.attributes[n]?.itemSize)].join();
+
+/** Compile les shaders nouveaux, un par image : la carte graphique travaille de son côté, le jeu continue. */
+function* prepareShaders(J, L) {
+  for (const o of L) {
+    const s = signature(o),
+      neuves = [].concat(o.material).filter(m => !(m.userData.compilee ||= new Set()).has(s));
+    if (!neuves.length) continue;
+    for (const m of neuves) m.userData.compilee.add(s);
+    const avant = J.renderer.info.programs.length;
+    let pret = false;
+    compile(J, o).then(() => (pret = true));
+    if (J.renderer.info.programs.length === avant) continue; // shader déjà connu
+    for (let t = performance.now(); !pret && performance.now() - t < 4000; ) yield 'attend';
+    for (const p of J.renderer.info.programs.slice(avant)) p.getUniforms(); // dernière étape, sinon faite à la première apparition
+    yield;
+  }
 }

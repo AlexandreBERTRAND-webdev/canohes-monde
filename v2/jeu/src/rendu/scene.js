@@ -349,6 +349,11 @@ export function compile(J, objet, scene = J.scene) {
 export async function chauffe(J, marque) {
   const patience = ms => new Promise(f => setTimeout(f, ms));
   await Promise.race([Promise.all([compile(J, J.scene), compile(J, J.sceneLoin, J.sceneLoin), post.compile(J)]), patience(12000)]);
+  // chaque shader est terminé ici, même celui d'un objet encore hors du cadre : sinon le jeu se fige quand on tourne la tête
+  for (const p of [...J.renderer.info.programs]) {
+    p.getUniforms();
+    await patience(0);
+  }
   marque('shaders compilés');
   const gl = J.renderer.getContext(),
     un = new Uint8Array(4),

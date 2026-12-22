@@ -19,7 +19,7 @@ const ec = option(/^ec\d/, 'ec1280_720').split('_').map(Number), glisse = +optio
 
 /** Installé dans la page avant le jeu : chronomètre les images, les blocs et le temps passé dans chaque image. */
 function espion({ cpu, glisse }) {
-  const P = (window.__perf = { images: [], js: [], blocs: {}, pic: { triangles: 0, appels: 0 }, trop: 0, shaders: [] }), raf = window.requestAnimationFrame.bind(window);
+  const P = (window.__perf = { images: [], js: [], blocs: {}, pic: { triangles: 0, appels: 0 }, trop: 0, shaders: [], longues: [], debut: 0 }), raf = window.requestAnimationFrame.bind(window);
   if (cpu) {
     for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[n] = () => {};
     const ext = WebGL2RenderingContext.prototype.getExtension;
@@ -61,7 +61,7 @@ function espion({ cpu, glisse }) {
     S.v = glisse;
   };
   // Shaders nés en pleine partie : chacun peut figer l'image. On note lesquels, la durée de l'image, et en quoi ils diffèrent du plus proche déjà connu.
-  const connus = new Map();
+  const connus = new Map(), vu = { g: 0, t: 0, p: 0, blocs: [] }, signe = n => (n > 0 ? '+' : '') + n;
   function nouveautes(ms) {
     const L = window.__J?.renderer.info.programs || [], neufs = L.filter(q => !connus.has(q.cacheKey)), premier = !connus.size;
     for (const q of neufs) {
@@ -92,6 +92,13 @@ function espion({ cpu, glisse }) {
       if (m) P.pic = { triangles: Math.max(P.pic.triangles, m.triangles), appels: Math.max(P.pic.appels, m.appels) };
       if (m && m.triangles > (window.__J.qualite.tactile ? 1.2e6 : 2.4e6)) P.trop++;
       nouveautes(b - a);
+      if (b - a > 50) {
+        const i = window.__J.renderer.info;
+        P.longues.push(`${(b - a).toFixed(0)} ms (t=${((b - P.debut) / 1000).toFixed(1)} s, géométries ${signe(i.memory.geometries - vu.g)}, textures ${signe(i.memory.textures - vu.t)}, shaders ${signe(i.programs.length - vu.p)}${vu.blocs.length ? ', arrivée ' + vu.blocs.join(' ') : ''})`);
+      }
+      vu.blocs.length = 0;
+      ({ geometries: vu.g, textures: vu.t } = window.__J.renderer.info.memory);
+      vu.p = window.__J.renderer.info.programs.length;
     }
     avant = a;
   });
@@ -99,7 +106,7 @@ function espion({ cpu, glisse }) {
     const J = window.__J;
     if (!J?.monde) return;
     clearInterval(guette);
-    J.bus.ecoute('bloc', b => { P.blocs[b.url.split('/').slice(-2)[0] + (b.leger ? '/l.bin' : '/d.bin')] = Date.now(); });
+    J.bus.ecoute('bloc', b => { vu.blocs.push(b.groupe.name); P.blocs[b.url.split('/').slice(-2)[0] + (b.leger ? '/l.bin' : '/d.bin')] = Date.now(); });
   }, 20);
 }
 
@@ -158,6 +165,7 @@ await p.evaluate(avion => {
   }
   window.__perf.espionne(J);
   window.__perf.actif = true;
+  window.__perf.debut = performance.now();
 }, A.includes('avion'));
 await p.waitForTimeout(duree * 1000);
 await profil('en jeu', false);
@@ -166,7 +174,7 @@ const r = await p.evaluate(() => {
   const P = window.__perf, J = window.__J, tri = v => [...v].sort((a, c) => a - c), I = tri(P.images), S = tri(P.js), R = J.renderer.info.memory;
   const part = (v, k) => (v.length ? Math.round(v[Math.min(v.length - 1, (v.length * k) | 0)] * 10) / 10 : null);
   return {
-    couches: (P.pire || []).map(([n, c]) => ({ n, d: P.domaine(n), ...c })), etapes: J.etapes || null, shaders: P.shaders,
+    couches: (P.pire || []).map(([n, c]) => ({ n, d: P.domaine(n), ...c })), etapes: J.etapes || null, shaders: P.shaders, longues: P.longues,
     pretA: P.blocs,
     mesures: {
       images: I.length, 'images par seconde (médiane)': I.length ? Math.round(10000 / part(I, 0.5)) / 10 : null,
@@ -179,6 +187,7 @@ const r = await p.evaluate(() => {
   };
 });
 for (const [k, v] of Object.entries(r.mesures)) console.log(`${k} : ${v}`);
+if (r.longues.length) console.log('images longues : ' + r.longues.slice(0, 16).join(' | '));
 if (r.shaders.length) console.log(`shaders compilés en pleine partie (${r.shaders.length}) :\n  ` + r.shaders.slice(0, 24).join('\n  '));
 if (r.etapes) console.log('étapes du démarrage (ms) : ' + r.etapes.map(([n, t]) => `${n} ${t}`).join(' | '));
 tableau(r.couches);
