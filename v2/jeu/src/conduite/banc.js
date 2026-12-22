@@ -69,7 +69,7 @@ function releve(J, hote, dt, nom) {
   let im = 0,
     camera = S.cap,
     vu = null,
-    z0 = S.z,
+    z0 = null,
     sol0 = null,
     horsDepuis = null,
     avant = { v: 0, cap: S.cap, x: S.x, y: S.y };
@@ -257,7 +257,8 @@ export function outilsEssai(J, auto) {
     const M = await mesureTrajet(J, hote, { ...t, rapide }).finally(() => (J.pause = false)),
       L = (rapide ? 'accéléré, ' : '') + ligne(M, true);
     for (let i = 0; i < L.length; i += 280) console.warn(`banc${i ? ' suite' : ''} ${L.slice(i, i + 280)}`);
-    if (auto.details.length) console.warn(`banc détails ${auto.details.slice(0, 12).join(' ; ')}`.slice(0, 295));
+    const D = auto.details.sort((a, b) => b.startsWith('contact') - a.startsWith('contact')).join(' ; '); // les contacts d'abord
+    for (let i = 0; i < Math.min(D.length, 1120); i += 280) console.warn(`banc détails ${D.slice(i, i + 280)}`);
     return M;
   };
   const camera = place => {

@@ -223,7 +223,8 @@ export function creePiloteVoiture(J) {
       P.cause = P.v < 0.4 ? 'feu' : P.cause;
       P.attente = P.v < 0.4 ? P.attente + dt : P.attente;
     } else P.attente = 0;
-    if (J.trafic && J.trafic.cede && P.ignore <= 0 && m < 0.3) {
+    if (J.trafic && J.trafic.cede && P.ignore <= 0 && (m < 0.3 || P.v < 14)) {
+      // en accéléré, on ne laisse passer qu'à petite allure (rond-point déjà occupé)
       const d = J.trafic.cede();
       if (d < 80) a = Math.min(a, Math.max(-4, suitIDM(P.v, Math.max(vT, 1), d, 0, c)));
       if (d < 6 && P.v < 0.5) P.cause = 'trafic'; // « on laisse passer »

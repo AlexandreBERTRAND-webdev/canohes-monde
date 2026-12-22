@@ -311,10 +311,11 @@ export function init(J) {
     o.v = Math.max(0, o.v + o.a * dt);
     if (!o.v && o.a < 0) o.a = 0;
     const ds = o.v * dt,
+      cote = bord < -1 ? Math.max(ds, 6 * dt) : ds, // le joueur pressé arrive : on se range vite, même presque à l'arrêt
       l = Math.max(5, o.v * 0.9);
     o.s += ds;
-    o.pente = borne(o.pente + ((-2 / l) * o.pente - (o.dep - bord) / (l * l)) * ds, -0.45, 0.45);
-    o.dep += o.pente * ds;
+    o.pente = borne(o.pente + ((-2 / l) * o.pente - (o.dep - bord) / (l * l)) * cote, -0.45, 0.45);
+    o.dep += o.pente * cote;
     if (o.choc) {
       o.choc *= Math.exp(-dt * 4);
       o.dep += o.choc * dt;
