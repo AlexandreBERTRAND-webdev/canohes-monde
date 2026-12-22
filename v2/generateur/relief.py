@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 from rasterio import features
 from rasterio.transform import from_origin
+from scipy.spatial import cKDTree
 import routes_reseau
 import routes_surface
 
@@ -61,6 +62,11 @@ def aplanit(ctx):
         # 2. plafond : aucune maille touchée ne dépasse la chaussée, quelle que soit la route
         k = touche[i] & (e < 8.6)
         np.minimum.at(haut, i[k], z[k])
+    for v in ctx.reseau.voies:                                  # au-dessus d'un tunnel, le sol passe toujours par-dessus la voûte
+        if v.niv < 0 and v.S[-1] >= COURT and v.n < 6:
+            i, d = _proche(v, pts, 16.0)
+            m = (v.S[d[1]] > 5) & (v.S[d[1]] < v.S[-1] - 5); i, k, e = i[m], d[1][m], d[0][m] - v.hw[d[1]][m]
+            Z[i] = np.maximum(Z[i], v.Z[k] + 6.7 - 0.7 * np.clip(e - 1.5, 0, None))
     if vo.rails is not None:                                    # plateforme ferroviaire : le ballast dépasse du terrain de 45 cm
         touche = _mailles_touchees(ctx, [vo.plateforme]).ravel()
         i, q, e, _, z, _ = vo.rails.proches(pts, 9.0)
@@ -74,6 +80,13 @@ def aplanit(ctx):
     Z = np.minimum(Z, _sous_tabliers(ctx, pts))
     ctx.Z = _verifie(ctx, Z.reshape(ctx.N, ctx.N))
     ctx.Znaturel = Zn
+
+
+def _proche(v, pts, rayon):
+    """Points à moins de `rayon` de l'axe d'une voie : (indices, (distance, indice du point de la voie))."""
+    d, k = cKDTree(v.P).query(pts, distance_upper_bound=rayon)
+    i = np.flatnonzero(np.isfinite(d))
+    return i, (d[i], k[i])
 
 
 def _sous_tabliers(ctx, pts):

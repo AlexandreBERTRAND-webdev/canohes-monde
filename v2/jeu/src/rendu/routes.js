@@ -42,7 +42,7 @@ const VAR_FRAG = `precision highp sampler2DArray; uniform sampler2DArray matiere
     return mix(mix(hach(i), hach(i + vec2(1., 0.)), f.x), mix(hach(i + vec2(0., 1.)), hach(i + vec2(1., 1.)), f.x), f.y); }`;
 
 // Le monde est recentré autour du joueur : on rend leur place aux grains et aux taches (modulo 10 km), sinon ils sauteraient.
-const ORIGINE = { value: new THREE.Vector2() }, recale = F => ORIGINE.value.set(F.x % 10000, -(F.y % 10000));
+const ORIGINE = { value: new THREE.Vector2() }, recale = F => ORIGINE.value.set(F.x % 10000 - 5000, 5000 - F.y % 10000);
 
 /** Matériau standard dont l'aspect est calculé par `corps` : GLSL qui remplit `teinte` (sRGB), `rugosite`, `metal`, `lueur`
  *  et `bosse` (hauteur du grain en mètres, sert à incliner la normale de près). */
@@ -138,7 +138,7 @@ const CORPS_MARQUAGE = `
 
 // ── trottoirs, bordures, murs, ouvrages : un style par matière ──
 const CORPS_MATIERES = `
-  float k = floor(vSty + .5); vec3 nw = normalize(cross(dFdx(vMonde), dFdy(vMonde))); bool dessus = abs(nw.y) > .55;
+  float k = floor(vSty + .5); vec3 nw = (vec4(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), 0.) * viewMatrix).xyz; bool dessus = abs(nw.y) > .55;
   vec2 p = dessus ? vMonde.xz : abs(nw.x) > abs(nw.z) ? vec2(vMonde.z, vMonde.y) : vec2(vMonde.x, vMonde.y);
   float tache = bruit(p * .31) * .6 + bruit(p * .06) * .4, d = vPlan.x, loinP = clamp(length(vViewPosition) / 90., 0., 1.); vec3 c = vColor.rgb * 2.; rugosite = .93;
   if (k > 1.5 && k < 9.5 || k > 11.5 && k < 12.5 || k > 16.5 && k < 17.5) bosse = (k > 8.5 && k < 9.5 ? mat(PIERRE, p * .33).g : k > 11.5 && k < 12.5 ? mat(MOELLON, p * .4).g : k < 3.5 && k > 2.5 ? mat(HERBE, p * .5).g : gris(GRAVE, p * .5) * .5) * .03; else bosse = gris(BETON, p * .5) * .003;
