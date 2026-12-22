@@ -26,8 +26,8 @@ const NATURES = [
   [TERRE, 4, 0.5, 1.0, '#a0896a'], // 2 terre nue
   [TERRE, 4, 0.42, 1.0, '#a18b6b'], // 3 vigne
   [SECHE, 4, 0.35, 1.0, '#8d9156'], // 4 verger
-  [FEUILLES, 2.5, 0.3, 1.1, '#77714c'], // 5 sous-bois feuillu
-  [AIGUILLES, 4, 0.3, 1.0, '#766e4d'], // 6 sous-bois résineux
+  [FEUILLES, 3, 0.3, 0.7, '#77714c'], // 5 sous-bois feuillu
+  [AIGUILLES, 4, 0.3, 0.7, '#766e4d'], // 6 sous-bois résineux
   [ROCHE, 8, 0.5, 1.6, '#96918a'], // 7 roche
   [SABLE, 4, 0.25, 0.8, '#d9c8a2'], // 8 sable
   [SABLE, 3, 0.3, 0.5, '#aaa294'], // 9 cour, gravier, dallage
@@ -120,7 +120,8 @@ vec4 sol(int k, vec2 p, vec2 dx, vec2 dy, vec3 floue) {
   float g = m.y * 5.; vec4 b = textureGrad(tSols, vec3(p.yx * vec2(1., -1.) / g, m.x), dx.yx * vec2(1., -1.) / g, dy.yx * vec2(1., -1.) / g);
   float lf = dot(floue, vec3(.3, .59, .11)), lt = dot(dir, vec3(.3, .59, .11));
   vec3 t = mix(dir, floue * clamp(mix(lt / max(lf, .01), 1., .55), .6, 1.7), m.z);
-  return vec4(a.rgb * 4. * mix(vec3(1.), b.rgb * 4., .55) * t, a.a * .7 + b.a * .3);
+  float net = k == 5 || k == 6 ? .55 : .92;                    // litière des bois : moins contrastée, sinon elle fourmille en pente
+  return vec4(mix(vec3(1.), a.rgb * 4., net) * mix(vec3(1.), b.rgb * 4., .5) * t, a.a * .7 + b.a * .3);
 }
 vec3 rocheTri(vec3 p, vec3 n, vec3 dxp, vec3 dyp) {
   vec2 w = abs(n.xz); w /= w.x + w.y + 1e-4; const float e = 8.;
@@ -168,7 +169,7 @@ const COULEUR_DETAIL = /* glsl */ `
   if (proche > .004) {
     vec3 floue = corrige(textureLod(tPhoto, uvb, mix(4.6, 2.2, smoothstep(60., uLim.x, d))).rgb);
     vec3 s = solProche(vLoc.xy, d, floue, dxp * 1.5, dyp * 1.5);              // un peu plus doux que la netteté maximale : pas de grain qui scintille
-    float r = smoothstep(.26, .40, 1. - n.y + (gHaut - .5) * .12);
+    float r = smoothstep(.22, .38, 1. - n.y + (gHaut - .5) * .12);
     if (r > .01) { float h = gHaut; vec3 t = rocheTri(vLoc, n, dxp, dyp) * mix(vec3(.30, .28, .255), floue * 1.1, .55); s = mix(s, t, r); gHaut = mix(h, gHaut, r); gRelief = mix(gRelief, 1.8, r); }
     c = mix(c, s, proche);
   }
@@ -207,13 +208,14 @@ function textureBois(b) {
     N = b.meta.sol.n,
     k = N / n,
     M = new Uint8Array(n * n),
+    lus = Math.ceil(k / 2) ** 2, // un pixel sur quatre suffit
     A = b.meta.arbres;
   let nb = 0;
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       let c = 0;
-      for (let v = 0; v < k; v++) for (let u = 0; u < k; u++) c += (b.natures[(N - 1 - j * k - v) * N + i * k + u] + 1) >> 1 === 3; // natures 5 et 6 : sous-bois
-      if (c >= k * k * 0.7) {
+      for (let v = 0; v < k; v += 2) for (let u = 0; u < k; u += 2) c += (b.natures[(N - 1 - j * k - v) * N + i * k + u] + 1) >> 1 === 3; // natures 5 et 6 : sous-bois
+      if (c >= lus * 0.7) {
         M[j * n + i] = 1;
         nb++;
       }
@@ -223,7 +225,7 @@ function textureBois(b) {
     d = new Uint8Array(n * n);
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
-      let plein = 1;
+      let plein = M[j * n + i];
       for (let v = -2; v <= 2 && plein; v++) for (let u = -2; u <= 2; u++) plein &= M[Math.min(n - 1, Math.max(0, j + v)) * n + Math.min(n - 1, Math.max(0, i + u))];
       const q = ((j / 5) | 0) * (n / 5) + ((i / 5) | 0);
       if (plein && C[q]) d[j * n + i] = Math.min(255, (H[q] / C[q]) * 0.58 * 8);
