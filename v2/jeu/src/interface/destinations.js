@@ -35,12 +35,13 @@ export async function surPlace(J, d) {
     x = d.cx - Math.cos(cap) * 900;
     y = d.cy - Math.sin(cap) * 900;
   } // en avion : face au lieu, à 900 m
+  J.ui.silence?.();
   const rideau = el('div', { id: 'rideau', role: 'status' }, el('div', { class: 'cadre', html: vignette(d.icone) }), el('p', {}, d.nom));
   document.body.append(rideau);
   J.voix?.dit(d.nom, { priorite: 3 });
   await attends(60);
   try {
-    await (J.teleporte ? J.teleporte(x, y, cap) : teleporteSecours(J, x, y, cap));
+    await (J.teleporte ? J.teleporte(x, y, cap, { voile: false }) : teleporteSecours(J, x, y, cap));
   } catch (e) {
     console.error('téléportation', e);
   }

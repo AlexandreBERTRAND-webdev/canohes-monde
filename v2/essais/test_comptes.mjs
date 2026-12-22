@@ -125,7 +125,8 @@ const image = (p, nom) => p.screenshot({ path: join(dossier, nom + '.png'), time
   await p.waitForFunction(() => !document.querySelector('#f-carte'), null, { polling: 200 });
   await p.click('[data-o=moi]');
   await p.locator('button', { hasText: 'Supprimer mon compte' }).click();
-  await p.waitForFunction(() => !document.querySelector('.voile'), null, { polling: 200 });
+  await p.waitForFunction(() => !document.querySelector('#f-stats') && document.querySelector('#f-compte'), null, { polling: 200 });
+  verifie('compte supprimé : le jeu en redemande un (les 5 minutes libres sont passées)', true);
   verifie('suppression', sorties.some(q => q.chemin === '/supprimer') && !(await p.evaluate(() => localStorage.getItem('jeton'))));
   const hotes = [...new Set(sorties.map(q => new URL(q.url).hostname))];
   verifie(

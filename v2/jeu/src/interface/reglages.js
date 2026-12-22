@@ -43,6 +43,7 @@ export function rangeeVehicules(J, mode, courant, action) {
     );
     r.append(b);
   }
+  r.style.setProperty('--n', r.children.length);
   return r;
 }
 
@@ -172,7 +173,12 @@ export function ouvreReglages(J) {
         { class: 'zone' },
         ligne('volant', 'Aide à la conduite', 'La voiture suit la route quand on lâche tout.', r('aide', OUINON, 'Aide à la conduite')),
         J.commandes &&
-          ligne('voiture', 'Avance toute seule', 'Il reste juste à tourner et à freiner. Bien pour les tout petits.', r('gazAuto', OUINON, 'Avance toute seule')),
+          ligne(
+            'voiture',
+            'Avance toute seule',
+            'Il reste juste à tourner et à freiner. Bien pour les tout petits.',
+            r('gazAuto', OUINON, 'Avance toute seule'),
+          ),
         J.commandes &&
           J.qualite.tactile &&
           ligne('ici', 'Pour tourner', 'Des boutons, un volant, ou en penchant la tablette.', r('commande', TOURNER, 'Pour tourner')),

@@ -197,9 +197,10 @@ def penalite(p):
         return None
     if str(p.get("position_par_rapport_au_sol") or "0") not in ("0", "1") or p.get("etat_de_l_objet") not in (None, "En service"):
         return None
-    acces = p.get("acces_vehicule_leger") or "Libre"
-    s = 0 if acces in ("Libre", "A péage") else 120
-    s += {"Route empierrée": 400, "Rond-point": 80, "Route à 2 chaussées": 60}.get(n, 0)
+    # mêmes routes ouvertes que le pilote automatique (reseau.py) : sinon on ne pourrait pas s'y faire conduire
+    if (p.get("acces_vehicule_leger") or "Libre") not in ("Libre", "A péage") or p.get("reserve_aux_bus") or p.get("periode_de_fermeture"):
+        return None
+    s = {"Route empierrée": 400, "Rond-point": 80, "Route à 2 chaussées": 60}.get(n, 0)
     if (p.get("largeur_de_chaussee") or 4) < 3.5:
         s += 40
     return s

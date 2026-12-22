@@ -197,6 +197,7 @@ function etatDuTrajet() {
 /** Le pilote démarre, ralentit avant de rendre la main, ou s'arrête. */
 function changePilote({ actif, raison } = {}) {
   H.ralentit = !!actif && raison === 'ralentit';
+  if (!actif) oublieEtapes();
   if (!actif && raison === 'joueur' && J.ui.enJeu) annonce('À toi de conduire !', { icone: 'volant', duree: 2600 });
 }
 
@@ -284,7 +285,9 @@ function majRue() {
     r
       ? nomPropre(r.nom) || (num ? '' : r.n === 4 ? 'Rond-point' : r.n === 5 ? 'Chemin' : 'Petite route')
       : S.mode === 'avion'
-        ? 'En vol'
+        ? S.auSol
+          ? 'Sur la piste'
+          : 'En vol'
         : 'Hors de la route',
   );
 }
@@ -333,6 +336,11 @@ function poste(q) {
   } else attente.push(q);
   if (attente.length > 2) attente.splice(1, attente.length - 2);
   if (!enVue) suivante();
+}
+/** Le trajet est fini ou arrêté : ses consignes ne servent plus à rien, même celle qui est affichée. */
+function oublieEtapes() {
+  for (let i = attente.length - 1; i >= 0; i--) if (attente[i].type === 'etape') attente.splice(i, 1);
+  if (enVue === H.annonce && H.annonce.classList.contains('type-etape') && !H.annonce.classList.contains('part')) retire(suivante);
 }
 function affiche(e, duree) {
   e.classList.remove('part');

@@ -18,32 +18,45 @@
 <canvas id="gl" tabindex="0" aria-label="Le jeu : les Pyrénées-Orientales en 3D"></canvas>
 <div id="charge">
   <div class="charge-titre"><span>Jumeau numérique de la France</span><h1>Pyrénées-Orientales</h1></div>
-  <svg class="charge-pays" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <!-- soleil -->
-    <circle cx="930" cy="92" r="62" fill="#ffe9a8"/>
-    <circle cx="930" cy="92" r="44" fill="#f7c42d"/>
-    <!-- le Canigou et sa neige -->
-    <path d="M0 262l120-62 90 26 120-92 70 34 58-34 150 116 130 34 462 20v116H0z" fill="#9dbbd6"/>
-    <path d="M330 134l-62 48 34 6 24-18 26 22 32-24zM458 134l-36 30 34 12 26-14 30 14z" fill="#fff"/>
-    <!-- plaine et mer -->
-    <path d="M0 296q300-60 620-14t580-10v148H0z" fill="#a8c96a"/>
-    <path d="M760 292q220-26 440-10v56q-240-6-440-46z" fill="#2f9dc6"/>
-    <path d="M880 296q14-8 28 0t28 0M1020 304q14-8 28 0t28 0M1120 292q14-8 28 0t28 0"
-      fill="none" stroke="#8fd4ea" stroke-width="4" stroke-linecap="round"/>
-    <g stroke="#1d2b4f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-      <!-- village -->
-      <path d="M150 292v-54h30v54zM146 238l19-18 19 18z" fill="#ecd3a3"/>
-      <path d="M182 292v-32h40v32zM176 260l26-16 26 16zM222 292v-26h34v26zM216 266l23-14 23 14z" fill="#fff7e6"/>
-      <!-- Castillet et son drapeau -->
-      <path d="M560 288v-60h16v-12h12v12h12v-12h12v12h12v-12h12v12h16v60z" fill="#cf5a3c"/>
-      <path d="M590 288v-22a12 12 0 0124 0v22z" fill="#5a2417"/>
-      <path d="M604 216v-30M604 186h24v14h-24" fill="#f7c42d"/>
-      <path d="M606 191h21M606 196h21" stroke="#d5232f" stroke-width="3"/>
-    </g>
+  <svg class="charge-pays" viewBox="0 0 1600 700" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <!-- soleil et mer, jusqu'à l'horizon -->
+    <circle cx="912" cy="222" r="72" fill="#ffe9a8"/>
+    <circle cx="912" cy="222" r="50" fill="#f7c42d"/>
+    <path d="M0 430h1600v270H0z" fill="#3fa9cf"/>
+    <path d="M1090 452q14-7 28 0t28 0M1290 446q14-7 28 0t28 0M1420 474q16-8 32 0t32 0M1190 492q16-8 32 0t32 0M1500 510q16-8 32 0t32 0"
+      fill="none" stroke="#a5dff0" stroke-width="5" stroke-linecap="round"/>
+    <!-- le Canigou, puis les Albères qui descendent vers la mer -->
+    <path d="M0 440l130-70 90 26 90-66 70 50 140-110 60 30 110-125 70 75 40-15 130 115 150 50 170 48v8H0z" fill="#a3bfd9"/>
+    <path d="M690 175l70 75 40-15 130 115 150 50 170 48v8H620l50-90-20-40zM520 270l60 30-10 60 40 90H470l40-100z" fill="#87a8c8"/>
+    <path d="M690 172l-54 63 22-5 16 24 20-20 22 28 14-22 14-6zM520 267l-34 31 16-4 12 16 14-18 10 8 14-15z" fill="#fff"/>
+    <!-- collines -->
+    <path d="M0 470q300-60 620-22t560 40q-40 40-160 60L0 600z" fill="#8fb866"/>
+    <path d="M860 512q170-40 330-20-60 50-340 60z" fill="#f3dca0"/>
+    <path d="M0 520q360-50 700-20t480 40q240 26 420 18v142H0z" fill="#a8c96a"/>
     <!-- vignes -->
-    <path d="M0 330q300-34 600-6t600-2v98H0z" fill="#8bb254"/>
-    <path d="M0 344q300-34 600-6t600-2M0 402q300-26 600-6t600-2"
-      fill="none" stroke="#6d9a3e" stroke-width="7" stroke-linecap="round" stroke-dasharray="4 16"/>
+    <path d="M40 556q280-38 520-20M20 582q300-40 580-20M0 610q320-40 640-16"
+      fill="none" stroke="#6d9a3e" stroke-width="9" stroke-linecap="round" stroke-dasharray="5 19"/>
+    <g stroke="#1d2b4f" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+      <!-- cyprès -->
+      <path d="M592 500q-14-34 0-72 14 38 0 72zM628 506q-12-28 0-60 12 32 0 60z" fill="#3f7d4a"/>
+      <!-- le Castillet et son drapeau -->
+      <path d="M690 530v-58h15v-12h12v12h12v-12h12v12h12v-12h12v12h15v58z" fill="#cf5a3c"/>
+      <path d="M723 530v-22a12 12 0 0124 0v22z" fill="#5a2417"/>
+      <path d="M735 460v-34h28v17h-28" fill="#f7c42d"/>
+      <path d="M738 432h23M738 438h23" stroke="#d5232f" stroke-width="3"/>
+      <!-- le clocher de Collioure au bord de l'eau -->
+      <path d="M936 520v-26l28-15 28 15v26zM986 522v-19l22-12 22 12v19z" fill="#fff7e6"/>
+      <path d="M908 522v-74h32v74z" fill="#f0d8a8"/>
+      <path d="M906 448q0-20 18-22 18 2 18 22z" fill="#e58c7a"/>
+      <path d="M924 426v-9M919 470v12M929 470v12"/>
+      <!-- barques catalanes -->
+      <path d="M1150 470h56l-10 13h-36z" fill="#d5232f"/>
+      <path d="M1176 470v-46q24 16 26 40z" fill="#fff"/>
+      <path d="M1340 502h64l-11 15h-41z" fill="#f7c42d"/>
+      <path d="M1370 502v-54q28 18 31 47z" fill="#fff"/>
+    </g>
+    <!-- premier plan, laissé vide sous la route et le texte -->
+    <path d="M0 610q420-44 840-16t760-6v112H0z" fill="#8bb254"/>
   </svg>
   <div class="charge-route" id="progres" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Chargement">
     <div class="charge-voie"><b></b></div>

@@ -130,6 +130,19 @@ export function montre(jeu) {
   (ecran.querySelector('.dernier') || ecran.querySelector('.carte-choix')).focus({ preventScroll: true });
 }
 
+/** Milieu de la bande laissée libre entre le titre et les images, de 1 (haut de l'écran) à -1 (bas). Mesuré deux fois par seconde. */
+let bande = 0.4,
+  mesuree = 0;
+function milieuLibre(t) {
+  if (t - mesuree > 500) {
+    mesuree = t;
+    const haut = ecran.querySelector('header').getBoundingClientRect().bottom,
+      bas = ecran.querySelector('.choix-depart').getBoundingClientRect().top;
+    bande = 1 - (haut + bas) / innerHeight;
+  }
+  return bande;
+}
+
 /** Caméra de l'accueil : un lent tour autour de la voiture (fixe si l'appareil demande moins de mouvement). */
 export function maj(jeu, t) {
   if (!ecran) return;
@@ -141,6 +154,6 @@ export function maj(jeu, t) {
     z = S.z ?? jeu.monde.solEn(S.x, S.y),
     c = jeu.camera;
   jeu.monde.versScene(x, y, Math.max(z + 4.2, jeu.monde.solEn(x, y) + 1.6), c.position);
-  const vise = jeu.monde.versScene(S.x, S.y, z + (innerHeight > innerWidth ? -1.6 : -1));
-  c.lookAt(vise);
+  c.lookAt(jeu.monde.versScene(S.x, S.y, z + 0.8));
+  c.rotateX(-Math.atan(milieuLibre(t) * Math.tan((c.fov * Math.PI) / 360))); // la voiture se montre au-dessus des images
 }

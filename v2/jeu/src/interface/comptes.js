@@ -178,6 +178,7 @@ export const couleur = s => {
   for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360;
   return `hsl(${h},72%,42%)`;
 };
+const nombre = v => Number(v).toLocaleString('fr-FR');
 const chiffre = (v, t) => el('div', {}, el('b', {}, v), t);
 async function pageMoi(d) {
   const m = await api('/moi');
@@ -196,7 +197,7 @@ async function pageMoi(d) {
     el(
       'div',
       { class: 'chiffres' },
-      chiffre(m.km + ' km', 'parcourus'),
+      chiffre(nombre(m.km) + ' km', 'parcourus'),
       chiffre(m.parties, 'parties'),
       chiffre(m.blocs, 'blocs de 2 km visités'),
       chiffre(m.minutes + ' min', 'de conduite'),
@@ -230,7 +231,7 @@ async function pageClassement(d) {
         v.map(q => el(balise, {}, String(q))),
       );
   d.replaceChildren(
-    el('p', {}, `${c.inscrits} joueurs inscrits, ${c.total.km} km parcourus en ${c.total.parties} parties.`),
+    el('p', {}, `${c.inscrits} joueurs inscrits, ${nombre(c.total.km)} km parcourus en ${c.total.parties} parties.`),
     el(
       'table',
       { class: 'classement' },
@@ -238,7 +239,7 @@ async function pageClassement(d) {
       el(
         'tbody',
         {},
-        c.joueurs.map((j, i) => l('td', [i + 1, j.pseudo, j.parties, j.km])),
+        c.joueurs.map((j, i) => l('td', [i + 1, j.pseudo, j.parties, nombre(j.km)])),
       ),
     ),
   );

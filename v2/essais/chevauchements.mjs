@@ -74,7 +74,7 @@ function mesure({ enJeu, minimum }) {
           '#mini, #plaque, #boutons .bouton, #cadran, #limite, #altitude, #pilote, #secours, #commune, #annonce, #credit span, #commandes button, #commandes [role=button], #commandes .bouton, #commandes .temoin',
         ),
       ]
-    : [...racine.querySelectorAll('button, input, a, h1, h2, p, .choix, .reglage-texte')];
+    : [...racine.querySelectorAll('button, input, a, h1, h2, p, .choix, .reglage-texte, #accueil footer')];
   const boites = blocs
     .filter(visible)
     .map(e => ({ e, r: vu(e) }))
@@ -261,7 +261,8 @@ const ECRANS = {
       await clique(p, '.lieu');
     },
   },
-  maison: { va: async p => clique(p, '#b-pause').then(() => p.locator('#f-pause .gros', { hasText: 'Maison' }).first().click()) },
+  // sur les tout petits écrans, le bouton Maison est rangé dans la pause
+  maison: { va: async p => ((await p.locator('#b-maison').isVisible()) ? clique(p, '#b-maison') : dansPause(p, 'Maison')) },
   carte: {
     va: async p => {
       await clique(p, '#mini');
