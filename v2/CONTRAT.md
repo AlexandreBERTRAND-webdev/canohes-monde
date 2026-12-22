@@ -1,0 +1,66 @@
+# Version 2 du jeu : contrat technique commun
+
+But fixé par alex le 22/12/2026 : finir le jeu sur tout le département 66. Bâtiments, routes, panneaux et formes les plus réalistes possible ; voiture et avion agréables ; facile pour un enfant de 6 ans sur tablette ; conduite automatique et automatique accélérée.
+
+Consignes d'alex déjà données, toujours valables :
+- Routes bien plates, sans bosses (« ça saute comme un chemin de terre » = échec). Séparateur central sur autoroute. Ponts propres.
+- Sol : pas de photo aérienne pixelisée sous les roues. Décor doux et arrondi, pas « pixelisé ». La photo ne sert qu'à teinter, et à regarder de loin.
+- Panneaux au style et aux couleurs officiels français. Panneaux de direction seulement sur les grands axes (ronds-points, carrefours de nationales et départementales), avec les deux prochaines villes. Panneau d'entrée de village.
+- Commerces OpenStreetMap avec leur nom en devanture, écoles et mairies affichées au passage.
+- Vitesse maximale au choix du joueur, jusqu'à 200 km/h. Pentes ressenties. Vol à basse altitude possible.
+- Tablette : commandes jamais cachées sous la barre du navigateur, pas de zoom par erreur, direction douce.
+- Comptes : compte obligatoire après 5 minutes de jeu, stats, routes des autres (API https://bertrand.al/jeu-api). On garde. Crédit auteur en bas à gauche et nom « Jumeau numérique de la France », projet personnel non officiel : on garde.
+- Textes et commentaires en français, sans tiret long ni demi-cadratin. Aucune IA pendant le jeu. Zéro euro : données ouvertes, GitHub Actions, GitHub Pages.
+
+## Règles de travail entre agents
+- Un agent = un domaine = ses fichiers. On ne modifie pas les fichiers d'un autre domaine ; besoin d'un changement ailleurs : le noter dans son compte rendu (ou petit correctif évident et signalé).
+- Dossier de travail : le sien (worktree git indiqué dans la mission), branche `v2-<domaine>`. Commits fréquents. `git push -u origin v2-<domaine>` est autorisé (aucune mise en ligne ne part de ces branches). JAMAIS de push sur `main`, JAMAIS de lancement des workflows « Jeu », « Zone », « Publier la zone K », jamais de publication.
+- VPS chargé (peu de mémoire, processeur bridé) : calcul lourd et captures sur GitHub Actions (`gh workflow run blocs.yml --ref v2-<domaine>`, puis `essai.yml`). En local, seulement des vérifications courtes, une à la fois : `flock /tmp/canohes-v2.verrou <commande>`. Jamais de `pkill` par nom ; on n'arrête que ses propres processus.
+- Python : `/home/alex/projets/canohes-monde/.venv/bin/python` (pas d'osmium en local).
+- Une capture se regarde (outil Read sur le PNG) avant de dire que c'est bon. Dire ce qui n'est pas vérifié.
+- /tmp est en mémoire vive : fichiers de travail dans `v2/essais/tmp/` (ignoré par git), à vider à la fin.
+
+## Repères
+- Monde : Lambert-93 (EPSG:2154), mètres. Bloc `ix_iy` = carré de 2 000 m, coin sud-ouest (ix*2000, iy*2000). Altitude : NGF absolue partout.
+- Générateur : coordonnées locales au bloc, x vers l'est, y vers le nord, z = altitude absolue (tableaux float64).
+- Jeu : `x, y` = Lambert-93 absolu (nombres JS), `z` = altitude. Scène three.js : X = x - F.x, Y = z, Z = -(y - F.y), F = origine flottante. Toujours passer par `J.monde.versScene(x, y, z, cible)`.
+- Cap : radians, 0 = est, sens trigonométrique (cos = x, sin = y). `mesh.rotation.y = cap` oriente vers l'avant un modèle construit avant vers +X.
+
+## Fichiers d'un bloc : `<ix>_<iy>/`
+- `d.bin` : détail (gzip). `l.bin` : version légère pour voir loin (gzip). `p.jpg` : photo aérienne 1024 x 1024 du bloc (2 m par pixel).
+- Conteneur `d.bin` et `l.bin` après gzip : `u32 longueur du JSON`, JSON utf-8, bourrage à 4 octets, puis les tableaux binaires (chacun aligné sur 4 octets). Référence d'un tableau dans le JSON : `[décalage, nombre, type]`, type parmi `i8 u8 i16 u16 i32 u32 f32`, décalage compté depuis le début de la zone binaire.
+
+JSON de `d.bin` :
+```
+{ v:2, bloc:[ix,iy], dep:"66",
+  ter:{ n:401, pas:5, h:[...u16], z0, dz },            altitude = z0 + h*dz, ligne 0 = sud, colonne 0 = ouest, noeuds communs avec les voisins
+  occ:{ n:2000, d:[...u8] },                            1 bit par m2, ligne 0 = nord, 1 = obstacle (bâtiment, glissière, muret)
+  sol:{ n:1000, d:[...u8] },                            nature du sol, 2 m par pixel, ligne 0 = nord (voir plus bas)
+  tuiles:{ "i_j":{ <couche>:{ pos:[...u16], o:[x,y,z], e:[ex,ey,ez], uv?:[...i16], col?:[...u8], sty?:[...u8] } } },
+  routes:[ ... ], villes:[[nom,[[x,y],...]],...], ... clés ajoutées par chaque domaine ... }
+```
+- Tuiles de 500 m (4 x 4), triangles non indexés. `pos` est quantifié sur 16 bits dans la boîte (o, e) en repère three.js local au bloc : X = x_local, Y = altitude, Z = -y_local ; valeur = o + e * pos/65535. `uv` = valeur/64. `col` = 3 octets sRGB par sommet. `sty` = 1 octet par sommet (indice de style, libre pour le domaine propriétaire de la couche).
+- Couches et propriétaires : `chaussee`, `marquage`, `trottoir`, `ouvrage`, `rail` (Routes) ; `murs`, `toits`, `details` (Bâtiments) ; `eau`, `cultures` (Nature) ; `mobilier` (Panneaux et décor) ; `plein` (tout le monde, couleur simple).
+- `routes` : `{ p:[x,y,z, x,y,z, ...], l:largeur, n:nature, s:sens, nom, num, niv, imp, urb, v:km/h, vo:voies, a:"x,y", b:"x,y" }`. x, y locaux au bloc (2 décimales), z = hauteur EXACTE de la surface de la chaussée. nature : 0 route à 1 chaussée, 1 route à 2 chaussées, 2 autoroute, 3 bretelle, 4 rond-point, 5 chemin ou route empierrée. sens : 0 double, 1 dans le sens des points, -1 inverse. niv : niveau (0 sol, 1 pont, -1 tunnel). a, b : extrémités du tronçon d'origine en Lambert-93 arrondies au mètre (clé des noeuds du réseau).
+- Nature du sol (`sol`) : 0 herbe rase, 1 friche ou garrigue, 2 terre nue ou labour, 3 vigne, 4 verger, 5 sous-bois feuillu, 6 sous-bois résineux, 7 roche, 8 sable, 9 cour, gravier ou sol urbain clair, 10 bitume (parking, cour), 11 pelouse alpine, 12 prairie, 13 fond d'eau, 14 terrain de sport en herbe, 15 jardin, 16 terre battue, 17 ballast.
+
+JSON de `l.bin` : `{ v:2, bloc, ter:{ n:101, pas:20, h, z0, dz }, tuiles:{ "0_0":{ bati:{pos,o,e,col}, eau:{...} } }, arbres:{...} }`.
+
+## Générateur : `v2/generateur/`
+- `bloc.py` lance dans l'ordre, pour chaque module présent : `preparer(ctx)` de relief, routes, nature, batiments, panneaux, decor, puis `construire(ctx)` dans le même ordre, puis `leger.construire(ctx)`, puis `export.ecrire(ctx)`.
+- `contexte.py` : classe `Ctx` (données, relief, photo, accumulateurs). Outils : `ctx.couche(nom)` (liste de (géométrie locale, propriétés)), `ctx.zsol(P)` relief brut lissé, `ctx.z(P)` relief FINAL (grille de 5 m, après aplanissement sous les routes), `ctx.hobj(x, y)` hauteur du sursol laser, `ctx.teinte(x, y, k)` couleur de la photo, `ctx.ajoute(couche, tri, col=, uv=, sty=)`, `ctx.meta` (dictionnaire exporté dans le JSON), `ctx.occ` (obstacles 1 m), `ctx.sol` (nature du sol 2 m), `ctx.rng`.
+- Un objet appartient au bloc qui contient son centre ; surfaces continues (route, eau) coupées exactement au bord. Tout calcul qui touche au bord doit donner le même résultat des deux côtés (marge de 150 m, pas d'aléa dépendant de l'ordre : graine tirée des coordonnées avec `ctx.alea(x, y)`).
+- `v2/departement/` : données communes calculées une fois (réseau, lointain, lieux), publiées avec le jeu dans `donnees/`.
+
+## Jeu : `v2/jeu/` (modules ES, three.js et fflate par npm, assemblage par esbuild)
+- `src/main.js` crée l'objet partagé `J` puis appelle `init(J)` de chaque module, et `maj(J, dt, t)` à chaque image pour ceux qui l'exportent.
+- `J` : `scene`, `sceneLoin` (dessinée avant, sa propre profondeur), `camera`, `cameraLoin`, `renderer`, `qualite` `{ niveau:0..3, ombres, pixel, rayon, rayonLeger, tactile }`, `soleil` (lumière), `monde`, `joueur`, `entrees`, `reseau`, `auto`, `ui`, `son`, `options`, `bus` (événements).
+- `J.joueur` : `{ mode:'voiture'|'avion', x, y, z, cap, v (m/s), tangage, roulis, dir (-1..1), vehicule, auSol }`.
+- `J.entrees` : `{ gaz, frein, dir, monte, main (frein à main), klaxon }`, gaz et frein 0..1, dir -1 (droite) .. 1 (gauche), monte -1..1. Écrit par `interface/commandes.js`, ou par le pilote automatique quand `J.auto.actif`.
+- `J.monde` : `solEn(x,y)` relief ; `hauteurEn(x,y,zRef)` surface roulable (route, pont ou relief) ; `routeEn(x,y,zRef,rayon)` route la plus proche `{r, d, u, z, cap, lateral, x, y}` ou null ; `obstacleEn(x,y)` ; `natureEn(x,y)` ; `blocEn(x,y)` ; `versScene(x,y,z,cible)` ; `F` origine flottante ; `pret(x,y)`.
+- Blocs : `J.monde.surBloc(function*(b) { ... yield; })` pour construire les objets d'un bloc par petites tranches (rendre la main avec `yield` toutes les 1 à 2 ms) ; `J.monde.surDecharge(b => ...)`. `b` = `{ cle, ix, iy, x0, y0, meta, tab(ref) (tableau typé), groupe (THREE.Group posé en (x0, 0, -y0)), leger }`. Tout ce qui est ajouté à `b.groupe` est libéré tout seul ; marquer `materiau.userData.partage = true` pour les matériaux partagés, `texture.userData.partage = true` pour les textures partagées.
+- Couches : `J.monde.couche(nom, { materiau, ombre, recoit, ordre })` déclare le matériau d'une couche ; une couche inconnue prend le matériau `plein`.
+- Événements `J.bus.emet(nom, donnees)` / `J.bus.ecoute(nom, fn)` : `commune` {nom}, `lieu` {nom, type}, `mode` {mode}, `auto` {actif, vitesse, destination}, `arrivee` {destination}, `choc` {force}, `teleport` {x,y}, `option` {cle, valeur}.
+- Budget tablette : moins de 1,2 million de triangles et de 350 appels de dessin par image, moins de 500 Mo. Bureau : le double.
+- Pas de dépendance réseau pendant le jeu, sauf blocs, API des comptes, géocodage IGN et mesure d'audience.
+- Sources affichées dans le jeu : IGN (BD TOPO, LiDAR HD, BD ORTHO), RPG, cadastre, © contributeurs OpenStreetMap, Copernicus, textures CC0.

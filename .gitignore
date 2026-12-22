@@ -4,3 +4,6 @@ data/
 out/
 __pycache__/
 comptes/data/
+node_modules/
+v2/essais/tmp/
+v2/jeu/dist/

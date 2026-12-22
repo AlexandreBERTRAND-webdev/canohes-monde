@@ -1,38 +1,40 @@
 name: Essai du jeu
-# Assemble le jeu avec les blocs d'un calcul précédent, le lance dans Chromium et rend des captures. Rien ne tourne sur le serveur d'alex.
+# Assemble le jeu v2 avec les blocs d'un ou plusieurs calculs « Blocs », le lance dans Chromium et rend captures et mesures. Ne publie rien.
 on:
   workflow_dispatch:
     inputs:
       run_blocs:
-        description: "Numéro du calcul « Blocs » dont on prend les blocs (vide si on teste le jeu en ligne)"
+        description: "Numéros des calculs « Blocs » (séparés par des espaces, du plus ancien au plus récent) ; vide si url"
         default: ""
-      url:
-        description: "Adresse du jeu en ligne à tester à la place (vide : jeu assemblé avec les blocs)"
-        default: ""
+      url: { description: "Adresse du jeu en ligne à tester à la place", default: "" }
       vues:
-        description: "Vues nom:x:y:cap[:secondes de conduite], séparées par des espaces (x, y en Lambert-93)"
-        required: true
-permissions:
-  contents: read
-  actions: read
+        description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs)"
+        default: "temoins"
+permissions: { contents: read, actions: read }
 jobs:
   captures:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - uses: actions/download-artifact@v4
-        if: inputs.url == ''
-        with: { pattern: "blocs-*", merge-multiple: true, path: site/blocs, run-id: "${{ inputs.run_blocs }}", github-token: "${{ github.token }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - if: inputs.url == ''
-        run: python outils/assembler_site.py site blocs/ site/blocs
-      - run: npm i playwright@1.49 && npx playwright install --with-deps chromium
+        run: |
+          mkdir -p site/blocs donnees
+          for id in $RUNS; do
+            rm -rf t && mkdir t && gh run download "$id" -R "$REPO" -p 'blocs-*' -D t && for d in t/*/; do cp -r "$d". site/blocs/; done
+            gh run download "$id" -R "$REPO" -n donnees -D donnees || true
+          done
+          ls site/blocs | wc -l
+          cd v2/jeu && npm ci --no-audit --no-fund && DONNEES_COMMUNES=../../donnees node outils/assembler.mjs ../../site blocs/ ../../site/blocs
+        env: { RUNS: "${{ inputs.run_blocs }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}" }
+      - run: mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.66 --no-audit --no-fund && npx playwright install --with-deps chromium
       - run: |
           mkdir -p captures
-          if [ -z "$URL" ]; then (cd site && python -m http.server 8000 >/dev/null 2>&1 &); sleep 2; URL=http://127.0.0.1:8000/; fi
-          node outils/captures.js "$URL" captures $VUES | tee captures/rapport.txt
-          [ -d site/blocs ] && du -sh site/blocs/* | sort -h | tail -n 12 >> captures/rapport.txt || true
+          if [ -z "$URL" ]; then (cd site && python3 -m http.server 8000 >/dev/null 2>&1 &); sleep 2; URL=http://127.0.0.1:8000/; fi
+          PLAYWRIGHT=/tmp/pw/node_modules/playwright node v2/essais/captures.mjs "$URL" captures $VUES | tee captures/rapport.txt
         env: { VUES: "${{ inputs.vues }}", URL: "${{ inputs.url }}" }
       - uses: actions/upload-artifact@v4
+        if: always()
         with: { name: captures, path: captures, retention-days: 14 }

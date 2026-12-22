@@ -1,0 +1,2 @@
+html,body{height:100%;margin:0;overflow:hidden;background:#9cc4e4;font-family:system-ui,sans-serif;color:#fff} canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+#charge{position:fixed;inset:0;background:#16202a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px} #barre{width:min(320px,70vw);height:6px;background:#fff3} #barre b{display:block;height:100%;width:4%;background:#ffd23c}
