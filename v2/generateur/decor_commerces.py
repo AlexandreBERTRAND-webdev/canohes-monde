@@ -1,6 +1,7 @@
 """Commerces et lieux publics : bandeau d'enseigne posé sur la façade (emplacements calculés par Bâtiments quand ils existent), terrasses, pharmacies, tabacs, stations-service."""
 import math
 import numpy as np
+import shapely
 from shapely.geometry import Point
 
 CLES = ("shop", "amenity", "tourism", "office", "craft", "leisure", "healthcare")
@@ -130,7 +131,11 @@ def station(D, x, y, nom):
             break
     abri = any(B.bati[i].intersects(Point(*p).buffer(5)) for i in (B.arbre_b.query(Point(*p).buffer(5)) if B.arbre_b else []))
     D.pose("pompes" if abri else "station", p[0], p[1], None, cap, 0)
-    t = np.array([a.x, a.y]) + n * s * ((B.R[q[0]]["l"] / 2 + 2.6) if q else 8)
+    tr = getattr(getattr(ctx, "voirie", None), "trottoirs", None)
+    for d in (2.6, 3.4, 4.2, 5.0, 5.8, 2.6):                        # totem au bord de la route, derrière le trottoir s'il y en a un
+        t = np.array([a.x, a.y]) + n * s * ((B.R[q[0]]["l"] / 2 + d) if q else 8)
+        if B.libre(t[0], t[1], 1.2, 0.9) and (tr is None or not shapely.contains_xy(tr, *t)):
+            break
     D.commerces.append([round(float(t[0]), 2), round(float(t[1]), 2), round(ctx.z1(*t), 2), round(cap, 3), 1.6, 4.2, "amenity:fuel", nom or "Station-service", round(x, 1), round(y, 1), 1])
 
 

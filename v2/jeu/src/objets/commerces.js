@@ -65,6 +65,7 @@ function formes() {
     [tube(0.05, 0.02, 0.09, 8), { x: 0.34, y: -0.06, col: 0x2a2d30, m: 0.4 }],
     [tube(0.035, 0.035, 0.012, 8), { x: 0.34, y: -0.07, col: 0xffe6b8, lu: 1 }],
   ]);
+  F.socle = forme([[boite(0.62, 0.9, 1.95, 0.05), { col: 0xb9b6ae, r: 0.9 }]]); // pied de béton du totem, enterré à moitié
   F.mat = forme([[tube(0.022, 0.016, 1.7, 8), { rz: -0.85, col: 0xf0efe8 }]]);
 }
 const rvb = c => {
@@ -144,7 +145,8 @@ function commerce(t, [x, y, z, cap, l, h, g, nom, , , tendu]) {
     [fond, encre, store] = couleurs(g, nom);
   if (k === 'fuel') {
     const d = totem(nom, fond, encre);
-    return t.plaque(d, x, y, z, cap, { dos: 'dessin', ep: 0.3 });
+    t.meubles.ajoute(F.socle, x, y, z, cap);
+    return t.plaque(d, x, y, z + 0.4, cap, { dos: 'dessin', ep: 0.3 });
   }
   h = Math.max(0.38, Math.min(0.8, h));
   const large = Math.min(l, k === 'supermarket' || l > 14 ? 9 : 6.4);
