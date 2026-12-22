@@ -58,7 +58,7 @@ def _axe(v, a, b):
         nv = nb_voies(v)
         code = {1: 0, 2: AXE["a2"], 3: AXE["a3"]}[nv] if v.n == 2 else {1: 0, 2: AXE["voies2"], 3: AXE["voies3"]}[nv]
         return np.full(n, code)
-    if v.l < 5.0 or (v.imp >= 5 and v.l < 5.8):
+    if v.l < 5.0 or (v.imp >= 5 and v.l < (6.2 if v.urb else 5.6)):
         return np.zeros(n, int)
     if v.vo == 3 and v.l >= 8.5:
         return np.full(n, AXE["voies3"])

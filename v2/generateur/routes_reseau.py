@@ -133,6 +133,35 @@ def lit(ctx):
     return voies
 
 
+def elargit(ctx, voies):
+    """Largeur réelle des rues de ville. La BD TOPO donne souvent 4 m par défaut à une rue à double sens ; le cadastre dit combien il y a vraiment
+    entre les propriétés. On élargit jusqu'à 5,8 m à double sens (deux voitures se croisent) et 5,7 m à sens unique (une voie et des places de parking),
+    en gardant un trottoir de chaque côté. Seuls comptent les points que tous les blocs traversés connaissent : même largeur des deux côtés d'un bord."""
+    parc = [g for g, _ in ctx.couche("cadastre")]
+    if not parc:
+        return
+    arbre = shapely.STRtree(parc); O = np.array([ctx.XO, ctx.YO]); C = ctx.COTE
+    for v in voies:
+        if v.n != 0 or v.niv != 0 or not v.urb or v.vo > 2 or v.l >= 5.7 or (v.sens and v.vo == 2):
+            continue
+        ln = LineString(v.brut[:, :2]); L = ln.length
+        if L < 12:
+            continue
+        Q = shapely.get_coordinates(shapely.line_interpolate_point(ln, np.arange(3.0, L - 2.9, 4.0)))
+        blocs = np.unique(np.floor((shapely.get_coordinates(shapely.segmentize(ln, 20.0)) + O) / C), axis=0) * C - O
+        ok = np.all([((Q >= b - 130) & (Q <= b + C + 130)).all(1) for b in blocs], 0)
+        if ok.sum() < 3:
+            continue
+        i, d = arbre.query_nearest(shapely.points(Q[ok]), max_distance=14.0, return_distance=True, all_matches=False)
+        e = np.full(ok.sum(), 14.0); e[i[0]] = d
+        libre = 2 * float(np.percentile(e, 25))                 # largeur libre centrée sur l'axe
+        if v.sens or v.vo == 1:
+            cible = 5.7 if v.sens and libre > 8.3 and v.imp >= 4 and L > 40 else min(4.2, libre - 2.0)
+        else:
+            cible = min(5.8, libre - 2.0)
+        v.l = round(max(v.l, cible), 1)
+
+
 def _direction(v, bout, d=9.0):
     """Direction sortante du tronçon à une extrémité (0 = début, 1 = fin), mesurée à d mètres."""
     c = v.brut[:, :2] if bout == 0 else v.brut[::-1, :2]
@@ -238,6 +267,7 @@ class Reseau:
     def __init__(self, ctx):
         self.ctx = ctx
         self.voies = lit(ctx)
+        elargit(ctx, self.voies)
         self.noeuds, self.files = noeuds_et_files(self.voies)
         self._points()
         self._plan()
