@@ -431,7 +431,7 @@ class Reseau:
 
     def _separe(self):
         """Deux chaussées de sens contraires qui se chevauchent un peu (A9, 2x2 voies) : on les rétrécit pour garder SEPARE mètres entre elles,
-        la place du séparateur. Au-delà de 28 %, ce sont de vraies branches qui se rejoignent : on n'y touche pas."""
+        la place du séparateur. Au-delà de 28 % (45 % sur autoroute, dont la BD TOPO élargit les chaussées), ce sont de vraies branches qui se rejoignent : on n'y touche pas."""
         vs = [v for v in self.voies if v.sens and v.n in (0, 1, 2) and len(v.S) > 3]
         if len(vs) < 2:
             return
@@ -444,7 +444,7 @@ class Reseau:
         ok = (q[i] != q[j]) & ((T[i] * T[j]).sum(1) < -0.93) & (lon < 2.6) & (niv[i] == niv[j]) & (lat < hw[i] + hw[j] + SEPARE)
         i, j, lat = i[ok], j[ok], lat[ok]
         part = hw[i] / (hw[i] + hw[j]); lim = (lat - SEPARE) * part
-        ok = lim > 0.72 * hw[i]
+        ok = lim > np.array([0.55 if v.n == 2 else 0.72 for v in vs])[q[i]] * hw[i]
         cible = np.full(len(P), np.inf); np.minimum.at(cible, i[ok], lim[ok])
         a = 0
         for v in vs:

@@ -114,19 +114,22 @@ def bord(a, b, axe):
     """Écarts entre deux blocs voisins : b au nord (axe 1) ou à l'est (axe 0) de a."""
     o = 1 - axe
     def bouts(bl, lim):
-        r_ = []
+        tout, sur = [], []
         for r in bl.routes:
             for q, noeud in ((r["P"][0], r["a"]), (r["P"][-1], r["b"])):
                 x = float(str(noeud).split(",")[axe]) - (bl.j["bloc"][axe] * C + lim)
-                if abs(q[axe] - lim) < 0.02 and abs(x) > 0.9:   # une rue qui finit pile au bord n'a pas de suite en face
-                    r_.append([q[o], q[2], r["l"]])
-        return np.array(r_)
-    A, B = bouts(a, C), bouts(b, 0.0)
+                if abs(q[axe] - lim) < 0.02:
+                    tout.append([q[o], q[2], r["l"]]); sur.append(abs(x) > 1.5)   # un carrefour posé sur le bord n'a pas forcément de suite en face
+        return np.array(tout), np.array(sur, bool)
+    (A, sa), (B, sb) = bouts(a, C), bouts(b, 0.0)
     if not len(A) or not len(B):
         return dict(passages=0)
-    d, i = cKDTree(B[:, :2] * [1, 0.3]).query(A[:, :2] * [1, 0.3])
+    e = []
+    for M, sm, N in ((A, sa, B), (B, sb, A)):
+        _, i = cKDTree(N[:, :2] * [1, 0.3]).query(M[:, :2] * [1, 0.3]); e.append(np.abs(M - N[i])[sm])
+    e = np.concatenate(e)
     za, zb = (a.Z[-1], b.Z[0]) if axe == 1 else (a.Z[:, -1], b.Z[:, 0])
-    return dict(passages=len(A), en_face=len(B), ecart_lateral_max=np.abs(A[:, 0] - B[i, 0]).max(), ecart_hauteur_max=np.abs(A[:, 1] - B[i, 1]).max(), largeur_max=np.abs(A[:, 2] - B[i, 2]).max(),
+    return dict(passages=int(sa.sum()), en_face=int(sb.sum()), ecart_lateral_max=e[:, 0].max(), ecart_hauteur_max=e[:, 1].max(), largeur_max=e[:, 2].max(),
                 relief_max=np.abs(za - zb).max(), relief_p99=np.percentile(np.abs(za - zb), 99))
 
 
@@ -147,7 +150,7 @@ def main():
         for axe, v in ((0, f"{ix + 1}_{iy}"), (1, f"{ix}_{iy + 1}")):
             if v in B:
                 d = bord(a, B[v], axe); print(f"bord {n} / {v} : {dit(d)}")
-                if d["passages"] and (d["ecart_hauteur_max"] > 0.05 or d["ecart_lateral_max"] > 0.05 or d["passages"] != d["en_face"]): rate.append(f"bord {n} {v}")
+                if d["passages"] and (d["ecart_hauteur_max"] > 0.05 or d["ecart_lateral_max"] > 0.05): rate.append(f"bord {n} {v}")
     print("SEUILS DÉPASSÉS : " + ", ".join(rate) if rate else "tous les seuils sont tenus")
     sys.exit(1 if rate else 0)
 

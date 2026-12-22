@@ -9,7 +9,7 @@ from scipy import ndimage as ndi
 from shapely.geometry import LineString, Point, Polygon
 from contexte import boite, quads
 from relief import COURT, epaisseur, triangle
-from routes_maille import REV, delaunay, leve, pose
+from routes_maille import REV, _terre, delaunay, leve, pose
 
 MAT = dict(pierre=9, metal=10, beton=11, moellon=12, peinture=13, vitre=14, lampe=15, ilot=16, ballast=17)
 GRIS = np.array([0.5, 0.5, 0.5])
@@ -373,7 +373,7 @@ def _tete(ctx, v, bout, trous):
     if R:
         T = np.concatenate([delaunay(g) for g in R]); zr = z + 5.75
         fz = lambda m: np.where(np.abs((m - p) @ n) < hw + 0.4, np.maximum(triangle(ctx, m), zr), triangle(ctx, m))
-        c = np.array([ctx.teinte(min(max(x, 0), ctx.COTE - 1), min(max(y, 0), ctx.COTE - 1), 1) for x, y in T.mean(1)])
+        c = _terre(np.array([ctx.teinte(min(max(x, 0), ctx.COTE - 1), min(max(y, 0), ctx.COTE - 1), 3) for x, y in T.mean(1)]))
         d = np.zeros((len(T), 3, 2)); d[:, :, 0] = 5.0
         pose(ctx, "trottoir", leve(T, fz), d, np.repeat(c[:, None], 3, 1), REV["accotement"])
 

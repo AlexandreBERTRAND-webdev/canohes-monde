@@ -204,9 +204,16 @@ def _sol_bas(ctx, Q, marge=0.15):
     return ctx.z(np.clip(Q, 0, ctx.COTE)) - marge
 
 
+def _terre(c):
+    """La photo garde l'ombre des arbres et des maisons : on la rend à la lumière et on lui ôte son bleu."""
+    c = c * np.clip(0.36 / (c.mean(1, keepdims=True) + 1e-3), 1.0, 3.0)
+    c[:, 2] = np.minimum(c[:, 2], 0.86 * np.minimum(c[:, 0], c[:, 1]))
+    return np.clip(c, 0, 0.8)
+
+
 def _teintes(ctx, M):
     """Couleur de la photo aérienne en chaque point (n, 2) : (n, 3, 3) après duplication pour deux triangles par point."""
-    c = np.array([ctx.teinte(min(max(x, 0), ctx.COTE - 1), min(max(y, 0), ctx.COTE - 1), 1) for x, y in M]).reshape(-1, 3)
+    c = _terre(np.array([ctx.teinte(min(max(x, 0), ctx.COTE - 1), min(max(y, 0), ctx.COTE - 1), 3) for x, y in M]).reshape(-1, 3))
     return np.repeat(np.concatenate([c, c])[:, None], 3, 1)
 
 
@@ -351,7 +358,7 @@ def accotements(ctx):
         return np.where(d < 0.02, r - 0.012, np.maximum(np.minimum(sol, r - 0.03 - 0.1 * d), r - 0.12 - 0.16 * d))
     T = delaunay(A)
     d = dist(T.reshape(-1, 2)).reshape(-1, 3)
-    c = np.array([ctx.teinte(min(max(x, 0), ctx.COTE), min(max(y, 0), ctx.COTE), 1) for x, y in T.mean(1)])
+    c = np.array([ctx.teinte(min(max(x, 0), ctx.COTE), min(max(y, 0), ctx.COTE), 3) for x, y in T.mean(1)]); c = _terre(c)
     pose(ctx, "trottoir", leve(T, fz), np.dstack([d, np.zeros_like(d)]), np.repeat(c[:, None], 3, 1), REV["accotement"])
     L = segments(A); L = L[~_sur(L, vo.contour)]
     q = L.reshape(-1, 2); z = fz(q).reshape(-1, 2); sol = _sol_bas(ctx, q, 0.0).reshape(-1, 2)
@@ -382,6 +389,13 @@ def talus(ctx, L, z, mini=0.35, plus_loin=7.0):
         zt = ctx.z(np.clip(p, 0, ctx.COTE)); m = libre & ~fini
         bout[m], zb[m] = off, zt[m]
         fini |= ~libre | (np.abs(zt - zu) < 0.75 * off)
+    bute = np.zeros(len(u))                                     # une autre rue passe juste en contrebas : le perré descend jusqu'à son bord
+    for off in np.arange(0.4, plus_loin, 0.3):
+        dans = (bute == 0) & shapely.contains_xy(vo._occupe, *(u + nu * off).T); bute[dans] = off - 0.15
+    k = np.flatnonzero(bute > 0.5)
+    if len(k):
+        zp = vo.haut[0].z(u[k] + nu[k] * (bute[k] + 0.2)[:, None], 6.0, 1e9); m = zu[k] - zp > np.maximum(0.75 * bute[k], 0.8)
+        bout[k[m]], zb[k[m]] = bute[k[m]], zp[m] + 0.08
     dz = zb - zu
     ok = (bout > 0) & (np.abs(dz) > mini)
     seg = inv.reshape(-1, 2); fait = ok[seg].any(1) & (bout[seg] > 0).all(1)
