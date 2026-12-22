@@ -359,6 +359,12 @@ const h = graine(+(opt.graine || 1)),
       }
     }
   };
+if (opt.divers) {
+  await (
+    await import('./test_autopilote_divers.mjs')
+  ).essaie({ J, R, V, h, opt, patiente, livre, auHasard, pilote, trafic, horloge: { lit: () => temps, avance: ms => (temps += ms) } });
+  process.exit(process.exitCode || 0);
+}
 let T = NOMMES.slice();
 for (let i = 0; i < +(opt.trajets ?? 30); i++) {
   let a, b;

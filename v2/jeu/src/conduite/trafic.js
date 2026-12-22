@@ -205,7 +205,7 @@ export function init(J) {
         const r = projetteFil(F, ox, oy, s + loin / 2, loin / 2 + 6);
         if (r.s < s) return;
         const c = Math.cos(oc - F.cap[Math.min(F.n - 1, Math.max(0, Math.round(r.s / DS)))]),
-          lim = c > 0.7 ? demi + ow / 2 - 0.1 : c < -0.7 ? 0.7 : (ol / 2) * Math.sqrt(1 - c * c) + demi + 0.2;
+          lim = c > 0.7 ? demi + ow / 2 + 0.25 : c < -0.7 ? 0.7 : (ol / 2) * Math.sqrt(1 - c * c) + demi + 0.2;
         // croisement serré : chacun se décale un peu à droite
         if (c < -0.7 && r.lateral > -0.3 && r.s - s < (ov + 8) * 2.5) serre = Math.max(serre, demi + ow / 2 + 0.35 - r.lateral);
         if (Math.abs(r.lateral) > lim) return;

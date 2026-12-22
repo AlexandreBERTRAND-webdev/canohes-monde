@@ -187,7 +187,7 @@ export function creePiloteVoiture(J) {
   function vitesse(dt, t) {
     const F = P.fil,
       rapide = J.auto.rapide && !P.rend;
-    P.mixte = borne(P.mixte + (rapide ? dt / 2.2 : -dt / 1.6), 0, 1);
+    P.mixte = borne(P.mixte + (rapide ? dt / 2.2 : -dt / (P.rend ? 0.7 : 1.6)), 0, 1);
     const m = P.mixte * P.mixte * (3 - 2 * P.mixte),
       c = {
         acc: NORMAL.acc + (RAPIDE.acc - NORMAL.acc) * m,
@@ -195,6 +195,7 @@ export function creePiloteVoiture(J) {
         secousse: NORMAL.secousse + (RAPIDE.secousse - NORMAL.secousse) * m,
       };
     if (P.v > 45 && c.frein < 15) c.frein = 15;
+    if (P.rend) Object.assign(c, { frein: 10, secousse: 40 }); // le joueur attend : on ralentit franchement, sans à-coup
     lit(F, P.s, q);
     const v0 = q.v,
       r0 = q.vr;

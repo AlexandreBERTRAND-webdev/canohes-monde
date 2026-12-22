@@ -51,7 +51,7 @@ export function creePriorites(J, V) {
       dy = b.y - a.y,
       l = A.rayon + B.rayon;
     if (dx * dx + dy * dy > l * l || (a.z !== undefined && b.z !== undefined && Math.abs(a.z - b.z) > 6)) return null;
-    const seuil = ((a.larg + b.larg) / 2 + 0.6) ** 2;
+    const seuil = ((a.larg + b.larg) / 2 + 0.9) ** 2;
     for (let i = 0; i < A.n; i++) {
       let mieux = -1;
       for (let j = 0; j < B.n; j++) {
@@ -114,7 +114,7 @@ export function creePriorites(J, V) {
     p.t = t;
     const perd = p.a ? b : a,
       d = p.a ? c.db : c.da;
-    perd.arretA = Math.min(perd.arretA, d - perd.long / 2 - 0.5);
+    perd.arretA = Math.min(perd.arretA, d - perd.long / 2 - 0.8);
   }
 
   // Recalcule dix fois par seconde ; entre deux, la distance d'arrêt diminue avec l'avancée
