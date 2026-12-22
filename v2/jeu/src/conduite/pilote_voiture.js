@@ -35,6 +35,7 @@ export function creePiloteVoiture(J) {
     cause: '',
   };
   const q = {},
+    devant = {},
     S = J.joueur,
     reseau = () => J.reseau;
   const reglages = () => ({
@@ -186,6 +187,21 @@ export function creePiloteVoiture(J) {
     return c.acc * (1 - (v / Math.max(0.5, vT)) ** 4 - (Math.max(1.5, but) / Math.max(0.4, ecart)) ** 2);
   };
 
+  // Dernier garde-fou, à petite allure : si la voiture allait toucher quelqu'un au prochain mètre, elle s'arrête et l'autre s'écarte.
+  function retientContact(F, dt) {
+    if (P.v > 12 || !J.trafic?.touche) return Infinity;
+    const d = 0.5 + P.v * 0.45,
+      p = lit(F, P.s + d, devant),
+      o = J.trafic.touche(p.x - Math.sin(p.cap) * P.dep, p.y + Math.cos(p.cap) * P.dep, p.cap);
+    if (!o) {
+      P.colle = 0;
+      return Infinity;
+    }
+    P.retient = 'véhicule';
+    P.colle = (P.colle || 0) + dt;
+    J.trafic.pousse(o, P.colle > 3.5);
+    return -Math.max(3.5, Math.min(7, (P.v * P.v) / d));
+  }
   function vitesse(dt, t) {
     const F = P.fil,
       rapide = J.auto.rapide && !P.rend;
@@ -262,6 +278,7 @@ export function creePiloteVoiture(J) {
         }
       }
     }
+    a = Math.min(a, retientContact(F, dt));
     // croisement serré : un peu plus à droite ; chaussée plus large ou plus étroite que prévu : au milieu de la voie dessinée
     P.cible += (corrigeVoie(reseau().R, F, P.s + P.v * 0.7) - serre - P.cible) * Math.min(1, dt * 3);
     if (Math.abs(P.cible) < 0.004) P.cible = 0;

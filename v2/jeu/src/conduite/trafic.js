@@ -96,6 +96,11 @@ export function init(J) {
   T.laissePasser = o => {
     if (!(o.range > 0) && Math.cos(o.cap - J.joueur.cap) > 0.5) o.range = 8;
   };
+  /** o barre la route du joueur : il s'écarte franchement ; s'il n'y arrive pas, on l'oublie plutôt que de le traverser. */
+  T.pousse = (o, assez) => {
+    if (assez) V.splice(V.indexOf(o), 1);
+    else o.pousse = 1.5;
+  };
   T.proche = (x, y, r = 30) => V.filter(o => Math.hypot(o.x - x, o.y - y) < r);
   // Un véhicule touche-t-il un rectangle (long, larg) posé en x, y ?
   T.touche = (x, y, cap, long = 4.2, larg = 1.75) => {
@@ -176,8 +181,9 @@ export function init(J) {
   // Dernière sécurité : un véhicule dont la caisse mord sur la trajectoire du joueur s'en écarte de côté, franchement quand le joueur est en
   // accéléré, de quelques décimètres sinon. o.fuite est un déplacement (x, y) ajouté à sa place sur son propre fil.
   function esquive(o, dt, P) {
+    if (o.pousse > 0) o.pousse -= dt;
     const f = o.fuite,
-      vite = J.auto.rapide || !!(P && P.ignore > 0), // pressé, ou décidé à sortir d'un embouteillage
+      vite = J.auto.rapide || o.pousse > 0 || !!(P && P.ignore > 0), // pressé, ou décidé à sortir d'un embouteillage
       m = P && P.fil && !(Math.abs(o.z - J.joueur.z) > 4) ? empiete(o, P, vite) : null,
       but = m ? [-Math.sin(m.cap) * m.ecart, Math.cos(m.cap) * m.ecart] : [0, 0],
       pas = (vite ? 6.5 : 1.4) * dt;
