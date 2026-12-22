@@ -101,7 +101,7 @@ export function creeParc(J) {
     }
     if (!phare) {
       if (J.qualite.niveau < 1) return;
-      phare = new THREE.SpotLight(0xffeccb, 900, 90, 0.52, 0.55, 1.6);
+      phare = new THREE.SpotLight(0xffeccb, 1100, 95, 0.4, 1, 2);
       phare.castShadow = false;
       P.G.add(phare, phare.target);
       placePhare();
@@ -112,8 +112,9 @@ export function creeParc(J) {
     const f = P.fiche,
       l = (f.long || 8) / 2,
       vol = f.mode === 'avion';
-    phare.position.set(vol ? 3 : l - 0.3, vol ? 1.6 : 0.75, 0);
-    phare.target.position.set(l + 26, vol ? -3 : -0.6, 0);
+    // un peu plus haut que les vrais phares et pointé vers le sol : la route s'éclaire, pas le haut des façades
+    phare.position.set(vol ? 3 : l - 0.1, vol ? 1.6 : 1.1, 0);
+    phare.target.position.set(l + 26, vol ? -4 : -5.4, 0);
   };
 
   /** Hélices : pales nettes au ralenti, disque flou au régime. */

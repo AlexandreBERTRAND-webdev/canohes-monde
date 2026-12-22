@@ -1,4 +1,4 @@
-// Essais de conduite sans rendu : node v2/essais/test_conduite.mjs <dossier de blocs> [...] [--parties=N] [--duree=120] [--vehicule=citadine] [--detail] [--graine=1]
+// Essais de conduite sans rendu : node v2/essais/test_conduite.mjs <dossier de blocs> [...] [--parties=N] [--duree=120] [--vehicule=citadine] [--detail] [--graine=1] [--partie=k] [--cas=012]
 // Un « enfant » simulé roule accélérateur à fond avec des coups de volant au hasard ; on mesure le temps passé sur la chaussée, les murs, les secousses.
 import { ouvreMonde } from './monde_node.mjs';
 import { creeVoiture, PAS } from '../jeu/src/vehicules/physique.js';
@@ -17,7 +17,9 @@ const dossiers = args.filter(a => !a.startsWith('--')),
   VEH = opt('vehicule', 'citadine'),
   VMAX = +opt('vmax', 90),
   DETAIL = args.includes('--detail');
-let graine = +opt('graine', 1);
+const GRAINE = +opt('graine', 1),
+  SEULE = +opt('partie', -1);
+let graine = GRAINE;
 const alea = () => {
   graine = (graine * 1664525 + 1013904223) >>> 0;
   return graine / 4294967296;
@@ -43,13 +45,14 @@ const enfant = () => {
 };
 const sage = () => () => ({ gaz: 1, frein: 0, dir: 0, main: 0 }); // ne touche pas au volant
 
-function depart() {
-  // un point au hasard sur une route du bloc
-  for (let k = 0; k < 500; k++) {
-    const c = blocs[Math.floor(alea() * blocs.length)].split('_').map(Number),
-      b = M.blocs.get(c.join('_'));
-    if (!b) return { bloc: c };
-    const R = b.meta.routes.filter(r => r.n < 5 && r.niv === 0 && r.cum[r.cum.length - 1] > 15),
+// un point au hasard sur une route d'un bloc tiré au hasard
+async function depart() {
+  for (let k = 0; k < 50; k++) {
+    const cle = blocs[Math.floor(alea() * blocs.length)],
+      [i0, j0] = cle.split('_').map(Number);
+    await va((i0 + 0.5) * 2000, (j0 + 0.5) * 2000);
+    const b = M.blocs.get(cle),
+      R = b ? b.meta.routes.filter(r => r.n < 5 && r.niv === 0 && r.cum[r.cum.length - 1] > 15) : [],
       r = R[Math.floor(alea() * R.length)];
     if (!r) continue;
     const i = Math.floor(alea() * (r.p.length / 3 - 1)),
@@ -64,12 +67,7 @@ function depart() {
 }
 
 async function partie(pilote, aide) {
-  let d = depart();
-  if (d.bloc) {
-    await va((d.bloc[0] + 0.5) * 2000, (d.bloc[1] + 0.5) * 2000);
-    do d = depart();
-    while (d.bloc && (await va((d.bloc[0] + 0.5) * 2000, (d.bloc[1] + 0.5) * 2000)) !== undefined);
-  }
+  const d = await depart();
   await va(d.x, d.y);
   const V = creeVoiture(M),
     C = creeConducteur(M, V);
@@ -92,7 +90,7 @@ async function partie(pilote, aide) {
       sorties: 0,
       remis: 0,
       eau: 0,
-      jeu: 0,
+      demi: 0,
     };
   let vz0 = 0,
     tg0 = e.tangage,
@@ -128,9 +126,16 @@ async function partie(pilote, aide) {
     }
     cpu += performance.now() - h0;
     m.t++;
+    if (DETAIL && SEULE >= 0 && m.t % 120 === 0) {
+      const E2 = C.etat;
+      console.log(
+        `  ${t.toFixed(0)} s  ${e.x.toFixed(1)},${e.y.toFixed(1)} z ${e.z.toFixed(1)} cap ${e.cap.toFixed(2)} ${(e.v * 3.6).toFixed(0)} km/h ${e.surface.nom} contact ${e.contact.toFixed(1)} bloque ${e.bloque.toFixed(1)} vAide ${(E2.vAide * 3.6).toFixed(0)} poids ${E2.poids.toFixed(2)} libre ${E2.libre.toFixed(1)} insiste ${E2.insiste.toFixed(1)} ${E2.demi ? 'demi-tour' : ''} ${E2.degage > 0 ? 'dégage' : ''} essais ${E2.essais || 0}/${E2.tours || 0} ${E2.aide ? 'lat ' + E2.aide.lat.toFixed(1) + ' écart ' + E2.aide.ecart.toFixed(2) + ' bout ' + E2.aide.bout.toFixed(0) + ' l ' + E2.aide.l : 'sans guide'}`,
+      );
+    }
     const q = M.routeEn(e.x, e.y, e.z, 0.3);
     if (q) m.route++;
-    else if (!dehors) {
+    else if (C.etat.demi) m.demi++;
+    if (!q && !dehors) {
       m.sorties++;
       if (DETAIL)
         console.log(
@@ -144,7 +149,7 @@ async function partie(pilote, aide) {
       m.coince++;
       if (m.coince % 60 === 0) {
         if (DETAIL) console.log(`  coincé à ${t.toFixed(1)} s  ${e.x.toFixed(1)},${e.y.toFixed(1)} cap ${e.cap.toFixed(2)}`);
-        const p = plusLoin(M, e, V.libreEn);
+        const p = plusLoin(M, C.repere(), V.libreEn);
         if (p) {
           V.pose(p.x, p.y, p.cap, 0, p.z);
           C.oublie();
@@ -171,9 +176,12 @@ for (const [nom, fab, aide] of [
   ['enfant, aide', enfant, true],
   ['enfant, sans aide', enfant, false],
 ].filter((_, k) => CAS.includes(k))) {
-  const S = { t: 0, route: 0, mur: 0, dedans: 0, coince: 0, dist: 0, a2: 0, n: 0, amax: 0, chocs: 0, sorties: 0, remis: 0, eau: 0, cpu: 0 };
+  const S = { t: 0, route: 0, mur: 0, dedans: 0, coince: 0, dist: 0, a2: 0, n: 0, amax: 0, chocs: 0, sorties: 0, remis: 0, eau: 0, demi: 0, cpu: 0 };
   let pire = 1;
   for (let k = 0; k < PARTIES; k++) {
+    if (SEULE >= 0 && k !== SEULE) continue;
+    graine = (GRAINE * 7919 + k * 104729 + 17) >>> 0; // chaque partie se rejoue seule avec --partie=k
+    for (let i = 0; i < 5; i++) alea();
     const m = await partie(fab(), aide);
     if (m.t < 120) continue;
     for (const c in S) S[c] = c === 'amax' ? Math.max(S[c], m[c]) : S[c] + m[c];
@@ -186,7 +194,7 @@ for (const [nom, fab, aide] of [
   const min = S.t / 3600;
   total[nom] = (100 * S.route) / S.t;
   console.log(
-    `${nom.padEnd(20)} ${min.toFixed(1)} min, ${(S.dist / 1000).toFixed(0)} km, moyenne ${((S.dist / S.t) * 60 * 3.6).toFixed(0)} km/h | sur la route ${((100 * S.route) / S.t).toFixed(1)} % (pire partie ${(100 * pire).toFixed(0)} %) | sorties ${(S.sorties / min).toFixed(1)}/min | contact mur ${((100 * S.mur) / S.t).toFixed(1)} %, centre dans un mur ${S.dedans} images, chocs ${(S.chocs / min).toFixed(1)}/min, coincé ${(S.coince / 60).toFixed(0)} s, remis ${S.remis} | eau ${(S.eau / 60).toFixed(0)} s | secousses ${Math.sqrt(S.a2 / S.n).toFixed(2)} m/s² (max ${S.amax.toFixed(1)}) | calcul ${(S.cpu / PARTIES).toFixed(2)} ms/image`,
+    `${nom.padEnd(20)} ${min.toFixed(1)} min, ${(S.dist / 1000).toFixed(0)} km, moyenne ${((S.dist / S.t) * 60 * 3.6).toFixed(0)} km/h | sur la route ${((100 * S.route) / S.t).toFixed(1)} % (pire partie ${(100 * pire).toFixed(0)} %) | hors route en demi-tour ${((100 * S.demi) / S.t).toFixed(1)} % | sorties ${(S.sorties / min).toFixed(1)}/min | contact mur ${((100 * S.mur) / S.t).toFixed(1)} %, centre dans un mur ${S.dedans} images, chocs ${(S.chocs / min).toFixed(1)}/min, coincé ${(S.coince / 60).toFixed(0)} s, remis ${S.remis} | eau ${(S.eau / 60).toFixed(0)} s | secousses ${Math.sqrt(S.a2 / S.n).toFixed(2)} m/s² (max ${S.amax.toFixed(1)}) | calcul ${(S.cpu / PARTIES).toFixed(2)} ms/image`,
   );
 }
 if (total['enfant, aide'] < 90) {

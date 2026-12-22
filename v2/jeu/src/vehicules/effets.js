@@ -17,15 +17,13 @@ export function creeEffets(J) {
     transparent: true,
     depthWrite: false,
     uniforms: { echelle: { value: 600 }, jour: { value: 1 } },
-    vertexShader:
-      `
+    vertexShader: `
       attribute vec2 info; attribute vec3 teinte; varying float a; varying vec3 c; uniform float echelle;
       void main() {
         a = info.y; c = teinte; vec4 p = modelViewMatrix * vec4(position, 1.);
         gl_Position = projectionMatrix * p; gl_PointSize = min(220., info.x * echelle / max(1., -p.z));
       }`,
-    fragmentShader:
-      `
+    fragmentShader: `
       varying float a; varying vec3 c; uniform float jour;
       void main() {
         float d = length(gl_PointCoord - .5) * 2., k = a * smoothstep(1., .15, d);
@@ -214,5 +212,98 @@ export function creeEffets(J) {
     mOmbre.opacity = (0.42 * Math.max(0.12, 1 - S.hauteurSol / 1100)) / flou;
     ombre.visible = true;
   }
-  return { jette, poussiere, eclabousse, largue, maj, ombreAvion };
+  return { jette, poussiere, eclabousse, largue, maj, ombreAvion, traces: creeTraces(J) };
+}
+
+// Traces de pneus : un ruban de rectangles réutilisés en boucle, posé juste au-dessus de la chaussée. Un seul appel de dessin.
+const NT = 260;
+function creeTraces(J) {
+  const pos = new Float32Array(NT * 12),
+    coul = new Float32Array(NT * 16),
+    index = [],
+    lieu = new Float64Array(NT * 12),
+    force = new Float32Array(NT * 2),
+    dernier = new Map();
+  for (let i = 0; i < NT; i++) index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('color', new THREE.BufferAttribute(coul, 4).setUsage(THREE.DynamicDrawUsage));
+  g.setIndex(index);
+  const m = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    }),
+    o = new THREE.Mesh(g, m);
+  o.frustumCulled = false;
+  o.visible = false;
+  o.renderOrder = 2;
+  o.name = 'traces de pneus';
+  J.scene.add(o);
+  let suivant = 0,
+    origine = '',
+    use = 0;
+  const place = i => {
+    const F = J.monde.F;
+    for (let k = 0; k < 4; k++) {
+      const b = i * 12 + k * 3;
+      pos[b] = lieu[b] - F.x;
+      pos[b + 1] = lieu[b + 1];
+      pos[b + 2] = -(lieu[b + 2] - F.y);
+    }
+  };
+  /** Prolonge la trace d'une roue. cle : numéro de la roue ; f : noirceur 0..1 ; 0 = la roue ne marque plus. */
+  function marque(cle, x, y, z, f, largeur = 0.17) {
+    const a = dernier.get(cle);
+    if (f <= 0) return void dernier.delete(cle);
+    if (!a) return void dernier.set(cle, { x, y, z, f, nx: 0, ny: 0 });
+    const dx = x - a.x,
+      dy = y - a.y,
+      d = Math.hypot(dx, dy);
+    if (d < 0.35) return;
+    if (d < 4) {
+      const nx = (-dy / d) * largeur * 0.5,
+        ny = (dx / d) * largeur * 0.5,
+        ax = a.nx || nx,
+        ay = a.ny || ny,
+        i = suivant,
+        b = i * 12;
+      suivant = (suivant + 1) % NT;
+      lieu.set([a.x + ax, a.z, a.y + ay, a.x - ax, a.z, a.y - ay, x + nx, z, y + ny, x - nx, z, y - ny], b);
+      force[i * 2] = a.f;
+      force[i * 2 + 1] = f;
+      place(i);
+      use = NT;
+      dernier.set(cle, { x, y, z, f, nx, ny });
+    } else dernier.set(cle, { x, y, z, f, nx: 0, ny: 0 });
+  }
+  let t = 0;
+  function maj(dt) {
+    if (!use) return;
+    const F = J.monde.F,
+      k = F.x + '/' + F.y;
+    if (k !== origine) {
+      origine = k;
+      for (let i = 0; i < NT; i++) place(i);
+    }
+    t += dt;
+    if (t < 0.1) return void (g.attributes.position.needsUpdate = true);
+    let reste = 0;
+    for (let i = 0; i < NT * 2; i++) {
+      force[i] = Math.max(0, force[i] - t * 0.035); // efface en une demi-minute
+      reste = Math.max(reste, force[i]);
+      const b = i * 8;
+      coul[b + 3] = coul[b + 7] = force[i] * 0.62;
+      coul[b] = coul[b + 1] = coul[b + 2] = coul[b + 4] = coul[b + 5] = coul[b + 6] = 0.012;
+    }
+    t = 0;
+    o.visible = reste > 0;
+    if (!reste) use = 0;
+    g.attributes.color.needsUpdate = g.attributes.position.needsUpdate = true;
+  }
+  return { marque, maj };
 }

@@ -55,14 +55,14 @@ export function creeConducteur(monde, voiture) {
       w = borne(0.12 + sort * 0.9, 0, 0.95);
       if (!contre) w = Math.max(w, 0.65);
       if (aide.voulu) w = Math.max(w, 0.85);
-      if (dehors) w = Math.max(w, 0.7);
+      if (dehors) w = Math.max(w, 0.86);
       if (Math.sign(u) !== etat.sensInsiste) {
         etat.sensInsiste = Math.sign(u);
         etat.insiste = 0;
       }
       if (contre && sort > 0.2 && !aide.voulu) etat.insiste += dt;
     }
-    if (etat.insiste > 2.6) etat.libre = 0.8; // il insiste vraiment : il veut quitter la route ou faire demi-tour
+    if (etat.insiste > 2.8) etat.libre = 0.8; // il insiste vraiment : il veut quitter la route ou faire demi-tour
     if (etat.libre > 0) {
       etat.libre -= dt;
       w = Math.abs(u) > 0.06 ? 0 : Math.abs(aide.ecart) > 1.1 ? 0.3 : w;
@@ -95,7 +95,7 @@ export function creeConducteur(monde, voiture) {
       y = b.y + Math.sin(c) * 7,
       d = Math.atan2(y - e.y, x - e.x) - e.cap; // on vise un peu plus loin sur la route
     const vers = borne(Math.atan2(Math.sin(d), Math.cos(d)) * 1.6, -1, 1);
-    return Math.abs(u) < 0.06 ? vers : u * 0.6 + vers * 0.4;
+    return Math.abs(u) < 0.06 ? vers : u * 0.35 + vers * 0.65;
   }
   const courbeLigne = a => a.ligne.K[Math.min(a.ligne.n - 1, Math.floor(a.i) + 2)] || 0;
   function decalageAxe(a) {
@@ -145,13 +145,33 @@ export function creeConducteur(monde, voiture) {
     return false;
   }
 
+  // De quel côté faire demi-tour (+1 gauche, -1 droite) : le plus plat et le plus dégagé.
+  function coteLibre(e) {
+    const note = cote => {
+      let n = 0;
+      for (const [av, lat] of [
+        [3, 3],
+        [5, 5],
+        [2, 7],
+        [6, 2],
+      ]) {
+        const x = e.x + Math.cos(e.cap) * av - Math.sin(e.cap) * lat * cote,
+          y = e.y + Math.sin(e.cap) * av + Math.cos(e.cap) * lat * cote;
+        n += voiture.obst(x, y) ? 3 : Math.min(3, Math.abs(monde.solEn(x, y) - e.z));
+      }
+      return n;
+    };
+    return note(-1) < note(1) - 0.3 ? -1 : 1;
+  }
+
   // Impasse : manoeuvre de demi-tour toute seule (avance en braquant, recule en contre-braquant, jusqu'à repartir dans l'autre sens).
   function demiTour(dt, e, F, aide, entrees) {
     const d = etat.demi;
     if (!d) {
-      if (aide && aide.bout < 7 && e.v < 1.6 && entrees.gaz > 0.3) {
+      if (aide && aide.bout < 7 && e.v < 1.6 && entrees.gaz > 0.3 && !etat.epuise) {
         etat.attente = (etat.attente || 0) + dt;
-        if (etat.attente > 0.5) etat.demi = { vers: e.cap + Math.PI, phase: 1, t: 0, tout: 0, x: e.x, y: e.y };
+        if (etat.attente > 0.5)
+          etat.demi = { vers: e.cap + Math.PI, cote: coteLibre(e), phase: 1, t: 0, tout: 0, x: e.x, y: e.y, z: e.z, vu: 0, cap: e.cap };
       } else etat.attente = 0;
       return false;
     }
@@ -161,19 +181,34 @@ export function creeConducteur(monde, voiture) {
       c = Math.cos(e.cap),
       s = Math.sin(e.cap),
       nez = d.phase > 0 ? F.long / 2 + 1.1 : -F.long / 2 - 1.1;
-    if (Math.abs(reste) < 0.45 || d.tout > 22 || entrees.gaz < 0.3 || entrees.frein > 0.3) {
+    // coincée en travers de l'impasse ou partie dans le talus : on n'insiste pas, elle sera reposée un peu avant, dans l'autre sens
+    let perdue = d.tout > 16 || Math.hypot(e.x - d.x, e.y - d.y) > 14 || Math.abs(e.z - d.z) > 2.5;
+    if (d.tout - d.vu > 3.5) {
+      perdue ||= Math.abs(e.cap - d.cap) < 0.12;
+      d.vu = d.tout;
+      d.cap = e.cap;
+    }
+    if (perdue) {
+      etat.demi = null;
+      etat.epuise = true;
+      etat.capSecours = d.vers;
+      return false;
+    }
+    if (Math.abs(reste) < 0.45 || entrees.gaz < 0.3 || entrees.frein > 0.3) {
       etat.demi = null;
       guide.oublie();
       return false;
     }
-    const loin = Math.hypot(e.x + c * nez - d.x, e.y + s * nez - d.y) > 9,
+    const nx = e.x + c * nez - d.x,
+      ny = e.y + s * nez - d.y,
+      loin = Math.hypot(nx, ny) > 7.5 && (nx * c + ny * s) * d.phase > 0, // on s'éloigne encore du bout de la route
       mur = voiture.obst(e.x + c * nez, e.y + s * nez);
     if (d.t > 0.6 && (mur || loin || e.contact > 0.4 || d.t > 3.2)) {
       d.phase = -d.phase;
       d.t = 0;
     }
     cmd.main = 0;
-    cmd.dir = d.phase;
+    cmd.dir = d.phase * d.cote;
     cmd.recule = d.phase < 0;
     cmd.gaz = d.phase > 0 ? 0.5 : 0;
     cmd.frein = d.phase < 0 ? 0.6 : 0;
@@ -249,11 +284,17 @@ export function creeConducteur(monde, voiture) {
       epuise: false,
       coince: false,
       demi: null,
+      capSecours: null,
       attente: 0,
       cligno: 0,
       clignoT: 0,
     });
   }
+  /** D'où repartir après un blocage : la place de la voiture, tournée vers la sortie si c'était une impasse. */
+  const repere = () => {
+    const { x, y, z, cap } = voiture.etat;
+    return { x, y, z, cap: etat.capSecours ?? cap };
+  };
   etat.n = 0;
-  return { maj, oublie, etat, cmd, guide, aide: () => ({ v: etat.vAide }) };
+  return { maj, oublie, repere, etat, cmd, guide, aide: () => ({ v: etat.vAide }) };
 }

@@ -153,6 +153,24 @@ export function maj(J, dt, t) {
   avantD = e.distance;
   secours(J, dt, e, S);
   poussieres(J, dt, e, F);
+  if (J.qualite.niveau > 0) tracesPneus(J, dt, e, F);
+}
+// Dérapage, frein à main ou gros freinage : les roues arrière marquent le bitume.
+function tracesPneus(J, dt, e, F) {
+  const v = Math.abs(e.v),
+    bitume = e.surRoute && !e.enLair && !COULEUR[e.surface.nom],
+    main = J.entrees.main > 0.5 && !J.auto.actif ? 1 : 0,
+    f = !bitume || v < 4 ? 0 : borne(Math.max(e.glisse, main, e.acc < -6.5 ? 0.7 : 0), 0, 1),
+    ar = F.empattement - F.av,
+    c = Math.cos(e.cap),
+    s = Math.sin(e.cap),
+    deux = !!F.penche;
+  for (const k of deux ? [0] : [-1, 1]) {
+    const x = e.x - c * ar - (s * k * F.voie) / 2,
+      y = e.y - s * ar + (c * k * F.voie) / 2;
+    FX.traces.marque(k, x, y, f > 0.25 ? J.monde.hauteurEn(x, y, e.z) + 0.02 : 0, f > 0.25 ? f : 0, deux ? 0.1 : F.haut > 2.2 ? 0.28 : 0.17);
+  }
+  FX.traces.maj(dt);
 }
 const ignoreHorsMode = J => {
   if (J.joueur.mode !== 'voiture') {

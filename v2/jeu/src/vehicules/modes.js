@@ -129,7 +129,7 @@ export function creeModes(J, { V, C, A }) {
     const e = V.etat,
       bloque = C.etat.coince || e.bloque > 1.5,
       p =
-        (bloque && plusLoin(M, e, libre)) ||
+        (bloque && plusLoin(M, C.repere(), libre)) ||
         routeProche(M, S.x, S.y, S.cap, { libre }) ||
         (J.depart && routeProche(M, J.depart.x, J.depart.y, J.depart.cap));
     enCours = false;
