@@ -369,9 +369,11 @@ export async function chauffe(J, marque) {
   marque('première image');
   if (J.prm.has('essai')) return;
   await patience(0);
-  const L = [image(), image(), image(), image()].sort((a, b) => a - b),
-    but = J.qualite.niveau < 2 ? 1000 / 30 : 1000 / 50,
-    ms = L[1];
+  const L = [image()];
+  for (let total = L[0]; L.length < 4 && total < 400; total += L.at(-1)) L.push(image()); // un appareil très lent est jugé sur une seule image
+  L.sort((a, b) => a - b);
+  const but = J.qualite.niveau < 2 ? 1000 / 30 : 1000 / 50,
+    ms = L[Math.min(1, L.length - 1)];
   // départ prudent : la finesse qui devrait tenir, avec un peu de marge ; la suite remonte d'elle-même
   D.echelle = Math.min(1, Math.max(0.58, Math.sqrt((but * 0.75) / ms)));
   if (D.echelle > 0.93) D.echelle = 1;

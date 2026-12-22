@@ -136,7 +136,7 @@ ctx.on('requestfinished', async r => {
   const m = r.url().match(/[^/]+\/[dl]\.bin$/);
   if (m) recus[m[0]] = { ...r.timing(), fin: Date.now(), ko: Math.round((await r.sizes().catch(() => ({ responseBodySize: 0 }))).responseBodySize / 1024) };
 });
-const cdp = A.includes('coupe') ? await ctx.newCDPSession(p) : null;
+const outil = await ctx.newCDPSession(p), cdp = A.includes('coupe') ? outil : null;
 if (cdp) {
   await cdp.send('Profiler.enable');
   await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
@@ -189,6 +189,8 @@ const r = await p.evaluate(() => {
   };
 });
 for (const [k, v] of Object.entries(r.mesures)) console.log(`${k} : ${v}`);
+await outil.send('HeapProfiler.collectGarbage'); // sans cela on compte aussi ce que le navigateur n'a pas encore ramassé
+console.log('mémoire js après ménage (Mo) : ' + (await p.evaluate(() => (performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null))));
 if (r.longues.length) console.log('images longues : ' + r.longues.slice(0, 16).join(' | '));
 if (r.shaders.length) console.log(`shaders compilés en pleine partie (${r.shaders.length}) :\n  ` + r.shaders.slice(0, 24).join('\n  '));
 if (r.etapes) console.log('étapes du démarrage (ms) : ' + r.etapes.map(([n, t]) => `${n} ${t}`).join(' | '));

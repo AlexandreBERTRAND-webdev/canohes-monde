@@ -129,7 +129,7 @@ function trie(T, marge) {
   for (const a of T.attributs()) {
     const t = a.itemSize,
       A = a.array,
-      S = A.slice(0, n * t);
+      S = copie(A, n * t);
     for (let i = 0; i < n; i++) for (let q = 0, d = T.ordre[i] * t, s = i * t; q < t; q++) A[d + q] = S[s + q];
     if (T.o.isInstancedMesh === undefined) {
       a.clearUpdateRanges();
@@ -137,6 +137,14 @@ function trie(T, marge) {
     }
     a.needsUpdate = true;
   }
+}
+const copies = new Map();
+/** Copie de travail réutilisée d'une image à l'autre : rien à ramasser pour le navigateur. */
+function copie(A, n) {
+  let S = copies.get(A.constructor);
+  if (!S || S.length < n) copies.set(A.constructor, (S = new A.constructor(n * 2)));
+  S.set(A.subarray(0, n));
+  return S;
 }
 const versions = T => T.attributs().reduce((s, a) => s + a.version, 0) + '/' + T.lisCompte();
 
