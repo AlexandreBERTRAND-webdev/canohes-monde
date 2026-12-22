@@ -475,9 +475,25 @@ class Reseau:
                 if len(i):
                     t[i], w[i] = self._tablier(v, t)
             elif v.niv < 0:
-                w[i] = 0.0
                 w[v.idx[[0, -1]]] *= 0.6
+        self._souterrains(t, w)
         return t, w
+
+    def _souterrains(self, t, w):
+        """Tunnels et passages inférieurs : le relevé ne voit que le sol au-dessus ; le profil vise la droite entre les deux têtes."""
+        dessous, dehors = np.zeros(self.M, bool), np.zeros(self.M, bool)
+        for v in self.voies:
+            (dessous if v.niv < 0 else dehors)[v.idx] = True
+        dessous &= ~dehors
+        for v in self.voies:                                    # une tête est commune au tunnel et à la route ; un bout sans suite reste au sol
+            if v.niv < 0:
+                for q, b in zip(v.idx[[0, -1]], v.bouts):
+                    dessous[q] &= len(self.noeuds.get(b, ())) > 1
+        for f in self.suites:
+            i, m = f["idx"], dessous[f["idx"]]
+            if m.any() and not m.all():
+                s = np.r_[0, np.cumsum(np.hypot(*np.diff(self.P[i], axis=0).T))]
+                t[i[m]] = np.interp(s[m], s[~m], t[i[~m]]); w[i[m]] = 0.02
 
     def _tablier(self, v, t):
         """Hauteur du tablier d'un pont vue par le laser (centile bas de la surface : ni voitures ni arbres)."""
