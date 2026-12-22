@@ -148,6 +148,8 @@ def genre(b, alt):
     if u in ("Annexe", "Indifférencié", "Sportif", "Religieux") and (a < 75 or h < 3.0) and not logements:
         if b.epoque == "ancien" and h > 4.2:
             return "grange" if alt > 700 else "ville_ancien"
+        if h > 4.6 and a >= 22 and alt < 900 and (b.densite >= 14 or b.mitoyen > 0.35):
+            return "ville_ancien"                                # deux niveaux dans un bourg : une maison, pas un garage aux murs nus
         if a < 16 and b.mitoyen < 0.1:
             return "abri"
         return "annexe"

@@ -33,7 +33,7 @@ function ouverture(type, mel, x, y, n, h, s) {
   if (type === 11 || type === 4) return (x + s) % (2 + (ent(s, 7) % 3)) === 0 ? (type === 11 ? 12 : 4) : 11;
   if (type === 5) return h < 0.5 ? 0 : h < 0.8 ? 5 : 11;
   if (type === 18) return h < 0.4 ? 0 : 18;
-  return h < 0.22 ? 0 : h < 0.42 ? 5 : type;
+  return h < 0.22 && n > 2 ? 0 : h < 0.42 ? 5 : type;
 }
 function imageTravee(type, h, hb) {
   const [v, n] = TRAVEES[type];

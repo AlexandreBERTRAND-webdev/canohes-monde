@@ -207,7 +207,7 @@ int ouverture(int type, bool mel, ivec2 k, int n, float h, int s) {
   if (type == 11 || type == 4) return (k.x + s) % (2 + (s / 7) % 3) == 0 ? (type == 11 ? 12 : 4) : 11;   // immeuble : colonnes de loggias ou de baies
   if (type == 5) return h < 0.5 ? 0 : h < 0.8 ? 5 : 11;    // pignon d'immeuble
   if (type == 18) return h < 0.40 ? 0 : 18;
-  return h < 0.22 ? 0 : h < 0.42 ? 5 : type;               // côté : quelques travées aveugles ou petites
+  return h < 0.22 && n > 2 ? 0 : h < 0.42 ? 5 : type;      // côté : quelques travées aveugles ou petites, jamais tout un mur nu
 }
 
 /* Numéro d'image d'une travée : variantes tirées par bâtiment (style) et par fenêtre (volets ouverts, mi-clos, fermés). */

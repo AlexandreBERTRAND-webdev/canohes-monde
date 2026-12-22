@@ -272,7 +272,7 @@ def niveau(ctx, b, site):
     if h < 2.0:                                                  # rue plus haute que l'égout : on se cale sur le terrain le plus bas
         b.z0 = float(z.min()) + 0.1
         h = b.egout - b.z0
-    b.hf = float(np.clip(h / b.niv, 2.2, 4.4))
+    b.hf = float(np.clip(h / b.niv, 2.2, 3.6 if b.type in HABITES else 4.4))       # au-delà, des fenêtres de géant : le haut du mur reste nu
 
 
 def auvent(b):

@@ -113,12 +113,12 @@ export async function init(J) {
   });
   J.monde.surDecharge(b => { tuiles.delete(b.cle); pres.oublie(b); });
   let suivant = 0, debut = 3;                                                                      // les premières images dessinent toutes les variantes : elles se compilent pendant le chargement
-  /** Triangles demandés à la carte par ce domaine, avant le tri de ce qui est hors champ : mesure des essais. */
-  const mesure = () => { const s = { murs: 0, details: 0 }; for (const L of tuiles.values()) for (const { o } of L) if (o.visible) { const g = o.geometry; s[o.name] += Math.min(g.drawRange.count, (g.index || g.attributes.position).count) / 3; }
-    return `murs ${s.murs} details ${s.details} baies ${pres.R.mailles[0].geometry.drawRange.count / 3} tuiles ${pres.R.mailles[1].geometry.drawRange.count / 3} rayon ${pres.portee.toFixed(0)} m`; };
+  /** Triangles demandés à la carte par ce domaine, avant le tri de ce qui est hors champ, bloc par bloc : mesure des essais. */
+  const nombre = o => (o.visible ? Math.min(o.geometry.drawRange.count, (o.geometry.index || o.geometry.attributes.position).count) / 3 : 0), somme = (L, details) => L.reduce((n, T) => n + (T.details === details ? nombre(T.o) : 0), 0);
+  const mesure = () => [...tuiles].map(([c, L]) => `${c} : murs ${somme(L, false)}, détails ${somme(L, true)}`).join(' ; ') + ` ; baies ${nombre(pres.R.mailles[0])}, tuiles ${nombre(pres.R.mailles[1])}, modelées jusqu'à ${pres.portee.toFixed(0)} m`;
   etat = { pres, tuiles, mesure, maj(t) {
     const p = J.camera.position, x = p.x + J.monde.F.x, y = J.monde.F.y - p.z, n = J.qualite.niveau, h = J.heure ?? 14;
-    pres.maj(t, x, y, J.joueur.hauteurSol || 0, debut > 0 ? 500 : J.charge ? 30 : 2.5);
+    pres.maj(t, x, y, J.joueur.hauteurSol || 0, debut > 0 ? 500 : J.charge ? 30 : 1.5 + Math.min(12, (J.dtReel || 0) * 50));        // un appareil lent garde le même rythme par seconde
     if (t < suivant && !debut) return;
     suivant = t + 120;
     for (const L of tuiles.values()) for (const T of L) {

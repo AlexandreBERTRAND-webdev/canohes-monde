@@ -154,9 +154,13 @@ def dresse(M, b, w, z0, h, k0, k1, prog, n, cw, marge, zbas=None, mat=None, col=
     typ, mel = prog
     f = marge / cw
     k = k0
+    aval = k0 == 0 and zbas is not None and en_aval(w, z0)
+    if aval:                                                     # le sol est bien plus bas : pied de mur aveugle, puis des fenêtres et pas de porte
+        aveugle(M, b, w, w.s0, w.s1, zbas, z0, mat, col)
+        zbas = None
     while k < k1:
-        fin = min(k1, 5) if k == 0 else min(k1, k + 4)
-        v0 = 0 if k == 0 else 1
+        v0 = 0 if k == 0 and not en_aval(w, z0) else 1
+        fin = min(k1, 5) if v0 == 0 else min(k1, k + 4)
         za, va = z0 + k * h, v0
         if k == k0 and zbas is not None:
             if (zbas - za) / h < -1.9:
@@ -166,6 +170,11 @@ def dresse(M, b, w, z0, h, k0, k1, prog, n, cw, marge, zbas=None, mat=None, col=
                 za, va = zbas, v0 + (zbas - za) / h
         rect(M, b, w, w.s0, w.s1, za, z0 + fin * h, -f, n + f, va, v0 + fin - k, typ, n, mat, col, k == k0 and zbas is not None, mel)
         k = fin
+
+
+def en_aval(w, z0):
+    """Façade de côté ou de jardin dont le sol est nettement sous le plancher (rue en pente)."""
+    return w.face != "rue" and w.hsol((w.s0 + w.s1) / 2, z0) > 0.9
 
 
 PORTES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE", "VITRINE", "PFV", "BAIE")
@@ -345,6 +354,8 @@ def etage(b, n, w, face):
         return ["ECOLE"] * n
     if ty in ("grange", "grange_plaine"):
         return melange(b, n, "PIERRE", 31 + int(w.A[0]) % 97, 0.6)
+    if ty == "annexe":                                           # étage d'une dépendance : petites fenêtres, une travée sur deux
+        return [b.fenetre if face == "rue" else "PETITE" if n == 1 or (k + b.graine) % 2 == 0 else "AVEUGLE" for k in range(n)]
     if ty in SANS_FENETRE:
         return ["AVEUGLE"] * n
     if face == "cote":
@@ -417,7 +428,7 @@ def facade(M, b, w, site, details):
     teinte = b.boisage if boisage else None
     prog = programme(b, n, w.face)
     if k0 == 0:
-        types = rez(b, n, w, w.face)
+        types = etage(b, n, w, w.face) if en_aval(w, z0) else rez(b, n, w, w.face)
         sols = [w.s0 + marge + (k + 0.5) * cw for k in range(n)]
         bas_ = [z0 - w.hsol(s, z0) > z0 + (0.35 if t in PORTES else 0.75) for s, t in zip(sols, types)]     # terrain plus haut que l'appui ou le seuil
         enterre = any(bas_)
@@ -435,7 +446,10 @@ def facade(M, b, w, site, details):
         if tout:                                                 # rez-de-chaussée et étages d'un seul tenant
             dresse(M, b, w, z0, h, 0, 1 if boisage else k1, prog, n, cw, marge, bas)
         else:
-            bande(M, b, w, z0, h, 1, types, cw, marge, bas)
+            if en_aval(w, z0) and bas is not None:
+                aveugle(M, b, w, w.s0, w.s1, bas, z0)
+                bas = None
+            bande(M, b, w, z0, h, 1, types, cw, marge, bas, int(en_aval(w, z0)))
         k0 = 1
         if tout and not boisage:
             types = etage(b, n, w, w.face)

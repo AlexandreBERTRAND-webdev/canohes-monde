@@ -10,6 +10,7 @@ RAIDE, HAUT_MIN = 1.5, 2.6                                     # pente (m par m)
 FENETRE = 2                                                    # m cherchés de part et d'autre pour lire le haut et le bas
 FRUIT = 0.09                                                   # inclinaison du parement
 UNI = T["UNI"]
+TERRE = np.array([0.47, 0.43, 0.33])                          # talus entre le chemin de ronde et le terrain
 
 
 def zones(ctx):
@@ -86,8 +87,8 @@ def avance(ctx, P, n, bas, haut):
 
 
 def mur(M, z, a, b):
-    """Un pan de rempart entre deux points a et b = (pied, tête, bas, haut, arrière) : parement, cordon, parapet et chemin de ronde."""
-    (pa, ta, ba, ha, ra), (pb, tb, bb, hb, rb) = a, b
+    """Un pan de rempart entre deux points a et b = (pied, tête, bas, haut, bord du chemin, raccord au terrain, altitude du raccord) : parement, cordon, parapet et chemin de ronde."""
+    (pa, ta, ba, ha, ma, ra, za), (pb, tb, bb, hb, mb, rb, zb) = a, b
     L, col, mat = float(np.hypot(*(tb - ta))), z["col"], 32 * MUR[z["matiere"]]
     n = np.array([(tb - ta)[1], -(tb - ta)[0]]) / max(L, 1e-6)
     uv = lambda s, h: uv_mur(min(s / 3, 25), min(h / ETAGE, 5.8))
@@ -104,7 +105,8 @@ def mur(M, z, a, b):
         quad([[*ta, ha], [*tb, hb], [*tb, hb + p], [*ta, ha + p]], p, col)
         quad([[*ta, ha + p], [*tb, hb + p], [*ib, hb + p], [*ia, ha + p]], ep, col)
         quad([[*ib, hb - 0.1], [*ia, ha - 0.1], [*ia, ha + p], [*ib, hb + p]], p, col * 0.92)
-    quad([[*(ia if p else ta), ha + 0.03], [*(ib if p else tb), hb + 0.03], [*rb, hb + 0.03], [*ra, ha + 0.03]], 3.0, np.clip(col * 0.9, 0, 1))
+    quad([[*(ia if p else ta), ha + 0.03], [*(ib if p else tb), hb + 0.03], [*mb, hb + 0.03], [*ma, ha + 0.03]], 1.6, np.clip(col * 0.9, 0, 1))
+    quad([[*ma, ha + 0.03], [*mb, hb + 0.03], [*rb, zb], [*ra, za]], 3.0, TERRE)
 
 
 def construire(ctx, site):
@@ -117,7 +119,8 @@ def construire(ctx, site):
         for P, bas, haut in releve(ctx, z, Z[:k]):
             n = normales(P)
             d = avance(ctx, P, n, bas, haut)[:, None]
-            tete, pied, arriere = P + n * d, P + n * (d + FRUIT * (haut - bas)[:, None]), P - n * 2.2
+            tete, pied, chemin, raccord = P + n * d, P + n * (d + FRUIT * (haut - bas)[:, None]), P + n * (d - 1.6), P - n * 4.0
+            zr = np.minimum(ctx.z(raccord), haut) - 0.05
             bat = site.voisin(P)[0] > 0
             route = np.array([site.vers_rue(p)[0] < 4.2 for p in P])
             for i in range(len(P) - 1):
@@ -125,7 +128,7 @@ def construire(ctx, site):
                 if bat[i] and bat[i + 1] or route[i] or route[i + 1] or not (0 <= x < ctx.COTE and 0 <= y < ctx.COTE):
                     continue
                 M = Maille()
-                mur(M, z, *((pied[k], tete[k], bas[k], haut[k], arriere[k]) for k in (i, i + 1)))
+                mur(M, z, *((pied[k], tete[k], bas[k], haut[k], chemin[k], raccord[k], zr[k]) for k in (i, i + 1)))
                 pieces.append((x, y, {c: [(0, t)] for c, t in M.rendu().items()}))
                 total += float(np.hypot(*(P[i + 1] - P[i])))
         ctx.journal("remparts :", z["nom"], round(total), "m")
