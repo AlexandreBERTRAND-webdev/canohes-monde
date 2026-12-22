@@ -11,6 +11,7 @@ export function voie(R, a) {
     const file = n >= 4 ? w / n : w / 2;
     return { dec: Math.max(0.25, Math.min(w / 2 - file / 2, w / 2 - 1.2)), file };
   }
+  if (nat === 2) return { dec: Math.max(0, w / 2 - 4.75), file: 3.5 };  // autoroute : bande d'arrêt d'urgence de 3 m, puis la voie de droite
   const files = nat === 4 ? (w >= 7.5 ? 2 : 1) : Math.max(1, n || Math.round(w / 3.5));   // sens unique : file de droite
   return { dec: files > 1 ? w / 2 - w / (2 * files) : 0, file: w / files };
 }
@@ -100,12 +101,20 @@ function vitesses(R, F, o) {
   carrefours(R, F, v); if (o.gare !== false) v[N - 1] = 0;
   const limite = v.slice(); F.v = profil(v, limite, vv => 2.0 / (1 + vv / 28), 1.8, 0.55);
   if (!o.rapide) return;
-  // accélérée : 3 à 6 fois plus vite, mais la vitesse de rotation de l'image reste douce ; on ralentit dans les villages pour les voir
-  const f = o.facteur || 5, wmax = o.wmax || 0.62, dk = new Float32Array(N), r = new Float32Array(N); for (let i = 1; i < N - 1; i++) dk[i] = Math.abs(F.k[i + 1] - F.k[i - 1]) / (2 * DS); const dk2 = adoucit(dk, 4), k3 = adoucit(F.k.map(Math.abs), 5);
-  const village = new Float32Array(N); for (let i = 0; i < N; i++) village[i] = R.drap[F.arcs[F.rang[i]] >> 1] & 1; const ville = adoucit(village, 40);
-  for (let i = 0; i < N; i++) { const e = F.arcs[F.rang[i]] >> 1, fm = R.nat[e] === 4 ? 1.6 : f + (Math.min(f, 3) - f) * Math.min(1, ville[i] * 1.6);
-    r[i] = Math.min(va[F.rang[i]] * fm, o.vmaxRapide || 125, Math.max(v[i] < limite[i] ? 6 : 0, wmax / Math.max(1e-5, k3[i])), Math.sqrt(1.7 / Math.max(1e-6, dk2[i]))); r[i] = Math.max(r[i], Math.min(limite[i], 5)); }
-  if (o.gare !== false) r[N - 1] = 0; F.vr = profil(r, r.slice(), vv => 9 / (1 + vv / 90), 8, 0.7);
+  F.vr = accelere(R, F, o, va, limite);
+}
+// Vitesse accélérée : 3 à 6 fois la normale, sans mal au coeur. Ce qui gêne, c'est la rotation de l'image : on borne la rotation de la caméra
+// (cap moyen sur une seconde de route, ce que voit la caméra lissée) et celle de la voiture. On ralentit dans les villages pour les voir.
+function accelere(R, F, o, va, limite) {
+  const N = F.n, f = o.facteur || 6, camera = o.wmax || 0.7, caisse = 1.5, r = new Float32Array(N), village = new Float32Array(N), T = new Float64Array(N);
+  for (let i = 0; i < N; i++) { { const e = F.arcs[F.rang[i]] >> 1; village[i] = (R.drap[e] & 1) && R.lim[e] <= 50 ? 1 : 0; } if (i) T[i] = T[i - 1] + tour(F.cap[i] - F.cap[i - 1]); } const ville = adoucit(village, 40), k3 = adoucit(F.k.map(Math.abs), 3);
+  for (let i = 0; i < N; i++) {
+    const fm = R.nat[F.arcs[F.rang[i]] >> 1] === 4 ? 1.7 : f + (Math.min(f, 3) - f) * Math.min(1, ville[i] * 1.6), haut = Math.min(va[F.rang[i]] * fm, o.vmaxRapide || 130, caisse / Math.max(1e-5, k3[i])); let v = haut;
+    for (let q = 0; q < 4; q++) { const w = Math.max(2, Math.min(60, Math.round(v * 0.55 / DS))), a = Math.max(0, i - w), b = Math.min(N - 1, i + w), k = Math.abs(T[b] - T[a]) / ((b - a) * DS); v = (v + Math.min(haut, camera / Math.max(1e-5, k))) / 2; }
+    r[i] = Math.max(v, Math.min(limite[i], 5));
+  }
+  if (o.gare !== false) r[N - 1] = 0;
+  return profil(r, r.slice(), v => 10 / (1 + v / 110), 9, 0.7);
 }
 // Passes avant et arrière (accélération et freinage bornés), puis adoucissement sur `tau` secondes
 function profil(v, limite, acc, dec, tau) {

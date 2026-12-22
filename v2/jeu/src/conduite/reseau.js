@@ -95,8 +95,8 @@ export function fabriqueReseau(R) {
     const w = o.poids, prix = e => (w ? cout[e] * w[e] : cout[e]), buts = [2 * e1, 2 * e1 + 1].filter(a => ouvert[a]).map(a => ({ a, n: premier(a), c: prix(e1) * (a & 1 ? L[e1] - s1 : s1) / L[e1] }));
     const estime = n => { let m = Infinity; for (const b of buts) { let h = 0; for (const r of R.reperes) { const u = r.de[b.n] - r.de[n], v = r.vers[n] - r.vers[b.n]; if (u > h && u < 1e9) h = u; if (v > h && v < 1e9) h = v; } if (h < m) m = h; } return m; };
     tour++; nt = 0; let best = Infinity, fin = -1, finPere = -1, vus = 0;
-    for (const a of [2 * e0, 2 * e0 + 1]) {
-      if (!ouvert[a]) continue; const long = a & 1 ? s0 : L[e0] - s0; let c = prix(e0) * long / L[e0];
+    for (const a of o.arc0 !== undefined ? [o.arc0] : [2 * e0, 2 * e0 + 1]) {   // arc0 : on roule déjà dans ce sens
+      if (!ouvert[a] && a !== o.arc0) continue; const long = a & 1 ? s0 : L[e0] - s0; let c = prix(e0) * long / L[e0];
       if (o.cap !== undefined) { const cap = capA(a, a & 1 ? L[e0] - s0 : s0), k = Math.cos(cap - o.cap); if (k < -0.2) c += o.demiTour ?? DEPART_ARRIERE; }
       if (e0 === e1 && (a & 1 ? s1 <= s0 : s1 >= s0)) { const v = prix(e0) * Math.abs(s1 - s0) / L[e0] + (c - prix(e0) * long / L[e0]); if (v < best) { best = v; fin = a; finPere = -1; } }
       gCout[a] = c; pere[a] = -1; marque[a] = tour; pousse(a, c + estime(dernier(a)));
@@ -130,13 +130,13 @@ export function fabriqueReseau(R) {
     return P;
   }
 
-  // depart : { x, y, cap?, z? } ; arrivee : { x, y } ; options : poids (Float32Array >= 1 par arête), demiTour (pénalité au départ), sansEtapes
+  // depart : { x, y, cap?, z?, arc? (déjà engagé sur cet arc) } ; arrivee : { x, y } ; options : poids (Float32Array >= 1 par arête), demiTour (pénalité au départ), sansEtapes
   function itineraire(depart, arrivee, o = {}) {
     const p1 = arrivee.e !== undefined ? arrivee : plusProche(arrivee.x, arrivee.y, { boucle: true, filtre: e => R.nat[e] !== 5 && R.nat[e] !== 4 && R.nat[e] !== 2 }) || plusProche(arrivee.x, arrivee.y, { boucle: true, rayon: 20000 });
     if (!p1) return null;
     for (const boucle of [false, true]) {
-      const p0 = plusProche(depart.x, depart.y, { cap: depart.cap, z: depart.z, boucle, rayon: boucle ? 20000 : 400 }); if (!p0) continue;
-      const r = cherche(p0.e, p0.s, p1.e, p1.s, { ...o, cap: depart.cap }); if (!r) continue;
+      const p0 = depart.arc !== undefined ? projette(depart.arc >> 1, depart.x, depart.y) : plusProche(depart.x, depart.y, { cap: depart.cap, z: depart.z, boucle, rayon: boucle ? 20000 : 400 }); if (!p0) continue;
+      const r = cherche(p0.e, p0.s, p1.e, p1.s, { ...o, cap: depart.cap, arc0: depart.arc }); if (!r) continue;
       let longueur = 0, duree = 0; r.arcs.forEach((a, k) => { const e = a >> 1, av = !(a & 1); let l = L[e]; if (k === 0) l -= av ? p0.s : l - p0.s; if (k === r.arcs.length - 1) l -= av ? L[e] - p1.s : p1.s; l = Math.max(0, l); longueur += l; duree += l / Math.max(2, Math.min(R.lim[e], R.prat[e] + 8) / 3.6); });
       const it = { longueur, duree, arcs: r.arcs, s0: p0.s, s1: p1.s, depart: p0, arrivee: p1, vus: r.vus, loin: boucle, points: trace(r.arcs, p0.s, p1.s) };
       it.etapes = o.sansEtapes ? [] : etapes(R, it, arrivee.nom); return it;

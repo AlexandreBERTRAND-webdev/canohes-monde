@@ -109,7 +109,7 @@ class Osm:
         if self.arbre is None:
             return {}, True
         l = LineString(c[:, :2])
-        m, a, b = l.interpolate(0.5, True), l.interpolate(0.4, True), l.interpolate(0.6, True)
+        m, a, b = l.interpolate(0.5, normalized=True), l.interpolate(0.4, normalized=True), l.interpolate(0.6, normalized=True)
         cap = math.atan2(b.y - a.y, b.x - a.x)
         meilleur, best = None, 14.0
         for k in self.arbre.query(m.buffer(14)):
@@ -140,6 +140,16 @@ def vitesses(p, t):
         else: lim = 80
     prat = {2: lim, 1: lim, 3: 50, 4: 30, 5: 20}.get(n) or min(lim, max(20, moy or 40))
     return lim, min(lim, prat)
+
+
+def largeur(p, n, sens):
+    """Largeur de chaussée telle que le générateur de blocs la dessine (mêmes règles que Voie._largeur de v2/generateur/routes_reseau.py)."""
+    w, vo = float(p.get("largeur_de_chaussee") or 0), int(p.get("nombre_de_voies") or 0)
+    if n == 5: return max(2.8, min(w, 4.0)) if w else 3.2
+    if n == 2: return max(w, 3.5 * max(vo, 2) + 4.0)           # bande d'arrêt d'urgence de 3 m à droite, 1 m à gauche
+    if sens and vo >= 2: return max(w, 3.3 * vo)
+    if sens or vo == 1: return max(w, 3.6 if sens else 3.2)
+    return max(w or 4.5, 3.6)
 
 
 # ---- composantes ----
@@ -217,6 +227,32 @@ def rails(communs):
     return res
 
 
+# ---- villes, pour « direction Thuir » et la promenade ----
+GRANDES = {"Perpignan", "Canet-en-Roussillon", "Saint-Cyprien", "Argelès-sur-Mer", "Rivesaltes", "Thuir", "Elne", "Céret", "Prades", "Ille-sur-Têt", "Le Boulou", "Collioure", "Port-Vendres",
+           "Banyuls-sur-Mer", "Cerbère", "Le Perthus", "Font-Romeu-Odeillo-Via", "Mont-Louis", "Bourg-Madame", "Saillagouse", "Amélie-les-Bains-Palalda", "Arles-sur-Tech", "Prats-de-Mollo-la-Preste",
+           "Le Barcarès", "Saint-Paul-de-Fenouillet", "Estagel", "Villefranche-de-Conflent", "Millas"}
+
+
+def communes(communs):
+    """[nom, x, y, 1 si grande ville] pour chaque commune du département, à l'emplacement de sa mairie."""
+    vus = {}
+    for o in lis(communs, "zone_d_activite_ou_d_interet.geojson"):
+        p = o["properties"]
+        t, i = p.get("toponyme") or "", p.get("insee_commune") or ""
+        if p.get("nature") != "Mairie" or not i.startswith("66") or not t.startswith("Mairie ") or i in vus:
+            continue
+        for deb, art in (("Mairie de la ", "La "), ("Mairie de ", ""), ("Mairie d'", ""), ("Mairie du ", "Le "), ("Mairie des ", "Les ")):
+            if t.startswith(deb):
+                c = shape(o["geometry"]).centroid
+                nom = art + t[len(deb):]
+                vus[i] = [nom, int(c.x), int(c.y), int(nom in GRANDES)]
+                break
+    absentes = GRANDES - {v[0] for v in vus.values()}
+    if absentes:
+        print("grandes villes sans mairie trouvée :", sorted(absentes), file=sys.stderr)
+    return sorted(vus.values())
+
+
 # ---- noms ----
 class Table:
     def __init__(self):
@@ -277,7 +313,10 @@ def construit(communs, sortie):
     num = {k: int(rang[v]) for k, v in num.items()}
     X, Y, Z = X[ordre], Y[ordre], Z[ordre]
     NX, NY = np.round(X * 10).astype(np.int64), np.round(Y * 10).astype(np.int64)
-    # vérifie que le jeu retrouvera les clés du contrat à partir des décimètres
+    # le jeu retrouve la clé du contrat à partir des décimètres (floor(dm / 10 + 0,5)) : on décale de 10 cm les rares cas limites
+    for (kx, ky), i in num.items():
+        NX[i] += np.sign(kx - math.floor(NX[i] / 10 + 0.5))
+        NY[i] += np.sign(ky - math.floor(NY[i] / 10 + 0.5))
     faux = sum(1 for k, i in num.items() if (math.floor(NX[i] / 10 + 0.5), math.floor(NY[i] / 10 + 0.5)) != k)
     # arêtes, rangées par noeud de départ
     lignes = []
@@ -302,7 +341,7 @@ def construit(communs, sortie):
         col["a"].append(a); col["b"].append(b)
         col["lim"].append(lim); col["prat"].append(prat)
         col["imp"].append(int(p.get("importance") or 5)); col["nat"].append(n); col["sens"].append(s + 1)
-        col["larg"].append(min(255, round(max(3.0, float(p.get("largeur_de_chaussee") or 4)) * 10)))
+        col["larg"].append(min(255, round(largeur(p, n, s) * 10)))
         col["voies"].append(int(p.get("nombre_de_voies") or 0))
         col["niv"].append(0 if v == "0" else 1 if not v.startswith("-") else 2)
         col["drap"].append((URBAIN if p.get("urbain") else 0) | (PEAGE if p.get("acces_vehicule_leger") == "A péage" else 0))
@@ -348,13 +387,7 @@ def construit(communs, sortie):
         T = Transformer.from_crs(4326, 2154, always_xy=True)
         x, y = T.transform([q[0] for q in pt], [q[1] for q in pt])
         sig = [(int(round(u)), int(round(v)), k[2]) for u, v, k in zip(x, y, pt) if X.min() < u < X.max() and Y.min() < v < Y.max()]
-    # villes, pour « direction Thuir »
-    villes = []
-    for o in lis(communs, "r_villes.geojson"):
-        p, c = o["properties"], shape(o["geometry"]).centroid
-        nom = p.get("toponyme") or p.get("nom") or ""
-        if nom:
-            villes.append([nom, int(c.x), int(c.y)])
+    villes = communes(communs)
     ent = dict(v=1, pas=PAS_PT, nn=nn, ne=ne,
                x0=int(NX[0]), y0=int(NY[0]), z0=int(round(Z[0] * 2)),
                nx=plans(zig(np.diff(NX, prepend=NX[0]))), ny=plans(zig(np.diff(NY, prepend=NY[0]))), nz=plans(zig(np.diff(np.round(Z * 2).astype(np.int64), prepend=int(round(Z[0] * 2))))),
