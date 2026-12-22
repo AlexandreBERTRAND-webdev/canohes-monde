@@ -3,7 +3,8 @@ Usage : python v2/departement/lointain.py <communs> <sortie>
 
 Deux niveaux emboîtés, en Lambert-93 :
 - « pres »  : 196 x 140 km au pas de 100 m, photo à 48 m par pixel (lointain.webp) ;
-- « loin »  : 520 x 420 km au pas de 500 m, photo à 256 m par pixel (lointain_loin.webp), pour l'horizon vu d'avion.
+- « loin »  : 520 x 420 km au pas de 500 m, photo à 256 m par pixel (lointain_loin.webp), pour l'horizon vu d'avion ;
+- une photo plus fine, sans relief à elle, pour la plaine et la côte : 49 km de côté à 16 m par pixel (lointain_plaine.webp). On y lit les parcelles.
 
 Sources : RGE ALTI (IGN, licence ouverte Etalab) dans le département et sa bordure ; Copernicus DEM GLO-30 et son masque d'eau ailleurs ;
 BD ORTHO (IGN) dans le département ; ailleurs Sentinel-2 cloudless 2016 d'EOX (CC BY 4.0), recalée sur les couleurs de la BD ORTHO.
@@ -27,6 +28,7 @@ sys.path.insert(0, os.path.join(RACINE, "v2", "generateur"))
 
 PRES = dict(x0=556000, y0=6100000, x1=752000, y1=6240000, pas=100, px=48.0)
 LOIN = dict(x0=380000, y0=5960000, x1=900000, y1=6380000, pas=500, px=256.0)
+PLAINE = dict(x0=661000, y0=6146000, x1=710152, y1=6195152, px=16.0)
 DEP = (590000, 6132000, 720000, 6207000)                        # emprise des données IGN fines
 WMS_IGN = "https://data.geopf.fr/wms-r"
 WMS_EOX = "https://tiles.maps.eox.at/wms"
@@ -288,12 +290,24 @@ def image_loin(dos, rive, ref):
     return eau_unie(accorde(s2p, m, ortho, m, s2), lit_noeuds(rive, LOIN, gx, gy) + 60, gx, gy)
 
 
-def departement(forme, res):
+def image_plaine(dos, rive, im):
+    """BD ORTHO à 16 m par pixel ; fondue dans l'image à 48 m avant le bord du département, donc sans raccord visible en Espagne ni dans l'Aude."""
+    z, res = PLAINE, PLAINE["px"]
+    fine = garde(dos, "ortho_plaine", lambda: image_ign((z["x0"], z["y0"], z["x1"], z["y1"]), res)).astype(np.float32)
+    gx, gy = centres(z, res)
+    li, co = (PRES["y1"] - gy) / PRES["px"] - 0.5, (gx - PRES["x0"]) / PRES["px"] - 0.5
+    large = np.stack([ndi.map_coordinates(im[..., c], [li, co], order=1, mode="nearest") for c in range(3)], -1)
+    dep = departement(gx.shape, res, z) & ~ndi.binary_dilation(fine.min(-1) > 250, iterations=3)
+    p = np.clip(ndi.distance_transform_edt(dep) * res / 2500, 0, 1)[..., None]
+    return eau_unie(fine * p + large * (1 - p), lit_noeuds(rive, PRES, gx, gy), gx, gy)
+
+
+def departement(forme, res, zone=PRES):
     from rasterio import features
     from rasterio.transform import from_origin
     from shapely.geometry import shape
     g = shape(json.load(open(os.path.join(RACINE, "dept", "departement66.geojson")))["geometry"]).buffer(4500)
-    return features.rasterize([(g, 1)], out_shape=forme, transform=from_origin(PRES["x0"], PRES["y1"], res, res), fill=0, dtype="uint8") > 0
+    return features.rasterize([(g, 1)], out_shape=forme, transform=from_origin(zone["x0"], zone["y1"], res, res), fill=0, dtype="uint8") > 0
 
 
 def lit_noeuds(a, zone, gx, gy):
@@ -381,10 +395,12 @@ def main():
     PRES["image"], LOIN["image"] = "lointain.webp", "lointain_loin.webp"
     im, ref = image_pres(dos, rp)
     ecrit_image(im, os.path.join(sortie, PRES["image"]), 85)
+    PLAINE["image"] = "lointain_plaine.webp"
+    ecrit_image(image_plaine(dos, rp, im), os.path.join(sortie, PLAINE["image"]), 50)
     ecrit_image(image_loin(dos, rl, ref), os.path.join(sortie, LOIN["image"]), 80)
     ecrit_image(grain(dos), os.path.join(sortie, "lointain_detail.webp"), 62)
     ent = dict(v=2, detail="lointain_detail.webp", sources="IGN RGE ALTI et BD ORTHO, Copernicus DEM GLO-30, Sentinel-2 cloudless 2016 par EOX (CC BY 4.0)",
-               pres=niveau(PRES, zp, rp, 0.5, 10), loin=niveau(LOIN, zl, rl, 1.0, 50))
+               plaine=PLAINE, pres=niveau(PRES, zp, rp, 0.5, 10), loin=niveau(LOIN, zl, rl, 1.0, 50))
     f = os.path.join(sortie, "lointain.bin")
     export.conteneur(ent, f)
     journal("lointain.bin", f"{os.path.getsize(f) / 1e6:.2f} Mo")

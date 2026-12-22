@@ -40,8 +40,8 @@ const VS_POS = /* glsl */ `
 `;
 
 const FS = /* glsl */ `
-uniform sampler2D tN1, tN2, tI1, tI2, tGrain, tDetail;
-uniform vec4 uZ1, uZ2;
+uniform sampler2D tN1, tN2, tI1, tI2, tI3, tGrain, tDetail;
+uniform vec4 uZ1, uZ2, uZ3; // uZ3 : emprise de la photo fine de la plaine
 uniform vec3 uOeil, uSoleilDir, uSoleilCoul;
 uniform float uNeige, uT;
 uniform vec2 uOrg;
@@ -97,13 +97,17 @@ const FS_COULEUR = /* glsl */ `
   vec2 a = (vP - uZ1.xy) * uZ1.zw, b = (vP - uZ2.xy) * uZ2.zw, e = min(a, 1. - a), w = vP + uOrg;
   float k = smoothstep(0., .03, min(e.x, e.y)), d = length(vViewPosition);
   vec4 n = mix(texture2D(tN2, centre(b, tN2)), texture2D(tN1, centre(a, tN1)), k);
-  vec3 c = corrige(mix(texture2D(tI2, clamp(b, 0., 1.)).rgb, texture2D(tI1, clamp(a, 0., 1.)).rgb, k));
+  vec2 f = (vP - uZ3.xy) * uZ3.zw, ef = min(f, 1. - f);
+  float fin = smoothstep(0., .04, min(ef.x, ef.y));                          // dans la photo fine, les vraies parcelles remplacent le grain
+  vec3 photo = mix(texture2D(tI2, clamp(b, 0., 1.)).rgb, texture2D(tI1, clamp(a, 0., 1.)).rgb, k);
+  photo = mix(photo, texture2D(tI3, clamp(f, 0., 1.)).rgb, fin);
+  vec3 c = corrige(photo);
   gNorm = vec3(n.x * 2. - 1., 0., n.y * 2. - 1.);
   gNorm.y = sqrt(max(.02, 1. - dot(gNorm.xz, gNorm.xz)));
   gNorm = normalize(gNorm);
   vec4 g1 = texture2D(tGrain, w / 900.);
   c = max(mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.15), vec3(.004));        // la photo réduite est plus terne que le sol des blocs
-  c *= clamp(1. + detail(w, gNorm, vAlt) * 1.5, .35, 1.9);
+  c *= clamp(1. + detail(w, gNorm, vAlt) * mix(1.5, .45, fin), .35, 1.9);
   c *= mix(1., .55 + .45 * n.a / .72, .8); // creux des vallées
   float roche = smoothstep(.80, .62, gNorm.y);
   c = mix(c, vec3(dot(c, vec3(.333))) * vec3(1.08, 1.02, .94) + .02, roche * .35);

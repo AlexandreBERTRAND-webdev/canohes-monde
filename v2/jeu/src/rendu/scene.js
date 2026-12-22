@@ -154,11 +154,15 @@ function monte(J) {
   return false;
 }
 
-/** Plan proche : 40 cm au sol, plus loin en vol (rien n'est jamais si près), pour garder de la précision au loin. */
+/**
+ * Plan proche : 40 cm au sol, plus loin en vol (rien n'est jamais si près), pour garder de la précision au loin.
+ * Un appareil sans tampon de profondeur inversé a bien moins de précision au loin : on recule encore le plan.
+ */
 function plans(J, c) {
   const S = J.joueur,
-    interieur = J.vue && /interieur|cockpit|capot/.test(J.vue.nom);
-  const pres = interieur ? 0.12 : S.mode === 'avion' && S.hauteurSol > 30 ? 1.5 : 0.4;
+    interieur = J.vue && /interieur|cockpit|capot/.test(J.vue.nom),
+    recul = J.renderer.capabilities.reversedDepthBuffer ? 1 : 2.2;
+  const pres = interieur ? 0.12 : recul * (S.mode === 'avion' && S.hauteurSol > 30 ? 1.5 : 0.4);
   if (c.near !== pres) {
     c.near = pres;
     c.updateProjectionMatrix();

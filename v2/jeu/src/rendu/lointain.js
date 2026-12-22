@@ -106,10 +106,16 @@ function majMasque(J) {
 }
 
 // ── mise en place ──
-async function uniformes(J, pres, loin, detail) {
+async function uniformes(J, pres, loin, entete) {
+  const p = entete.plaine;
   const max = [1024, 2048, 4096, 4096][J.qualite.niveau],
     v = value => ({ value });
-  const [i1, i2, det] = await Promise.all([texImage(J, pres.image, max), texImage(J, loin.image, Math.min(max, 2048)), texDetail(J, detail)]);
+  const [i1, i2, i3, det] = await Promise.all([
+    texImage(J, pres.image, max),
+    texImage(J, loin.image, Math.min(max, 2048)),
+    p && J.qualite.niveau > 0 && texImage(J, p.image, max).catch(() => null),
+    texDetail(J, entete.detail),
+  ]);
   const zone = q => v(new THREE.Vector4(0, 0, 1 / (q.x1 - q.x0), 1 / (q.y1 - q.y0)));
   return {
     tH1: v(texHauteur(pres)),
@@ -118,11 +124,13 @@ async function uniformes(J, pres, loin, detail) {
     tN2: v(texNormale(loin)),
     tI1: v(i1),
     tI2: v(i2),
+    tI3: v(i3 || i2),
     tDetail: v(det),
     tGrain: v(J.bruit),
     tMasque: v(masque(J)),
     uZ1: zone(pres),
     uZ2: zone(loin),
+    uZ3: i3 ? zone(p) : v(new THREE.Vector4(0, 0, 0, 0)), // emprise nulle : la photo fine ne sert pas
     uMasque: v(new THREE.Vector4(0, 0, 1, 0)),
     uOeil: v(new THREE.Vector3()),
     uTerre: v(TERRE),
@@ -149,7 +157,8 @@ export async function init(J) {
   G.zones = [pres, loin];
   const solEn = (x, y) => (dans(pres, x, y) ? lis(pres, x, y) : dans(loin, x, y) ? lis(loin, x, y) : undefined);
   J.lointain = { pret: true, zones: G.zones, solEn, noeuds: () => G.noeuds };
-  G.U = await uniformes(J, pres, loin, c.entete.detail);
+  G.U = await uniformes(J, pres, loin, c.entete);
+  G.plaine = c.entete.plaine;
   G.geo = carreauUnite();
   const m = new THREE.Mesh(G.geo, matiere(G.U));
   m.name = 'lointain';
@@ -181,6 +190,10 @@ export function maj(J, dt, t) {
   U.uZ1.value.y = p.y0 - F.y;
   U.uZ2.value.x = l.x0 - F.x;
   U.uZ2.value.y = l.y0 - F.y;
+  if (G.plaine) {
+    U.uZ3.value.x = G.plaine.x0 - F.x;
+    U.uZ3.value.y = G.plaine.y0 - F.y;
+  }
   U.uOrg.value.set(F.x % PERIODE, F.y % PERIODE);
   U.uMasque.value.set(M.x0 * COTE_BLOC - F.x, M.y0 * COTE_BLOC - F.y, 1 / (COTE_BLOC * M.n), 0.5 / M.n);
 }

@@ -7,4 +7,5 @@
 - `donnees/lointain.webp`, `donnees/lointain_loin.webp` : BD ORTHO de l'IGN (licence ouverte Etalab 2.0) dans le département ; ailleurs
   « Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016) », licence CC BY 4.0,
   couleurs modifiées. Cette mention doit rester lisible dans les sources affichées par le jeu.
+- `donnees/lointain_plaine.webp` : BD ORTHO de l'IGN (licence ouverte Etalab 2.0), fondue au bord dans l'image précédente.
 - `donnees/lointain_detail.webp` : grain du sol tiré de la BD ORTHO de l'IGN (licence ouverte Etalab 2.0).
