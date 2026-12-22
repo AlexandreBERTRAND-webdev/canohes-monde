@@ -49,9 +49,11 @@ vec3 patineB(vec3 mur, vec2 m, float hb, float bas, bool enduit, float taches) {
     float reprise = smoothstep(0.60, 0.66, bruitB(m * vec2(0.31, 0.43) + hb * 77.0));
     mur *= mix(vec3(1.0), hb > 0.5 ? vec3(1.05, 1.035, 1.0) : vec3(0.93, 0.945, 0.96), reprise * 0.8);        // enduit repris à un autre moment
 #ifdef RELIEF_BATI
-    float r = bruitB(m * 0.55 + hb * 13.0) + 0.35 * bruitB(m * 2.1) + 0.12 * bruitB(m * 7.0), large = length(fwidth(m)), d = abs(r - 0.74) / 0.9;
-    float fissure = (1.0 - smoothstep(0.004, 0.004 + large * 0.7 + 0.003, d)) * smoothstep(0.45, 0.8, bruitB(m * 0.23 + 5.0 + hb * 50.0)) * step(0.35, hb) * (1.0 - smoothstep(0.006, 0.03, large));
-    mur *= 1.0 - 0.5 * fissure;
+    vec2 c = floor(m / vec2(3.7, 4.3) + hb * 17.0), q = m - (c - hb * 17.0) * vec2(3.7, 4.3);                  // une fissure au plus par pan de 4 m, presque verticale, en dents de scie
+    float u = hacheB(c + 3.1), y0 = 0.4 + 2.2 * hacheB(c + 7.7), l = 0.7 + 1.2 * hacheB(c + 1.9), y = (q.y - y0) / l, large = length(fwidth(m));
+    float x = 1.0 + 1.7 * u + (u - 0.5) * 0.9 * y + 0.22 * (bruitB(vec2(q.y * 2.3, u * 90.0)) - 0.5) + 0.07 * (bruitB(vec2(q.y * 11.0, u * 60.0)) - 0.5);
+    float fissure = (1.0 - smoothstep(0.0012, 0.0035 + large * 0.6, abs(q.x - x))) * smoothstep(0.0, 0.25, y) * smoothstep(1.0, 0.5, y) * step(u, 0.30) * (1.0 - smoothstep(0.004, 0.02, large));
+    mur *= 1.0 - 0.45 * fissure;
 #endif
   }
   // pied de mur : remontées d'humidité et éclaboussures, à hauteur irrégulière

@@ -77,7 +77,7 @@
     {"nom": "ville haute de Mont-Louis", "x": 627720, "y": 6156930, "rayon": 190, "matiere": "pierre", "teinte": "#a99f93"},
     {"nom": "fossé du fort de Salses", "x": 693300, "y": 6193335, "rayon": 125, "matiere": "cayrou", "teinte": "#bd9d7c", "parapet": 0},
     {"nom": "citadelle de Perpignan", "x": 691440, "y": 6177140, "rayon": 170, "matiere": "cayrou", "teinte": "#b98a68"},
-    {"nom": "remparts de Villefranche-de-Conflent", "x": 647900, "y": 6165480, "rayon": 125, "matiere": "pierre", "teinte": "#b7a393"}
+    {"nom": "remparts de Villefranche-de-Conflent", "x": 647935, "y": 6165465, "rayon": 120, "matiere": "pierre", "teinte": "#b7a393"}
   ],
   "ornements": [
     "couronnements de monuments que l'ajustement des toits ne sait pas dire ; x, y en Lambert 93, z = altitude du pied, mesures en mètres lues sur le laser",

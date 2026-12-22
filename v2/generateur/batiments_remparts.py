@@ -23,8 +23,8 @@ def zones(ctx):
     return res
 
 
-def releve(ctx, z):
-    """Lignes de murs d'une zone : [(points (n, 2), bas (n,), haut (n,))], le vide à droite du sens de parcours."""
+def releve(ctx, z, deja=()):
+    """Lignes de murs d'une zone, sans ce qui tombe dans les zones de `deja` : [(points (n, 2), bas (n,), haut (n,))], le vide à droite du sens de parcours."""
     from skimage.measure import find_contours
     bord = ctx.COTE + ctx.MARGE
     c0, r0 = max(0, int(z["x"] - z["rayon"] + ctx.MARGE)), max(0, int(bord - z["y"] - z["rayon"]))
@@ -33,7 +33,11 @@ def releve(ctx, z):
         return []
     haut, bas = ndi.maximum_filter(g, 2 * FENETRE + 1), ndi.minimum_filter(g, 2 * FENETRE + 1)
     pente = np.hypot(*np.gradient(g))
-    masque = ndi.binary_dilation((pente > RAIDE) & (haut - bas > HAUT_MIN), iterations=1)
+    x, y = np.arange(g.shape[1]) + c0 + 0.5 - ctx.MARGE, bord - (np.arange(g.shape[0])[:, None] + r0 + 0.5)
+    dans = lambda q: np.hypot(x - q["x"], y - q["y"]) < q["rayon"]
+    masque = ndi.binary_dilation((pente > RAIDE) & (haut - bas > HAUT_MIN), iterations=1) & dans(z)
+    for q in deja:
+        masque &= ~dans(q)
     lu = lambda G, P: ndi.map_coordinates(G, [bord - P[:, 1] - 0.5 - r0, P[:, 0] + ctx.MARGE - 0.5 - c0], order=1, mode="nearest")
     res = []
     for c in find_contours(g - (haut + bas) / 2, 0.0, mask=masque):
@@ -106,10 +110,11 @@ def mur(M, z, a, b):
 def construire(ctx, site):
     """Pans de remparts du bloc, prêts à ranger par lots : [(x, y, {couche: [(paquet, triangles)]})]."""
     pieces = []
-    for z in zones(ctx):
+    Z = zones(ctx)
+    for k, z in enumerate(Z):
         z["col"] = np.array(hexa(z["teinte"]))
         total = 0.0
-        for P, bas, haut in releve(ctx, z):
+        for P, bas, haut in releve(ctx, z, Z[:k]):
             n = normales(P)
             d = avance(ctx, P, n, bas, haut)[:, None]
             tete, pied, arriere = P + n * d, P + n * (d + FRUIT * (haut - bas)[:, None]), P - n * 2.2

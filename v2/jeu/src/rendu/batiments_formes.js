@@ -148,16 +148,13 @@ function dormant(F, [l, y0, y1], prof, meneaux = [0], ep = 0.055, traverse = 0) 
   if (traverse) F.boite(-l + ep, traverse - 0.02, -prof, l - ep, traverse + 0.02, z, P.BOIS, { ...o, faces: 'ahb' });
 }
 
-/** Volet battant : panneau épais, arêtes adoucies, deux pentures de fer. */
-function volet(F, x0, x1, y0, y1, z0, z1, pentures) {
-  F.boite(x0, y0, z0, x1, y1, z1, P.BOIS, { devant: P.FACE, e: 0.008 });
-  if (pentures) for (const y of [y0 + 0.2, y1 - 0.24]) F.boite(pentures > 0 ? x0 - 0.02 : x0 + (x1 - x0) * 0.3, y, z1, pentures > 0 ? x0 + (x1 - x0) * 0.7 : x1 + 0.02, y + 0.03, z1 + 0.006, P.FER, { faces: 'ahb' });
-}
+/** Volet battant : panneau épais, arêtes adoucies (les pentures sont dans le dessin). */
+const volet = (F, x0, x1, y0, y1, z0, z1) => F.boite(x0, y0, z0, x1, y1, z1, P.BOIS, { devant: P.FACE, e: 0.008 });
 function volets(F, baie, [g, d]) {
   const [l, y0, y1] = baie, L = l - 0.005;
   for (const [cote, etat] of [[-1, g], [1, d]]) {
-    if (etat === 'ouvert') cote < 0 ? volet(F, -2 * l - 0.02, -l - 0.02, y0 - 0.02, y1 + 0.02, 0.012, 0.055, -1) : volet(F, l + 0.02, 2 * l + 0.02, y0 - 0.02, y1 + 0.02, 0.012, 0.055, 1);
-    else cote < 0 ? volet(F, -L, -0.004, y0 + 0.005, y1 - 0.005, -0.09, -0.05, 0) : volet(F, 0.004, L, y0 + 0.005, y1 - 0.005, -0.09, -0.05, 0);
+    if (etat === 'ouvert') cote < 0 ? volet(F, -2 * l - 0.02, -l - 0.02, y0 - 0.02, y1 + 0.02, 0.012, 0.055) : volet(F, l + 0.02, 2 * l + 0.02, y0 - 0.02, y1 + 0.02, 0.012, 0.055);
+    else cote < 0 ? volet(F, -L, -0.004, y0 + 0.005, y1 - 0.005, -0.09, -0.05) : volet(F, 0.004, L, y0 + 0.005, y1 - 0.005, -0.09, -0.05);
   }
 }
 const appui = (F, l, y, saillie = 0.065) => F.boite(-l - 0.07, y - 0.07, 0, l + 0.07, y, saillie, P.PIERRE, { e: 0.012 });
