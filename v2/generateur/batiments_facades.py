@@ -3,6 +3,7 @@ Une bande = un ou plusieurs étages identiques sur la longueur du mur ; ses trav
 import math
 import numpy as np
 from batiments_maille import T, CEL, ETAGE, uv_mur
+from batiments_releve import CRENELES
 from batiments_styles import MUR
 
 PAS_TRAVEE = dict(immeuble=3.1, hlm=3.3, ecole=3.5, hangar=3.6, commerce=3.4, agricole=3.8, eglise=4.4, fort=5.5, serre=2.0, contemporain=3.6, grange=4.2, grange_plaine=4.0, mas=3.8, annexe=2.7, abri=2.0)
@@ -333,7 +334,7 @@ def reglages(b):
     b.garage = b.type == "contemporain" and g % 10 < 5
     b.loggias = g % 3 != 0
     b.boisage = np.array([[0.50, 0.36, 0.25], [0.42, 0.29, 0.20], [0.56, 0.43, 0.31], [0.38, 0.30, 0.24], [0.54, 0.37, 0.23]][g % 5])   # bardage des chalets
-    b.creneaux = b.type == "fort" and b.p.get("nature") in ("Tour, donjon", "Tour, donjon, moulin", "Château")
+    b.creneaux = b.type == "fort" and b.p.get("nature") in CRENELES
     if not hasattr(b, "socle"):
         b.socle = b.cadres = False
 

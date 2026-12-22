@@ -96,10 +96,14 @@ def epoque(b, ans, proches):
 def genre(b, alt):
     """Type de bâtiment : clé de « types » dans styles/batiments.json."""
     p = b.p
+    if p.get("cleabs") in S["particuliers"]:
+        return S["particuliers"][p["cleabs"]]["type"]
     u, n, a, h = p.get("usage_1") or "", p.get("nature") or "", b.g.area, b.h
     if n in ("Eglise", "Chapelle") or (b.__dict__.get("culte") and a > 90 and b.h > 5):
         return "eglise"
     if n in ("Château", "Fort, blockhaus, casemate", "Tour, donjon", "Tour, donjon, moulin", "Moulin à vent", "Monument", "Arc de triomphe", "Arène ou théâtre antique"):
+        return "fort"
+    if u == "Indifférencié" and a > 200 and b.h > 7 and annee(p) is None and S["monuments"].get(b.insee or "", {}).get("remparts"):
         return "fort"
     if n == "Serre":
         return "serre"
@@ -127,7 +131,7 @@ def genre(b, alt):
     if b.epoque == "ancien":
         if alt > 800:
             return "grange" if (u != "Résidentiel" and not logements) else "montagne_ancien"
-        if u != "Résidentiel" and not logements and a > 60 and b.mitoyen < 0.3:
+        if u != "Résidentiel" and not logements and a > 60 and b.mitoyen < 0.3 and b.densite < 12:
             return "grange_plaine"
         return "mas" if b.mitoyen < 0.12 and b.densite < 14 else "ville_ancien"
     if (h > 8.2 and a > 170) or (logements >= 6 and h > 6.5):
@@ -176,13 +180,13 @@ def matiere_toit(b):
 
 def couleur_toit(b, r):
     """Teinte de la couverture : la photo donne la nuance, une couleur de référence évite les toits noirs d'ombre ou blancs de soleil."""
-    ref = dict(canal=[0.65, 0.45, 0.30], mecanique=[0.64, 0.41, 0.28], ardoise=[0.36, 0.38, 0.42], lauze=[0.50, 0.48, 0.45], bac=[0.62, 0.65, 0.67],
+    ref = dict(canal=[0.63, 0.46, 0.33], mecanique=[0.62, 0.42, 0.30], ardoise=[0.36, 0.38, 0.42], lauze=[0.50, 0.48, 0.45], bac=[0.62, 0.65, 0.67],
                gravier=[0.70, 0.69, 0.66], verre=[0.80, 0.88, 0.88], dalle=[0.72, 0.62, 0.53])[b.toit]
     c, ref = np.clip(b.photo, 0.04, 1), np.array(ref)
-    cible = 0.6 * ref.mean() + 0.4 * min(0.88, float(c.mean()))
+    cible = 0.5 * ref.mean() + 0.5 * min(0.8, max(0.28, float(c.mean())))
     c = c / c.mean() * cible
     k = 0.5 if b.toit in ("canal", "mecanique") else 0.25             # tôles et graviers restent gris : la photo les voit souvent rosés
-    return np.clip((c * k + ref / ref.mean() * cible * (1 - k)) * r.uniform(0.94, 1.05), 0.05, 0.98)
+    return np.clip((c * k + ref / ref.mean() * cible * (1 - k)) * r.uniform(0.86, 1.06), 0.05, 0.98)
 
 
 def habille(ctx, b):
@@ -197,6 +201,9 @@ def habille(ctx, b):
     if mon and b.type in ("fort", "eglise"):
         mon = mon.get("eglise", mon) if b.type == "eglise" else mon
         b.mur, b.col = mon["matiere"], hexa(mon["teintes"][b.graine % len(mon["teintes"])])
+    seul = S["particuliers"].get(b.p.get("cleabs"))
+    if seul:
+        b.mur, b.col = seul["matiere"], hexa(seul["teinte"])
     if b.mur in ("pierre", "cayrou", "brique") and not mon:      # la teinte d'enduit deviendrait criarde sur un mur apparent
         b.col = 0.18 * b.col + 0.82 * np.array([0.71, 0.64, 0.53] if b.mur != "brique" else [0.70, 0.49, 0.37])
     b.col = np.clip(b.col * r.uniform(0.955, 1.03) + r.uniform(-0.012, 0.012, 3), 0, 1)

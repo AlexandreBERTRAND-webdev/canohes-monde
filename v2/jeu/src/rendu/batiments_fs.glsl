@@ -75,6 +75,12 @@ float imageTravee(int type, float h, float hb) {
 }
 
 #ifdef PARALLAXE_BATI
+/* Relief (m) de la travée au point p ; hors de la travée, le nu du mur. */
+float hauteurB(vec2 p, float couche, vec2 dx, vec2 dy) {
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return 0.0;
+  return textureGrad(tTravH, vec3(p.x, 1.0 - p.y, couche), dx, dy).r * 1.2 - 0.85;
+}
+
 /* Creuse la travée : le regard entre dans la carte de hauteur (fenêtres et portes en retrait, volets et appuis en saillie). Renvoie la position touchée dans la travée. */
 vec2 creuse(vec2 f, float couche, vec2 dx, vec2 dy) {
   float loin = length(vViewPosition), force = 1.0 - smoothstep(24.0, 42.0, loin);
@@ -86,19 +92,17 @@ vec2 creuse(vec2 f, float couche, vec2 dx, vec2 dy) {
   vec2 ds = vec2(dFdx(s), dFdy(s)), dz = vec2(dFdx(vLoc.y), dFdy(vLoc.y)), du = vec2(dFdx(vBati.x), dFdy(vBati.x)), dv = vec2(dFdx(vBati.y), dFdy(vBati.y));
   vec2 parMetre = vec2(dot(du, ds) / max(dot(ds, ds), 1e-12), dot(dv, dz) / max(dot(dz, dz), 1e-12));
   vec2 pente = vec2(dot(V, bT), V.y) / max(face, 0.3) * parMetre * force;
-  const float HAUT = 0.13, FOND = 0.78, PAS = 13.0;
-  float d = -HAUT, h = 0.0, avant = 0.0;
+  const float HAUT = 0.13, FOND = 0.78, PAS = 12.0;
+  float d = -HAUT, avant = -HAUT;
   for (float i = 0.0; i <= PAS; i += 1.0) {
     float t = i / PAS;
     d = mix(-HAUT, FOND, t * t * 0.55 + t * 0.45);                                             // pas serrés près du nu du mur
-    vec2 p = f - pente * d;
-    h = p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 ? 0.0 : textureGrad(tTravH, vec3(p.x, 1.0 - p.y, couche), dx, dy).r * 1.2 - 0.85;
-    if (h >= -d) {
-      float a = h + d, b = i > 0.0 ? avant : 0.0;
-      if (i > 0.0) { float t0 = (i - 1.0) / PAS, d0 = mix(-HAUT, FOND, t0 * t0 * 0.55 + t0 * 0.45); d = mix(d0, d, clamp(b / max(a + b, 1e-4), 0.0, 1.0)); }
-      break;
-    }
-    avant = -(h + d);
+    if (hauteurB(f - pente * d, couche, dx, dy) >= -d) break;
+    avant = d;
+  }
+  for (int i = 0; i < 4; i++) {                                                                // dichotomie : bords de volets nets
+    float m = 0.5 * (avant + d);
+    if (hauteurB(f - pente * m, couche, dx, dy) >= -m) d = m; else avant = m;
   }
   return clamp(f - pente * d, 0.002, 0.998);
 }

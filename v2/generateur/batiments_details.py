@@ -57,7 +57,7 @@ def fait_vitrine(M, b, site, ctx, w, s0, s1, z0, h):
     """Repère pour l'enseigne (domaine Panneaux) et store banne pour certains commerces."""
     m = (s0 + s1) / 2
     p = w.p(m, z0 + 0.82 * h)
-    b.vitrines.append([round(p[0] + w.n[0] * 0.04, 2), round(p[1] + w.n[1] * 0.04, 2), round(p[2], 2), round(math.atan2(w.n[1], w.n[0]), 3), round(s1 - s0, 2), round(0.16 * h, 2)])
+    b.vitrines.append([round(float(p[0] + w.n[0] * 0.04), 2), round(float(p[1] + w.n[1] * 0.04), 2), round(p[2], 2), round(math.atan2(w.n[1], w.n[0]), 3), round(s1 - s0, 2), round(0.16 * h, 2)])
     if b.type != "commerce" and b.graine % 10 < 4 and s1 - s0 > 2.5:
         from contexte import hexa
         col = hexa(["#8e2323", "#2c5a3c", "#27406b", "#d8c9a4", "#a8642a", "#5b5f63"][b.graine % 6])

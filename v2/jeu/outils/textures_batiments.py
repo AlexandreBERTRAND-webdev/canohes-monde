@@ -28,9 +28,9 @@ def telecharge(nom, carte, dos):
         u = j[carte]["1k"]["jpg"]["url"]
         open(f, "wb").write(urllib.request.urlopen(urllib.request.Request(u, headers=ag), timeout=120).read())
     im = Image.open(f).convert("RGB")
-    if im.height < im.width:                                     # image en bande : on la répète pour obtenir un carré
+    if im.height < im.width:                                     # image en bande : répétée et décalée à chaque rang, pour obtenir un carré sans rayures
         a = np.asarray(im)
-        im = Image.fromarray(np.tile(a, (round(im.width / im.height), 1, 1)))
+        im = Image.fromarray(np.concatenate([np.roll(a, k * 397, 1) for k in range(round(im.width / im.height))]))
     return np.asarray(im.resize((512, 512), Image.LANCZOS)).astype(np.float32) / 255
 
 
@@ -45,7 +45,7 @@ def matieres(dos):
             n = np.full((512, 512, 3), [0.5, 0.5, 1], np.float32)
         else:
             a, n = telecharge(nom, "Diffuse", dos), telecharge(nom, "nor_gl", dos)
-            large = ndi.gaussian_filter(a.mean(2), 90, mode="wrap")[..., None]          # on ôte les grandes taches, qui trahissent la répétition
+            large = ndi.gaussian_filter(a.mean(2), 28 if nom.startswith("beige") else 90, mode="wrap")[..., None]          # on ôte les grandes taches, qui trahissent la répétition
             a = a / np.maximum(large, 0.03)
             m = a.mean((0, 1))
             a = a / m

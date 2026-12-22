@@ -184,6 +184,8 @@ def bordure(M, b, m, P, d, egout):
                 col = np.array(zinc) if plat and not genoise else b.coltoit * 0.86
                 if b.type in ("annexe", "abri", "hangar", "commerce") or d[k] < 0.12:      # petit débord : la rive suffit
                     bas = 0.14
+                    if b.toit in ("canal", "mecanique"):
+                        col = b.coltoit * 0.8
                 bout = "ONDE" if ga else "UNI"                   # bouts de tuiles visibles le long de l'égout des toits canal
                 M.quad("details", [*a, za - bas], [*e, ze - bas], [*e, ze], [*a, za], (0, 0), (L, 0), (L, bas), (0, bas), col, T[bout] + 32 * MUR["enduit"])
                 if bas == 0.14:

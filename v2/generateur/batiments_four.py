@@ -4,6 +4,7 @@ Mesures : dimensions publiées par le CNRS (54 m x 40 m, focale 18 m), position 
 import math
 import numpy as np
 from scipy import ndimage as ndi
+from shapely.geometry import Polygon, box
 from batiments_maille import T, Maille
 from batiments_styles import MUR
 
@@ -18,6 +19,21 @@ def present(ctx):
     return 0 <= CENTRE[0] - ctx.XO < ctx.COTE and 0 <= CENTRE[1] - ctx.YO < ctx.COTE
 
 
+def recule(ctx, g, p):
+    """Retouche les emprises du laboratoire et de la salle basse : leurs murs passeraient à travers le miroir."""
+    cle = str(p.get("cleabs"))[-3:]
+    if cle not in ("678", "663") or not str(p.get("cleabs")).startswith("BATIMENT0000002498620"):
+        return g
+    x0, y0 = CENTRE[0] - ctx.XO, CENTRE[1] - ctx.YO
+    decale = -1.0 if cle == "678" else 4.0                      # laboratoire derrière le miroir, salle basse devant
+    X = np.linspace(-45, 45, 31)
+    courbe = [(x0 + x, y0 + decale + x * x / (4 * FOCALE)) for x in X]
+    devant = Polygon(courbe + [(x0 + 45, y0 + 90), (x0 - 45, y0 + 90)])
+    q = g.difference(devant) if cle == "678" else g.intersection(devant)
+    q = max(getattr(q, "geoms", [q]), key=lambda s: s.area)
+    return q if q.geom_type == "Polygon" and q.area > 50 else g
+
+
 def miroir(M, x0, y0):
     """Paraboloïde d'axe horizontal tourné vers le nord, en facettes ; dos en tôle."""
     X = np.linspace(-DEMI_LARGEUR, DEMI_LARGEUR, 23)
@@ -28,6 +44,9 @@ def miroir(M, x0, y0):
             uv = [(xa + 40, za - BAS), (xb + 40, za - BAS), (xb + 40, zb - BAS), (xa + 40, zb - BAS)]
             M.quad("murs", p(xb, za), p(xa, za), p(xa, zb), p(xb, zb), uv[1], uv[0], uv[3], uv[2], [0.8, 0.85, 0.9], T["MIROIR"])
             M.quad("murs", p(xa, za, .5), p(xb, za, .5), p(xb, zb, .5), p(xa, zb, .5), *uv, [0.72, 0.74, 0.75], METAL)
+    for xa, xb in zip(X[:-1], X[1:]):                            # toit entre le haut du miroir et le laboratoire
+        q = [p(xa, HAUT, .4), p(xa, HAUT, 11), p(xb, HAUT, 11), p(xb, HAUT, .4)]
+        M.quad("murs", *q, (0, 0), (0, 11), (2, 11), (2, 0), [0.8, 0.8, 0.79], METAL)
     for z in (BAS, HAUT):                                        # tranche haute et basse
         for xa, xb in zip(X[:-1], X[1:]):
             q = [p(xa, z), p(xb, z), p(xb, z, .5), p(xa, z, .5)]
@@ -78,6 +97,5 @@ def construire(ctx):
         heliostat(M, x, y, float(ctx.z([(x, y)])[0]))
     for couche, (p, uv, col, sty) in M.rendu().items():
         ctx.ajoute(couche, p, col=col, uv=uv, sty=sty)
-    from shapely.geometry import box
     ctx.occ |= ctx.plateau([box(x - 0.6, y - 0.1, x + 0.6, y + 1.1) for x, y in P])
     return len(P)

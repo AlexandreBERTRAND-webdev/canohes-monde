@@ -1,5 +1,5 @@
 {
- "_lisez_moi": "Apparence des bâtiments de la version 2 (v2/generateur/batiments_styles.py). « types » : palettes par type de bâtiment (facades = couleurs d'enduit ou teinte donnée au matériau, matieres = [matériau, poids], volets = noms de la palette « menuiseries »). « communes » : couleurs propres à une ville (code INSEE), qui remplacent celles du type ancien. « monuments » : matière et teinte des châteaux, forts et églises, par commune. « hauteurs » : bâtiments absents du relevé laser (sites masqués), hauteur en mètres par identifiant BD TOPO.",
+ "_lisez_moi": "Apparence des bâtiments de la version 2 (v2/generateur/batiments_styles.py). « types » : palettes par type de bâtiment (facades = couleurs d'enduit ou teinte donnée au matériau, matieres = [matériau, poids], volets = noms de la palette « menuiseries »). « communes » : couleurs propres à une ville (code INSEE), qui remplacent celles du type ancien. « monuments » : matière et teinte des châteaux, forts et églises, par commune. « remparts » : dans ces communes, les grands bâtiments sans usage sont des ouvrages de fortification. « hauteurs » : bâtiments absents du relevé laser (sites masqués), hauteur en mètres par identifiant BD TOPO.",
  "menuiseries": ["#f2f2ee", "#43484d", "#9a6b42", "#5a3b26", "#2f5d43", "#93ab8b", "#3f79a8", "#7d93a3", "#a32a24", "#6b2430", "#b9bcb8", "#d9c9a8", "#c98f35", "#3f9a96", "#24272a", "#c29a6a"],
  "volets": { "blanc": 0, "anthracite": 1, "bois": 2, "brun": 3, "vert": 4, "amande": 5, "bleu": 6, "bleu_gris": 7, "rouge": 8, "bordeaux": 9, "gris": 10, "beige": 11, "ocre": 12, "turquoise": 13, "noir": 14, "bois_clair": 15 },
  "types": {
@@ -54,8 +54,14 @@
   "66136": { "matiere": "brique", "teintes": ["#c08468", "#b87a60", "#c98f72"], "eglise": { "matiere": "cayrou", "teintes": ["#c3a98a", "#b99e7e"] } },
   "66053": { "matiere": "pierre", "teintes": ["#b59d80", "#a99276"], "eglise": { "matiere": "pierre", "teintes": ["#d9c6a4", "#cdb893"] } },
   "66190": { "matiere": "cayrou", "teintes": ["#c0a382", "#b79a78"] },
-  "66223": { "matiere": "pierre", "teintes": ["#bda897", "#b19c8c"] },
-  "66117": { "matiere": "pierre", "teintes": ["#a89e92", "#b3a89b"] }
+  "66223": { "remparts": true, "matiere": "pierre", "teintes": ["#bda897", "#b19c8c"] },
+  "66117": { "remparts": true, "matiere": "pierre", "teintes": ["#a89e92", "#b3a89b"] }
+ },
+ "particuliers": {
+  "_lisez_moi": "bâtiments connus que les données décrivent mal : type, matière, teinte et, si besoin, hauteur imposée (m) à la place du laser",
+  "BATIMENT0000002498620678": { "nom": "laboratoire du four solaire d'Odeillo", "type": "immeuble", "matiere": "beton", "teinte": "#e9e6df" },
+  "BATIMENT0000002498620656": { "nom": "tour du foyer, four solaire d'Odeillo", "type": "hangar", "matiere": "beton", "teinte": "#dcd8cf" },
+  "BATIMENT0000002498620663": { "nom": "salle au pied du miroir, four solaire d'Odeillo", "type": "hangar", "matiere": "beton", "teinte": "#d6d2c8", "hauteur": 5.8 }
  },
  "hauteurs": {
   "_source": "estimations d'après photos et plans publics : palais des rois de Majorque et citadelle de Perpignan, masqués dans le relevé laser de l'IGN et sans hauteur dans la BD TOPO",

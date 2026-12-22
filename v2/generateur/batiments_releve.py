@@ -6,11 +6,15 @@ from scipy import ndimage as ndi
 from shapely.geometry import Polygon
 from shapely.strtree import STRtree
 import batiments_formes as F
+import batiments_four
 import batiments_monuments as M
 from batiments_styles import S
 
 BORD = 60                                                      # on traite aussi les voisins à moins de 60 m du bloc : façades mitoyennes justes au bord
 MONUMENTS = ("Eglise", "Chapelle", "Château", "Fort, blockhaus, casemate", "Tour, donjon", "Tour, donjon, moulin", "Monument", "Arène ou théâtre antique", "Arc de triomphe")
+
+
+CRENELES = ("Tour, donjon", "Tour, donjon, moulin", "Château")
 
 
 class Bati:
@@ -100,6 +104,7 @@ def emprises(ctx):
     res = []
     axes = axes_routes(ctx)
     arbre = STRtree([ln.buffer(d + 0.12) for ln, d, _, _ in axes])
+    four = batiments_four.present(ctx)
     for g, p in ctx.couche("batiment"):
         if p.get("etat_de_l_objet") in ("Détruit", "En ruine", "En projet"):
             continue
@@ -111,6 +116,8 @@ def emprises(ctx):
             if not q.is_valid or q.area < 6:
                 continue
             q, pas = degage(q, axes, arbre)
+            if four:
+                q = batiments_four.recule(ctx, q, p)
             b = Bati(q, p)
             b.corridors = pas
             res.append(b)
@@ -134,9 +141,9 @@ def points(ctx, sl, m):
     return np.column_stack([(c + 0.5) * 0.5 - ctx.MARGE, ctx.COTE + ctx.MARGE - (r + 0.5) * 0.5]), r, c
 
 
-def sans_mesure(ctx, b):
+def sans_mesure(ctx, b, impose=None):
     """Toit déduit des seuls attributs quand le laser ne voit rien (bâtiment plus récent que le relevé, ou trop petit)."""
-    h = float(b.p.get("hauteur") or 0) or S["hauteurs"].get(b.p.get("cleabs")) or (6.0 if b.g.area > 300 else 3.0)
+    h = impose or float(b.p.get("hauteur") or 0) or S["hauteurs"].get(b.p.get("cleabs")) or (6.0 if b.g.area > 300 else 3.0)
     z = b.sol + max(2.3, min(h, 30))
     x0, y0, x1, y1 = b.g.bounds
     if 40 < b.g.area < 260 and b.p.get("usage_1") == "Résidentiel" and F.convexe(b.g) and len(b.g.exterior.coords) == 5:
@@ -161,8 +168,9 @@ def ajuste(ctx, b, sl, lab, i, net):
     if v.sum() < 12:
         v = m
     P, r, c = points(ctx, sl, v)
-    if len(P) < 5:
-        b.modeles = sans_mesure(ctx, b)
+    impose = S["particuliers"].get(b.p.get("cleabs"), {}).get("hauteur")
+    if len(P) < 5 or impose:
+        b.modeles = sans_mesure(ctx, b, impose)
     else:
         z = net["z"][r, c].astype(float)
         h = float(np.median(z)) - b.sol
@@ -176,11 +184,39 @@ def ajuste(ctx, b, sl, lab, i, net):
                 libres = M.volumes(ctx, b, sl, m, np.maximum(net["z"][sl], b.sol + 1.2))
                 if libres and (b.monument or erreur_moyenne(libres) < 0.8 * e):
                     b.modeles, b.libre = libres, True
+            if b.p.get("nature") in CRENELES:
+                terrasses(b)
+            assagit(b)
             for q in b.modeles:                                  # garde-fou : pas de pan sous le terrain ni de pointe absurde
                 if q.genre == "plat":
                     q.plans[0, 2] = max(q.plans[0, 2], b.sol + 2.0)
     pose_pans(b)
     resume(ctx, b)
+
+
+def terrasses(b):
+    """Château ou tour : un pan presque horizontal est une terrasse, qui recevra ses créneaux."""
+    for m in b.modeles:
+        if m.genre == "pan" and math.hypot(*m.plans[0][:2]) < 0.16:
+            (pa, pb, pc), c = m.plans[0], m.Q.centroid
+            m.genre, m.plans = "plat", np.array([[0.0, 0.0, float(pa * c.x + pb * c.y + pc)]])
+
+
+def assagit(b):
+    """Le laser d'une petite construction accrochée à une façade voit souvent le toit du voisin : pente ou hauteur absurdes, on simplifie."""
+    if b.monument or b.g.area > 70:
+        return
+    pente = max(float(np.hypot(p[0], p[1])) for m in b.modeles for p in m.plans)
+    c = np.asarray(b.g.exterior.coords)[:-1, :2]
+    pose_pans(b)
+    z = b.z_toit(c + (np.array([b.x, b.y]) - c) * 0.05)
+    h = float(np.nanmedian(z)) - b.sol if np.isfinite(z).any() else 3.0
+    leger = bool(b.p.get("construction_legere"))
+    if pente < 1.1 and not (leger and h > 3.8):
+        return
+    m = F.Modele("plat", [[0, 0, b.sol + float(np.clip(b.p.get("hauteur") or h, 2.4, 3.2 if leger else 30))]], 0, 1)
+    m.Q, m.ang = F.tourne_poly(b.g, b.ang), b.ang
+    b.modeles = [m]
 
 
 def resume(ctx, b):
