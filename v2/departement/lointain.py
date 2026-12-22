@@ -301,8 +301,8 @@ def lit_noeuds(a, zone, gx, gy):
 
 
 # ---- grain du sol ----
-# trois carrés de 5 km de BD ORTHO, sans ville : plaine agricole, forêt et maquis, haute montagne
-MODELES = [(676500, 6163500), (661000, 6163000), (648500, 6158500)]
+# trois carrés de 5 km de BD ORTHO : plaine agricole, forêt et maquis, haute montagne
+MODELES = [(679500, 6164500), (661000, 6163000), (652000, 6152500)]
 COTE_DETAIL = 768                                              # pixels, pour 3 900 m : le motif se répète
 
 
