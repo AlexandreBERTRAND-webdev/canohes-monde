@@ -1,0 +1,74 @@
+"""Décor du bloc : mobilier des rues, clôtures des jardins, terrains de sport, réseaux électriques, ports, plages, commerces.
+Tout est exporté sous forme de positions ; les objets eux-mêmes sont fabriqués par le jeu (v2/jeu/src/objets).
+
+Export : ctx.meta["decor"] = {
+  "o": {type: [x, y, z, cap, paramètre, ...]}      objets posés (repère du bloc) ;
+  "clot": {"p": [x0, y0, x1, y1, ...] en 1/30 m, "g": [genre, hauteur en 1/20 m, teinte, ...]}   murs, haies et grillages par segments ;
+  "fils": [x0, y0, z0, x1, y1, z1, flèche, rayon en mm, ...]   câbles tendus ;
+  "terrains": [[genre, x, y, cap, longueur, largeur], ...] ;
+  "voitures": [x, y, z, cap, tirage, ...]   voitures garées ;
+  "commerces": [[x, y, z du bandeau, cap, largeur (0 = pas d'enseigne), hauteur, genre, nom, x réel, y réel, 1 si un store existe déjà], ...] }"""
+import json, os
+import numpy as np
+from panneaux import bords
+import decor_commerces, decor_jardins, decor_lieux, decor_monuments, decor_rue
+
+
+# mobilier de trottoir : jamais sur la surface roulable, même si OpenStreetMap l'y place à un mètre près
+PAS_SUR_ROUTE = {
+    "lamp_rue", "lamp_av", "bacs", "banc", "corbeille", "potelet", "colonnes", "boite_poste", "boite_livres", "arceaux", "abribus",
+    "armoire", "borne_eau", "borne_recharge", "hydrant", "sculpture", "fontaine", "sanisette", "panneau_info", "piliers", "stele",
+}
+
+
+class Decor:
+    """Accumulateur commun aux modules du décor."""
+
+    def __init__(self, ctx):
+        self.ctx, self.B = ctx, bords(ctx)
+        self.o, self.fils, self.terrains, self.voitures, self.commerces = {}, [], [], [], []
+        self.clot, self.clot_g = [], []
+        self.osm = json.load(open(os.path.join(ctx.D, "osm.json"))) if os.path.exists(os.path.join(ctx.D, "osm.json")) else []
+
+    def pose(self, genre, x, y, z=None, cap=0.0, p=0.0):
+        """Ajoute un objet s'il est dans le bloc. z : altitude du pied, celle du relief final par défaut."""
+        if self.ctx.dedans(x, y) and not (genre in PAS_SUR_ROUTE and self.B.sur_enrobe(x, y)):
+            self.o.setdefault(genre, []).extend([x, y, self.ctx.z1(x, y) if z is None else z, cap, p])
+            return True
+        return False
+
+    def cloture(self, a, b, genre, h, teinte=0):
+        if self.ctx.dedans((a[0] + b[0]) / 2, (a[1] + b[1]) / 2):
+            self.clot += [a[0], a[1], b[0], b[1]]
+            self.clot_g += [genre, min(255, int(h * 20)), teinte, 0]
+
+    def sortie(self):
+        d = dict(o={k: np.array(v, "<f4") for k, v in self.o.items()}, terrains=self.terrains, commerces=self.commerces)
+        if self.clot:
+            d["clot"] = dict(p=np.round((np.array(self.clot) + 20) * 30).clip(0, 65535).astype("<u2"), g=np.array(self.clot_g, "u1"))
+        for cle in ("fils", "voitures"):
+            if getattr(self, cle):
+                d[cle] = np.array(getattr(self, cle), "<f4")
+        return d
+
+
+def preparer(ctx):
+    decor_lieux.sol_aerodrome(ctx)
+
+
+def construire(ctx):
+    D = Decor(ctx)
+    for m in (decor_commerces, decor_rue, decor_jardins, decor_lieux, decor_monuments):
+        for f in m.ETAPES:
+            try:
+                f(D)
+            except Exception as e:                                  # une famille en panne ne prive pas le bloc des autres
+                import traceback
+                ctx.journal(f"décor : {m.__name__}.{f.__name__} en échec : {e}")
+                traceback.print_exc()
+    ctx.meta["decor"] = D.sortie()
+    ctx.journal(
+        "décor :", {k: len(v) // 5 for k, v in sorted(D.o.items())},
+        f"clôtures {len(D.clot) // 4}, fils {len(D.fils) // 8}, terrains {len(D.terrains)},",
+        f"voitures {len(D.voitures) // 5}, commerces {len(D.commerces)}",
+    )
