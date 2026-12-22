@@ -8,7 +8,7 @@ function table(b) {
   if (t) return t;
   t = new Map();
   tables.set(b.groupe, t);
-  b.groupe.traverse(o => {
+  b.groupe.traverse?.(o => {
     if (!o.isMesh || o.name !== 'eau') return;
     const p = o.geometry.attributes.position;
     for (let i = 0; i < p.count; i++) {

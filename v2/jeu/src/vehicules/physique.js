@@ -2,6 +2,8 @@
 // Modèle bicyclette à pas fixe, pneus à adhérence limitée, stabilisation, suspension, gravité dans les pentes, collisions par cercles.
 // Repère : x est, y nord, cap trigonométrique ; latéral et direction positifs vers la gauche ; roulis positif = penche à droite ; tangage positif = nez en haut.
 import { SURFACES } from './catalogue.js';
+import { creeSolLisse } from './sol_lisse.js';
+import { niveauEau } from './niveau_eau.js';
 
 export const PAS = 1 / 120;
 const G = 9.81;
@@ -38,6 +40,7 @@ export function creeVoiture(monde) {
     glisse: 0,
     enLair: false,
     enEau: 0,
+    surface0: null,
     contact: 0,
     choc: 0,
     bloque: 0,
@@ -46,6 +49,7 @@ export function creeVoiture(monde) {
     distance: 0,
     vCible: 0,
   };
+  const profil = creeSolLisse(monde);
   let F = null,
     n = 0;
 
@@ -66,6 +70,7 @@ export function creeVoiture(monde) {
       vRoulDyn: 0,
       enLair: false,
       enEau: 0,
+      surface0: null,
       contact: 0,
       choc: 0,
       bloque: 0,
@@ -102,11 +107,13 @@ export function creeVoiture(monde) {
       av = F.av,
       ar = F.empattement - F.av,
       d = F.voie / 2;
+    profil.prepare(e, net);
     for (let i = 0; i < 4; i++) {
       const a = i < 2 ? av : -ar,
         b = i & 1 ? -d : d; // 0 avant gauche, 1 avant droite, 2 arrière gauche, 3 arrière droite
-      const h = monde.hauteurEn(e.x + c * a - s * b, e.y + s * a + c * b, e.z);
-      L[i] = net || Math.abs(h - L[i]) > 3.5 ? h : L[i] + borne((h - L[i]) * 0.55, -vif, vif);
+      const h = profil.corrige(e, a, monde.hauteurEn(e.x + c * a - s * b, e.y + s * a + c * b, e.z));
+      const bas = e.surface0 === null ? h : Math.max(h, e.surface0 - 0.5 + 0.05 * Math.sin(n * 0.018 + i * 1.3)); // dans l'eau, la voiture flotte un instant
+      L[i] = net || Math.abs(h - L[i]) > 3.5 ? bas : L[i] + borne((bas - L[i]) * 0.55, -vif, vif);
     }
     const hav = (L[0] + L[1]) / 2,
       har = (L[2] + L[3]) / 2;
@@ -366,7 +373,11 @@ export function creeVoiture(monde) {
     if (eau) {
       e.enEau += dt;
       e.v -= e.v * Math.min(1, dt * 2.6);
-    } else e.enEau = Math.max(0, e.enEau - dt * 2);
+      if (e.surface0 === null || n % 30 === 0) e.surface0 = niveauEau(monde, e.x, e.y);
+    } else {
+      e.enEau = Math.max(0, e.enEau - dt * 2);
+      e.surface0 = null;
+    }
     const veut = cmd.gaz > 0.3 || (cmd.frein > 0.3 && cmd.recule);
     if (veut && Math.abs(e.v) < 0.9 && !e.enLair) e.bloque += dt;
     else if (Math.abs(e.v) > 1.6) e.bloque = Math.max(0, e.bloque - dt * 3);

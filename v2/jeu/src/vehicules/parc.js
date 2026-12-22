@@ -4,7 +4,7 @@ import { fiche } from './catalogue.js';
 import { creeCockpit } from './cockpit.js';
 
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v);
-const CACHES = /^(peau|habit|cheveux|casquette|siege|interieur|noirmat|verre|verrefonce)$/,
+const CACHES = /^(dedans|peau|habit|cheveux|casquette|siege|interieur|noirmat|verre|verrefonce)$/,
   CAVALIER = /^(peau|habit|bleu|jaune|rouge|verrefonce)$/; // cachés quand la caméra prend la place du conducteur
 
 export function creeParc(J) {
@@ -17,6 +17,17 @@ export function creeParc(J) {
     cligne = 0,
     tGyro = 0,
     refletsVus = -1;
+
+  // un modèle Blender arrivé après coup remplace la version calculée
+  J.bus.ecoute('modele', ({ id }) => {
+    for (const [cle, G] of faits)
+      if (G.userData.id === id && !G.userData.blender) {
+        faits.delete(cle);
+        J.scene.remove(G);
+        cockpits.delete(id);
+        if (P.G === G) montre(id, cle.slice(id.length) ? +cle.slice(id.length) : undefined);
+      }
+  });
 
   /** Montre le véhicule demandé (construit au premier usage) et range les autres. */
   function montre(id, couleur) {

@@ -151,6 +151,7 @@ export function maj(J, dt, t) {
   e.choc = 0;
   affiche(J, dt, e, e.distance - avantD);
   avantD = e.distance;
+  if (e.surRoute && nImage % 30 === 0) J.derniereRoute = { x: e.x, y: e.y, cap: e.cap };
   secours(J, dt, e, S);
   poussieres(J, dt, e, F);
   if (J.qualite.niveau > 0) tracesPneus(J, dt, e, F);
@@ -160,7 +161,7 @@ function tracesPneus(J, dt, e, F) {
   const v = Math.abs(e.v),
     bitume = e.surRoute && !e.enLair && !COULEUR[e.surface.nom],
     main = J.entrees.main > 0.5 && !J.auto.actif ? 1 : 0,
-    f = !bitume || v < 4 ? 0 : borne(Math.max(e.glisse, main, e.acc < -6.5 ? 0.7 : 0), 0, 1),
+    f = !bitume || v < 4 ? 0 : borne(Math.max(e.glisse, main, borne((-e.acc - 4.8) / 3, 0, 0.75)), 0, 1),
     ar = F.empattement - F.av,
     c = Math.cos(e.cap),
     s = Math.sin(e.cap),
@@ -224,6 +225,7 @@ function affiche(J, dt, e, avanceM) {
     clignotant: cligno,
     tic,
     freine,
+    decel: -e.acc,
     regime: boite.regime,
     rapport: C.cmd.recule ? 'R' : boite.rapport,
     coince: C.etat.coince,
@@ -270,6 +272,18 @@ function secours(J, dt, e, S) {
   } // bout de la carte : demi-tour
 }
 
+// Gerbe d'eau à la surface, plus grosse à l'entrée dans l'eau.
+let mouille = false;
+function gerbe(J, e) {
+  const v = Math.abs(e.v),
+    z = Math.max(e.z, (e.surface0 ?? e.z) - 0.05);
+  if (!mouille) {
+    J.bus.emet('plouf', { force: borne(v / 14, 0.25, 1) });
+    for (let k = -1; k <= 1; k++) FX.eclabousse(e.x + Math.cos(e.cap) * k * 1.6, e.y + Math.sin(e.cap) * k * 1.6, z, 14, 2.4 + v * 0.22);
+  } else if (v > 0.6 && nImage % 4 === 0) FX.eclabousse(e.x, e.y, z, 4, 1 + v * 0.35);
+  mouille = true;
+}
+
 const COULEUR = {
   terre: 0xb79a72,
   chemin: 0xc4ab84,
@@ -281,10 +295,12 @@ const COULEUR = {
   ballast: 0xa8a29a,
 };
 function poussieres(J, dt, e, F) {
-  if (e.enEau > 0 && Math.abs(e.v) > 1 && nImage % 4 === 0) FX.eclabousse(e.x, e.y, e.z, 4, 1 + Math.abs(e.v) * 0.35);
+  if (e.enEau > 0.02) return gerbe(J, e);
+  mouille = false;
   const c = COULEUR[e.surface.nom],
-    v = Math.abs(e.v);
-  if ((!c || v < 5) && e.glisse < 0.5) return;
+    v = Math.abs(e.v),
+    fume = !c && v > 5 && !J.auto.actif ? borne((-e.acc - 5) / 4, 0, 1) : 0; // gros freinage : un voile de gomme, rien de plus
+  if ((!c || v < 5) && e.glisse < 0.5 && !fume) return;
   tPoussiere -= dt * v;
   if (tPoussiere > 0) return;
   tPoussiere = J.qualite.niveau < 1 ? 6 : 2.4;
@@ -294,8 +310,8 @@ function poussieres(J, dt, e, F) {
       e.x - Math.cos(e.cap) * ar - (Math.sin(e.cap) * k * F.voie) / 2,
       e.y - Math.sin(e.cap) * ar + (Math.cos(e.cap) * k * F.voie) / 2,
       e.z,
-      c ? borne(v / 14, 0.4, 1.2) : 0.6,
-      c || 0xd8d8d8,
+      c ? borne(v / 14, 0.4, 1.2) : Math.max(0.6 * (e.glisse >= 0.5), 0.5 * fume),
+      c || 0xdcdcdc,
     );
 }
 
