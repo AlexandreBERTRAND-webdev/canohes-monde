@@ -51,21 +51,30 @@ export function creePriorites(J, V) {
       dy = b.y - a.y,
       l = A.rayon + B.rayon;
     if (dx * dx + dy * dy > l * l || (a.z !== undefined && b.z !== undefined && Math.abs(a.z - b.z) > 6)) return null;
-    const seuil = ((a.larg + b.larg) / 2 + 0.9) ** 2;
-    for (let i = 0; i < A.n; i++) {
-      let mieux = -1;
+    const gabarit = (a.larg + b.larg) / 2,
+      large = (gabarit + 0.9) ** 2,
+      juste = (gabarit + 0.1) ** 2; // face à face : on se croise normalement à moins de trois mètres, seul un vrai recouvrement compte
+    // chacun entre dans la zone commune à son propre moment : en face à face, le début de l'un est la fin de l'autre
+    let ia = -1,
+      jb = B.n,
+      angle = 1;
+    for (let i = 0; i < A.n; i++)
       for (let j = 0; j < B.n; j++) {
+        if (ia >= 0 && j >= jb) break;
         const u = A.x[i] - B.x[j],
-          v = A.y[i] - B.y[j];
-        if (u * u + v * v < seuil) {
-          mieux = j;
-          break;
+          v = A.y[i] - B.y[j],
+          d2 = u * u + v * v;
+        if (d2 >= large) continue;
+        const c = Math.cos(A.cap[i] - B.cap[j]);
+        if (d2 >= juste && c < -0.85) continue;
+        if (ia < 0) {
+          ia = i;
+          angle = c;
         }
+        jb = j;
+        break;
       }
-      if (mieux < 0) continue;
-      return { da: i * PAS * DS, db: mieux * PAS * DS, angle: Math.cos(A.cap[i] - B.cap[mieux]) };
-    }
-    return null;
+    return ia < 0 ? null : { da: ia * PAS * DS, db: jb * PAS * DS, angle };
   }
 
   // Temps pour parcourir d mètres en accélérant doucement jusqu'à 10 m/s
@@ -99,7 +108,7 @@ export function creePriorites(J, V) {
   function arbitre(a, b, t) {
     const c = croise(a, b),
       cle = a.n * 1e6 + b.n;
-    if (!c || c.angle < -0.85) return; // rien en commun, ou simple croisement face à face
+    if (!c) return;
     if (c.angle > 0.75 && (c.da < 4 || c.db < 4)) return; // l'un suit déjà l'autre : affaire de distance, pas de priorité
     let p = paires.get(cle);
     if (!p) paires.set(cle, (p = { a: null, t: 0, immobile: 0, tenu: 0 }));

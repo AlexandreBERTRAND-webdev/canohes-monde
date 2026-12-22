@@ -62,7 +62,21 @@ function releve(J, hote, dt, nom) {
     R = J.reseau.R,
     tous = Math.max(1, Math.round(1 / dt / 15)); // les contrôles sur la chaussée se font 15 fois par seconde au plus
   const M = {
-    ...{ nom, km: P.fil.longueur / 1000, arcs: P.fil.arcs, m: 0, verif: 0, hors: 0, coin: 0, lat: 0, marche: 0, marcheSol: 0, contact: 0, arret: 0 },
+    ...{
+      nom,
+      km: P.fil.longueur / 1000,
+      arcs: P.fil.arcs,
+      m: 0,
+      verif: 0,
+      hors: 0,
+      coin: 0,
+      lat: 0,
+      marche: 0,
+      marcheSol: 0,
+      sec: 0,
+      contact: 0,
+      arret: 0,
+    },
     ...{ aMax: 0, fMax: 0, latMax: 0, wMax: 0, wCam: 0, saut: 0, demi: 0, sensInterdit: 0, bouchon: 0 },
   };
   const ici = () => `${S.x | 0} ${S.y | 0}`;
@@ -72,6 +86,7 @@ function releve(J, hote, dt, nom) {
     z0 = null,
     sol0 = null,
     horsDepuis = null,
+    sec = false,
     avant = { v: 0, cap: S.cap, x: S.x, y: S.y };
 
   function mouvement() {
@@ -88,6 +103,12 @@ function releve(J, hote, dt, nom) {
       M.fMax = Math.min(M.fMax, a);
       M.wMax = Math.max(M.wMax, w);
     }
+    if (a < -4.5 && !sec && !J.auto.rapide) {
+      sec = true;
+      M.sec++;
+      hote.detail?.(`freinage sec en ${ici()} à ${(S.v * 3.6) | 0} km/h`);
+    }
+    if (a > -2) sec = false;
     if (w * S.v > M.latMax) {
       M.latMax = w * S.v;
       M.ouLat = `${ici()} à ${(S.v * 3.6) | 0} km/h`;
@@ -109,7 +130,7 @@ function releve(J, hote, dt, nom) {
       return;
     }
     const sol = P.sol ?? S.z,
-      connu = P.sol != null;
+      connu = P.sol != null && P.s > 5; // les blocs du départ sont encore en train d'arriver
     M.verif += duree * S.v;
     if (!J.monde.routeEn(S.x, S.y, sol, 0, r => r.n < 6)) {
       M.hors += duree;
@@ -184,7 +205,7 @@ export function ligne(M, detail) {
     `${M.nom} : ${M.arrive ? 'arrivé' : 'ÉCHEC ' + M.raison}, ${f1(M.km)} km en ${f1(M.min)} min (${f0((M.m / M.min / 60) * 3.6)} km/h)`,
     `écart à la voie ${f2(M.lat)} m${ou(M.pire)}`,
     `hors chaussée ${f1(M.hors)} s (coin ${f1(M.coin)} s) sur ${f1(M.verif / 1000)} km vérifiés, marches ${M.marche} (sol ${M.marcheSol})`,
-    `accélération ${f1(M.aMax)} / ${f1(M.fMax)}, latérale ${f1(M.latMax)} m/s²${ou(M.ouLat)}`,
+    `accélération ${f1(M.aMax)} / ${f1(M.fMax)}, freinages secs ${M.sec}, latérale ${f1(M.latMax)} m/s²${ou(M.ouLat)}`,
     `rotation ${f2(M.wMax)}, caméra ${f2(M.wCam)} rad/s${ou(M.ouCam)}`,
     `arrêts ${f0(M.arret)} s, sauts ${M.saut}${ou(M.ouSaut)}, demi-tours ${M.demi}, sens interdits ${M.sensInterdit}`,
     `contacts ${f1(M.contact)} s, trafic bloqué ${f0(M.bouchon)} s`,

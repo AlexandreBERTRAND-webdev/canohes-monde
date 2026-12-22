@@ -293,13 +293,18 @@ export function init(J) {
     }
     return Infinity;
   }
-  // Décalage voulu par rapport à la voie : au bord pour laisser filer le joueur pressé, un peu à droite pour un croisement serré
+  // Décalage voulu par rapport à la voie : au bord pour laisser filer le joueur pressé (même sens, ou en face dans une rue étroite),
+  // un peu à droite pour un croisement serré
   function decalage(o, arc) {
     const S = J.joueur,
-      w = R.larg[arc >> 1] / 10,
-      derriere =
-        J.auto.actif && J.auto.rapide && Math.cos(S.cap - o.cap) > 0.2 && (o.x - S.x) * Math.cos(S.cap) + (o.y - S.y) * Math.sin(S.cap) > -12;
-    return derriere || o.range > 0 ? -(w / 2 + 1.35 + (o.larg - 1.8) * 0.7 - borne(w / 4, 0.3, 4)) : -o.serre;
+      w = R.larg[arc >> 1] / 10;
+    let range = o.range > 0;
+    if (!range && J.auto.actif && J.auto.rapide) {
+      const c = Math.cos(S.cap - o.cap),
+        devant = (o.x - S.x) * Math.cos(S.cap) + (o.y - S.y) * Math.sin(S.cap);
+      range = (c > 0.2 && devant > -12) || (c < -0.2 && w < 5.6 && devant > -4 && devant < 160);
+    }
+    return range ? -(w / 2 + 1.35 + (o.larg - 1.8) * 0.7 - borne(w / 4, 0.3, 4)) : -o.serre;
   }
   function avance(o, dt, t) {
     const F = o.F;

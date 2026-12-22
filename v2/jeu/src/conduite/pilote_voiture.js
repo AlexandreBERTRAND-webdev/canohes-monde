@@ -243,12 +243,12 @@ export function creePiloteVoiture(J) {
     }
     P.cible += (-serre - P.cible) * Math.min(1, dt * 3); // croisement serré : un peu plus à droite
     if (Math.abs(P.cible) < 0.004) P.cible = 0;
-    // jamais bloqué : au bout de 5 s immobile sans raison, les gêneurs s'écartent et on repart
+    // jamais bloqué : au bout de 3,5 s immobile sans raison, on demande aux gêneurs de se ranger ; à 6,5 s on repart quoi qu'il arrive
     P.ignore -= dt;
     if (P.v < 0.3 && vT > 1 && P.cause !== 'feu') {
+      if (P.bloque < 3.5 && P.bloque + dt >= 3.5) J.trafic?.ecarte?.(S.x, S.y, 30);
       P.bloque += dt;
-      if (P.bloque > 5) {
-        if (J.trafic && J.trafic.ecarte) J.trafic.ecarte(S.x, S.y, 30);
+      if (P.bloque > 6.5) {
         P.ignore = 6;
         P.bloque = 0;
       }
