@@ -152,11 +152,11 @@ def _culees(ctx, v, ep, deb):
             continue                                            # le tablier continue sur le tronçon suivant
         p, n, t = v.P[i], v.N[i], v.T[i] * sens
         h = v.hw[i] + deb - 0.1; z = v.Z[i]
-        coins = np.array([p + n * a + t * b for a, b in ((-h, 0.6), (h, 0.6), (h, -2.4), (-h, -2.4))])
+        coins = np.array([p + n * a + t * b for a, b in ((-h, 0.6), (h, 0.6), (h, -1.0), (-h, -1.0))])
         sol = min(ctx.z(np.clip(coins, 0, ctx.COTE)).min(), z - ep) - 1.2
         q = np.vstack([coins, coins[:1]])
         a, b = np.column_stack([q[:-1], np.full(4, sol)]), np.column_stack([q[1:], np.full(4, sol)])
-        haut = lambda m: m + [0, 0, 1] * np.array([[0, 0, z - 0.02 - sol]])
+        haut = lambda m: m + [0, 0, 1] * np.array([[0, 0, z - 0.3 - sol]])
         met(ctx, quads(a, b, haut(b), haut(a)), BETON * 0.96, "beton")
 
 

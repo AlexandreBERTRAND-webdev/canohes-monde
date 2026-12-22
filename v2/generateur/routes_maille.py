@@ -129,15 +129,16 @@ def _bande(ctx, v, k, sty):
     G = np.column_stack([P + N * hw[:, None], Z + hw * dv]); D = np.column_stack([P - N * hw[:, None], Z - hw * dv])
     s0 = np.floor(S[:-1] / PERIODE) * PERIODE
     t = teinte_enrobe(v)
-    ends = np.minimum(S - S[0], S[-1] - S)
-    tr = np.clip(ends / 6.0, 0, 1) if v.n < 5 else np.zeros(len(S))    # les traces de roulement s'effacent vers les carrefours
+    E = ctx.voirie.E[v.niv]; shapely.prepare(E)                 # un bord n'est sali que s'il est vraiment au bord de la chaussée
+    libre = lambda sg: 1.0 - shapely.contains_xy(E, *(P + N * (sg * (hw + 0.35))[:, None]).T)
+    sale = {1: libre(1), -1: libre(-1)}
     sg_ = -1.0 if v.sens < 0 else 1.0                           # latéral positif à gauche dans le sens de la circulation
     def attr(sg, i, base):
         return np.column_stack([sg_ * sg * hw[i], S[i] - base])
     i, j = np.arange(len(k) - 1), np.arange(1, len(k))
     uv = np.concatenate([np.stack([attr(-1, i, s0), attr(-1, j, s0), attr(1, j, s0)], 1), np.stack([attr(-1, i, s0), attr(1, j, s0), attr(1, i, s0)], 1)])
-    c = lambda n: np.column_stack([np.full(len(n), t), hw[n] / 20.0, tr[n]])
-    col = np.concatenate([np.stack([c(i), c(j), c(j)], 1), np.stack([c(i), c(j), c(i)], 1)])
+    c = lambda n, sg: np.column_stack([np.full(len(n), t), hw[n] / 20.0, sale[sg][n]])
+    col = np.concatenate([np.stack([c(i, -1), c(j, -1), c(j, 1)], 1), np.stack([c(i, -1), c(j, 1), c(i, 1)], 1)])
     pose(ctx, "chaussee", quads(D[:-1], D[1:], G[1:], G[:-1]), uv, col, np.r_[sty, sty])
 
 
@@ -145,7 +146,7 @@ def raccords(ctx):
     """Carrefours, débouchés et congés."""
     vo = ctx.voirie
     for niv, R in vo.R.items():
-        T = delaunay(R)
+        T = delaunay(R.buffer(0.03, join_style="mitre", mitre_limit=2.0))    # 3 cm sous les bandes voisines : aucun jour aux jonctions
         if not len(T):
             continue
         t3 = leve(T, lambda q: vo.haut[niv].z(q, 9.0, 0.0))
@@ -246,7 +247,11 @@ def _plateforme(ctx, poly, dz, sty_haut, pente=0.02, jupe=True, fondu=0.0):
     if len(B) and jupe:
         q = B.reshape(-1, 2); z = dessus(q)
         bas = np.minimum(_sol_bas(ctx, q), z - 0.02)
-        _murets(ctx, "trottoir", B, bas.reshape(-1, 2), z.reshape(-1, 2), REV["accotement"], _teintes(ctx, B.mean(1)))
+        m, d = B.mean(1), B[:, 1] - B[:, 0]; n = np.column_stack([d[:, 1], -d[:, 0]]) / (np.hypot(*d.T)[:, None] + 1e-9)
+        rue = shapely.contains_xy(vo.bords, *(m + n * 0.08).T) if not vo.bords.is_empty else np.zeros(len(B), bool)      # face au ras de la rue : en pierre
+        for k, sty, col in ((rue, REV["bordure"], [0.42] * 3), (~rue, REV["accotement"], None)):
+            if k.any():
+                _murets(ctx, "trottoir", B[k], bas.reshape(-1, 2)[k], z.reshape(-1, 2)[k], sty, col or _teintes(ctx, m[k]))
 
 
 def trottoirs(ctx):

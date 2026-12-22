@@ -56,7 +56,8 @@ function materiau(J, cle, tex, { corps, fonctions = '', plat = false, options = 
     if (plat) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + VAR_FRAG + fonctions)
       .replace('#include <color_fragment>', `vec3 teinte = vColor.rgb, lueur = vec3(0.); float rugosite = .92, metal = 0., bosse = 0.;
-        { ${corps} }
+        { ${corps}
+        }
         diffuseColor.rgb = lin(clamp(teinte, 0., 1.)); totalEmissiveRadiance += lueur;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rugosite;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
@@ -78,7 +79,7 @@ const LIGNES = `
 
 const CORPS_CHAUSSEE = `
   float code = floor(vSty + .5), axe = mod(code, 8.), rive = mod(floor(code / 8.), 8.), famille = floor(code / 64.);
-  float x = vPlan.x, s = vPlan.y, demi = vColor.g * 20., t = vColor.r, trace = vColor.b;
+  float x = vPlan.x, s = vPlan.y, demi = vColor.g * 20., t = vColor.r, sale = vColor.b;
   vec2 p = vMonde.xz;
   float loinP = clamp(length(vViewPosition) / 90., 0., 1.);
   float tache = bruit(p * .21) * .6 + bruit(p * .037) * .4, plaque = smoothstep(.62, .66, bruit(p * .062 + 7.3));
@@ -97,9 +98,9 @@ const CORPS_CHAUSSEE = `
     teinte = mix(neuf, vieux, clamp(t + (tache - .5) * .28 - plaque * .16 * step(.4, t), 0., 1.)) * mix(.74, 1.14, grain * .5);
     bosse = grain * .0022; rugosite = .90 - .10 * plaque - .10 * tache;
     float centre = axe > 3.5 && axe < 4.5 ? demi * .5 : demi > 2.3 && axe < 4. ? demi * .5 : 0.;
-    float tr = axe < 5. ? trace * traces(abs(x), centre) : 0.; teinte *= 1. - .10 * tr; rugosite -= .10 * tr; bosse *= 1. - .5 * tr;
+    float tr = axe < 5. && demi < 19. ? traces(abs(x), centre) : 0.; teinte *= 1. - .10 * tr; rugosite -= .10 * tr; bosse *= 1. - .5 * tr;
     // bord sali, un peu de grave
-    float b = smoothstep(.55, .0, demi - abs(x) + (bruit(p * 2.3) - .5) * .35); if (demi < 19.) teinte = mix(teinte, vec3(.50, .47, .41), b * .35);
+    float b = smoothstep(.55, .0, demi - abs(x) + (bruit(p * 2.3) - .5) * .35); teinte = mix(teinte, vec3(.50, .47, .41), b * .35 * smoothstep(.6, 1., sale));
     // ── peinture ──
     float ax = max(fwidth(x), .004), as = max(fwidth(s), .004), pe = 0.;
     float T1 = tirets(s, 3., 13., as), T2 = tirets(s, 3., 6.5, as), T3 = tirets(s, 3., 13. / 3., as), T4 = tirets(s, 39., 52., as);

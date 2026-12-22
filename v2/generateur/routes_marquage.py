@@ -5,7 +5,7 @@ Les lignes continues et discontinues longues (axe, voies, rives) sont dessinées
   bits 3-5 : rives   0 rien, 1 deux côtés (T2), 2 gauche, 3 droite, 4 autoroute (continue à gauche, bande d'arrêt d'urgence T4 à droite),
                      5 continue à gauche et T2 à droite, 6 continue à gauche seule, 7 T2 à droite seule
   bits 6-7 : famille 0 enrobé, 2 autre revêtement (bits 0-2 : 0 grave, 1 terre, 2 piste cyclable, 3 béton)
-Le reste (lignes d'arrêt, cédez-le-passage, passages piétons, flèches, zébras) est posé en triangles dans la couche `marquage`."""
+Le reste (lignes d'arrêt, cédez-le-passage, passages piétons ici ; flèches, zébras, stationnement dans routes_peinture) est posé en triangles dans la couche `marquage`."""
 import json
 import math
 import os
@@ -103,7 +103,7 @@ def _rives(ctx, v, a, b):
 # ---------------------------------------------------------------- vitesse
 
 def _osm_routes(ctx):
-    """Limites de vitesse OpenStreetMap proches du bloc : (arbre, limites). Lues une fois."""
+    """Routes OpenStreetMap proches du bloc qui portent une limite de vitesse ou des flèches : arbre, lignes, étiquettes. Lues une fois."""
     if hasattr(ctx, "_osmv"):
         return ctx._osmv
     ctx._osmv = None
@@ -111,17 +111,17 @@ def _osm_routes(ctx):
     if os.path.exists(f):
         from pyproj import Transformer
         lo, la = Transformer.from_crs(2154, 4326, always_xy=True).transform([ctx.XO - 200, ctx.XO + ctx.COTE + 200], [ctx.YO - 200, ctx.YO + ctx.COTE + 200])
-        lignes, lim = [], []
+        lignes, tags = [], []
         T = Transformer.from_crs(4326, 2154, always_xy=True)
         for t, c in json.load(open(f)):
-            m = str(t.get("maxspeed") or "")
-            if not m.isdigit() or not (min(lo) - 0.01 < c[0][0] < max(lo) + 0.01 and min(la) - 0.01 < c[0][1] < max(la) + 0.01):
+            if len(c) < 2 or not (min(lo) - 0.01 < c[0][0] < max(lo) + 0.01 and min(la) - 0.01 < c[0][1] < max(la) + 0.01):
+                continue
+            if not str(t.get("maxspeed") or "").isdigit() and not t.get("turn:lanes"):
                 continue
             X, Y = T.transform([q[0] for q in c], [q[1] for q in c])
-            if len(c) > 1:
-                lignes.append(LineString(np.column_stack([np.array(X) - ctx.XO, np.array(Y) - ctx.YO]))); lim.append(int(m))
+            lignes.append(LineString(np.column_stack([np.array(X) - ctx.XO, np.array(Y) - ctx.YO]))); tags.append(t)
         if lignes:
-            ctx._osmv = (shapely.STRtree(lignes), lim, lignes)
+            ctx._osmv = dict(arbre=shapely.STRtree(lignes), tags=tags, lignes=lignes)
     return ctx._osmv
 
 
@@ -130,9 +130,10 @@ def vitesse(ctx, v):
     o = _osm_routes(ctx)
     if o is not None and v.n < 5:
         m = Point(v.P[len(v.P) // 2])
-        k = o[0].query_nearest(m, max_distance=6.0)
-        if len(k):
-            return o[1][int(k[0])]
+        k = o["arbre"].query_nearest(m, max_distance=6.0)
+        lim = str(o["tags"][int(k[0])].get("maxspeed") or "") if len(k) else ""
+        if lim.isdigit():
+            return int(lim)
     if v.n == 2:
         return 130
     if v.n in (3, 4):
@@ -269,6 +270,8 @@ def construire(ctx):
     for r in ctx.regimes:
         Q += _ligne_arret(r)
     _pose(ctx, Q, z)
+    import routes_peinture
+    routes_peinture.construire(ctx)
 
 
 def _ligne_arret(r):
