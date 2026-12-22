@@ -37,7 +37,8 @@ jobs:
           mkdir -p site/blocs donnees
           for id in $RUNS; do
             rm -rf t && mkdir t && gh run download "$id" -R "$REPO" -p 'blocs-*' -D t && for d in t/*/; do cp -r "$d". site/blocs/; done
-            gh run download "$id" -R "$REPO" -n donnees -D donnees || true
+            # le plus récent remplace : « gh run download » refuse d'écraser un fichier, on passe par un dossier vide
+            rm -rf t && mkdir t && gh run download "$id" -R "$REPO" -n donnees -D t && cp -r t/. donnees/ || true
           done
           ls site/blocs | wc -l
           cd v2/jeu && npm ci --no-audit --no-fund && DONNEES_COMMUNES=../../donnees node outils/assembler.mjs ../../site blocs/ ../../site/blocs

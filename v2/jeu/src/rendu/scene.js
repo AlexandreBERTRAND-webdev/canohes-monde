@@ -14,7 +14,7 @@ const NIVEAUX = {
 };
 const SOLS = ['chaussee', 'trottoir', 'relief', 'marquage'],
   VOLUMES = ['murs', 'toits', 'ouvrage', 'mobilier', 'plein'];
-const D = { echelle: 1, portee: 1, liste: [], attente: 0, essai: 12, depuis: 0, taille: null };
+const D = { echelle: 1, portee: 1, vol: 1, liste: [], attente: 0, essai: 12, depuis: 0, taille: null };
 
 export function init(J) {
   const canvas = document.getElementById('gl'),
@@ -91,9 +91,20 @@ function regleQualite(J, n) {
 function portees(J) {
   const q = J.qualite,
     n = q.niveau;
-  q.rayon = NIVEAUX.rayon[n] * Math.max(0.6, D.portee);
+  q.rayon = NIVEAUX.rayon[n] * Math.max(0.6, D.portee) * D.vol;
   q.rayonLeger = NIVEAUX.rayonLeger[n] * D.portee;
   q.echelleLoin = Math.max(0.5, D.portee);
+}
+
+/** En vol sur tablette, moins de blocs détaillés autour de soi : on en survole un nouveau toutes les trente secondes. Au-delà de 400 m, monde.js le fait déjà. */
+function enVol(J) {
+  const S = J.joueur,
+    h = S.hauteurSol || 0;
+  let vol = 1;
+  if (J.qualite.niveau < 2 && S.mode === 'avion' && h < 400 && h > (D.vol < 1 ? 90 : 150)) vol = 0.6;
+  if (vol === D.vol) return;
+  D.vol = vol;
+  portees(J);
 }
 
 /** Résolution dynamique : si l'image rame, on baisse la finesse, puis les distances ; on remonte prudemment, un palier à la fois. */
@@ -158,6 +169,7 @@ export function rends(J, dt) {
   const { renderer: r, camera: c, cameraLoin: l } = J;
   r.info.reset();
   adapte(J);
+  enVol(J);
   plans(J, c);
   c.updateMatrixWorld();
   ombres.maj(J);
