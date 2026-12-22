@@ -266,7 +266,7 @@ class Surfaces:
                     continue
                 r = min(R_CONGE[max(v.imp, w.imp)], 13.0 * math.tan(ang / 2)) if min(v.n, w.n) < 5 or v.n == w.n else 3.0
                 U = shapely.union_all([ruban(P, N, hw), ruban(P2, N2, hw2)])
-                qs = 4 if r < 6 else 6
+                qs = 6 if r < 6 else 8
                 F = U.buffer(r, quad_segs=qs).buffer(-r, quad_segs=qs).difference(U.buffer(0.005))
                 for g in getattr(F, "geoms", [F]):
                     if g.geom_type == "Polygon" and g.area > 0.05 and g.distance(Point(c)) < 16 and Point(c).hausdorff_distance(g) < 30:
@@ -288,7 +288,8 @@ class Surfaces:
             for h in q.interiors:
                 t = Polygon(h)
                 if t.area < 5.0 or t.buffer(-0.45).is_empty:     # trop petit pour un îlot : de l'enrobé, peint
-                    self.peints.append(t)
+                    if t.length < 60:
+                        self.peints.append(t)
                     continue
                 trous.append(h)
                 larg = 2 * t.area / t.length

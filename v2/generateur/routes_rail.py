@@ -7,7 +7,7 @@ import shapely
 from shapely.geometry import LineString, Point, Polygon
 from contexte import boite, quads
 from relief import epaisseur
-from routes_maille import delaunay, pose
+from routes_maille import delaunay, pose, talus
 from routes_ouvrages import BETON, GALVA, GRIS, bouts, lignes, met, pres, profil, stations, suites
 
 BALLAST = 0.17                                                  # le dessus du ballast est 17 cm sous le dessus des rails
@@ -66,7 +66,11 @@ def _talus(ctx, v, k):
         h = v.l / 2
         Q = np.clip(v.P[k] + v.N[k] * sg * (h + 1.0), 0, ctx.COTE)
         bas = np.minimum(ctx.z(Q) - v.Z[k] - 0.12, -BALLAST - 0.3)
-        met(ctx, profil(v, k, [(sg * h, -BALLAST), (sg * (h + 0.75), np.maximum(bas, -0.75)), (sg * (h + 1.5), bas - 0.35)]), GRIS, "ballast")
+        met(ctx, profil(v, k, [(sg * h, -BALLAST), (sg * (h + 0.75), np.maximum(bas, -0.75)), (sg * (h + 1.5), np.maximum(bas - 0.35, -1.1))]), GRIS, "ballast")
+        bord = v.P[k] + v.N[k] * (sg * (h + 1.2)); L = np.stack([bord[:-1], bord[1:]], 1); z = np.column_stack([v.Z[k[:-1]], v.Z[k[1:]]]) - 0.85
+        if sg > 0:
+            L, z = L[:, ::-1], z[:, ::-1]
+        talus(ctx, L, z)
 
 
 def _alimentation(ctx, v):

@@ -116,8 +116,9 @@ def bord(a, b, axe):
     def bouts(bl, lim):
         r_ = []
         for r in bl.routes:
-            for q in (r["P"][0], r["P"][-1]):
-                if abs(q[axe] - lim) < 0.02:
+            for q, noeud in ((r["P"][0], r["a"]), (r["P"][-1], r["b"])):
+                x = float(str(noeud).split(",")[axe]) - (bl.j["bloc"][axe] * C + lim)
+                if abs(q[axe] - lim) < 0.02 and abs(x) > 0.9:   # une rue qui finit pile au bord n'a pas de suite en face
                     r_.append([q[o], q[2], r["l"]])
         return np.array(r_)
     A, B = bouts(a, C), bouts(b, 0.0)

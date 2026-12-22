@@ -26,6 +26,7 @@ OUVERT = ("Libre", "A péage", "Restreint aux ayants droit")
 SENS = {"Sens direct": 1, "Sens inverse": -1}
 H = 2.5                                                         # pas des points, en m
 ECART = 0.6                                                     # écart maximal au tracé BD TOPO, en m
+SEPARE = 0.8                                                    # largeur gardée entre deux chaussées de sens contraires, en m
 # longueur de lissage du profil en long et du tracé en plan, selon l'importance (autoroute ... chemin)
 LISSE_Z = {1: 30.0, 2: 26.0, 3: 22.0, 4: 18.0, 5: 13.0, 6: 9.0}
 LISSE_XY = {1: 12.0, 2: 9.0, 3: 7.0, 4: 6.0, 5: 5.0, 6: 4.0}
@@ -396,6 +397,30 @@ class Reseau:
             v.S = np.r_[0, np.cumsum(np.hypot(*np.diff(v.P, axis=0).T))]
             v.kap = f["kap"][sl] * sens; v.hw = f["hw"][sl].copy()
             v.cede = np.zeros(len(v.idx), bool); v.chez = np.full(len(v.idx), -1)
+        self._separe()
+
+    def _separe(self):
+        """Deux chaussées de sens contraires qui se chevauchent un peu (A9, 2x2 voies) : on les rétrécit pour garder SEPARE mètres entre elles,
+        la place du séparateur. Au-delà de 28 %, ce sont de vraies branches qui se rejoignent : on n'y touche pas."""
+        vs = [v for v in self.voies if v.sens and v.n in (0, 1, 2) and len(v.S) > 3]
+        if len(vs) < 2:
+            return
+        P = np.concatenate([v.P for v in vs]); T = np.concatenate([v.T * v.sens for v in vs]); hw = np.concatenate([v.hw for v in vs])
+        q = np.concatenate([np.full(len(v.S), k) for k, v in enumerate(vs)]); niv = np.array([v.niv for v in vs])[q]
+        i, j = cKDTree(P).query_pairs(2 * hw.max() + SEPARE, output_type="ndarray").T
+        i, j = np.r_[i, j], np.r_[j, i]
+        u = P[j] - P[i]; N = np.column_stack([-T[:, 1], T[:, 0]])
+        lat, lon = np.abs((u * N[i]).sum(1)), np.abs((u * T[i]).sum(1))
+        ok = (q[i] != q[j]) & ((T[i] * T[j]).sum(1) < -0.93) & (lon < 2.6) & (niv[i] == niv[j]) & (lat < hw[i] + hw[j] + SEPARE)
+        i, j, lat = i[ok], j[ok], lat[ok]
+        part = hw[i] / (hw[i] + hw[j]); lim = (lat - SEPARE) * part
+        ok = lim > 0.72 * hw[i]
+        cible = np.full(len(P), np.inf); np.minimum.at(cible, i[ok], lim[ok])
+        a = 0
+        for v in vs:
+            c = np.minimum(cible[a:a + len(v.S)], v.hw); a += len(v.S)
+            if (c < v.hw - 0.01).any():
+                c = ndi.minimum_filter1d(c, 9, mode="nearest"); v.hw = np.minimum(ndi.uniform_filter1d(c, 9, mode="nearest"), v.hw)
 
     # ---- profil en long ----
     def _cibles(self):

@@ -351,12 +351,45 @@ def accotements(ctx):
     L = segments(A); L = L[~_sur(L, vo.contour)]
     q = L.reshape(-1, 2); z = fz(q).reshape(-1, 2); sol = _sol_bas(ctx, q, 0.0).reshape(-1, 2)
     vide = (z - sol).max(1)
-    mur = vide > 0.04
-    haut = vide > 0.9
-    for m, sty, c in ((mur & ~haut, REV["accotement"], [0.42, 0.40, 0.28]), (haut, REV["pierre"], [0.5, 0.47, 0.42])):
+    fait = talus(ctx, L, z)
+    mur, haut = (vide > 0.04) & ~fait, vide > 0.9
+    for m, sty, c in ((mur & ~haut, REV["accotement"], None), (mur & haut, REV["pierre"], [0.5, 0.47, 0.42])):
         if m.any():
-            _murets(ctx, "trottoir", L[m], np.minimum(sol[m] - 0.5, z[m] - 0.02), z[m], sty, c)
+            _murets(ctx, "trottoir", L[m], np.minimum(sol[m] - 0.5, z[m] - 0.02), z[m], sty, c or _teintes(ctx, L[m].mean(1)))
     vo.vides = L[haut], z[haut], vide[haut]
+
+
+def talus(ctx, L, z, mini=0.35, plus_loin=7.0):
+    """Pentes d'herbe ou de roche entre le bord de la plateforme (segments L, extérieur à droite, hauteurs z) et le terrain, en remblai comme en déblai :
+    elles cachent les marches de la grille de 5 m. Renvoie les segments traités ; les autres gardent un petit mur."""
+    vo = ctx.voirie
+    Q = L.reshape(-1, 2); d = L[:, 1] - L[:, 0]
+    n = np.repeat(np.column_stack([d[:, 1], -d[:, 0]]) / (np.hypot(*d.T)[:, None] + 1e-9), 2, 0)
+    u, prem, inv = np.unique(np.round(Q, 2), axis=0, return_index=True, return_inverse=True); inv = inv.ravel()
+    nu = np.zeros((len(u), 2)); np.add.at(nu, inv, n); nu /= np.hypot(*nu.T)[:, None] + 1e-9
+    zu = z.reshape(-1)[prem]
+    if not hasattr(vo, "_occupe"):
+        vo._occupe = shapely.union_all([vo.E0, vo.trottoirs, vo.bords, vo.plateforme] + [i["poly"] for i in vo.ilots]); vo._pres = Contour(vo._occupe); shapely.prepare(vo._occupe)
+    bout, zb, fini = np.zeros(len(u)), zu.copy(), np.zeros(len(u), bool)
+    for off in (1.6, 3.2, 5.0, plus_loin):
+        p = u + nu * off
+        libre = ~shapely.contains_xy(vo._occupe, *p.T) & (vo._pres(p) > min(1.2, off * 0.7))
+        zt = ctx.z(np.clip(p, 0, ctx.COTE)); m = libre & ~fini
+        bout[m], zb[m] = off, zt[m]
+        fini |= ~libre | (np.abs(zt - zu) < 0.75 * off)
+    dz = zb - zu
+    ok = (bout > 0) & (np.abs(dz) > mini)
+    seg = inv.reshape(-1, 2); fait = ok[seg].any(1) & (bout[seg] > 0).all(1)
+    if not fait.any():
+        return fait
+    s = seg[fait]
+    haut, bas = np.column_stack([u, zu]), np.column_stack([u + nu * bout[:, None], zb + np.where(dz > 0, 0.03, -0.12)])
+    pente = np.abs(dz[s]).max(1) / np.maximum(bout[s].min(1), 0.1)
+    tri = quads(haut[s[:, 0]], bas[s[:, 0]], bas[s[:, 1]], haut[s[:, 1]])
+    c = _teintes(ctx, np.clip((bas[s[:, 0], :2] + bas[s[:, 1], :2]) / 2, 0, ctx.COTE - 1))
+    uv = np.zeros((len(tri), 3, 2)); uv[:, :, 0] = np.where(np.abs(tri[:, :, 2] - np.concatenate([haut[s[:, 0], 2]] * 2)[:, None]) < 0.02, 1.3, 3.5)
+    pose(ctx, "trottoir", tri, uv, c, np.where(np.r_[pente, pente] > 1.35, REV["pierre"], REV["accotement"]))
+    return fait
 
 
 # ---------------------------------------------------------------- export
