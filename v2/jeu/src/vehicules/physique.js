@@ -32,12 +32,15 @@ export function creeVoiture(monde) {
   // ── sol sous les quatre roues ──
   const sol = { z: 0, pente: 0, haut: [0, 0, 0, 0] };
   const L = [0, 0, 0, 0];
+  let pasSol = 2 * PAS;
+  // Un pneu enveloppe une marche isolée (bord de chaussée, trottoir) : la hauteur lue ne varie jamais plus vite qu'une forte pente parcourue à cette vitesse.
   function lisSol(net) {
+    const vif = (0.9 + Math.abs(e.v) * 0.42) * pasSol;
     const c = Math.cos(e.cap), s = Math.sin(e.cap), av = F.av, ar = F.empattement - F.av, d = F.voie / 2;
     for (let i = 0; i < 4; i++) {
       const a = i < 2 ? av : -ar, b = i & 1 ? -d : d;                          // 0 avant gauche, 1 avant droite, 2 arrière gauche, 3 arrière droite
       const h = monde.hauteurEn(e.x + c * a - s * b, e.y + s * a + c * b, e.z);
-      L[i] = net ? h : L[i] + borne(h - L[i], -0.5, 0.5);                      // une marche isolée (bord de chaussée) est écrêtée, pas transmise d'un coup
+      L[i] = net || Math.abs(h - L[i]) > 3.5 ? h : L[i] + borne((h - L[i]) * 0.55, -vif, vif);
     }
     const hav = (L[0] + L[1]) / 2, har = (L[2] + L[3]) / 2;
     sol.z = har + (hav - har) * ar / F.empattement;
@@ -100,7 +103,8 @@ export function creeVoiture(monde) {
   const cercles = () => { const R = Math.min(F.larg / 2 + 0.05, 1.1), n = Math.max(2, Math.ceil(F.long / (R * 1.6))), t = [];
     for (let i = 0; i < n; i++) t.push([-F.long / 2 + R + (F.long - 2 * R) * i / (n - 1) + (F.av - F.empattement / 2) * 0, R]); return t; };
   let CER = null, cerPour = null;
-  const obst = (x, y) => monde.obstacleEn(x, y, e.z);
+  // Une case pleine qui mord sur la chaussée ne compte pas : les murs sont arrondis au mètre, et une ruelle de 3 m doit rester praticable.
+  const obst = (x, y) => monde.obstacleEn(x, y, e.z) && !monde.routeEn(x, y, e.z, 0, w => w.n < 5);
   function penetre(cx, cy, R) {                                                                // vecteur qui sort le cercle des cases pleines, ou null
     let px = 0, py = 0, prof = 0, dedans = false;
     const x0 = Math.floor(cx - R), x1 = Math.floor(cx + R), y0 = Math.floor(cy - R), y1 = Math.floor(cy + R);
@@ -141,9 +145,14 @@ export function creeVoiture(monde) {
 
   // ── suspension : la caisse suit le plan des roues sans vibrer, plonge au freinage, penche en virage ──
   function suspension(dt) {
-    const w = 7.5, h = sol.z, vSol = e.v * Math.tan(e.tangSol), ecart = e.z - h;
-    if (ecart > 0.45 || (e.enLair && ecart > 0.02)) { e.enLair = true; e.vz -= G * dt; e.z += e.vz * dt; if (e.z <= h) { e.z = h; if (e.vz < -4) e.choc = Math.max(e.choc, -e.vz * 0.4); e.vz = vSol; e.enLair = false; } }
-    else { e.enLair = false; if (ecart < -1.6) { e.z = h; e.vz = vSol; } e.vz += borne(w * w * borne(h - e.z, -0.3, 0.3) + 2 * w * (vSol - e.vz), -12, 14) * dt; e.z += e.vz * dt; if (e.z < h - 0.2) e.z = h - 0.2; }
+    const w = 8, h = sol.z, vSol = e.v * Math.tan(e.tangSol), ecart = e.z - h;
+    if (ecart < -1.6 || ecart > 60) { e.z = h; e.vz = vSol; }
+    if (ecart > 0.5 || (e.enLair && ecart > 0.03)) { e.enLair = true; e.vz -= G * dt; }           // la voiture décolle d'une bosse et retombe
+    else {
+      if (e.enLair) { e.enLair = false; const chute = vSol - e.vz; if (chute > 4) e.choc = Math.max(e.choc, chute * 0.35); }
+      e.vz += borne(w * w * borne(h - e.z, -0.4, 0.4) + 1.8 * w * (vSol - e.vz), -9.8, 34) * dt;   // vers le bas, jamais plus fort que la gravité
+    }
+    e.z += e.vz * dt; if (e.z < h - 0.3) { e.z = h - 0.3; e.vz = Math.max(e.vz, vSol); }            // butée de suspension
     const rude = e.surface.rude * Math.min(1, Math.abs(e.v) / 9) * 0.011, t = e.distance;       // hors-piste : balancement lent, jamais de vibration
     const tv = borne(e.acc, -9, 7) * F.tangage + rude * Math.sin(t * 0.55), rv = borne(e.ay, -9, 9) * F.roulis + rude * 1.3 * Math.sin(t * 0.41 + 1.3);
     e.vTangDyn += (70 * (tv - e.tangDyn) - 10.5 * e.vTangDyn) * dt; e.tangDyn += e.vTangDyn * dt;
@@ -151,7 +160,7 @@ export function creeVoiture(monde) {
     if (F.penche) e.roulDyn += (-Math.atan(e.v * e.r / G) * 0.95 - e.roulDyn) * Math.min(1, dt * 6);   // deux-roues : penche dans le virage
     e.tangage = e.tangSol + e.tangDyn; e.roulis = e.roulSol + e.roulDyn;
     const c = F.voie / 2, av = F.av, ar = F.empattement - F.av, tt = Math.tan(e.tangSol), tr = Math.tan(e.roulSol);
-    for (let i = 0; i < 4; i++) { const a = i < 2 ? av : -ar, b = i & 1 ? -c : c; e.roues[i] = borne(L[i] - (h + a * tt + b * tr), -0.09, 0.09); }
+    for (let i = 0; i < 4; i++) { const a = i < 2 ? av : -ar, b = i & 1 ? -c : c; e.roues[i] = borne(L[i] - (e.z + a * tt + b * tr), -0.12, 0.12); }
   }
 
   // ── eau et blocage ──
@@ -173,5 +182,14 @@ export function creeVoiture(monde) {
     collisions(dt); if (n & 1) lisSol(false); if (n % 6 === 0) lisSurface();
     suspension(dt); eauEtBlocage(dt, cmd);
   }
-  return { etat: e, pas, pose, regle, courbureMax, libreEn, echappe, auLarge, get fiche() { return F; } };
+  // Piloté de l'extérieur (conduite automatique) : la position est imposée, on ne calcule que le contact au sol et la suspension.
+  let vuCap = 0, vuV = 0;
+  function suit(x, y, cap, v, dt, dir = 0) {
+    if (Math.hypot(x - e.x, y - e.y) > 60 + Math.abs(v) * dt * 3) { pose(x, y, cap, v); vuCap = cap; vuV = v; return; }
+    const net = Math.max(1e-3, dt), dc = Math.atan2(Math.sin(cap - vuCap), Math.cos(cap - vuCap)), a = borne((v - vuV) / net, -9, 6), r = dc / net; vuCap = cap; vuV = v;
+    e.x = x; e.y = y; e.cap = cap; e.v = v; e.vy = 0; e.distance += Math.abs(v) * dt; e.dir += (dir - e.dir) * Math.min(1, dt * 8);
+    e.acc += (a - e.acc) * Math.min(1, dt * 5); e.r += (r - e.r) * Math.min(1, dt * 8); e.ay = borne(v * e.r, -7, 7); e.frein = e.acc < -0.8 ? 0.5 : 0; e.contact = 0; e.bloque = 0; e.enEau = 0; e.glisse = 0;
+    lisSurface(); const n = Math.max(1, Math.round(dt / PAS)), pasGarde = pasSol; pasSol = dt; lisSol(false); pasSol = pasGarde; for (let i = 0; i < n; i++) suspension(dt / n);
+  }
+  return { etat: e, obst, pas, suit, pose, regle, courbureMax, libreEn, echappe, auLarge, get fiche() { return F; } };
 }

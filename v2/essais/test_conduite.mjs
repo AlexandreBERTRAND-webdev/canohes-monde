@@ -3,6 +3,7 @@
 import { ouvreMonde } from './monde_node.mjs';
 import { creeVoiture, PAS } from '../jeu/src/vehicules/physique.js';
 import { creeConducteur } from '../jeu/src/vehicules/conducteur.js';
+import { plusLoin } from '../jeu/src/vehicules/placement.js';
 import { fiche } from '../jeu/src/vehicules/catalogue.js';
 
 const args = process.argv.slice(2), opt = (n, d) => { const a = args.find(v => v.startsWith('--' + n + '=')); return a ? a.split('=')[1] : d; };
@@ -24,20 +25,19 @@ function depart() {                                                             
 async function partie(pilote, aide) {
   let d = depart(); if (d.bloc) { await va((d.bloc[0] + .5) * 2000, (d.bloc[1] + .5) * 2000); do d = depart(); while (d.bloc && await va((d.bloc[0] + .5) * 2000, (d.bloc[1] + .5) * 2000) !== undefined); }
   await va(d.x, d.y); const V = creeVoiture(M), C = creeConducteur(M, V); V.regle(fiche(VEH)); V.pose(d.x, d.y, d.cap, 0, d.z);
-  const e = V.etat, m = { t: 0, route: 0, mur: 0, dedans: 0, coince: 0, dist: 0, vmax: 0, a2: 0, n: 0, amax: 0, tang2: 0, chocs: 0, sorties: 0, remis: 0, eau: 0, jeu: 0 }; let vz0 = 0, tg0 = e.tangage, dehors = false, der = 0, cpu = 0;
+  const e = V.etat, m = { t: 0, route: 0, mur: 0, dedans: 0, coince: 0, dist: 0, vmax: 0, a2: 0, n: 0, amax: 0, tang2: 0, chocs: 0, sorties: 0, remis: 0, eau: 0, jeu: 0 }; let vz0 = 0, tg0 = e.tangage, dehors = false, der = 0, cpu = 0, calme = 0.5;
   for (let t = 0; t < DUREE; t += 1 / 60) {
     if (Math.floor(t * 2) !== der) { der = Math.floor(t * 2); J.joueur.x = e.x; J.joueur.y = e.y; J.joueur.cap = e.cap; J.joueur.v = e.v; if (!M.pret(e.x + Math.cos(e.cap) * 200, e.y + Math.sin(e.cap) * 200) || der % 20 === 0) await va(e.x, e.y); }
     if (!M.existe(M.cle(e.x, e.y)) || !M.blocEn(e.x, e.y)) break;                         // bord des blocs disponibles : fin de la partie
     const h0 = performance.now(), cmd = C.maj(1 / 60, pilote(1 / 60), { vmax: VMAX, aide }, false);
-    for (let k = 0; k < 2; k++) { V.pas(cmd, C.aide()); const az = (e.vz - vz0) / PAS; vz0 = e.vz; if (e.surRoute && !e.enLair && t > 0.5) { m.a2 += az * az; m.n++; m.amax = Math.max(m.amax, Math.abs(az)); } }
+    for (let k = 0; k < 2; k++) { V.pas(cmd, C.aide()); const az = (e.vz - vz0) / PAS; vz0 = e.vz; if (e.surRoute && !e.enLair && t > calme) { m.a2 += az * az; m.n++; m.amax = Math.max(m.amax, Math.abs(az)); if (DETAIL && Math.abs(az) > 25) console.log(`  secousse ${az.toFixed(0)} à ${t.toFixed(2)} s  ${e.x.toFixed(1)},${e.y.toFixed(1)} z ${e.z.toFixed(2)} vz ${e.vz.toFixed(2)} ${(e.v * 3.6).toFixed(0)} km/h`); } }
     cpu += performance.now() - h0;
     m.t++; const q = M.routeEn(e.x, e.y, e.z, 0.3); if (q) m.route++; else if (!dehors) { m.sorties++; if (DETAIL) console.log(`  sortie à ${t.toFixed(1)} s  ${e.x.toFixed(0)},${e.y.toFixed(0)}  ${(e.v * 3.6).toFixed(0)} km/h, conseil ${(C.etat.vAide * 3.6).toFixed(0)}, poids ${C.etat.poids.toFixed(2)}, libre ${C.etat.libre.toFixed(1)}, dir ${cmd.dir.toFixed(2)}`); }
-    dehors = !q; if (e.contact > 0.3) m.mur++; if (M.obstacleEn(e.x, e.y, e.z)) m.dedans++; if (C.etat.coince) { m.coince++; if (m.coince % 60 === 0) { const p = reprise(e); if (p) { V.pose(p.x, p.y, p.cap, 0, p.z); C.guide.oublie(); m.remis++; } } }
+    dehors = !q; if (e.contact > 0.3) m.mur++; if (M.obstacleEn(e.x, e.y, e.z)) m.dedans++; if (C.etat.coince) { m.coince++; if (m.coince % 60 === 0) { if (DETAIL) console.log(`  coincé à ${t.toFixed(1)} s  ${e.x.toFixed(1)},${e.y.toFixed(1)} cap ${e.cap.toFixed(2)}`); const p = plusLoin(M, e, V.libreEn); if (p) { V.pose(p.x, p.y, p.cap, 0, p.z); C.oublie(); m.remis++; vz0 = e.vz; calme = t + 0.5; } } }
     if (e.choc > 1.5) m.chocs++; e.choc = 0; if (e.enEau > 0.1) m.eau++; m.vmax = Math.max(m.vmax, e.v);
   }
   m.dist = e.distance; m.cpu = cpu / m.t; return m;
 }
-const reprise = e => { for (let r = 0; r < 200; r += 5) for (let k = 0; k < 12; k++) { const q = M.routeEn(e.x + r * Math.cos(k / 2), e.y + r * Math.sin(k / 2), undefined, 4, w => w.n < 5); if (q) return { x: q.x, y: q.y, z: q.z, cap: q.cap + (q.r.s < 0 ? Math.PI : 0) }; } };
 
 const total = {};
 const CAS = opt('cas', '012'); for (const [nom, fab, aide] of [['sans volant, aide', sage, true], ['enfant, aide', enfant, true], ['enfant, sans aide', enfant, false]].filter((_, k) => CAS.includes(k))) {

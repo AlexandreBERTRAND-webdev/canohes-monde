@@ -10,7 +10,7 @@ export function creeConducteur(monde, voiture) {
   // Un mur tout proche dans la trajectoire : on lève le pied avant de le toucher.
   function murDevant(e, F) {
     const v = Math.abs(e.v), portee = Math.min(34, 1.5 + v * 0.9); let cap = e.cap, x = e.x + Math.cos(cap) * F.av, y = e.y + Math.sin(cap) * F.av; const k = v > 1 ? e.r / v : 0;
-    for (let s = 1; s <= portee; s++) { cap += k; x += Math.cos(cap); y += Math.sin(cap); if (monde.obstacleEn(x, y, e.z)) return s; }
+    for (let s = 1; s <= portee; s++) { cap += k; x += Math.cos(cap); y += Math.sin(cap); if (voiture.obst(x, y)) return s; }
     return 0;
   }
 
@@ -56,7 +56,10 @@ export function creeConducteur(monde, voiture) {
     if (etat.coule > 0) { etat.coule -= dt; cmd.dir = -etat.sensDegage * 0.8; return true; }
     if (e.bloque > 1.1 && entrees.gaz > 0.3 && e.contact > 0.2 && !etat.epuise) {
       const q = guide.trouve(e.x, e.y, e.z, e.cap), vers = q ? Math.atan2(q.q.y - e.y, q.q.x - e.x) - e.cap : 0, s = Math.sin(vers);
-      etat.sensDegage = Math.abs(s) > 0.15 && q.q.d > 1.5 ? -Math.sign(s) : -(e.dir ? Math.sign(e.dir) : 1); etat.degage = 1.25; etat.essais = (etat.essais || 0) + 1; if (etat.essais > 3) etat.epuise = true;
+      etat.sensDegage = Math.abs(s) > 0.15 && q.q.d > 1.5 ? -Math.sign(s) : -(e.dir ? Math.sign(e.dir) : 1); etat.degage = 1.35;
+      // tant que la voiture pivote d'une manoeuvre à l'autre, elle finira par passer : on ne compte que les essais sans progrès
+      if (etat.capEssai === undefined || !etat.essais || Math.abs(Math.sin((e.cap - etat.capEssai) / 2)) > 0.09) { etat.essais = 1; etat.capEssai = e.cap; } else etat.essais++;
+      etat.tours = (etat.tours || 0) + 1; if (etat.essais > 3 || etat.tours > 9) etat.epuise = true;
       return true;
     }
     return false;
@@ -71,7 +74,7 @@ export function creeConducteur(monde, voiture) {
     }
     d.t += dt; d.tout += dt; const reste = Math.atan2(Math.sin(d.vers - e.cap), Math.cos(d.vers - e.cap)), c = Math.cos(e.cap), s = Math.sin(e.cap), nez = d.phase > 0 ? F.long / 2 + 1.1 : -F.long / 2 - 1.1;
     if (Math.abs(reste) < 0.45 || d.tout > 22 || entrees.gaz < 0.3 || entrees.frein > 0.3) { etat.demi = null; guide.oublie(); return false; }
-    const loin = Math.hypot(e.x + c * nez - d.x, e.y + s * nez - d.y) > 9, mur = monde.obstacleEn(e.x + c * nez, e.y + s * nez, e.z);
+    const loin = Math.hypot(e.x + c * nez - d.x, e.y + s * nez - d.y) > 9, mur = voiture.obst(e.x + c * nez, e.y + s * nez);
     if (d.t > 0.6 && (mur || loin || e.contact > 0.4 || d.t > 3.2)) { d.phase = -d.phase; d.t = 0; }
     cmd.main = 0; cmd.dir = d.phase; cmd.recule = d.phase < 0; cmd.gaz = d.phase > 0 ? 0.5 : 0; cmd.frein = d.phase < 0 ? 0.6 : 0; etat.vAide = 3.4; e.bloque = 0; return true;
   }
@@ -97,13 +100,15 @@ export function creeConducteur(monde, voiture) {
     }
     if (auto || opt.aide === false) etat.demi = null;
     else if (demiTour(dt, e, F, a, entrees)) return cmd;
-    if (!auto && !degagement(dt, e, entrees)) { if (entrees.gaz <= 0.3 || e.v > 3) { etat.essais = 0; etat.epuise = false; } }
-    etat.coince = e.bloque > 3 || (etat.essais || 0) >= 3;
+    if (!auto && !degagement(dt, e, entrees)) { if (entrees.gaz <= 0.3 || e.v > 3) { etat.essais = 0; etat.tours = 0; etat.epuise = false; } }
+    etat.coince = e.bloque > 3 || !!etat.epuise;
     // clignotant : virage annoncé par le guide, ou volant bien tourné à petite vitesse
     const c = a && a.tourne ? a.tourne : Math.abs(entrees.dir) > 0.5 && Math.abs(e.v) < 12 && Math.abs(e.v) > 0.5 ? Math.sign(entrees.dir) : 0;
     etat.clignoT = c && !a?.anneau ? 0.9 : Math.max(0, (etat.clignoT || 0) - dt); if (c && !a?.anneau) etat.cligno = c; else if (!etat.clignoT) etat.cligno = 0;
     return cmd;
   }
+  // Après une remise sur la route : on repart de zéro.
+  function oublie() { guide.oublie(); Object.assign(etat, { poids: 0, insiste: 0, libre: 0, degage: 0, coule: 0, essais: 0, tours: 0, epuise: false, coince: false, demi: null, attente: 0, cligno: 0, clignoT: 0 }); }
   etat.n = 0;
-  return { maj, etat, cmd, guide, aide: () => ({ v: etat.vAide }) };
+  return { maj, oublie, etat, cmd, guide, aide: () => ({ v: etat.vAide }) };
 }

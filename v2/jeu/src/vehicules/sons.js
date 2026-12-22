@@ -1,2 +1,2 @@
-// Domaine Véhicules : sons. Emplacement réservé, à remplir.
+// Domaine Véhicules : sons (écrits ensuite).
 export function init(J) {}
