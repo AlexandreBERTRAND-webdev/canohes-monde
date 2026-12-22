@@ -102,23 +102,31 @@ export function init(J) {
     else o.pousse = 1.5;
   };
   T.proche = (x, y, r = 30) => V.filter(o => Math.hypot(o.x - x, o.y - y) < r);
+  // Deux rectangles { x, y, cap, long, larg } se touchent-ils ? On essaie les axes de chacun.
+  function mord(p, o) {
+    const dx = o.x - p.x,
+      dy = o.y - p.y;
+    if (Math.abs(dx) + Math.abs(dy) > 16) return false;
+    const co = Math.abs(Math.cos(o.cap - p.cap)),
+      so = Math.abs(Math.sin(o.cap - p.cap)),
+      separe = (axe, a, b) =>
+        Math.abs(dx * Math.cos(axe) + dy * Math.sin(axe)) > (a.long + b.long * co + b.larg * so) / 2 ||
+        Math.abs(-dx * Math.sin(axe) + dy * Math.cos(axe)) > (a.larg + b.larg * co + b.long * so) / 2;
+    return !separe(p.cap, p, o) && !separe(o.cap, o, p);
+  }
   // Un véhicule touche-t-il un rectangle (long, larg) posé en x, y ?
-  T.touche = (x, y, cap, long = 4.2, larg = 1.75) => {
-    // Un axe sépare-t-il les deux rectangles ? On essaie les axes de chacun.
-    const separe = (dx, dy, axe, l1, w1, l2, w2, co, so) =>
-      Math.abs(dx * Math.cos(axe) + dy * Math.sin(axe)) > (l1 + l2 * co + w2 * so) / 2 ||
-      Math.abs(-dx * Math.sin(axe) + dy * Math.cos(axe)) > (w1 + w2 * co + l2 * so) / 2;
-    for (const o of V) {
-      const dx = o.x - x,
-        dy = o.y - y;
-      if (Math.abs(dx) + Math.abs(dy) > 16 || (o.z !== undefined && Math.abs(o.z - J.joueur.z) > 3)) continue;
-      const co = Math.abs(Math.cos(o.cap - cap)),
-        so = Math.abs(Math.sin(o.cap - cap));
-      if (separe(dx, dy, cap, long, larg, o.long, o.larg, co, so) || separe(dx, dy, o.cap, o.long, o.larg, long, larg, co, so)) continue;
-      return o;
-    }
-    return null;
-  };
+  T.touche = (x, y, cap, long = 4.2, larg = 1.75) =>
+    V.find(o => !(o.z !== undefined && Math.abs(o.z - J.joueur.z) > 3) && mord({ x, y, cap, long, larg }, o)) || null;
+  /** Dans un instant, o toucherait-il la voiture du joueur en avançant ? Alors il s'arrête, même s'il se croit coincé. */
+  const bas = { x: 0, y: 0, cap: 0, long: 0, larg: 0 };
+  function butte(o) {
+    const S = J.joueur;
+    if (S.mode !== 'voiture' || o.v > 12 || Math.abs(o.x - S.x) + Math.abs(o.y - S.y) > 24) return false;
+    const d = 0.4 + o.v * 0.45;
+    Object.assign(bas, { x: o.x + Math.cos(o.cap) * d, y: o.y + Math.sin(o.cap) * d, cap: o.cap, long: o.long, larg: o.larg });
+    if (Math.hypot(bas.x - S.x, bas.y - S.y) > Math.hypot(o.x - S.x, o.y - S.y)) return false; // il s'éloigne déjà
+    return Math.abs((o.z ?? S.z) - S.z) < 3 && mord({ x: S.x, y: S.y, cap: S.cap, long: 4.2, larg: 1.75 }, bas);
+  }
 
   // ── un véhicule, à chaque image : il décide de son accélération, puis avance le long de son fil ──
   function accelere(o, dt, t) {
@@ -132,10 +140,9 @@ export function init(J) {
     };
     let a = o.v > vT ? Math.max(-3, (vT - o.v) * 1.5) : acc * (1 - (o.v / vT) ** 2);
     o.serre = 0;
-    if (o.fige > 0) {
-      o.fige -= dt;
-      return a;
-    }
+    if (o.fige > 0) o.fige -= dt;
+    if (butte(o)) return -7;
+    if (o.fige > 0) return a;
     const g = gene(F, o.s, o, o.long, Math.max(16, o.v * 3.2 + 8), o.x, o.y, o.cap);
     if (g) o.serre = g.serre;
     if (g && g.vehicule) {
