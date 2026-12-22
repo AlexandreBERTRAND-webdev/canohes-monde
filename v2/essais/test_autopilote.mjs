@@ -122,7 +122,6 @@ pilote.init(J);
 if (opt.trafic && trafic.init) trafic.init(J);
 const R = J.reseau.R,
   S = J.joueur;
-const { voie, lit } = await mod('conduite/fil.js');
 
 const patiente = async ms => {
   const fin = temps + ms;
@@ -147,258 +146,23 @@ async function livre() {
   }
 }
 
-// ── un trajet ──
-async function trajet(nom, dep, arr, rapide) {
-  J.auto.arrete({ net: true });
-  J.monde.vise = null;
-  Object.assign(S, { x: dep.x, y: dep.y, z: undefined, v: 0, cap: dep.cap ?? 0 });
-  const p = J.reseau.plusProche(dep.x, dep.y, { boucle: true });
-  S.x = p.x;
-  S.y = p.y;
-  S.cap = dep.cap ?? p.cap + (p.sens < 0 ? Math.PI : 0);
-  await patiente(4000);
-  S.z = J.monde.hauteurEn(S.x, S.y);
-  if (!Number.isFinite(S.z)) S.z = R.Z[R.A[p.e]];
-  let arrive = false;
-  const oter = J.bus.ecoute('arrivee', () => {
-    arrive = true;
-  });
-  const ips = +(opt.ips || 60),
-    dt = 1 / ips;
-  if (!J.auto.lance({ destination: { nom, x: arr.x, y: arr.y }, rapide })) {
-    oter();
-    return { nom, arrive: false, raison: 'pas de route' };
-  }
-  const F = () => J.auto.voiture.P.fil,
-    long0 = F().longueur,
-    M = {
-      nom,
-      km: long0 / 1000,
-      arrive: false,
-      min: 0,
-      hors: 0,
-      coin: 0,
-      verif: 0,
-      m: 0,
-      lat: 0,
-      aMax: 0,
-      fMax: 0,
-      latMax: 0,
-      sec: 0,
-      wMax: 0,
-      wCam: 0,
-      saut: 0,
-      arret: 0,
-      demi: 0,
-      sensInterdit: 0,
-      contact: 0,
-      pire: null,
-    };
-  const arcs = F().arcs;
-  for (let i = 1; i < arcs.length; i++) if (arcs[i] === (arcs[i - 1] ^ 1)) M.demi++;
-  for (const a of arcs) if (!R.ouvert[a]) M.sensInterdit++;
-  let t0 = temps,
-    v0 = 0,
-    a0 = 0,
-    cap0 = S.cap,
-    x0 = S.x,
-    y0 = S.y,
-    z0 = S.z,
-    n = 0,
-    w0 = 0,
-    im = 0,
-    camera = S.cap,
-    regard0 = null;
-  const limite = temps + (opt.minutes ? +opt.minutes : rapide ? 45 : 200) * 60000;
-  while (!arrive && temps < limite && J.auto.actif) {
+// ── un trajet : la mesure est dans conduite/banc.js, la même que dans le jeu ──
+const { mesureTrajet, ligne, bilan, trajetsNommes } = await mod('conduite/banc.js');
+const hote = {
+  heure: () => temps,
+  patiente,
+  detail: opt.detail ? t => console.log('   ' + t) : undefined,
+  async avance(dt) {
     temps += dt * 1000;
     await livre();
     J.monde.maj(dt, temps);
-    if (opt.trafic && trafic.maj) trafic.maj(J, dt, temps);
+    if (opt.trafic) trafic.maj(J, dt, temps);
     J.entrees.gaz = J.entrees.frein = J.entrees.dir = 0;
     pilote.maj(J, dt, temps);
-    if (!J.auto.actif) break;
-    const a = (S.v - v0) / dt,
-      ds = Math.hypot(S.x - x0, S.y - y0),
-      w = ecart(cap0, S.cap) / dt;
-    M.m += ds;
-    if (ds > S.v * dt * 1.6 + 0.4) {
-      M.saut++;
-      M.ouSaut = [S.x | 0, S.y | 0, 's', J.auto.voiture.P.s | 0, 'ds', ds.toFixed(2)];
-    }
-    im++;
-    if (im > 30) {
-      M.aMax = Math.max(M.aMax, a);
-      M.fMax = Math.min(M.fMax, a);
-      M.sec = Math.max(M.sec, (Math.abs(a - a0) / dt) * (Math.abs(a) < 12 ? 1 : 0));
-    }
-    if (Math.abs(w * S.v) > M.latMax) {
-      M.latMax = Math.abs(w * S.v);
-      M.ouLat = [S.x | 0, S.y | 0, 's', J.auto.voiture.P.s | 0, 'v', +S.v.toFixed(1), 'dep', +J.auto.voiture.P.dep.toFixed(2)];
-    }
-    M.wMax = Math.max(M.wMax, Math.abs(w));
-    {
-      const g = J.auto.regard;
-      if (g && im > 5) {
-        const c0 = camera;
-        camera += ecart(camera, g.cap) * Math.min(1, dt * 3.5);
-        const wc = Math.abs(camera - c0) / dt;
-        if (im > 90 && wc > M.wCam) {
-          M.wCam = wc;
-          M.ouCam = [S.x | 0, S.y | 0, 'v', S.v | 0];
-        }
-      }
-    }
-    if (S.v < 0.3) M.arret += dt;
-    w0 = w;
-    if (n++ % Math.max(1, Math.round(ips / 15)) === 0) {
-      const b = J.monde.blocEn(S.x, S.y);
-      if (b) {
-        M.verif += dt * Math.round(ips / 15) * S.v;
-        const q = J.monde.routeEn(S.x, S.y, S.z, 0, r => r.n < 6);
-        if (!q) {
-          M.hors += dt * Math.round(ips / 15);
-          if (opt.detail && M.hors < 3)
-            console.log(
-              '   hors chaussée',
-              S.x.toFixed(1),
-              S.y.toFixed(1),
-              'z',
-              S.z.toFixed(1),
-              'v',
-              S.v.toFixed(1),
-              's',
-              J.auto.voiture.P.s.toFixed(0),
-            );
-        } else {
-          const c = Math.cos(S.cap),
-            s = Math.sin(S.cap);
-          let dehors = false;
-          for (const [u, l] of [
-            [2, 0.85],
-            [2, -0.85],
-            [-2, 0.85],
-            [-2, -0.85],
-          ])
-            if (!J.monde.routeEn(S.x + c * u - s * l, S.y + s * u + c * l, S.z, 0)) dehors = true;
-          if (dehors) M.coin += dt * Math.round(ips / 15);
-        }
-      }
-      const f = F(),
-        k = f.arcs[f.rang[Math.min(f.n - 1, Math.floor(J.auto.voiture.P.s / 1.5))]],
-        e = k >> 1,
-        pr = J.reseau.projette(e, S.x, S.y);
-      if (pr && pr.s > 25 && pr.s < R.L[e] - 25 && f.longueur - J.auto.voiture.P.s > 40 && J.auto.voiture.P.s > 40) {
-        const d = voie(R, k).dec,
-          l = k & 1 ? pr.lateral : -pr.lateral,
-          ec = Math.abs(l - d);
-        if (ec > M.lat) {
-          M.lat = ec;
-          M.pire = [S.x | 0, S.y | 0];
-        }
-      }
-      if (z0 !== undefined && b && Math.abs(S.z - z0) > Math.max(0.35, ds * Math.max(1, Math.round(ips / 15)) * 0.35)) M.marche = (M.marche || 0) + 1;
-      z0 = S.z;
-      if (opt.trafic && J.trafic.touche) {
-        const o = J.trafic.touche(S.x, S.y, S.cap);
-        if (o) {
-          M.contact += dt * Math.round(ips / 15);
-          if (opt.detail && o !== M.vu) {
-            M.vu = o;
-            const l = J.auto.voiture.P;
-            console.log(
-              '   contact',
-              o.genre.id,
-              S.x | 0,
-              S.y | 0,
-              's',
-              l.s | 0,
-              'v',
-              S.v.toFixed(1),
-              'autre v',
-              o.v.toFixed(1),
-              'écart cap',
-              (ecart(S.cap, o.cap) * 57.3).toFixed(0),
-              'dx',
-              ((o.x - S.x) * Math.cos(S.cap) + (o.y - S.y) * Math.sin(S.cap)).toFixed(1),
-              'dy',
-              (-(o.x - S.x) * Math.sin(S.cap) + (o.y - S.y) * Math.cos(S.cap)).toFixed(1),
-              'dep',
-              o.dep.toFixed(2),
-              'fige',
-              o.fige.toFixed(1),
-              'ignore',
-              l.ignore.toFixed(1),
-              'larg',
-              R.larg[lit(l.fil, l.s).arc >> 1] / 10,
-              'nat',
-              R.nat[lit(l.fil, l.s).arc >> 1],
-            );
-          }
-        }
-      }
-    }
-    v0 = S.v;
-    a0 = a;
-    cap0 = S.cap;
-    x0 = S.x;
-    y0 = S.y;
-  }
-  oter();
-  M.arrive = arrive;
-  M.min = (temps - t0) / 60000;
-  M.fin = Math.hypot(S.x - arr.x, S.y - arr.y);
-  if (!arrive) M.raison = J.auto.actif ? 'temps dépassé' : 'pilote arrêté';
-  return M;
-}
+  },
+};
+const V = Object.fromEntries(R.villes.map(v => [v[0], { x: v[1], y: v[2] }]));
 
-// ── comptes rendus ──
-const f0 = v => v.toFixed(0),
-  f1 = v => v.toFixed(1),
-  f2 = v => v.toFixed(2),
-  ou = L => (opt.detail && L ? ` (${L.join(' ')})` : '');
-function ligne(nom, M, secondes) {
-  return [
-    `${nom} : ${M.arrive ? 'arrivé' : 'ÉCHEC ' + M.raison}, ${f1(M.km)} km en ${f1(M.min)} min (${f0((M.m / M.min / 60) * 3.6)} km/h)`,
-    `écart à la voie ${f2(M.lat)} m ${M.pire ? '(' + M.pire + ')' : ''}`,
-    `hors chaussée ${f1(M.hors)} s (coin ${f1(M.coin)} s) sur ${f1(M.verif / 1000)} km vérifiés`,
-    `accélération ${f1(M.aMax)} / ${f1(M.fMax)}, latérale ${f1(M.latMax)} m/s²${ou(M.ouLat)}`,
-    `rotation ${f2(M.wMax)}, caméra ${f2(M.wCam)} rad/s${ou(M.ouCam)}`,
-    `arrêts ${f0(M.arret)} s, sauts ${M.saut}, marches ${M.marche || 0}, demi-tours ${M.demi}, sens interdits ${M.sensInterdit}`,
-    opt.trafic ? `contacts ${f1(M.contact)} s` : '',
-    `[${f0(secondes)} s de calcul]`,
-  ]
-    .filter(Boolean)
-    .join(', ');
-}
-function bilan(rapide, res) {
-  const ok = res.filter(m => m.km !== undefined),
-    max = k => Math.max(...ok.map(m => m[k] || 0)),
-    som = k => ok.reduce((a, m) => a + (m[k] || 0), 0);
-  return [
-    `BILAN ${rapide ? 'accéléré' : 'normal'} : ${res.filter(m => m.arrive).length}/${res.length} arrivées`,
-    `${f0(som('km'))} km en ${f0(som('min'))} min (${f0((som('km') / som('min')) * 60)} km/h)`,
-    `écart maximal à la voie ${f2(max('lat'))} m`,
-    `hors chaussée ${f1(som('hors'))} s (un coin dehors ${f1(som('coin'))} s) sur ${f0(som('verif') / 1000)} km vérifiés`,
-    `accélération max ${f1(max('aMax'))}, freinage max ${f1(Math.min(...ok.map(m => m.fMax)))}, latérale max ${f1(max('latMax'))} m/s²`,
-    `rotation max ${f2(max('wMax'))}, caméra ${f2(max('wCam'))} rad/s`,
-    `sauts ${som('saut')} ; marches ${som('marche')} ; arrêts ${f0(som('arret'))} s`,
-    `demi-tours ${som('demi')} ; sens interdits ${som('sensInterdit')}`,
-    opt.trafic ? `contacts ${f1(som('contact'))} s` : '',
-  ]
-    .filter(Boolean)
-    .join(' ; ');
-}
-
-// ── trajets : les cinq demandés, puis au hasard ──
-const V = Object.fromEntries(R.villes.map(v => [v[0], { x: v[1], y: v[2] }])),
-  NOMMES = [
-    ['Canohès → plage de Canet', { x: 686576, y: 6172664 }, { x: 703600, y: 6177950 }],
-    ['Perpignan → Font-Romeu', { x: 691280, y: 6177917 }, V['Font-Romeu-Odeillo-Via']],
-    ['Collioure → Banyuls par la corniche', { x: 706936, y: 6158493 }, V['Banyuls-sur-Mer']],
-    ['Prades → Vernet-les-Bains', V['Prades'], V['Vernet-les-Bains']],
-    ['Canohès → Le Perthus', { x: 686576, y: 6172664 }, V['Le Perthus']],
-  ];
 const h = graine(+(opt.graine || 1)),
   auHasard = () => {
     for (;;) {
@@ -422,36 +186,42 @@ if (opt.divers) {
   ).essaie({ J, R, V, h, opt, patiente, livre, auHasard, pilote, trafic, horloge: { lit: () => temps, avance: ms => (temps += ms) } });
   process.exit(process.exitCode || 0);
 }
-let T = NOMMES.slice();
+const T0 = trajetsNommes(R);
 for (let i = 0; i < +(opt.trajets ?? 30); i++) {
-  let a, b;
+  let dep, arr, d;
   do {
-    a = auHasard();
-    b = auHasard();
-  } while (Math.hypot(a.x - b.x, a.y - b.y) > 45000 || Math.hypot(a.x - b.x, a.y - b.y) < 2000);
-  T.push([`hasard ${i + 1}`, a, b]);
+    dep = auHasard();
+    arr = auHasard();
+    d = Math.hypot(dep.x - arr.x, dep.y - arr.y);
+  } while (d > 45000 || d < 2000);
+  T0.push({ nom: `hasard ${i + 1}`, dep, arr });
 }
-if (opt.seul) T = T.filter(t => t[0].includes(opt.seul));
+const T = opt.seul ? T0.filter(t => t.nom.includes(opt.seul)) : T0;
 let mauvais = 0;
 for (const rapide of opt.accelere ? [true] : opt.normal ? [false] : [false, true]) {
   console.log(rapide ? '\n== automatique accélérée ==' : '\n== automatique normale ==');
   const res = [];
-  for (const [nom, a, b] of T) {
+  for (const t of T) {
     const t0 = performance.now(),
-      M = await trajet(nom, a, b, rapide);
+      M = await mesureTrajet(J, hote, { ...t, rapide, ips: +(opt.ips || 60), minutes: +opt.minutes || 0 });
     res.push(M);
     if (!M.arrive) mauvais++;
-    if (M.km === undefined) {
-      console.log(nom, ': ', M.raison);
-      continue;
-    }
-    if (opt.detail || res.length <= 5 || !M.arrive) console.log(ligne(nom, M, (performance.now() - t0) / 1000));
+    if (opt.detail || res.length <= 5 || !M.arrive)
+      console.log(ligne(M, opt.detail), `[${((performance.now() - t0) / 1000).toFixed(0)} s de calcul]`);
   }
   if (opt.pires)
-    for (const k of ['lat', 'latMax', 'wCam', 'saut', 'hors']) {
+    for (const [k, l] of [
+      ['lat', 'pire'],
+      ['latMax', 'ouLat'],
+      ['wCam', 'ouCam'],
+      ['saut', 'ouSaut'],
+      ['hors', ''],
+      ['contact', ''],
+      ['bouchon', ''],
+    ]) {
       const m = res.reduce((a, b) => ((b[k] || 0) > (a[k] || 0) ? b : a));
-      console.log('  pire', k, m[k], m.nom, k === 'lat' ? m.pire : k === 'wCam' ? m.ouCam : k === 'saut' ? m.ouSaut : m.ouLat);
+      console.log('  pire', k, m[k], m.nom, m[l] || '');
     }
-  console.log(bilan(rapide, res));
+  console.log(bilan(rapide ? 'accéléré' : 'normal', res));
 }
 process.exitCode = mauvais ? 1 : 0;

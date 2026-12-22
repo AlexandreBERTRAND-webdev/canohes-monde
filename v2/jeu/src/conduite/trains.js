@@ -47,7 +47,7 @@ export function creeTrains(J, R) {
   function hauteur(q) {
     const g = J.monde.blocEn(q.x, q.y) || J.monde.legers.size ? J.monde.solEn(q.x, q.y) : q.z;
     if (q.niv === -1) return q.z - 8;
-    return q.niv === 1 || Math.abs(g - q.z) > 6 ? q.z + 0.3 : g + 0.45;
+    return q.niv === 1 || Math.abs(g - q.z) > 6 ? q.z + 0.3 : g + 0.62; // le domaine Routes met le terrain 62 cm sous le dessus des rails
   }
   function rame(l) {
     const G = new THREE.Group();

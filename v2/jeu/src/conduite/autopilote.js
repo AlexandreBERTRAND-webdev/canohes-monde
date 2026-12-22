@@ -7,6 +7,7 @@
 // voiture.js et avion.js ne calculent plus la position, ils posent et animent le modèle.
 import { creePiloteVoiture } from './pilote_voiture.js';
 import { creePiloteAvion } from './pilote_avion.js';
+import { outilsEssai } from './banc.js';
 
 const REPERES = {
   // si J.lieux n'est pas encore là
@@ -182,33 +183,9 @@ export function init(J) {
     if (c && (!auto.rapide || (c.type !== 'droite' && c.type !== 'gauche')))
       J.ui?.annonce?.(c.texte, { icone: c.icone, type: 'etape', duree: 4, voix: true, etape: c });
   };
-  outilsEssai(J, auto);
+  if (J.prm?.has('essai')) outilsEssai(J, auto);
   J.bus.ecoute('teleport', () => {
     if (auto.actif) fin('teleport');
   });
 }
 export const maj = (J, dt, t) => J.auto.maj?.(dt, t + (J.decalage || 0));
-
-// Essais seulement : sans carte graphique, le jeu ne tourne qu'à quelques images par seconde.
-function outilsEssai(J, auto) {
-  // avance de n secondes d'un coup, sans dessiner
-  auto.simule = n => {
-    J.decalage ||= 0;
-    for (let k = 0; k < n * 20 && auto.actif && auto.attente !== 'chargement'; k++) {
-      J.decalage += 50;
-      const t = performance.now() + J.decalage;
-      J.trafic?.maj?.(0.05, t);
-      auto.maj(0.05, t);
-    }
-    return [J.joueur.x, J.joueur.y];
-  };
-  // regarde le joueur d'en haut, à h mètres, pour vérifier la place sur la chaussée
-  auto.vueHaute = h => {
-    J.scene.onBeforeRender = (r, s, c) => {
-      const S = J.joueur;
-      J.monde.versScene(S.x, S.y - h * 0.35, S.z + h, c.position);
-      c.lookAt(J.monde.versScene(S.x, S.y, S.z));
-      c.updateMatrixWorld();
-    };
-  };
-}
