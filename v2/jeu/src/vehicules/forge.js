@@ -39,7 +39,8 @@ export class Piece {
     }
     return this;
   }
-  boite(m, l, h, w, p, r, rayon = 0.03, seg = 2) { return this.pose(m, rayon > 0 ? new RoundedBoxGeometry(l, h, w, seg, Math.min(rayon, l / 2.01, h / 2.01, w / 2.01)) : new THREE.BoxGeometry(l, h, w), p, r); }
+  // Les petites pièces n'ont qu'un segment d'arrondi : l'oeil ne voit pas la différence, la carte graphique si.
+  boite(m, l, h, w, p, r, rayon = 0.03, seg = 1) { seg = Math.max(1, Math.max(l, h, w) < 0.45 ? 1 : seg - 1); if (rayon > 0 && rayon < 0.011) rayon = 0; return this.pose(m, rayon > 0 ? new RoundedBoxGeometry(l, h, w, seg, Math.min(rayon, l / 2.01, h / 2.01, w / 2.01)) : new THREE.BoxGeometry(l, h, w), p, r); }
   cylindre(m, r1, r2, h, p, r, seg = 16, ouvert = false) { return this.pose(m, new THREE.CylinderGeometry(r1, r2, h, seg, 1, ouvert), p, r); }
   sphere(m, r, p, e = [1, 1, 1], a = 16, b = 12) { return this.pose(m, new THREE.SphereGeometry(r, a, b), p, [0, 0, 0], e); }
   tube(m, P, r, seg = 8, long = 12) { return this.pose(m, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map(p => new THREE.Vector3(...p)), false, 'catmullrom', 0.3), long, r, seg)); }
@@ -171,6 +172,17 @@ export function colleFlanc(P, m, demi, [x0, x1], [z0, z1], { nx = 8, nz = 3, dec
   const G = entre(0, 1, nx).map(u => entre(0, 1, nz).map(v => { const z = mele(z0, z1, v), x = mele(x0, x1, u) + biais * v; return [x, z, demi(x, z) + dec]; }));
   for (const s of cotes) P.grilleVers(G.map(S => S.map(q => [q[0], q[1], q[2] * s])), () => m, () => [0, 0, s], uv ? (i, j) => [s > 0 ? i / nx : 1 - i / nx, j / nz] : undefined);
 }
+// Bandeau qui part du milieu du nez (sens 1) ou de la poupe (-1) et contourne l'angle : s0..s1 en mètres le long du contour. Pour les feux.
+export function colleAngle(P, m, S, sens, [s0, s1], [z0, z1], { n = 9, nz = 3, dec = 0.01, cotes = [1, -1], effile = 0 } = {}) {
+  const ligne = z => {                                                              // contour horizontal de la caisse à la hauteur z
+    const y1 = 1.05, L = [[(sens > 0 ? S.nez : S.poupe)(0, z), 0]]; for (let y = 0.05; y < y1; y += 0.03) { const x = (sens > 0 ? S.nez : S.poupe)(y, z); if (Math.abs(x - L[L.length - 1][0]) > 0.09) break; L.push([x, y]); }
+    const [xa] = L[L.length - 1]; for (let d = 0.02; d < 0.6; d += 0.03) { const x = xa - sens * d, y = S.demi(x, z); if (y > L[L.length - 1][1] - 0.002) L.push([x, y]); }
+    const c = [0]; for (let i = 1; i < L.length; i++) c.push(c[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]));
+    return s => { let i = 0; while (i < L.length - 2 && c[i + 1] < s) i++; const u = borne((s - c[i]) / (c[i + 1] - c[i] || 1), 0, 1.5), tx = L[i + 1][0] - L[i][0], ty = L[i + 1][1] - L[i][1], l = Math.hypot(tx, ty) || 1, no = sens > 0 ? [ty / l, -tx / l] : [-ty / l, tx / l]; return [L[i][0] + tx * u + no[0] * dec, L[i][1] + ty * u + no[1] * dec]; };
+  };
+  const V = entre(0, 1, nz), G = entre(0, 1, n).map(u => V.map(v => { const k = effile * u, z = mele(z0 + k * (z1 - z0) * 0.5, z1 - k * (z1 - z0) * 0.15, v), [x, y] = ligne(z)(mele(s0, s1, u)); return [x, z, y]; }));
+  for (const c of cotes) P.grilleVers(G.map(L => L.map(q => [q[0], q[1], q[2] * c])), () => m, (x, y, z) => [sens * 0.6, 0, c * 0.6]);
+}
 // Passage de roue : voûte sombre et fond, pour ne pas voir à travers la caisse.
 export function passageRoue(P, x, zr, R, y0, prof, m = 'noir') {
   for (const s of [1, -1]) {
@@ -183,14 +195,14 @@ export function passageRoue(P, x, zr, R, y0, prof, m = 'noir') {
 export function roue(R, l, { branches = 5, jante = 'jante', leger = false, creux = 0.66, camion = false } = {}) {
   const P = new Piece(), rj = R * creux, a = l / 2;
   if (leger) { P.cylindre('pneu', R, R, l, [0, 0, 0], [Math.PI / 2, 0, 0], 10); for (const s of [1, -1]) P.pose(jante, new THREE.CircleGeometry(rj * 0.95, 8), [0, 0, s * (a + 0.004)], [0, s > 0 ? 0 : Math.PI, 0]); return P; }
-  const prof = [[rj, -a * 0.86], [rj + (R - rj) * 0.45, -a], [R - 0.03, -a * 0.94], [R - 0.004, -a * 0.72], [R, -a * 0.3], [R, a * 0.3], [R - 0.004, a * 0.72], [R - 0.03, a * 0.94], [rj + (R - rj) * 0.45, a], [rj, a * 0.86]];
-  P.tour('pneu', prof, 28, [0, 0, 0], [Math.PI / 2, 0, 0]);
-  P.tour(jante, [[rj * 0.9, a * 0.35], [rj * 0.93, a * 0.7], [rj, a * 0.88], [rj + 0.012, a * 0.84]], 28, [0, 0, 0], [Math.PI / 2, 0, 0]);         // rebord de jante
-  P.cylindre('noirmat', rj * 0.95, rj * 0.95, a * 0.5, [0, 0, a * 0.1], [Math.PI / 2, 0, 0], 20);                                            // fond sombre
-  P.cylindre('acier', rj * 0.66, rj * 0.66, 0.02, [0, 0, a * 0.38], [Math.PI / 2, 0, 0], 20);                                                // disque de frein
+  const prof = [[rj, -a * 0.86], [R - 0.05, -a], [R - 0.012, -a * 0.86], [R, -a * 0.5], [R, a * 0.5], [R - 0.012, a * 0.86], [R - 0.05, a], [rj, a * 0.86]];
+  P.tour('pneu', prof, 26, [0, 0, 0], [Math.PI / 2, 0, 0]);
+  P.tour(jante, [[rj * 0.9, a * 0.35], [rj * 0.93, a * 0.7], [rj, a * 0.88], [rj + 0.012, a * 0.84]], 26, [0, 0, 0], [Math.PI / 2, 0, 0]);         // rebord de jante
+  P.cylindre('noirmat', rj * 0.95, rj * 0.95, a * 0.5, [0, 0, a * 0.1], [Math.PI / 2, 0, 0], 16);                                            // fond sombre
+  P.cylindre('acier', rj * 0.66, rj * 0.66, 0.02, [0, 0, a * 0.38], [Math.PI / 2, 0, 0], 16);                                                // disque de frein
   if (camion) { P.cylindre(jante, rj * 0.86, rj * 0.97, 0.05, [0, 0, a * 0.62], [Math.PI / 2, 0, 0], 20); P.cylindre(jante, rj * 0.36, rj * 0.4, 0.16, [0, 0, a * 0.72], [Math.PI / 2, 0, 0], 12); for (let k = 0; k < 8; k++) { const q = k * Math.PI / 4; P.cylindre('noirmat', 0.022, 0.022, 0.03, [Math.cos(q) * rj * 0.62, Math.sin(q) * rj * 0.62, a * 0.62 + 0.03], [Math.PI / 2, 0, 0], 6); } }
   else {
-    for (let k = 0; k < branches; k++) { const q = k * 2 * Math.PI / branches; for (const e of [-0.13, 0.13]) P.boite(jante, rj * 0.84, rj * 0.13, 0.035, [Math.cos(q + e) * rj * 0.52, Math.sin(q + e) * rj * 0.52, a * 0.66], [0, -0.08, q + e * 0.4], 0.012, 1); }
+    for (let k = 0; k < branches; k++) { const q = k * 2 * Math.PI / branches; for (const e of [-0.13, 0.13]) P.boite(jante, rj * 0.84, rj * 0.13, 0.035, [Math.cos(q + e) * rj * 0.52, Math.sin(q + e) * rj * 0.52, a * 0.66], [0, -0.08, q + e * 0.4], 0); }
     P.cylindre(jante, rj * 0.2, rj * 0.24, 0.05, [0, 0, a * 0.68], [Math.PI / 2, 0, 0], 14); P.cylindre('noirmat', rj * 0.1, rj * 0.1, 0.012, [0, 0, a * 0.68 + 0.028], [Math.PI / 2, 0, 0], 10);
   }
   P.cylindre('noirmat', rj * 0.95, rj * 0.95, 0.01, [0, 0, -a * 0.8], [Math.PI / 2, 0, 0], 16);
@@ -199,7 +211,7 @@ export function roue(R, l, { branches = 5, jante = 'jante', leger = false, creux
 
 // ── fuselage : sections superelliptiques le long de x. S = [[x, demi-largeur, demi-hauteur, hauteur du centre, exposant]] ──
 export function fuselage(P, S, classe, n = 20, lisse = 3) {
-  const f = k => courbe(S.map(s => [s[0], s[k]])), [w, h, c, e] = [1, 2, 3, 4].map(k => (S[0][k] === undefined ? () => 2.2 : f(k))), X = [];
+  const f = k => courbe(S.map(s => [s[0], s[k]]).sort((a, b) => a[0] - b[0])), [w, h, c, e] = [1, 2, 3, 4].map(k => (S[0][k] === undefined ? () => 2.2 : f(k))), X = [];
   for (let i = 0; i + 1 < S.length; i++) for (let j = 0; j < lisse; j++) X.push(mele(S[i][0], S[i + 1][0], j / lisse)); X.push(S[S.length - 1][0]);
   const G = X.map(x => entre(0, 2 * Math.PI, n).map(a => { const p = 2 / e(x), C = Math.cos(a), D = Math.sin(a); return [x, c(x) + h(x) * Math.sign(D) * Math.pow(Math.abs(D), p), w(x) * Math.sign(C) * Math.pow(Math.abs(C), p)]; }));
   P.grilleVers(G, (i, j) => classe((X[i] + X[i + 1]) / 2, ((G[i][j][1] + G[i + 1][j + 1][1]) / 2 - c((X[i] + X[i + 1]) / 2)) / Math.max(0.01, h((X[i] + X[i + 1]) / 2)), (j + 0.5) / n * 2 * Math.PI, X[i]), (x, y, z) => [0, y - c(x), z]);

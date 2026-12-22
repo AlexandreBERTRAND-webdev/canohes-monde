@@ -38,7 +38,7 @@ export const TEXTURES = {
   pompiers: () => dessin(1024, 128, (k, l, h) => { k.clearRect(0, 0, l, h); k.fillStyle = '#fff'; police(k, 74, 900); k.fillText('SAPEURS-POMPIERS  66', l / 2, h / 2 + 4); }),
   pompiersAvant: () => dessin(512, 96, (k, l, h) => { k.clearRect(0, 0, l, h); k.fillStyle = '#fff'; police(k, 72, 900); k.fillText('POMPIERS 18', l / 2, h / 2 + 4); }),
   volet: () => dessin(128, 256, (k, l, h) => { k.fillStyle = '#c3c8cc'; k.fillRect(0, 0, l, h); for (let y = 0; y < h; y += 14) { k.fillStyle = '#dfe3e6'; k.fillRect(0, y, l, 5); k.fillStyle = '#8f959a'; k.fillRect(0, y + 11, l, 3); } k.fillStyle = '#5b6065'; k.fillRect(0, h - 12, l, 12); k.fillStyle = '#2a2c2e'; k.fillRect(l * .3, h - 28, l * .4, 8); }),
-  busFlanc: () => dessin(2048, 192, (k, l, h) => { k.clearRect(0, 0, l, h); k.fillStyle = '#c4161c'; for (let i = 0; i < 4; i++) k.fillRect(0, 22 + i * 40, l * 0.30 - i * 40, 20); k.fillStyle = '#8c1016'; police(k, 128, 900); k.fillText('LE BUS À 1 €', l * 0.56, h / 2 + 6); blason(k, l * 0.86, 22, 112, 148); }),
+  busFlanc: () => dessin(1536, 200, (k, l, h) => { k.clearRect(0, 0, l, h); k.fillStyle = '#c4161c'; for (let i = 0; i < 4; i++) k.fillRect(0, 22 + i * 40, 420 - i * 60, 20); k.fillStyle = '#8c1016'; police(k, 150, 900); k.fillText('LE BUS À 1 €', l * 0.54, h / 2 + 8); blason(k, l * 0.9, 16, 126, 162); }),
   busGirouette: () => dessin(1024, 128, (k, l, h) => { k.fillStyle = '#101010'; k.fillRect(0, 0, l, h); k.fillStyle = '#ffb51e'; police(k, 92, 700); k.fillText('66  CANOHÈS - PERPIGNAN', l / 2, h / 2 + 4); }),
   busCote: () => dessin(512, 96, (k, l, h) => { k.fillStyle = '#101010'; k.fillRect(0, 0, l, h); k.fillStyle = '#ffb51e'; police(k, 66, 700); k.fillText('66 PERPIGNAN', l / 2, h / 2 + 3); }),
   utilitaire: () => dessin(1024, 256, (k, l, h) => { k.clearRect(0, 0, l, h); blason(k, 40, 34, 140, 186); k.fillStyle = '#1b3f7d'; police(k, 104, 900); k.textAlign = 'left'; k.fillText('Fruits du 66', 215, 100); k.fillStyle = '#c4161c'; police(k, 60, 700); k.textAlign = 'left'; k.fillText('Abricots et pêches', 218, 190); }),
@@ -73,9 +73,9 @@ export function creeMatieres(env, detail) {
   const verni = detail >= 2, Peint = verni ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
   function pour(couleur, couleur2) {                                                                     // jeu de matières d'un véhicule
     const propres = new Map(), faire = {
-      peinture: () => new Peint({ color: couleur, roughness: verni ? 0.42 : 0.26, metalness: 0.28, envMap: env, envMapIntensity: 1.0, ...(verni ? { clearcoat: 1, clearcoatRoughness: 0.06 } : {}) }),
+      peinture: () => new Peint({ color: couleur, roughness: verni ? 0.5 : 0.3, metalness: 0.2, envMap: env, envMapIntensity: 0.7, ...(verni ? { clearcoat: 0.8, clearcoatRoughness: 0.05 } : {}) }),
       peinture2: () => new P({ color: couleur2 ?? 0xf2f2ee, roughness: 0.3, metalness: 0.12, envMap: env, envMapIntensity: 0.9 }),
-      phare: () => new P({ color: 0xf2f4f2, roughness: 0.12, metalness: 0.35, envMap: env, envMapIntensity: 1.3, emissive: 0xfff3cf, emissiveIntensity: 0.12 }),
+      phare: () => new P({ color: 0x59636b, roughness: 0.08, metalness: 0.6, envMap: env, envMapIntensity: 1.2, emissive: 0xfff3cf, emissiveIntensity: 0.05 }),
       lueurjour: () => new P({ color: 0xffffff, emissive: 0xf4f8ff, emissiveIntensity: 1.1, roughness: 0.3 }),
       lueurstop: () => new P({ color: 0x9c1015, roughness: 0.18, metalness: 0.1, envMap: env, emissive: 0xff1410, emissiveIntensity: 0.12 }),
       lueurrecul: () => new P({ color: 0xdadada, roughness: 0.2, envMap: env, emissive: 0xffffff, emissiveIntensity: 0 }),
