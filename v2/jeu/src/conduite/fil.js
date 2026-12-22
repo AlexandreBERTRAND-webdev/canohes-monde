@@ -318,6 +318,7 @@ function acheve(R, T, arcs, o) {
       vr: null,
       arrets: [],
       cede: [],
+      passages: [],
     };
   for (let i = 0; i < N; i++) {
     const a = Math.max(0, i - 1),
@@ -476,6 +477,11 @@ function carrefours(R, F, v) {
   }
   if (!R.signaux.length) return;
   for (const s of signauxPres(R, F)) {
+    // passage piéton peint : on ne s'y arrête que si quelqu'un traverse (trafic.js et pilote_voiture.js)
+    if (s.type === 5) {
+      F.passages.push({ s: s.s, x: s.x, y: s.y });
+      continue;
+    }
     // seulement ceux qui précèdent un carrefour, dans notre sens
     const c = croise.find(i => i * DS > s.s - 6);
     if (c === undefined || c * DS - s.s > 32) continue;

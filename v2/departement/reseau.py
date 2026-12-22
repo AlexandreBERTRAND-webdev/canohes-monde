@@ -6,8 +6,10 @@ Contenu (tableaux rangés par colonnes, en écarts successifs pour bien se compr
   Clé d'un noeud = x, y arrondis au mètre, comme les champs a et b de meta.routes ;
 - aretes : noeud de départ (écart avec l'arête précédente), noeud d'arrivée (écart avec le départ), points intermédiaires au pas de 20 cm,
   vitesse limite, vitesse praticable, importance, nature, sens, largeur, voies, niveau, drapeaux, nom, numéro, direction ;
-- interdits : couples (arête d'entrée, arête de sortie) ; signaux : feux, stops, cédez-le-passage ; villes ; rails (Train jaune et TER de la côte)."""
-import json, math, os, sys, time
+- interdits : couples (arête d'entrée, arête de sortie) ; signaux : feux, stops, cédez-le-passage, passages piétons ; villes ;
+  rails (Train jaune et TER de la côte).
+Noms et numéros : Base adresse nationale et BD TOPO, complétés par OpenStreetMap là où l'IGN n'en donne pas."""
+import json, math, os, re, sys, time
 import numpy as np
 from shapely import STRtree
 from shapely.geometry import LineString, Point, shape
@@ -22,9 +24,10 @@ TOL = 0.14                                                     # simplification 
 NATURE = {"Route à 1 chaussée": 0, "Route à 2 chaussées": 1, "Type autoroutier": 2, "Bretelle": 3, "Rond-point": 4, "Route empierrée": 5}
 SENS = {"Sens direct": 1, "Sens inverse": -1}
 VITESSE_OSM = {"walk": 10, "FR:walk": 10, "FR:urban": 50, "FR:rural": 80, "FR:zone30": 30, "FR:motorway": 130, "FR:zone20": 20}
-SIGNAL = {"traffic_signals": 0, "stop": 1, "give_way": 2, "mini_roundabout": 3}
+SIGNAL = {"traffic_signals": 0, "stop": 1, "give_way": 2, "mini_roundabout": 3, "crossing": 5}
 # drapeaux d'une arête
-URBAIN, PEAGE, HORS_BOUCLE, ENTREE_VILLE = 1, 2, 4, 8
+URBAIN, PEAGE, HORS_BOUCLE, ENTREE_VILLE, RAIDE = 1, 2, 4, 8, 16
+PENTE_MAX, BASE_PENTE = 0.28, 20.0                             # au-delà de 28 % sur 20 m, une rue est dite raide : le pilote l'évite
 COTE = 2000
 
 
@@ -151,6 +154,47 @@ def largeur(p, n, sens):
     if sens and vo >= 2: return max(w, 3.3 * vo)
     if sens or vo == 1: return max(w, 3.6 if sens else 3.2)
     return max(w or 4.5, 3.6)
+
+
+def raide(c):
+    """Vrai si le tronçon monte à plus de PENTE_MAX sur une vingtaine de mètres : ruelle en escalier ou calade, pas une rue où l'on roule."""
+    s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(c[:, :2], axis=0).T))])
+    if s[-1] < 8 or not np.isfinite(c[:, 2]).all():
+        return False
+    base = min(BASE_PENTE, s[-1])
+    t = np.append(np.arange(0, s[-1] - base, 5.0), s[-1] - base)
+    return bool(np.abs(np.interp(t + base, s, c[:, 2]) - np.interp(t, s, c[:, 2])).max() / base > PENTE_MAX)
+
+
+# ---- noms de rue et numéros de route ----
+ABREGES = {"R": "Rue", "AV": "Avenue", "BD": "Boulevard", "CHE": "Chemin", "RTE": "Route", "PL": "Place", "IMP": "Impasse", "ALL": "Allée",
+           "SQ": "Square", "QU": "Quai", "PAS": "Passage", "CRS": "Cours", "LOT": "Lotissement", "TRA": "Traverse", "RPT": "Rond-point",
+           "VOIE": "Voie", "PROM": "Promenade", "ESP": "Esplanade", "RES": "Résidence", "MTE": "Montée", "SEN": "Sentier", "VC": "Voie communale"}
+PETITS = {"DE", "DU", "DES", "LA", "LE", "LES", "ET", "A", "AU", "AUX", "EN", "SUR", "SOUS", "D", "L"}
+
+
+def beau_nom(v):
+    """« AV DE LA GARE » devient « Avenue de la Gare » ; un nom déjà en minuscules n'est pas touché."""
+    v = (v or "").strip()
+    if not v or v != v.upper():
+        return v
+    mots = v.split()
+    res = [ABREGES.get(mots[0], mots[0].capitalize())]
+    for m in mots[1:]:
+        res.append(m.lower() if m in PETITS else re.sub(r"[^\W\d_]+", lambda k: k.group().capitalize(), m))
+    return re.sub(r"\b([dl]) (?=\w)", r"\1'", " ".join(res))
+
+
+def nom_rue(p, t):
+    """Nom de la rue : adresse, sinon nom collaboratif de l'IGN, sinon OpenStreetMap ; vide si personne ne le connaît."""
+    v = p.get("nom_voie_ban_droite") or p.get("nom_voie_ban_gauche") or p.get("nom_collaboratif_droite") or p.get("nom_collaboratif_gauche")
+    return beau_nom(v or t.get("name"))
+
+
+def numero(p, t):
+    """« D900 », « N116 », « A9 » : numéro de la BD TOPO, sinon la référence d'OpenStreetMap."""
+    v = (p.get("cpx_numero") or (t.get("ref") or "").split(";")[0]).replace(" ", "")
+    return v if re.fullmatch(r"[ADNMC]\d+\w*", v) else (p.get("cpx_numero") or "")
 
 
 # ---- composantes ----
@@ -348,9 +392,10 @@ def construit(communs, sortie):
         col["larg"].append(min(255, round(largeur(p, n, s) * 10)))
         col["voies"].append(int(p.get("nombre_de_voies") or 0))
         col["niv"].append(0 if v == "0" else 1 if not v.startswith("-") else 2)
-        col["drap"].append((URBAIN if p.get("urbain") else 0) | (PEAGE if p.get("acces_vehicule_leger") == "A péage" else 0))
-        col["nom"].append(noms(p.get("nom_voie_ban_droite") or p.get("nom_voie_ban_gauche") or p.get("nom_collaboratif_droite")))
-        col["num"].append(nums(p.get("cpx_numero")))
+        col["drap"].append((URBAIN if p.get("urbain") else 0) | (PEAGE if p.get("acces_vehicule_leger") == "A péage" else 0)
+                           | (RAIDE if v == "0" and raide(c) else 0))
+        col["nom"].append(noms(nom_rue(p, t)))
+        col["num"].append(nums(numero(p, t)))
         col["dir"].append(dirs(t.get("destination")) if s and n in (1, 2, 3) else 0)
         # tracé : simplifié, puis au pas de 20 cm à partir du noeud de départ
         l = LineString(c[:, :2]).simplify(TOL)
@@ -383,9 +428,10 @@ def construit(communs, sortie):
         for f in (p.get("liens_vers_troncon_sortie") or "").replace("/", " ").replace(";", " ").split():
             if e is not None and f in idx:
                 inter += [e, idx[f]]
-    # signaux OpenStreetMap
+    # signaux OpenStreetMap ; un passage piéton ne compte que s'il est peint (même règle que v2/generateur/routes_marquage.py)
+    peint = lambda t: t.get("highway") != "crossing" or (t.get("crossing") not in ("unmarked", "no") and t.get("crossing:markings") != "no")
     sig = []
-    pt = [(q[0], q[1], SIGNAL[q[2]["highway"]]) for q in lis(communs, "osm_points.json") if q[2].get("highway") in SIGNAL]
+    pt = [(q[0], q[1], SIGNAL[q[2]["highway"]]) for q in lis(communs, "osm_points.json") if q[2].get("highway") in SIGNAL and peint(q[2])]
     if pt:
         from pyproj import Transformer
         T = Transformer.from_crs(4326, 2154, always_xy=True)
@@ -409,6 +455,9 @@ def construit(communs, sortie):
           f"pistes {L[~route].sum() / 1000:.0f} km")
     print(f"vitesse connue d'OSM : {connus / max(1, ne) * 100:.0f} % ; interdictions de tourner : {len(inter) // 2} ; "
           f"signaux : {len(sig)} ; villes : {len(villes)}")
+    sans = (C["nom"] == 0) & (C["num"] == 0) & route
+    print(f"sans nom ni numéro : {L[sans].sum() / 1000:.0f} km de route ; rues raides : {L[(C['drap'] & RAIDE) > 0].sum() / 1000:.1f} km ; "
+          f"passages piétons : {sum(1 for q in sig if q[2] == 5)}")
     print(f"reseau.bin : brut {brut / 1e6:.2f} Mo, gzip {gz / 1e6:.2f} Mo ; {time.time() - t0:.0f} s", flush=True)
 
 

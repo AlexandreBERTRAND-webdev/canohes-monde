@@ -49,7 +49,7 @@ export function init(J) {
   });
 
   // ── itinéraire au hasard : tout droit de préférence, jamais d'impasse, de piste ni de demi-tour ──
-  const praticable = (e, large) => R.nat[e] !== 5 && !(R.drap[e] & 4) && R.imp[e] <= 5 && (R.sens[e] !== 1 || R.larg[e] >= (large ? 56 : 47));
+  const praticable = (e, large) => R.nat[e] !== 5 && !(R.drap[e] & 20) && R.imp[e] <= 5 && (R.sens[e] !== 1 || R.larg[e] >= (large ? 56 : 47));
   function errance(a, long, large) {
     const arcs = [a];
     let l = R.L[a >> 1];
