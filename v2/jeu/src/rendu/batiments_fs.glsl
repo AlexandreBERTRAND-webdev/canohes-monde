@@ -133,7 +133,8 @@ void composeBati(inout vec3 couleur) {
       couleur = teinte * (0.72 + 0.5 * h) * mix(vec3(1.0), h > 0.5 ? vec3(1.08, 0.97, 0.84) : vec3(0.95, 0.95, 0.96), 0.8) * (0.45 + 0.55 * a);
     } else if (piece < 7.5) { bRugosite = 0.8; couleur = teinte * (0.8 + 0.4 * bruitB(vF.xy * 60.0)); }
     else if (piece < 8.5) { couleur = teinte; bEclat = vec3(1.0, 0.72, 0.38) * 2.2 * uNuit; bRugosite = 0.25; }
-    else couleur = vec3(0.012);
+    else if (piece < 9.5) couleur = vec3(0.012);
+    else couleur = teinte * (0.72 + 0.5 * h) * mix(0.05, 0.85, smoothstep(0.70, 0.76 + fwidth(vF.x), length(vF.xy)));      // bout d'une tuile : bord de terre cuite, creux sombre
     couleur *= ombre;
     return;
   }

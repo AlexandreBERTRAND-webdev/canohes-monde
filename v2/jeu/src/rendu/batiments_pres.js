@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { Forme, P, BAIES, travee, tuileCanal, objet, cleObjet } from './batiments_formes.js';
 
 const CASE = 25;
-// par niveau de qualité : portée des baies et des objets (m), portée des tuiles, sommets réservés
-const PORTEES = [[22, 0, 36000], [36, 16, 80000], [54, 28, 180000], [72, 42, 280000]];
+// par niveau de qualité : portée des baies et des objets (m), portée des tuiles, sommets réservés, portée de la version fine des baies
+const PORTEES = [[22, 0, 30000, 9], [38, 18, 80000, 14], [56, 30, 180000, 22], [75, 45, 280000, 34]];
 const FER = [0.1, 0.1, 0.105], NOIR = [0, 0, 0];
 // première image et nombre de variantes de chaque type de travée (même liste dans batiments.js)
 export const TRAVEES = [[0, 1], [1, 4], [5, 2], [7, 3], [10, 2], [12, 1], [13, 2], [15, 2], [17, 2], [19, 1], [20, 3], [23, 2], [25, 2], [27, 1], [28, 1], [29, 1], [30, 1], [31, 1], [32, 2], [34, 1], [35, 1], [36, 1], [37, 1], [38, 1], [39, 1]];
@@ -148,9 +148,9 @@ class Chantier {
     return I;
   }
 }
-function poseBaies(C, c) {
-  for (const q of c.baies) C.pose(forme(q.image + (q.cadre ? 100 : 0) + (q.fer ? 200 : 0), () => travee(q.image, q.cadre, q.fer)), q);
-  for (const o of c.objets) C.pose(forme(1e9 + cleObjet(o.g, o.t, o.d, o.cap), () => objet(o.g, o.t, o.d, o.cap)), { x: o.x, y: o.y, z: o.z, tx: -Math.sin(o.cap), ty: Math.cos(o.cap), h: o.d / 255 });
+function poseBaies(C, c, fin) {
+  for (const q of c.baies) C.pose(forme(q.image + (q.cadre ? 100 : 0) + (q.fer ? 200 : 0) + (fin ? 0 : 400), () => travee(q.image, q.cadre, q.fer, !fin)), q);
+  for (const o of c.objets) C.pose(forme((fin ? 1e9 : 2e9) + cleObjet(o.g, o.t, o.d, o.cap), () => objet(o.g, o.t, o.d, o.cap, !fin)), { x: o.x, y: o.y, z: o.z, tx: -Math.sin(o.cap), ty: Math.cos(o.cap), h: o.d / 255 });
 }
 function poseTuiles(C, c) {
   for (const r of c.tuiles) {
@@ -177,7 +177,7 @@ export function creePres(J, materiau, uOeil) {
 
   /** Cases à montrer autour de la caméra ; rend au passage le rayon sûr pour percer les murs. */
   function choisit(x, y, h) {
-    const [r1, r2] = niveau(); voulu = new Map(); let sur = r1 - 3; releves = [];
+    const [r1, r2, , r3] = niveau(); voulu = new Map(); let sur = r1 - 3; releves = [];
     for (const b of blocs.values()) {
       if (x < b.x0 - r1 || y < b.y0 - r1 || x > b.x0 + 2000 + r1 || y > b.y0 + 2000 + r1) continue;
       for (const q of b.releves) if (!q.fait) { const [lx, ly, lc] = q.l, d = Math.hypot(Math.max(lx - 25 - x, 0, x - lx - lc - 25), Math.max(ly - 25 - y, 0, y - ly - lc - 25)); if (d < r1) { releves.push({ b, q, d }); sur = Math.min(sur, d); } }
@@ -186,7 +186,7 @@ export function creePres(J, materiau, uOeil) {
         const d = Math.hypot(Math.max(i * CASE - x, 0, x - (i + 1) * CASE), Math.max(j * CASE - y, 0, y - (j + 1) * CASE));
         for (let g = 0; g < 5; g++) for (const [genre, r] of [['a', r1], ['t', r2]]) {
           const q = c.g[g]; if (!q || d >= r || !(genre === 'a' ? q.baies.length + q.objets.length : q.tuiles.length) || !deFace(g, i, j, x, y)) continue;
-          const k = b.cle + genre + g + i + '_' + j, p = pieces.get(k); voulu.set(k, { b, c: q, d, genre });
+          const k = b.cle + genre + g + i + '_' + j, p = pieces.get(k); voulu.set(k, { b, c: q, d, genre, fin: d < r3 * (p && p.fin ? 1.25 : 1) });
           if (genre === 'a' && !(p && p.nb === q.baies.length)) sur = Math.min(sur, d - 1.6);         // une baie déborde un peu de sa case
         }
       }
@@ -198,15 +198,17 @@ export function creePres(J, materiau, uOeil) {
     portee = Math.max(0, sur); oeil.x = x; oeil.y = y;
     return [...voulu].sort((a, b) => a[1].d - b[1].d);
   }
-  function construit(k, { b, c, genre, d }) {
-    const q = pieces.get(k), nb = genre === 'a' ? c.baies.length : 0; if (q && q.nb === nb) return false;
-    if (q) retire(k, q);
-    const C = new Chantier(O.x, O.y, O.z); (genre === 'a' ? poseBaies : poseTuiles)(C, c);
+  /** Construit ou refait un morceau. L'ancien reste affiché jusqu'à ce que le nouveau soit prêt. Renvoie null si la réserve est pleine. */
+  function construit(k, { b, c, genre, fin }) {
+    const q = pieces.get(k), nb = genre === 'a' ? c.baies.length : 0; if (q && q.nb === nb && (genre === 't' || q.fin === fin)) return false;
+    const C = new Chantier(O.x, O.y, O.z); genre === 'a' ? poseBaies(C, c, fin) : poseTuiles(C, c);
     let dep = C.n ? R.loue(C.n) : 0;
-    if (dep < 0) { for (const [j, p] of pieces) if (!voulu.has(j)) retire(j, p); dep = R.loue(C.n); }
-    if (dep < 0) return null;                                                                  // réserve pleine : les plus proches sont déjà servies
-    const p = { b, genre, d: dep, n: C.n, nb, vu: true, I: null, x: 0, y: 0 }; p.I = C.ecris(R, dep); const f = c.baies[0] || c.objets[0] || c.tuiles[0]; p.x = f.x; p.y = f.y;
-    if (C.n) R.envoie(dep, C.n); pieces.set(k, p); refaire = true; return true;
+    if (dep < 0) { for (const [j, p] of pieces) if (!p.vu) retire(j, p); dep = R.loue(C.n); }
+    if (dep < 0) return null;                                                                  // les plus proches sont déjà servies
+    if (q) retire(k, q);
+    const f = c.baies[0] || c.objets[0] || c.tuiles[0];
+    pieces.set(k, { b, genre, d: dep, n: C.n, nb, fin, vu: true, I: C.ecris(R, dep), x: f.x, y: f.y });
+    if (C.n) R.envoie(dep, C.n); refaire = true; return true;
   }
   function indexe() {
     for (const m of R.mailles) {
@@ -223,7 +225,7 @@ export function creePres(J, materiau, uOeil) {
     if (t > suivant) { suivant = t + 160; liste = choisit(x, y, h); }
     const fin = performance.now() + ms;
     while (releves.length && performance.now() < fin) { const { b, q } = releves.shift(); for (const [t0, t1] of q.l[3]) releveBaies(b, q.T, t0, t1); q.fait = true; suivant = 0; }
-    while (liste.length && performance.now() < fin) { const [k, v] = liste.shift(); if (construit(k, v) === null) { portee = Math.min(portee, v.d); break; } }
+    while (liste.length && performance.now() < fin) { const [k, v] = liste.shift(); if (construit(k, v) === null) break; }
     if (refaire) indexe();
     for (const m of R.mailles) { m.position.set(O.x - J.monde.F.x, O.z, -(O.y - J.monde.F.y)); m.updateMatrix(); m.updateMatrixWorld(true); }
     uOeil.value.set(oeil.x - J.monde.F.x, -(oeil.y - J.monde.F.y), portee);

@@ -3,11 +3,13 @@
 // Les cotes des baies sont celles des dessins de v2/jeu/outils/textures_batiments.py : la face de chaque pièce reprend l'image de la travée.
 
 // pièces : ce que le shader (batiments_fs.glsl, PRES_BATI) peint sur chaque surface
-export const P = { MUR: 0, FACE: 1, BOIS: 2, PIERRE: 3, UNI: 4, FER: 5, TUILE: 6, FEUILLE: 7, LAMPE: 8, NOIR: 9 };
+export const P = { MUR: 0, FACE: 1, BOIS: 2, PIERRE: 3, UNI: 4, FER: 5, TUILE: 6, FEUILLE: 7, LAMPE: 8, NOIR: 9, BOUT: 10 };
 
 /** Accumulateur de sommets indexés. Un sommet : position, normale, repère de façade (x, y, z), pièce, couleur, ombre propre. */
 export class Forme {
-  constructor() {
+  /** simple : version pour plus de vingt mètres, sans chanfreins ni dessous. */
+  constructor(simple = false) {
+    this.simple = simple;
     this.p = [];
     this.n = [];
     this.f = [];
@@ -35,6 +37,7 @@ export class Forme {
   }
   /** Boîte aux arêtes de devant adoucies. faces : lettres parmi a (avant), r (arrière), g, d, h, b. e : largeur du chanfrein. devant : pièce de la face avant. */
   boite(x0, y0, z0, x1, y1, z1, piece, { faces = 'agdhb', e = 0, devant = piece, col = null, ao = 1 } = {}) {
+    if (this.simple) { e = 0; faces = faces.replace(z1 - z0 > 0.3 ? 'r' : /[rb]/g, ''); }
     const X0 = x0 + e, X1 = x1 - e, Y0 = y0 + e, Y1 = y1 - e, zc = z1 - e, o = { col, ao };
     if (faces.includes('a')) this.quad([X0, Y0, z1], [X1, Y0, z1], [X1, Y1, z1], [X0, Y1, z1], devant, o);
     if (e) {
@@ -72,6 +75,7 @@ export class Forme {
   }
   /** Touffe de feuilles ou de fleurs : petites facettes inclinées réparties dans un ellipsoïde, normales tournées vers dehors. */
   touffe(c, r, nb, taille, couleurs, h, { bas = 0.35 } = {}) {
+    if (this.simple) { nb = Math.round(nb * 0.3); taille *= 1.75; }
     for (let k = 0; k < nb; k++) {
       const a = h() * 6.283, z = h() * (1 + bas) - bas, q = Math.sqrt(Math.max(0, 1 - z * z)), l = 0.55 + 0.45 * Math.sqrt(h()), n = [Math.cos(a) * q, z, Math.sin(a) * q];
       const o = [0, 1, 2].map(i => c[i] + n[i] * r[i] * l), g = norme([n[0] + h() - 0.5, n[1] + 0.35 + h() * 0.4, n[2] + h() - 0.5]), u = norme(croix(g, [h() - 0.5, h() - 0.5, h() - 0.5])), v = croix(g, u), t = taille * (0.7 + 0.6 * h());
@@ -175,9 +179,9 @@ function vitrine(F, k, cadre) {
   F.boite(-1.5, 2.82, 0, 1.5, 2.88, 0.15, P.BOIS, { e: 0.015 });
 }
 
-/** Forme complète d'une travée d'après le numéro de son image. cadre : encadrement clair ; fer : garde-corps. */
-export function travee(image, cadre, fer) {
-  const F = new Forme(), b = BAIES[image];
+/** Forme complète d'une travée d'après le numéro de son image. cadre : encadrement clair ; fer : garde-corps ; simple : version vue de plus loin. */
+export function travee(image, cadre, fer, simple = false) {
+  const F = new Forme(simple), b = BAIES[image];
   if (!b[0]) return F;
   if (image >= 20 && image <= 22) { vitrine(F, image - 20); return F; }
   const [l, y0, y1, , prof] = b, vitree = image <= 12 || (image >= 23 && image <= 24) || image === 28 || image === 32;
@@ -186,7 +190,7 @@ export function travee(image, cadre, fer) {
   if (image === 30) { portail(F, b); return F; }
   fond(F, b, prof);
   if (cadre && larg) encadrement(F, b, larg);
-  if (vitree && image !== 3 && image !== 6 && image !== 9) dormant(F, b, prof, image === 12 ? [] : image === 28 ? [-0.65, 0, 0.65] : [0], 0.05, image === 28 ? 1.98 : 0);
+  if (!simple && vitree && image !== 3 && image !== 6 && image !== 9) dormant(F, b, prof, image === 12 ? [] : image === 28 ? [-0.65, 0, 0.65] : [0], 0.05, image === 28 ? 1.98 : 0);
   if (VOLETS[image]) volets(F, b, VOLETS[image]);
   if ([1, 2, 3, 4, 7, 8, 9, 23, 24, 28, 32, 33].includes(image)) appui(F, l, y0);
   if (image === 12) { appui(F, l, y0, 0.05); for (const x of [-0.15, 0, 0.15]) F.boite(x - 0.011, y0, -0.05, x + 0.011, y1, -0.028, P.FER, { faces: 'agd' }); }
@@ -216,15 +220,17 @@ function loggia(F, plein) {
 
 // ── tuiles rondes : bout d'une tuile canal, posé sur l'égout, qui remonte la pente. x le long de l'égout, z vers la rue, y vers le haut ──
 export function tuileCanal(pente, faite) {
-  const F = new Forme(), r = 0.088, L = 0.40, N = 4, y = z => -z * pente, avance = faite ? 0 : 0.05, haut = faite ? 0.05 : 0.02;
-  const arc = (k, R, z) => { const t = Math.PI * (1 - k / N); return [Math.cos(t) * R, y(z) + haut + Math.sin(t) * R * 0.92, z]; };
-  const nor = k => { const t = Math.PI * (1 - k / N); return norme([Math.cos(t), Math.sin(t), 0.1]); };
-  const R0 = r * (faite ? 1.25 : 1), R1 = R0 * 0.86;
-  for (let k = 0; k < N; k++) {
-    F.quad(arc(k, R0, avance), arc(k + 1, R0, avance), arc(k + 1, R1, -L), arc(k, R1, -L), P.TUILE, { n: [nor(k), nor(k + 1), nor(k + 1), nor(k)], ao: [1, 1, 0.8, 0.8] });
-    F.quad(arc(k, R0 - 0.02, avance), arc(k + 1, R0 - 0.02, avance), arc(k + 1, R0, avance), arc(k, R0, avance), P.TUILE, { n: [0, 0, 1] });
+  const F = new Forme(), R0 = faite ? 0.11 : 0.088, L = 0.4, N = 4, avance = faite ? 0 : 0.05, haut = faite ? 0.05 : 0.02, k0 = 2 * (N + 1);
+  const angle = k => Math.PI * (1 - k / N), arc = (k, R, z) => [Math.cos(angle(k)) * R, haut - z * pente + Math.sin(angle(k)) * R * 0.92, z];
+  for (let k = 0; k <= N; k++) {
+    const n = norme([Math.cos(angle(k)), Math.sin(angle(k)), 0.1]);
+    F.sommet(arc(k, R0, avance), n, P.TUILE, 1, null);
+    F.sommet(arc(k, R0 * 0.86, -L), n, P.TUILE, 0.8, null);
+    if (k < N) F.i.push(2 * k, 2 * k + 2, 2 * k + 1, 2 * k + 2, 2 * k + 3, 2 * k + 1);
   }
-  if (!faite) F.quad([-R0 + 0.01, y(avance) - 0.03, avance - 0.05], [R0 - 0.01, y(avance) - 0.03, avance - 0.05], arc(N - 1, R0, avance - 0.05), arc(1, R0, avance - 0.05), P.NOIR, { n: [0, 0, 1] });
+  if (faite) return F;
+  // bout de la tuile : une demi-lune, dont le shader peint l'épaisseur de terre cuite et le creux sombre
+  for (let k = 0; k <= N; k++) { F.sommet(arc(k, R0, avance), [0, 0, 1], P.BOUT, 1, null); const f = F.f.length - 3; F.f[f] = Math.cos(angle(k)); F.f[f + 1] = Math.sin(angle(k)); F.f[f + 2] = 0; if (k > 1) F.i.push(k0, k0 + k, k0 + k - 1); }
   return F;
 }
 
@@ -328,10 +334,10 @@ const OBJETS = [
   },
 ];
 
-/** Forme d'un objet : genre, taille (m), nuance (0..255), cap du mur (radians). */
-export function objet(genre, t, d, cap) {
-  const F = new Forme();
-  OBJETS[genre](F, t, d, cap);
+/** Forme d'un objet : genre, taille (m), nuance (0..255), cap du mur (radians). De loin, les plus petits disparaissent (boîte, coffret, câble de façade, applique). */
+export function objet(genre, t, d, cap, simple = false) {
+  const F = new Forme(simple);
+  if (!simple || ![2, 7, 8, 11].includes(genre)) OBJETS[genre](F, t, d, cap);
   return F;
 }
 /** Formes gardées en mémoire : mêmes genre, taille et nuance, même forme (sauf la parabole, qui dépend du cap). */
