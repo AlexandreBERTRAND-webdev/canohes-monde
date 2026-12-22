@@ -220,6 +220,8 @@ def parkings(D):
         m &= ~ctx.plateau([c.buffer(1.2) for c, r in zip(B.chaussees, B.R) if r["niv"] == 0 and r["n"] < 2])
     if B.bati:
         m &= ~ctx.plateau([g.buffer(2.0) for g in B.bati])
+    if getattr(ctx, "pistes", None):
+        m &= ~ctx.plateau([g.buffer(6.0) for g in ctx.pistes])
     m = ndi.binary_opening(m, iterations=2)
     lab, n = ndi.label(m)
     P = [(x, y) for x, y, t in D.osm if t.get("amenity") in ("parking", "parking_space")]

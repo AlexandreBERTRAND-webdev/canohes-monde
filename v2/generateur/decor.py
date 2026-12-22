@@ -45,6 +45,10 @@ class Decor:
         return d
 
 
+def preparer(ctx):
+    decor_lieux.sol_aerodrome(ctx)
+
+
 def construire(ctx):
     D = Decor(ctx)
     for m in (decor_commerces, decor_rue, decor_jardins, decor_lieux, decor_monuments):

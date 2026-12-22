@@ -9,7 +9,7 @@ from scipy.spatial import cKDTree
 
 import decor_jardins as J
 
-SABLE = 8                                                          # nature de sol « sable » (domaine Nature)
+HERBE, SABLE, BITUME = 0, 8, 10                                    # natures de sol (domaine Nature)
 actif = lambda p: (p.get("etat_de_l_objet") or "En service") == "En service"
 nombre = lambda v, d: float(v) if str(v).replace(".", "", 1).isdigit() else d
 
@@ -408,6 +408,24 @@ def _axe_piste(g, demi=14):
     travers = [t for t in (g.intersection(LineString([p - n * 60, p + n * 60])) for p in P) if not t.is_empty]
     larg = float(np.median([min(t.length, 45.0) for t in travers])) if travers else 30.0
     return c.x, c.y, cap, L * 0.96, larg
+
+
+def sol_aerodrome(ctx):
+    """Bitume sous les pistes et les voies en dur, herbe rase sous les pistes en herbe. La photo y voit de la friche : des buissons y pousseraient.
+    Appelé pendant la préparation, avant que Nature ne sème ; `ctx.pistes` écarte les voitures garées."""
+    ctx.pistes = []
+    for g, p in ctx.couche("piste_d_aerodrome", True):
+        if not actif(p) or not g.intersects(ctx.cadre):
+            continue
+        g = shapely.force_2d(g)
+        classe = BITUME if "dur" in (p.get("nature") or "") else HERBE
+        ctx.pistes.append(g)
+        ctx.peint_sol(g, classe)
+        nature = getattr(ctx, "_nature_sol", None)                  # carte de travail de Nature, lue pour semer herbes et buissons
+        if nature is not None:
+            garde, ctx.sol = ctx.sol, nature
+            ctx.peint_sol(g.buffer(2), classe)
+            ctx.sol = garde
 
 
 def aerodrome(D):
