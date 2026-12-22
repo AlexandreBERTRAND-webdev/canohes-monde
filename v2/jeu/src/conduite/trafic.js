@@ -431,4 +431,4 @@ function feux() {
     },
   };
 }
-export const maj = (J, dt, t) => J.trafic?.maj?.(dt, t);
+export const maj = (J, dt, t) => J.trafic?.maj?.(dt, t + (J.decalage || 0));

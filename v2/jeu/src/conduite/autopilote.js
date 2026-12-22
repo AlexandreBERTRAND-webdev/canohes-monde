@@ -38,11 +38,14 @@ export function init(J) {
   function resout(d) {
     if (!d || typeof d !== 'string') return d || null;
     const S = J.joueur,
-      L = (J.lieux || []).filter(l => l.type === d || (l.nom || '').toLowerCase() === d.toLowerCase());
+      theme = d === 'plage' ? 'mer' : d,
+      L = (J.lieux || []).filter(l => l.type === d || l.type === theme || l.theme === theme || (l.nom || '').toLowerCase() === d.toLowerCase());
     if (d === 'maison') return L[0] || REPERES.maison;
     L.sort((a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y));
     return L.find(l => Math.hypot(l.x - S.x, l.y - S.y) > 600) || L[0] || REPERES[d] || null;
   }
+  const dit = (texte, plus) => J.ui?.annonce?.(texte, { icone: 'tortue', duree: 5, voix: true, ...plus });
+  const refuse = texte => (dit(texte), false);
   auto.lance = (o = {}) => {
     const S = J.joueur,
       d = resout(o.destination),
@@ -51,9 +54,17 @@ export function init(J) {
     if (p === voiture && !J.reseau.pret) {
       // carte pas encore lue : on part dès qu'elle arrive
       const n = ++demande;
-      return J.reseau.charge ? J.reseau.charge.then(r => (n !== demande || auto.actif ? undefined : r ? auto.lance(o) : false)) : false;
+      if (!J.reseau.charge) return refuse('La carte des routes manque : le pilote ne connaît pas le chemin.');
+      dit('Je lis la carte des routes, on part tout de suite.');
+      return J.reseau.charge.then(r => {
+        if (n !== demande || auto.actif) return undefined;
+        return r ? auto.lance(o) : refuse('La carte des routes n’a pas pu être lue. Recharge la page pour réessayer.');
+      });
     }
-    if (!p.lance({ destination: d })) return false;
+    if (!p.lance({ destination: d }))
+      return refuse(
+        d ? 'Je ne trouve pas de route pour y aller d’ici. Essaie un autre endroit.' : 'Je ne trouve pas de route ici. Rapproche-toi d’une route.',
+      );
     pilote = p;
     auto.actif = true;
     auto.destination = d;
@@ -163,21 +174,37 @@ export function init(J) {
       J.bus.emet('arrivee', { destination: auto.destination, survol: true });
     }
     etat(t);
-    const c = pilote.annonce();
+    const c = pilote.annonce ? pilote.annonce() : null;
     if (c && (!auto.rapide || (c.type !== 'droite' && c.type !== 'gauche')))
       J.ui?.annonce?.(c.texte, { icone: c.icone, type: 'etape', duree: 4, voix: true, etape: c });
   };
-  // Essais seulement (sans carte graphique, le jeu tourne à quelques images par seconde) : avance de n secondes d'un coup, sans dessiner
+  outilsEssai(J, auto);
+  J.bus.ecoute('teleport', () => {
+    if (auto.actif) fin('teleport');
+  });
+}
+export const maj = (J, dt, t) => J.auto.maj?.(dt, t + (J.decalage || 0));
+
+// Essais seulement : sans carte graphique, le jeu ne tourne qu'à quelques images par seconde.
+function outilsEssai(J, auto) {
+  // avance de n secondes d'un coup, sans dessiner
   auto.simule = n => {
+    J.decalage ||= 0;
     for (let k = 0; k < n * 20 && auto.actif && auto.attente !== 'chargement'; k++) {
-      const t = performance.now() + k * 50;
+      J.decalage += 50;
+      const t = performance.now() + J.decalage;
       J.trafic?.maj?.(0.05, t);
       auto.maj(0.05, t);
     }
     return [J.joueur.x, J.joueur.y];
   };
-  J.bus.ecoute('teleport', () => {
-    if (auto.actif) fin('teleport');
-  });
+  // regarde le joueur d'en haut, à h mètres, pour vérifier la place sur la chaussée
+  auto.vueHaute = h => {
+    J.scene.onBeforeRender = (r, s, c) => {
+      const S = J.joueur;
+      J.monde.versScene(S.x, S.y - h * 0.35, S.z + h, c.position);
+      c.lookAt(J.monde.versScene(S.x, S.y, S.z));
+      c.updateMatrixWorld();
+    };
+  };
 }
-export const maj = (J, dt, t) => J.auto.maj?.(dt, t);
