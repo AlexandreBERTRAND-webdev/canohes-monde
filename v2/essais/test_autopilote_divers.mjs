@@ -114,12 +114,15 @@ export async function essaie(E) {
 
   if (veut('avion'))
     for (const rapide of [false, true]) {
-      const B = { n: 0, arrive: 0, hMin: 1e9, sauts: 0, vz: 0 };
+      const B = { n: 0, arrive: 0, hMin: 1e9, sauts: 0, vz: 0, decolle: 0 };
       const suivi = () => {
         let z0 = S.z;
         return M => {
           if (M.t > 25) B.hMin = Math.min(B.hMin, S.hauteurSol);
-          B.vz = Math.max(B.vz, Math.abs(S.z - z0) / dt);
+          const vz = Math.abs(S.z - z0) / dt;
+          if (M.t > 25) B.vz = Math.max(B.vz, vz);
+          else if (M.t > 0.1) B.decolle = Math.max(B.decolle, vz);
+          if (opt.detail && vz > 30 && M.t > 0.1) console.log('vz', vz.toFixed(0), 't', M.t.toFixed(1), S.x | 0, S.y | 0, 'z', S.z.toFixed(0), 'h', S.hauteurSol.toFixed(0), 'v', S.v.toFixed(0));
           z0 = S.z;
         };
       };

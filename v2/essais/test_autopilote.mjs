@@ -95,6 +95,22 @@ const J = {
   qualite: { niveau: 2, tactile: false, ombres: false, rayon: 700, rayonLeger: 0 },
   joueur: { mode: 'voiture', x: 0, y: 0, z: 0, cap: 0, v: 0, dir: 0 },
 };
+// Relief grossier de tout le département (essais de l'avion) : --mnt=fichier, 1200 x 720 altitudes au pas de 100 m, coin nord-ouest 600000, 6206000
+if (opt.mnt) {
+  const b = readFileSync(opt.mnt),
+    M = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)),
+    lis = (i, j) => Math.max(0, M[Math.min(719, Math.max(0, j)) * 1200 + Math.min(1199, Math.max(0, i))]);
+  const solEn = (x, y) => {
+    const u = (x - 600000) / 100 - 0.5,
+      v = (6206000 - y) / 100 - 0.5,
+      i = Math.floor(u),
+      j = Math.floor(v),
+      a = u - i,
+      c = v - j;
+    return (lis(i, j) * (1 - a) + lis(i + 1, j) * a) * (1 - c) + (lis(i, j + 1) * (1 - a) + lis(i + 1, j + 1) * a) * c;
+  };
+  J.lointain = { solEn };
+}
 await monde.init(J);
 reseau.init(J);
 await J.reseau.charge;

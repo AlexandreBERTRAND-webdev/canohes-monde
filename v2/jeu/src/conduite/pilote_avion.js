@@ -111,11 +111,13 @@ export function creePiloteAvion(J) {
   }
 
   function maj(dt, t) {
-    const rapide = J.auto.rapide;
+    // pas d'accéléré tant qu'on est bas, ou loin sous l'altitude voulue : on monte d'abord
+    const bas = S.z - sol(S.x, S.y) < 90 || S.z < P.zT - 120,
+      rapide = J.auto.rapide && !(bas && P.mixte < 0.5);
     P.mixte = borne(P.mixte + (rapide ? dt / 4 : -dt / 3), 0, 1);
     const m = P.mixte * P.mixte * (3 - 2 * P.mixte),
       vT = V0 * (1 + 2.6 * m);
-    P.v += borne(vT - P.v, -22 * dt, (P.v < V0 ? 9 : 20) * dt);
+    P.v += borne(vT - P.v, -22 * dt, (P.v < V0 ? 13 : 20) * dt);
     const dx = P.but.x - S.x,
       dy = P.but.y - S.y,
       d = Math.hypot(dx, dy);
@@ -133,20 +135,22 @@ export function creePiloteAvion(J) {
     }
     const wmax = 0.085 + 0.035 * m,
       wT = borne(tour(capT - S.cap) * 0.5, -wmax, wmax);
-    P.w += (wT - P.w) * Math.min(1, dt / 1.3);
+    P.w += (wT * borne((S.z - sol(S.x, S.y) - 8) / 40, 0, 1) - P.w) * Math.min(1, dt / 1.3); // pas de virage au ras du sol
     if (t > P.calcul) {
       P.calcul = t + 300;
       P.zT = altitude();
     }
-    const vzT = borne((P.zT - S.z) * 0.3, -P.v * 0.09, P.v * 0.17) * Math.min(1, P.v / 45);
-    P.vz += (vzT - P.vz) * Math.min(1, dt / 0.9);
+    const h0 = S.z - sol(S.x, S.y),
+      roule = borne((P.v - 26) / 16, 0, 1); // décollage : on roule jusqu'à 95 km/h, puis on lève le nez
+    let vzT = borne((P.zT - S.z) * 0.3, -P.v * 0.09, P.v * (h0 < 80 ? 0.26 : 0.17)) * roule;
+    if (h0 < 45 && P.zT > S.z) vzT = Math.max(vzT, P.v * 0.2 * roule);
+    P.vz += (vzT - P.vz) * Math.min(1, dt / (vzT > P.vz ? 0.8 : 1.1));
     S.cap += P.w * dt;
     S.x += Math.cos(S.cap) * P.v * dt;
     S.y += Math.sin(S.cap) * P.v * dt;
     S.z += P.vz * dt;
     const h = sol(S.x, S.y);
     if (S.z < h + 1.5) S.z = h + 1.5;
-    if (P.v > 40 && S.z < h + 25) S.z += (h + 25 - S.z) * Math.min(1, dt * 2);
     S.v = P.v;
     S.hauteurSol = S.z - h;
     S.auSol = S.hauteurSol < 2;
