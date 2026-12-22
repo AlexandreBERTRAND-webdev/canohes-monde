@@ -6,16 +6,17 @@ import * as THREE from 'three';
 /* Réglages partagés, un seul tableau vu par toutes les matières (three recopie les couleurs et vecteurs, pas les tableaux typés) :
    0 : diffusion de Rayleigh par canal (1/m, au niveau de la mer), 1 = brume active
    1 : diffusion des poussières (1/m), hauteur d'échelle de l'air, hauteur d'échelle des poussières, distance sans brume
-   2 : direction horizontale du soleil (x, z), libre, libre
-   3, 4, 5 : couleur de l'horizon A + B cos + C ((1 + cos) / 2)^8, cos = angle avec le soleil (voir atmosphere.js) */
-export const brume = new Float32Array(6 * 4);
+   2 : direction horizontale du soleil (x, z), force des ombres de nuages, libre
+   3, 4, 5 : couleur de l'horizon A + B cos + C ((1 + cos) / 2)^8, cos = angle avec le soleil (voir atmosphere.js)
+   6 : ombres de nuages : décalage (en carreaux), taille d'un carreau en m */
+export const brume = new Float32Array(7 * 4);
 const uniforme = { value: brume };
 for (const s of Object.values(THREE.ShaderLib)) if (s.uniforms) s.uniforms.uBrume = uniforme;
 if (THREE.UniformsLib?.fog) THREE.UniformsLib.fog.uBrume = uniforme;
 
 /** Fonctions GLSL de la brume. `m` : du regard au point, repère du monde. */
 export const GLSL_BRUME = /* glsl */ `
-uniform vec4 uBrume[6];
+uniform vec4 uBrume[7];
 // couleur de l'air à l'horizon dans une direction : identique au bas du ciel, donc aucune coupure entre la terre et le ciel
 vec3 brumeHorizon(vec3 dir) {
   float c = dot(dir.xz, uBrume[2].xy) / max(length(dir.xz), 1e-4);
@@ -63,6 +64,20 @@ C.fog_pars_fragment = `
     if (dot(vBrume, vBrume) < uBrume[1].w * uBrume[1].w) return c;
     vec3 T, m = (vec4(vBrume, 0.) * viewMatrix).xyz, v = brumeVoile(m, cameraPosition.y, T);
     return c * T + v;
+  }
+  // ombre des nuages sur la terre, vue d'avion seulement : bruit doux répété tous les 64 carreaux, poussé par le vent
+  float hacheO(vec2 i) { vec3 p = fract(vec3(mod(i, 64.), 7.) * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+  float bruitO(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f *= f * (3. - 2. * f);
+    vec2 h = mix(vec2(hacheO(i), hacheO(i + vec2(0., 1.))), vec2(hacheO(i + vec2(1., 0.)), hacheO(i + 1.)), f.x);
+    return mix(h.x, h.y, f.y);
+  }
+  float ombreNuages() {
+    if (uBrume[2].z <= 0.) return 1.;
+    vec2 p = ((vec4(vBrume, 0.) * viewMatrix).xz + cameraPosition.xz) / uBrume[6].z + uBrume[6].xy;
+    float n = bruitO(p) * .68 + bruitO(p * 3.) * .32;
+    return 1. - uBrume[2].z * smoothstep(.60, .74, n);
   }
 #endif
 `;
@@ -114,6 +129,9 @@ C.lights_fragment_begin =
   getDirectionalLightInfo( directionalLights[ 0 ], directLight );
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
     if ( receiveShadow ) directLight.color *= ombreSoleil();
+  #endif
+  #ifdef USE_FOG
+    directLight.color *= ombreNuages();
   #endif
   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 #endif

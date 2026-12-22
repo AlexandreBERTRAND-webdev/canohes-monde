@@ -7,6 +7,7 @@ const NB = [0, 14, 30, 42],
   COTE = 64000,
   RATIO = 176 / 320,
   VENT = [9, -3.5]; // m/s, vent de nord-ouest
+const CARREAU = 2600; // ombres au sol : taille d'une tache, en m
 const N = { geo: null, U: null, liste: [], meshes: [], suivant: 0 };
 
 const VS = /* glsl */ `
@@ -127,7 +128,20 @@ export function lumiere(J, q) {
 
 const tourne = (v, c) => ((((v - c + COTE / 2) % COTE) + COTE) % COTE) - COTE / 2; // le champ de nuages suit le joueur en se répétant
 
+/** Taches d'ombre au sol, au-dessus de 150 m seulement et sur ordinateur : au volant, elles éteindraient la rue sans qu'on voie pourquoi. */
+function ombresAuSol(J, k) {
+  const d = J.dirSoleil,
+    F = J.monde.F,
+    haut = Math.min(1, Math.max(0, ((J.joueur.hauteurSol || 0) - 150) / 350));
+  const jour = Math.min(1, Math.max(0, (d.y - 0.12) / 0.2)) * (1 - (J.lumiere?.nuit || 0));
+  brume[10] = J.qualite.niveau > 1 ? 0.6 * haut * jour * (J.options.tramontane ? 0.3 : 1) : 0;
+  const x = F.x - VENT[0] * k + (d.x / d.y) * 1600,
+    z = -F.y + VENT[1] * k + (d.z / d.y) * 1600;
+  brume.set([(x / CARREAU) % 64, (z / CARREAU) % 64, CARREAU], 24);
+}
+
 export function maj(J, dt, t) {
+  ombresAuSol(J, t / 1000);
   if (!N.U) return;
   const n = J.options.tramontane ? Math.round(NB[J.qualite.niveau] * 0.25) : NB[J.qualite.niveau];
   for (const o of N.meshes) o.visible = n > 0;

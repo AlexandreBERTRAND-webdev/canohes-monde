@@ -263,7 +263,7 @@ function regleBrume(J, im, mie, s, nuit) {
     h = Math.hypot(Math.cos(s.az), Math.sin(s.az));
   brume.set([...RAYLEIGH, 1], 0);
   brume.set([mie * 1.1, 8000, 1500, 90], 4);
-  brume.set([Math.cos(s.az) / h, -Math.sin(s.az) / h, 0, 0], 8);
+  brume.set([Math.cos(s.az) / h, -Math.sin(s.az) / h], 8);
   brume.set([...A.map((v, k) => v + voileNuit[k]), 0], 12);
   brume.set([...B, 0], 16);
   brume.set([...C, 0], 20);
