@@ -160,6 +160,9 @@ const GENRES = {
   voilier: (m, p) => m('voilier', { teinte: pioche(COQUES, p), e: 0.85 + ((p * 7) % 1) * 0.3 }),
   vedette: (m, p) => m('vedette', { teinte: pioche(COQUES, p), e: 0.85 + ((p * 7) % 1) * 0.3 }),
   barque: (m, p, h) => m(h(1) < 0.22 ? 'barque_voile' : 'barque', { teinte: pioche(CATALANES, p) }),
+  barque_sable: (m, p) => m('barque', { teinte: pioche(CATALANES, p), dz: 0.42 }),
+  lydia: (m, p) => m('lydia', { e: p / 91 }),
+  tour_solaire: (m, p) => m('tour_solaire', { e: p / 101 }),
   ponton: (m, p) => m('ponton', { e: [p, 1, 1] }),
   tombe: (m, p) => m(p > 0.62 ? 'tombe_croix' : 'tombe', { teinte: pioche(GRANITS, p) }),
   terrasse: (m, p, h, x, y) => terrasse(m, p, h, pioche(TOILES, Math.floor(x / 14) * 0.37 + Math.floor(y / 14) * 0.61)),
@@ -182,8 +185,8 @@ const GENRES = {
     if (h(1) < 0.3) m(h(2) < 0.5 ? 'assis_age' : 'assis_femme', { dx: 0.02, dy: h(3) * 0.8 - 0.4, dz: 0.01, teinte: pioche(TISSUS, h(4)) });
   },
   velo: (m, p, h) => m('velo', { teinte: pioche(ENGINS, h(1)), penche: 0 }),
-  velos(m, p, h) {
-    // rangée d'arceaux occupée en partie
+  arceaux(m, p, h) {
+    // rangée occupée en partie
     m('arceaux');
     for (let i = 0; i < 4; i++) if (h(i) < 0.6) m('velo', { dy: -1.2 + i * 0.75, dx: 0.1, c: h(i + 9) * 0.1, teinte: pioche(ENGINS, h(i + 5)) });
   },

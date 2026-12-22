@@ -361,8 +361,50 @@ def ports(D):
                         D.pose(k, *c, eau_en(ctx, *c), math.atan2(v[1], v[0]) + (0 if cote > 0 else math.pi) + h.normal(0, 0.03), h.random())
 
 
+# anses où les barques catalanes sont encore chez elles : (x, y Lambert 93, rayon, barques au mouillage, barques tirées sur la grève)
+ANSES = [(706961, 6158338, 150, 12, 5), (706961, 6158493, 130, 7, 4), (708764, 6157639, 190, 10, 0), (710672, 6153615, 230, 12, 6), (711240, 6153493, 130, 5, 2)]
+
+
+def barques(D):
+    """Barques catalanes au mouillage, tournées par le même vent, et tirées sur la grève à Collioure, Port-Vendres et Banyuls."""
+    ctx = D.ctx
+    e = getattr(ctx, "eau", None)
+    if not isinstance(e, dict) or "masque" not in e:
+        return
+    from decor_rue import _loin
+    m = e["masque"]
+    large, terre = ndi.distance_transform_edt(m) * 2, ndi.distance_transform_edt(~m) * 2
+    faits = {}
+    for ax, ay, rayon, flot, greve in ANSES:
+        x0, y0 = ax - ctx.XO, ay - ctx.YO
+        if not (-rayon < x0 < ctx.COTE + rayon and -rayon < y0 < ctx.COTE + rayon):
+            continue
+        h, vent = ctx.alea(x0, y0, 91), 2.2                          # la tramontane vient du nord-ouest
+        r, c = np.nonzero((large > 12) & (large < 60) | (terre > 3) & (terre < 8))
+        x, y = c * 2 + 1.0 - ctx.MARGE, ctx.COTE + ctx.MARGE - r * 2 - 1.0
+        k = h.permutation(np.nonzero(np.hypot(x - x0, y - y0) < rayon)[0])
+        reste = [greve, flot]
+        for i in k:
+            eau = bool(m[r[i], c[i]])
+            if not reste[eau] or not ctx.dedans(x[i], y[i]) or (not eau and ctx.sol[int((ctx.COTE - y[i]) // 2), int(x[i] // 2)] != SABLE) or not _loin(faits, x[i], y[i], 15 if eau else 4.2):
+                continue
+            reste[eau] -= 1
+            if eau:
+                D.pose("barque", x[i], y[i], float(e["W"][r[i], c[i]]), vent + h.normal(0, 0.12), h.random())
+            else:
+                D.pose("barque_sable", x[i], y[i], None, _vers_mer(terre, r[i], c[i]) + h.normal(0, 0.1), h.random())
+                D.B.occupe(x[i], y[i])
+
+
+def _vers_mer(terre, r, c):
+    """Direction de l'eau la plus proche, d'après la pente de la distance au rivage."""
+    a = terre[max(r - 2, 0):r + 3, max(c - 2, 0):c + 3]
+    gy, gx = np.gradient(a)
+    return math.atan2(gy.mean(), -gx.mean())
+
+
 def plage(D):
-    """Parasols et serviettes sur le sable, à distance de l'eau ; barques tirées au sec par endroits."""
+    """Parasols et serviettes sur le sable, à distance de l'eau ; un poste de secours tous les 450 m."""
     ctx = D.ctx
     e = getattr(ctx, "eau", None)
     if not isinstance(e, dict) or "masque" not in e or not (ctx.sol == SABLE).any():
@@ -376,9 +418,16 @@ def plage(D):
     if len(r) < 60:
         return
     rng = np.random.default_rng(ctx.ix * 7919 + ctx.iy)
-    n = min(420, len(r) * 4 // 130)
+    n = min(260, len(r) * 4 // 150)
     faits = {}
     from decor_rue import _loin
+    if len(r) > 1500:                                               # grande plage surveillée
+        loin, milieu = {}, np.nonzero(d[r, c] > 24)[0]
+        for i in rng.permutation(milieu)[:80]:
+            x, y = c[i] * 2 + 1.0, ctx.COTE - r[i] * 2 - 1.0
+            if D.B.libre(x, y, 2, 2.0, 3) and _loin(loin, x, y, 450):
+                D.B.occupe(x, y)
+                D.pose("poste_secours", x, y, None, _vers_mer(d, r[i], c[i]))
     for i in rng.permutation(len(r))[: n * 3]:
         x, y = c[i] * 2 + rng.uniform(0, 2), ctx.COTE - r[i] * 2 - rng.uniform(0, 2)
         if rng.random() < 0.6 * (0.5 + 0.5 * math.sin((x + ctx.XO) / 60)) + 0.25 and _loin(faits, x, y, 4.5) and D.B.libre(x, y, 1, 0.8, 1):
@@ -445,4 +494,4 @@ def aerodrome(D):
                     D.pose("balise_piste", *(np.array(q[:2]) + u * s + v * k * (q[4] / 2 + 1.5)), None, q[2])
 
 
-ETAPES = [terrains, jeux, cimetieres, electricite, constructions, remontees, ports, plage, aerodrome]
+ETAPES = [terrains, jeux, cimetieres, electricite, constructions, remontees, ports, barques, plage, aerodrome]
