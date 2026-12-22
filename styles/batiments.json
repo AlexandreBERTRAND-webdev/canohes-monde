@@ -67,6 +67,18 @@
   "_source": "estimations d'après photos et plans publics : palais des rois de Majorque et citadelle de Perpignan, masqués dans le relevé laser de l'IGN et sans hauteur dans la BD TOPO",
   "BATIMENT0000000340646206": 11, "BATIMENT0000000340646205": 20, "BATIMENT0000000340642342": 13, "BATIMENT0000000340642343": 11, "BATIMENT0000000340642532": 8
  },
+  "machicoulis": {
+    "_lisez_moi": "bâtiments couronnés d'un parapet en encorbellement sur consoles ; valeur : saillie en mètres",
+    "BATIMENT0000002008495078": 0.5, "BATIMENT0000002008495077": 0.45
+  },
+  "fortifications": [
+    "places fortes dont les murs sont relevés sur le terrain laser (batiments_remparts.py) ; centre en Lambert 93 et rayon en mètres, choisis pour laisser dehors les falaises et les quais voisins",
+    {"nom": "citadelle de Mont-Louis", "x": 627485, "y": 6157145, "rayon": 235, "matiere": "pierre", "teinte": "#a99f93"},
+    {"nom": "ville haute de Mont-Louis", "x": 627720, "y": 6156930, "rayon": 190, "matiere": "pierre", "teinte": "#a99f93"},
+    {"nom": "fossé du fort de Salses", "x": 693300, "y": 6193335, "rayon": 125, "matiere": "cayrou", "teinte": "#bd9d7c", "parapet": 0},
+    {"nom": "citadelle de Perpignan", "x": 691440, "y": 6177140, "rayon": 170, "matiere": "cayrou", "teinte": "#b98a68"},
+    {"nom": "remparts de Villefranche-de-Conflent", "x": 647900, "y": 6165480, "rayon": 125, "matiere": "pierre", "teinte": "#b7a393"}
+  ],
   "ornements": [
     "couronnements de monuments que l'ajustement des toits ne sait pas dire ; x, y en Lambert 93, z = altitude du pied, mesures en mètres lues sur le laser",
     {"nom": "clocher de Notre-Dame-des-Anges, Collioure", "genre": "coupole", "x": 707124.4, "y": 6158630.7, "z": 26.0, "rayon": 3.4, "emprise": 5.0, "hauteur": 5.0, "teinte": "#d8a48c", "mur": "#c9b08c"},
