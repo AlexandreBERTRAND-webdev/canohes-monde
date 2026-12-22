@@ -253,7 +253,7 @@ def niveau(ctx, b, site):
 
 def auvent(b):
     """Construction légère accolée : toit sur poteaux, sans murs."""
-    return bool(b.p.get("construction_legere")) and b.type in ("annexe", "abri") and b.mitoyen > 0.15 and b.g.area < 60 and b.graine % 3 != 0
+    return bool(b.p.get("construction_legere")) and b.type in ("annexe", "abri") and b.mitoyen > 0.15 and b.g.area < 60 and b.h < 3.9 and b.graine % 3 != 0
 
 
 def fait_auvent(M, b, ctx):

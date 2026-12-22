@@ -212,9 +212,10 @@ def assagit(b):
     z = b.z_toit(c + (np.array([b.x, b.y]) - c) * 0.05)
     h = float(np.nanmedian(z)) - b.sol if np.isfinite(z).any() else 3.0
     leger = bool(b.p.get("construction_legere"))
-    if pente < 1.1 and not (leger and h > 3.8):
+    connue = float(b.p.get("hauteur") or 0)
+    if pente < 1.1 and not (leger and h > 3.8 and h > connue + 1.0):
         return
-    m = F.Modele("plat", [[0, 0, b.sol + float(np.clip(b.p.get("hauteur") or h, 2.4, 3.2 if leger else 30))]], 0, 1)
+    m = F.Modele("plat", [[0, 0, b.sol + float(np.clip(connue or h, 2.4, 3.2 if leger else 30))]], 0, 1)
     m.Q, m.ang = F.tourne_poly(b.g, b.ang), b.ang
     b.modeles = [m]
 
