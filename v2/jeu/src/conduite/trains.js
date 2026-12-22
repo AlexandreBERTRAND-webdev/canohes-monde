@@ -1,77 +1,10 @@
 // Le Train jaune de Cerdagne et le TER de la côte : horaires calculés à partir de l'heure, affichés quand on passe à moins de 1,8 km.
 import * as THREE from 'three';
-import { Forme, matiere } from './formes.js';
+import { rameDe, matieresTrain } from './wagons.js';
 const LIGNES = {
-  'Train jaune': {
-    v: 11,
-    espace: 5200,
-    voies: [0],
-    voitures: 4,
-    long: 14.2,
-    large: 2.4,
-    wagon: k => wagon(14.2, 2.4, 2.35, { bas: 0xf5c400, milieu: 0xf5c400, bande: 0xc8161f, toit: 0xd8d8d2, ouvert: k === 1 }),
-  },
-  TER: {
-    v: 30,
-    espace: 9000,
-    voies: [1.9, -1.9],
-    voitures: 4,
-    long: 18.5,
-    large: 2.85,
-    wagon: k => wagon(18.5, 2.85, 2.75, { bas: 0xe9ebec, milieu: 0xe9ebec, bande: 0xd6001c, toit: 0x6d747a, nez: k === 0 ? 1 : k === 3 ? -1 : 0 }),
-  },
+  'Train jaune': { v: 11, espace: 5200, voies: [0], long: 14.2 },
+  TER: { v: 30, espace: 9000, voies: [1.9, -1.9], long: 18.5 },
 };
-function wagon(l, w, h, o) {
-  const f = new Forme(),
-    d = l / 2 - 0.25,
-    y0 = 0.75,
-    nez = s => (o.nez === s ? 1.5 : 0.12);
-  const flanc = [
-    [-d, y0],
-    [d, y0],
-    [d + 0.05, y0 + 0.9],
-    [d - nez(1), y0 + h],
-    [-d + nez(-1), y0 + h],
-    [-d - 0.05, y0 + 0.9],
-  ];
-  if (o.ouvert) {
-    f.profil(
-      [
-        [-d, y0],
-        [d, y0],
-        [d, y0 + 1.05],
-        [-d, y0 + 1.05],
-      ],
-      w,
-      0.05,
-      o.bas,
-    );
-    for (let x = -d + 1; x < d; x += 1.6) f.boite(0.7, 0.5, w - 0.5, 0x8a5a2b, x, y0 + 1.1, 0);
-  } else {
-    f.profil(flanc, w, 0.09, o.milieu);
-    f.boite(l - 1.6 - (o.nez ? 1.4 : 0), 0.85, w + 0.03, 0x2b3640, o.nez ? -o.nez * 0.7 : 0, y0 + h * 0.62, 0);
-    for (let x = -d + 1.5; x < d - 1; x += 1.7) f.boite(0.16, 0.87, w + 0.05, o.milieu, x, y0 + h * 0.62, 0);
-    f.profil(
-      [
-        [-d + nez(-1), y0 + h - 0.02],
-        [d - nez(1), y0 + h - 0.02],
-        [d - nez(1) - 0.3, y0 + h + 0.22],
-        [-d + nez(-1) + 0.3, y0 + h + 0.22],
-      ],
-      w - 0.3,
-      0.05,
-      o.toit,
-    );
-  }
-  f.boite(l - 0.7, 0.2, w + 0.04, o.bande, 0, y0 + 0.62, 0);
-  f.boite(l - 2, 0.35, w - 0.7, 0x2b2d30, 0, y0 - 0.12, 0);
-  for (const x of [-l * 0.32, l * 0.32]) {
-    f.boite(2.6, 0.4, w - 0.5, 0x202224, x, 0.52, 0);
-    for (const u of [-0.9, 0.9])
-      for (const s of [-1, 1]) f.ajoute(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 12), 0x3a3d40, x + u, 0.42, s * 0.72, 0, [Math.PI / 2, 0, 0]);
-  }
-  return f.geometrie();
-}
 
 export function creeTrains(J, R) {
   const L = R.rails.map(r => {
@@ -119,9 +52,9 @@ export function creeTrains(J, R) {
   function rame(l) {
     const G = new THREE.Group();
     G.name = l.nom;
-    l.modeles ??= Array.from({ length: l.voitures }, (_, k) => l.wagon(k));
+    l.modeles ??= rameDe(l.nom);
     for (const g of l.modeles) {
-      const o = new THREE.Mesh(g, matiere());
+      const o = new THREE.Mesh(g, matieresTrain());
       o.castShadow = J.qualite.ombres;
       o.rotation.order = 'YZX';
       G.add(o);
@@ -129,11 +62,21 @@ export function creeTrains(J, R) {
     J.scene.add(G);
     return G;
   }
+  let avance = 0;
   const T = {
     rames: [],
+    // Essais : avance l'horaire jusqu'à ce qu'une rame passe devant le joueur
+    appelle() {
+      for (let k = 0; k < 2000; k++) {
+        avance += 1;
+        T.maj(0.02, performance.now());
+        if (T.rames.some(q => Math.hypot(q.x - J.joueur.x, q.y - J.joueur.y) < 45)) return true;
+      }
+      return false;
+    },
     maj(dt, t) {
       const S = J.joueur,
-        heure = t / 1000;
+        heure = t / 1000 + avance;
       T.rames.length = 0;
       for (const l of L) {
         let k = 0;

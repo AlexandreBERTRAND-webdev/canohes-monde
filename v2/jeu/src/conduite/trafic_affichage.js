@@ -1,4 +1,4 @@
-// Dessin du trafic : une maille instanciée par modèle (un appel de dessin chacun), tirée de J.modeles si le domaine Véhicules la fournit.
+// Dessin du trafic. De près : le modèle complet (vernis, vitres, roues qui tournent, feux), pour quelques véhicules seulement. Plus loin : une maille instanciée par modèle (un appel de dessin chacun), tirée de J.modeles si le domaine Véhicules la fournit.
 import * as THREE from 'three';
 import { matiere, vehicule } from './formes.js';
 
@@ -40,11 +40,13 @@ export function creeAffichage(J, genres, places) {
     return o;
   }
   for (const g of genres) lot(g.id);
+  const proches = creeProches(J);
   return {
-    maj(V) {
+    maj(V, dt) {
       for (const o of lots.values()) o.count = 0;
+      proches.choisit(V);
       for (const v of V) {
-        if (v.z === undefined) continue;
+        if (v.z === undefined || proches.dessine(v, dt)) continue;
         const o = lot(v.genre.id),
           i = o.count;
         if (i >= places) continue;
@@ -63,6 +65,68 @@ export function creeAffichage(J, genres, places) {
           o.instanceColor.needsUpdate = true;
         }
       }
+    },
+  };
+}
+
+// Modèles complets des véhicules les plus proches. Chaque modèle fabriqué (genre et couleur) est gardé et resservi.
+const COMPLETS = [0, 0, 3, 5],
+  PORTEE = 45,
+  RESERVE = 14;
+function creeProches(J) {
+  const nb = J.modeles && J.modeles.fabrique ? COMPLETS[J.qualite.niveau] : 0,
+    reserve = [],
+    S = J.joueur;
+  const loin = v => Math.hypot(v.x - S.x, v.y - S.y);
+  function modele(v) {
+    let m = reserve.find(r => !r.pour && r.id === v.genre.id && r.couleur === v.couleur);
+    if (!m) {
+      if (reserve.length >= RESERVE) {
+        const k = reserve.findIndex(r => !r.pour);
+        if (k < 0) return null;
+        J.scene.remove(reserve[k].G);
+        reserve.splice(k, 1);
+      }
+      m = { id: v.genre.id, couleur: v.couleur, G: J.modeles.fabrique(v.genre.id, { couleur: v.couleur }), pour: null };
+      m.G.rotation.order = 'YZX';
+      J.scene.add(m.G);
+      reserve.push(m);
+    }
+    m.pour = v;
+    return m;
+  }
+  function range(v) {
+    v.complet.pour = null;
+    v.complet.G.visible = false;
+    v.complet = null;
+  }
+  return {
+    // un modèle déjà affiché est gardé un peu plus loin, pour ne pas clignoter à la limite
+    choisit(V) {
+      if (!nb) return;
+      for (const r of reserve) if (r.pour && !V.includes(r.pour)) range(r.pour);
+      const L = V.filter(v => v.z !== undefined && loin(v) < PORTEE + (v.complet ? 12 : 0)).sort(
+        (a, b) => loin(a) - loin(b) - (a.complet ? 8 : 0) + (b.complet ? 8 : 0),
+      );
+      const pris = new Set(L.slice(0, nb));
+      for (const v of V) if (v.complet && !pris.has(v)) range(v);
+      for (const v of pris) v.complet ||= modele(v);
+    },
+    dessine(v, dt) {
+      if (!v.complet) return false;
+      const G = v.complet.G,
+        U = G.userData;
+      G.visible = true;
+      J.monde.versScene(v.x, v.y, v.z, G.position);
+      G.rotation.set(0, v.cap, v.tangage);
+      const braque = Math.max(-0.5, Math.min(0.5, (v.virage || 0) * (v.long * 0.62)));
+      for (const r of U.roues || []) {
+        r.rotation.z -= (v.v * dt) / (r.userData.rayon || 0.32);
+        if (r.userData.dirige && r.parent) r.parent.rotation.y = braque;
+      }
+      const c = Math.abs(v.virage || 0) > 0.035 && v.v < 12 && performance.now() % 800 < 400 ? Math.sign(v.virage) : 0;
+      U.feux?.({ stop: v.a < -0.6 || v.v < 0.3 ? 1 : 0, gauche: c > 0 ? 1 : 0, droite: c < 0 ? 1 : 0 });
+      return true;
     },
   };
 }

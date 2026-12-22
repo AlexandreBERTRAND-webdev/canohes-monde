@@ -323,6 +323,7 @@ export function init(J) {
     o.x = r0.x - Math.sin(r0.cap) * o.dep;
     o.y = r0.y + Math.cos(r0.cap) * o.dep;
     o.cap = capMoyen(F, o.s - o.long * 0.3, o.s + o.long * 0.3) + Math.atan(o.pente);
+    o.virage = lit(F, o.s + Math.max(3, o.v * 0.5), r0).k; // courbure à venir : roues braquées et clignotant
     o.age += dt;
     const pres = Math.hypot(o.x - J.joueur.x, o.y - J.joueur.y) < 160;
     if (++o.passe % (pres ? 1 : 4) === 0 || o.z === undefined) pose(o, dt);
@@ -391,7 +392,7 @@ export function init(J) {
     choc();
     if (pietons) pietons.maj(dt, t);
     if (trains) trains.maj(dt, t);
-    if (affichage) affichage.maj(V);
+    if (affichage) affichage.maj(V, dt);
   };
   J.bus.ecoute('teleport', () => {
     V.length = 0;
