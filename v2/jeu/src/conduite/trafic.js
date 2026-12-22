@@ -325,16 +325,18 @@ export function init(J) {
           c = Math.cos(o.cap - r.cap),
           demi = (Math.abs(c) * o.larg + Math.sqrt(1 - c * c) * o.long) / 2,
           manque = 0.9 + demi + (vite ? 0.4 : 0.15) - Math.abs(r.lateral);
-        if (manque > 0 && r.d < demi + 3 && (vite || c < 0.7)) {
-          // à vitesse normale, celui qui roule devant nous reste à sa place
+        // à vitesse normale, celui qui roule devant nous garde sa place ; celui qui se rabat à notre hauteur s'écarte et nous laisse filer
+        const flanc = Math.abs(r.s - P.s) < o.long / 2 + 2.7;
+        if (manque > 0 && r.d < demi + 3 && (vite || flanc || c < 0.7)) {
+          if (flanc && c > 0) o.arretA = 0;
           const cote = Math.abs(r.lateral) > 0.4 ? Math.sign(r.lateral) : c > 0 ? -1 : 1,
-            m = cote * Math.min(manque, vite ? 4 : 0.6);
+            m = cote * Math.min(manque, vite ? 4 : flanc ? 1.6 : 0.6);
           but[0] = -Math.sin(r.cap) * m;
           but[1] = Math.cos(r.cap) * m;
         }
       }
     }
-    const pas = (J.auto.rapide ? 5 : 1.2) * dt;
+    const pas = (J.auto.rapide ? 5 : 1.4) * dt;
     for (const k of [0, 1]) f[k] += borne(but[k] - f[k], -pas, pas);
   }
   function avance(o, dt, t) {
