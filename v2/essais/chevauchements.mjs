@@ -113,7 +113,7 @@ function mesure({ enJeu, minimum }) {
     if (parseFloat(s.fontSize) < 11 && !e.closest('#credit')) defauts.push(`texte de ${s.fontSize} : ${nomme(e)}`);
   }
   // 5. défilement horizontal non voulu
-  for (const e of racine.querySelectorAll('.zone, .fenetre, main'))
+  for (const e of [racine, ...racine.querySelectorAll('.zone, .fenetre, main')])
     if (e.scrollWidth > e.clientWidth + 2) defauts.push(`défilement horizontal : ${nomme(e)} ${e.scrollWidth} > ${e.clientWidth}`);
   // 6. le centre de l'écran reste à la route
   if (enJeu) {
@@ -135,16 +135,20 @@ function poseTemoins() {
   if (document.getElementById('commandes') || !matchMedia('(pointer: coarse)').matches) return false;
   const c = document.createElement('div');
   c.id = 'commandes';
-  const b = (mot, style, l = 84) => {
+  const b = (mot, style, l = 1) => {
     const e = document.createElement('div');
     e.className = 'temoin';
     e.textContent = mot;
-    e.style.cssText = `position:fixed;width:${l}px;height:${l}px;border-radius:24px;background:#1d2b4f88;border:3px solid #fff;color:#fff;display:grid;place-items:center;font:700 13px sans-serif;z-index:9;${style}`;
+    e.style.cssText = `position:fixed;width:calc(var(--t) * ${l});height:calc(var(--t) * ${l});border-radius:34%;background:#fffdf7cc;border:3px solid #1d2b4f;display:grid;place-items:center;font:700 12px sans-serif;${style}`;
     c.append(e);
   };
-  b('direction', 'left:calc(var(--cote) + env(safe-area-inset-left));bottom:var(--bas)', 130);
-  b('gaz', 'right:var(--cote);bottom:calc(var(--bas) + 96px)');
-  b('frein', 'right:var(--cote);bottom:var(--bas)');
+  // mêmes tailles et mêmes places que commandes.js (voiture)
+  c.style.cssText = '--t: clamp(66px, 15.5vmin, 122px); position: fixed; z-index: 9';
+  b('gauche', 'left:var(--cote);bottom:var(--bas)');
+  b('droite', 'left:calc(var(--cote) + var(--t) * 1.2);bottom:var(--bas)');
+  b('avance', 'right:var(--cote);bottom:calc(var(--bas) + var(--t) * .28)', 1.16);
+  b('freine', 'right:calc(var(--cote) + var(--t) * 1.36);bottom:var(--bas)');
+  b('klaxon', 'right:calc(var(--cote) + var(--t) * 1.53);bottom:calc(var(--bas) + var(--t) * 1.2)', 0.66);
   document.body.append(c);
   return true;
 }
@@ -164,7 +168,14 @@ const ECRANS = {
     va: p =>
       p.evaluate(() => {
         const J = window.__J,
-          faux = { actif: true, rapide: false, destination: { nom: 'Villefranche-de-Conflent', x: 646000, y: 6166000 }, restant: 43250, arrete() {}, maj() {} };
+          faux = {
+            actif: true,
+            rapide: false,
+            destination: { nom: 'Villefranche-de-Conflent', x: 646000, y: 6166000 },
+            restant: 43250,
+            arrete() {},
+            maj() {},
+          };
         J.__auto ||= J.auto;
         J.auto = Object.assign({}, J.__auto, faux);
         J.joueur.v = 22;

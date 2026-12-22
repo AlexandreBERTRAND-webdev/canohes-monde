@@ -71,7 +71,11 @@ const blocIci = () => J.monde.cle(J.joueur.x, J.joueur.y);
 
 // ── créer un compte ou se connecter ──
 const TEXTE_INFO = [
-  'Ton e-mail sert uniquement à te connecter et aux messages liés au jeu : pas de publicité, pas de spam, rien n’est revendu. Ton pseudo et tes trajets sont visibles des autres joueurs. Tu peux supprimer ton compte à tout moment depuis « Mes stats ». Projet personnel non commercial créé par Alexandre Bertrand, sans lien avec le jumeau numérique national de l’État (JUNN). Une question : ',
+  'Ton e-mail sert uniquement à te connecter et aux messages liés au jeu : pas de publicité, pas de spam, rien n’est revendu. ',
+  'Ton pseudo et tes trajets sont visibles des autres joueurs. ',
+  'Tu peux supprimer ton compte à tout moment depuis « Mes stats ». ',
+  'Projet personnel non commercial créé par Alexandre Bertrand, sans lien avec le jumeau numérique national de l’État (JUNN). ',
+  'Une question : ',
   el('a', { href: 'mailto:alexandre@bertrand.al' }, 'alexandre@bertrand.al'),
 ];
 function ouvreCompte(oblige) {

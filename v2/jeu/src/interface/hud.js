@@ -39,10 +39,15 @@ function cadran() {
   let traits = '';
   for (let i = 0; i <= 10; i++) {
     const a = bornes[0] + ((bornes[1] - bornes[0]) * i) / 10;
-    traits += `<path d="M${60 + 39 * Math.cos(a)} ${60 + 39 * Math.sin(a)}L${60 + (i % 5 ? 36 : 33) * Math.cos(a)} ${60 + (i % 5 ? 36 : 33) * Math.sin(a)}"/>`;
+    const point = r => `${60 + r * Math.cos(a)} ${60 + r * Math.sin(a)}`;
+    traits += `<path d="M${point(39)}L${point(i % 5 ? 36 : 33)}"/>`;
   }
-  return `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="58" fill="#fffdf7"/><g stroke="#1d2b4f" stroke-width="2.4" stroke-linecap="round" opacity=".4">${traits}</g>
-    <path d="${d}" fill="none" stroke="#e3ddcd" stroke-width="9" stroke-linecap="round"/><path id="arc" d="${d}" pathLength="100" fill="none" stroke="#2a9d8f" stroke-width="9" stroke-linecap="round" stroke-dasharray="0 200"/></svg>`;
+  return `<svg viewBox="0 0 120 120" aria-hidden="true">
+    <circle cx="60" cy="60" r="58" fill="#fffdf7"/>
+    <g stroke="#1d2b4f" stroke-width="2.4" stroke-linecap="round" opacity=".4">${traits}</g>
+    <path d="${d}" fill="none" stroke="#e3ddcd" stroke-width="9" stroke-linecap="round"/>
+    <path id="arc" d="${d}" pathLength="100" fill="none" stroke="#2a9d8f" stroke-width="9" stroke-linecap="round" stroke-dasharray="0 200"/>
+  </svg>`;
 }
 
 function construit() {
@@ -110,7 +115,8 @@ function construit() {
 }
 
 function credit() {
-  const lien = (href, t) => (J.qualite.tactile ? t : el('a', { href, target: '_blank', rel: 'noopener' }, t)); // sur tablette, pas de lien : un doigt d'enfant ne doit pas quitter le jeu
+  // sur tablette, pas de lien : un doigt d'enfant ne doit pas quitter le jeu
+  const lien = (href, t) => (J.qualite.tactile ? t : el('a', { href, target: '_blank', rel: 'noopener' }, t));
   return el(
     'footer',
     { id: 'credit' },
@@ -177,7 +183,10 @@ function majPilote() {
   const nom = nomDe(A.destination),
     etape = nom ? '' : nomDe(A.voiture?.P?.destination);
   ecris(H.piloteNom, nom || 'Promenade');
-  ecris(H.piloteReste, nom && A.restant >= 0 ? 'encore ' + distance(A.restant) : etape && J.joueur.mode !== 'avion' ? 'vers ' + etape : 'pour regarder le pays');
+  ecris(
+    H.piloteReste,
+    nom && A.restant >= 0 ? 'encore ' + distance(A.restant) : etape && J.joueur.mode !== 'avion' ? 'vers ' + etape : 'pour regarder le pays',
+  );
 }
 
 // ── voiture perdue dans un champ ou bloquée ──

@@ -1449,6 +1449,13 @@ body:not(.en-jeu) #commandes {
   white-space: nowrap;
   pointer-events: none;
 }
+/* téléphone debout : la consigne se range à gauche, les boutons de la carte sont à droite */
+@media (max-width: 600px) {
+  .carte-aide {
+    left: var(--hg);
+    transform: none;
+  }
+}
 
 /* ── accueil ── */
 #accueil {

@@ -6,8 +6,11 @@
 <title>Jumeau numérique de la France</title>
 <meta name="description" content="Les Pyrénées-Orientales en 3D : conduis, vole ou laisse-toi conduire. Projet personnel non officiel.">
 <meta name="theme-color" content="#aee3f5">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="icon" href="icones/icone.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icones/icone-180.png"><link rel="manifest" href="manifeste.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<link rel="manifest" href="manifeste.webmanifest">
 <link rel="preload" href="polices/baloo2.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="__CSS__">
 </head>
@@ -16,19 +19,48 @@
 <div id="charge">
   <div class="charge-titre"><span>Jumeau numérique de la France</span><h1>Pyrénées-Orientales</h1></div>
   <svg class="charge-pays" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <circle cx="930" cy="92" r="62" fill="#ffe9a8"/><circle cx="930" cy="92" r="44" fill="#f7c42d"/>
+    <!-- soleil -->
+    <circle cx="930" cy="92" r="62" fill="#ffe9a8"/>
+    <circle cx="930" cy="92" r="44" fill="#f7c42d"/>
+    <!-- le Canigou et sa neige -->
     <path d="M0 262l120-62 90 26 120-92 70 34 58-34 150 116 130 34 462 20v116H0z" fill="#9dbbd6"/>
     <path d="M330 134l-62 48 34 6 24-18 26 22 32-24zM458 134l-36 30 34 12 26-14 30 14z" fill="#fff"/>
+    <!-- plaine et mer -->
     <path d="M0 296q300-60 620-14t580-10v148H0z" fill="#a8c96a"/>
-    <path d="M760 292q220-26 440-10v56q-240-6-440-46z" fill="#2f9dc6"/><path d="M880 296q14-8 28 0t28 0M1020 304q14-8 28 0t28 0M1120 292q14-8 28 0t28 0" fill="none" stroke="#8fd4ea" stroke-width="4" stroke-linecap="round"/>
-    <g stroke="#1d2b4f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M150 292v-54h30v54zM146 238l19-18 19 18z" fill="#ecd3a3"/><path d="M182 292v-32h40v32zM176 260l26-16 26 16zM222 292v-26h34v26zM216 266l23-14 23 14z" fill="#fff7e6"/>
-      <path d="M560 288v-60h16v-12h12v12h12v-12h12v12h12v-12h12v12h16v60z" fill="#cf5a3c"/><path d="M590 288v-22a12 12 0 0124 0v22z" fill="#5a2417"/><path d="M604 216v-30M604 186h24v14h-24" fill="#f7c42d"/><path d="M606 191h21M606 196h21" stroke="#d5232f" stroke-width="3"/></g>
-    <path d="M0 330q300-34 600-6t600-2v98H0z" fill="#8bb254"/><g fill="none" stroke="#6d9a3e" stroke-width="7" stroke-linecap="round" stroke-dasharray="4 16"><path d="M0 344q300-34 600-6t600-2M0 402q300-26 600-6t600-2"/></g>
+    <path d="M760 292q220-26 440-10v56q-240-6-440-46z" fill="#2f9dc6"/>
+    <path d="M880 296q14-8 28 0t28 0M1020 304q14-8 28 0t28 0M1120 292q14-8 28 0t28 0"
+      fill="none" stroke="#8fd4ea" stroke-width="4" stroke-linecap="round"/>
+    <g stroke="#1d2b4f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+      <!-- village -->
+      <path d="M150 292v-54h30v54zM146 238l19-18 19 18z" fill="#ecd3a3"/>
+      <path d="M182 292v-32h40v32zM176 260l26-16 26 16zM222 292v-26h34v26zM216 266l23-14 23 14z" fill="#fff7e6"/>
+      <!-- Castillet et son drapeau -->
+      <path d="M560 288v-60h16v-12h12v12h12v-12h12v12h12v-12h12v12h16v60z" fill="#cf5a3c"/>
+      <path d="M590 288v-22a12 12 0 0124 0v22z" fill="#5a2417"/>
+      <path d="M604 216v-30M604 186h24v14h-24" fill="#f7c42d"/>
+      <path d="M606 191h21M606 196h21" stroke="#d5232f" stroke-width="3"/>
+    </g>
+    <!-- vignes -->
+    <path d="M0 330q300-34 600-6t600-2v98H0z" fill="#8bb254"/>
+    <path d="M0 344q300-34 600-6t600-2M0 402q300-26 600-6t600-2"
+      fill="none" stroke="#6d9a3e" stroke-width="7" stroke-linecap="round" stroke-dasharray="4 16"/>
   </svg>
   <div class="charge-route" id="progres" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Chargement">
     <div class="charge-voie"><b></b></div>
-    <svg class="charge-auto" viewBox="0 0 120 64" aria-hidden="true"><g stroke="#1d2b4f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M8 46q-1-15 14-17l13-18q3-5 9-5h24q6 0 9 4l15 20q15 2 16 16z" fill="#d5232f"/><path d="M28 28l10-15h15v15zM60 28V13h11l13 15z" fill="#cfeefa"/><circle cx="33" cy="47" r="11" fill="#1d2b4f"/><circle cx="33" cy="47" r="4" fill="#fff"/><circle cx="85" cy="47" r="11" fill="#1d2b4f"/><circle cx="85" cy="47" r="4" fill="#fff"/></g></svg>
-    <svg class="charge-but" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4l6 13 14 1.5-10.5 9.5 3 14L24 35l-12.5 7 3-14L4 18.5 18 17z" fill="#f7c42d" stroke="#1d2b4f" stroke-width="2.6" stroke-linejoin="round"/></svg>
+    <svg class="charge-auto" viewBox="0 0 120 64" aria-hidden="true">
+      <g stroke="#1d2b4f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M8 46q-1-15 14-17l13-18q3-5 9-5h24q6 0 9 4l15 20q15 2 16 16z" fill="#d5232f"/>
+        <path d="M28 28l10-15h15v15zM60 28V13h11l13 15z" fill="#cfeefa"/>
+        <circle cx="33" cy="47" r="11" fill="#1d2b4f"/>
+        <circle cx="33" cy="47" r="4" fill="#fff"/>
+        <circle cx="85" cy="47" r="11" fill="#1d2b4f"/>
+        <circle cx="85" cy="47" r="4" fill="#fff"/>
+      </g>
+    </svg>
+    <svg class="charge-but" viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M24 4l6 13 14 1.5-10.5 9.5 3 14L24 35l-12.5 7 3-14L4 18.5 18 17z"
+        fill="#f7c42d" stroke="#1d2b4f" stroke-width="2.6" stroke-linejoin="round"/>
+    </svg>
   </div>
   <p id="etape" role="status">Chargement…</p>
   <p class="charge-mention">Territoire par territoire · projet personnel, non officiel et sans but lucratif</p>
@@ -36,17 +68,37 @@
 <script>
 // Progression réelle : jeu téléchargé, monde ouvert, écrans prêts, bloc reçu, puis part du bloc déjà construite.
 (() => {
-  const barre = document.getElementById('progres'), etape = document.getElementById('etape'); let p = 0;
+  const barre = document.getElementById('progres');
+  const etape = document.getElementById('etape');
+  let part = 0;
+
   const avance = () => {
-    const J = window.__J; if (!J) return 6; if (!J.monde) return 14; if (!J.lieux) return 26;
-    const b = J.monde.blocs.get(J.monde.cle(J.joueur.x, J.joueur.y)); if (!b) return 32; if (!b.donnees) return 40;
-    const attendu = 64 + Object.values(b.meta.tuiles || {}).reduce((s, t) => s + Object.keys(t).length, 0);
-    return 48 + 50 * Math.min(1, b.groupe.children.length / attendu);
+    const J = window.__J;
+    if (!J) return 6;
+    if (!J.monde) return 14;
+    if (!J.lieux) return 26;
+    const bloc = J.monde.blocs.get(J.monde.cle(J.joueur.x, J.joueur.y));
+    if (!bloc) return 32;
+    if (!bloc.donnees) return 40;
+    const attendu = 64 + Object.values(bloc.meta.tuiles || {}).reduce((s, t) => s + Object.keys(t).length, 0);
+    return 48 + 50 * Math.min(1, bloc.groupe.children.length / attendu);
   };
-  const t = setInterval(() => {
-    if (!document.contains(barre)) return clearInterval(t);
-    p = Math.max(p, avance()); barre.style.setProperty('--p', p.toFixed(1)); barre.setAttribute('aria-valuenow', Math.round(p));
-    if (window.__erreur && !document.getElementById('recharge')) { const b = document.createElement('button'); b.id = 'recharge'; b.className = 'simple plein-or'; b.textContent = 'Réessayer'; b.onclick = () => location.reload(); etape.after(b); }
+
+  const boutonReessayer = () => {
+    const b = document.createElement('button');
+    b.id = 'recharge';
+    b.className = 'simple plein-or';
+    b.textContent = 'Réessayer';
+    b.onclick = () => location.reload();
+    etape.after(b);
+  };
+
+  const horloge = setInterval(() => {
+    if (!document.contains(barre)) return clearInterval(horloge);
+    part = Math.max(part, avance());
+    barre.style.setProperty('--p', part.toFixed(1));
+    barre.setAttribute('aria-valuenow', Math.round(part));
+    if (window.__erreur && !document.getElementById('recharge')) boutonReessayer();
   }, 120);
 })();
 </script>
