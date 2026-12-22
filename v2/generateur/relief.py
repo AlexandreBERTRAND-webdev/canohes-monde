@@ -18,6 +18,8 @@ COURT = 90.0                                                    # au-delà, un p
 def preparer(ctx):
     ctx.reseau = routes_reseau.Reseau(ctx)
     ctx.voirie = routes_surface.Surfaces(ctx, ctx.reseau)
+    import routes_ouvrages
+    routes_ouvrages.prepare(ctx)
     aplanit(ctx)
 
 

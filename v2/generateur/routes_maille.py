@@ -249,7 +249,9 @@ def _plateforme(ctx, poly, dz, sty_haut, pente=0.02, jupe=True, fondu=0.0):
         bas = np.minimum(_sol_bas(ctx, q), z - 0.02)
         m, d = B.mean(1), B[:, 1] - B[:, 0]; n = np.column_stack([d[:, 1], -d[:, 0]]) / (np.hypot(*d.T)[:, None] + 1e-9)
         rue = shapely.contains_xy(vo.bords, *(m + n * 0.08).T) if not vo.bords.is_empty else np.zeros(len(B), bool)      # face au ras de la rue : en pierre
-        for k, sty, col in ((rue, REV["bordure"], [0.42] * 3), (~rue, REV["accotement"], None)):
+        fait = talus(ctx, B, z.reshape(-1, 2), 0.6) if not fondu else np.zeros(len(B), bool)
+        grand = (z - bas).reshape(-1, 2).max(1) > 1.0
+        for k, sty, col in ((rue & ~fait, REV["bordure"], [0.42] * 3), (~rue & ~fait & ~grand, REV["accotement"], None), (~rue & ~fait & grand, REV["pierre"], [0.5, 0.47, 0.42])):
             if k.any():
                 _murets(ctx, "trottoir", B[k], bas.reshape(-1, 2)[k], z.reshape(-1, 2)[k], sty, col or _teintes(ctx, m[k]))
 
@@ -326,8 +328,11 @@ def _jupes(ctx):
     shapely.prepare(garni)
     L = L[~shapely.contains_xy(garni, *(m + n * 0.12).T) & (((m > -5) & (m < ctx.COTE + 5)).all(1))]
     if len(L):
-        q = L.reshape(-1, 2); z = vo.haut[0].z(q, 6.0, 0.0) - 0.004
-        _murets(ctx, "trottoir", L, np.minimum(_sol_bas(ctx, q), z - 0.12).reshape(-1, 2), z.reshape(-1, 2), REV["bord"], [0.45] * 3)
+        q = L.reshape(-1, 2); z = (vo.haut[0].z(q, 6.0, 0.0) - 0.004).reshape(-1, 2); bas = np.minimum(_sol_bas(ctx, q).reshape(-1, 2), z - 0.12)
+        fait = talus(ctx, L[:, ::-1], z[:, ::-1], 0.6); grand = (z - bas).max(1) > 1.0
+        for k, sty in ((~fait & ~grand, REV["bord"]), (~fait & grand, REV["pierre"])):
+            if k.any():
+                _murets(ctx, "trottoir", L[k], bas[k], z[k], sty, [0.45] * 3)
 
 
 def accotements(ctx):

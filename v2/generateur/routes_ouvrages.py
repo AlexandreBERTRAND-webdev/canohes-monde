@@ -366,34 +366,56 @@ def _tete(ctx, v, bout, trous):
 
 # ---------------------------------------------------------------- péages
 
+def prepare(ctx):
+    """Gares de péage : leur auvent est un bâtiment de la BD TOPO posé en travers des voies. On le retire de la couche `batiment`
+    (il serait dessiné comme un hangar plein) et on garde son emprise pour dessiner un vrai auvent."""
+    ctx.peages = []
+    bat = ctx.couche("batiment")
+    for g, p in ctx.couche("equipement_de_transport", commun=True):
+        if p.get("nature") != "Péage":
+            continue
+        zone = shapely.force_2d(g).buffer(0)
+        axes = [LineString(v.P) for v in ctx.voirie.voies if v.niv == 0 and v.n < 5]
+        axes = shapely.union_all([a.intersection(zone) for a in axes if a.intersects(zone)] or [LineString()])
+        toits = [i for i, (b, _) in enumerate(bat) if b.intersects(zone) and shapely.force_2d(b).intersection(axes).length > 4]
+        ctx.peages.append((zone, shapely.union_all([shapely.force_2d(bat[i][0]) for i in toits]) if toits else None))
+        bat[:] = [b for i, b in enumerate(bat) if i not in set(toits)]
+
+
 def peages(ctx):
     """Gare de péage : auvent, îlots, cabines, feux, barrières levées. Les voies de passage restent libres."""
-    n = 0
-    for g, p in ctx.couche("equipement_de_transport", commun=True):
-        if p.get("nature") != "Péage" or not ctx.dedans(*g.centroid.coords[0][:2]):
-            continue
-        n += _peage(ctx, shapely.force_2d(g).buffer(0))
+    n = sum(_peage(ctx, zone, toit) for zone, toit in ctx.peages if ctx.dedans(*zone.centroid.coords[0][:2]))
     if n:
         ctx.journal("péages :", n)
 
 
-def _peage(ctx, zone):
+def _peage(ctx, zone, toit):
     vo = ctx.voirie
     v_ = [v for v in vo.voies if v.niv == 0 and v.n < 5 and LineString(v.P).intersection(zone).length > 12]
     if not v_:
         return 0
     dirs = [v.T[len(v.T) // 2] * v.S[-1] for v in v_]
     d0 = dirs[0]; T = np.sum([d if d @ d0 >= 0 else -d for d in dirs], 0); T /= np.hypot(*T); N = np.array([-T[1], T[0]])
-    c = np.array(zone.centroid.coords[0])
-    # la ligne de cabines : là où la plateforme est la plus large
-    best = max(np.arange(-40, 41, 5.0), key=lambda s: LineString([c + T * s - N * 90, c + T * s + N * 90]).intersection(zone).length)
+    c = np.array(zone.centroid.coords[0]); prof = 13.0
+    if toit is not None:                                        # aligné sur le vrai auvent
+        r = np.array(toit.minimum_rotated_rectangle.exterior.coords)[:4]; u = r[1:3] - r[:2]; q = np.hypot(*u.T); k = int(q.argmin())
+        t = u[k] / q[k]
+        if abs(t @ T) > 0.7 and q[k] > 4:
+            T = t if t @ T > 0 else -t; N = np.array([-T[1], T[0]]); c = r.mean(0); prof = float(np.clip(q[k], 8, 18))
+    # la ligne de cabines : sous l'auvent, sinon là où la plateforme est la plus large
+    best = 0.0 if toit is not None else max(np.arange(-40, 41, 5.0), key=lambda s: LineString([c + T * s - N * 90, c + T * s + N * 90]).intersection(zone).length)
     c = c + T * best
     coupe = LineString([c - N * 90, c + N * 90]).intersection(zone)
     coupe = max(getattr(coupe, "geoms", [coupe]), key=lambda q: q.length)
     a, b = np.array(coupe.coords[0]), np.array(coupe.coords[-1])
     if (b - a) @ N < 0:
         a, b = b, a
+    if toit is not None:                                        # entre les deux bouts de l'auvent
+        u = (np.array(toit.minimum_rotated_rectangle.exterior.coords)[:4] - c) @ N
+        a, b = c + N * max(u.min(), (a - c) @ N), c + N * min(u.max(), (b - c) @ N)
     L = float((b - a) @ N)
+    if L < 8:
+        return 0
     nb = max(2, int(L // 5.6)); pas = L / nb                    # une voie de 3,6 m et un îlot de 2 m
     ang = math.atan2(T[1], T[0])
     z0 = float(vo.haut[0].z([c], 12.0, ctx.z1(*c))[0])
@@ -404,8 +426,8 @@ def _peage(ctx, zone):
     if len(Tr):
         d = np.zeros((len(Tr), 3, 2))
         pose(ctx, "chaussee", leve(Tr, lambda q: vo.haut[0].z(q, 60.0, z0) - 0.006), d, [0.35, 1.0, 0.0], 0)
-    pose_(L / 2, 0, 6.15, [13.0, L + 3.0, 0.75], [0.94, 0.94, 0.95], "peinture")
-    pose_(L / 2, 0, 5.72, [13.3, L + 3.3, 0.14], [0.12, 0.30, 0.58], "peinture")
+    pose_(L / 2, 0, 6.15, [prof, L + 3.0, 0.75], [0.94, 0.94, 0.95], "peinture")
+    pose_(L / 2, 0, 5.72, [prof + 0.3, L + 3.3, 0.14], [0.12, 0.30, 0.58], "peinture")
     occ = []
     for i in range(nb + 1):
         u = i * pas
@@ -415,8 +437,8 @@ def _peage(ctx, zone):
             pose_(u, 1.2, 1.35, [2.6, 1.5, 2.2], [0.93, 0.93, 0.91], "peinture")
             pose_(u, 1.2, 1.75, [2.3, 1.54, 0.95], [0.12, 0.18, 0.22], "vitre")
             pose_(u, 1.2, 2.52, [2.9, 1.8, 0.14], [0.12, 0.30, 0.58], "peinture")
-            pose_(u + pas / 2, -6.62, 5.3, [0.12, 0.95, 0.75], [0.08, 0.08, 0.08], "peinture")
-            pose_(u + pas / 2, -6.70, 5.3, [0.05, 0.5, 0.5], [0.15, 0.95, 0.35], "lampe")                 # flèche verte
+            pose_(u + pas / 2, -prof / 2 - 0.12, 5.3, [0.12, 0.95, 0.75], [0.08, 0.08, 0.08], "peinture")
+            pose_(u + pas / 2, -prof / 2 - 0.2, 5.3, [0.05, 0.5, 0.5], [0.15, 0.95, 0.35], "lampe")                 # flèche verte
             pose_(u + 0.98, 3.4, 0.65, [0.3, 0.3, 1.1], [0.95, 0.75, 0.1], "peinture")
             met(ctx, _barriere_levee(a + N * (u + 1.05) + T * 3.4, N, z0 + 1.1), [0.92, 0.25, 0.2], "peinture")
         occ.append(LineString([a + N * u - T * 8.0, a + N * u + T * 8.0]).buffer(0.95, cap_style="flat"))

@@ -94,13 +94,15 @@ const CORPS_CHAUSSEE = `
   } else {
     // enrobé : grain, réparations, usure, traces de roulement
     vec3 neuf = vec3(.262, .266, .272), vieux = vec3(.50, .49, .47);
-    float gr = (gris(GRAVE, p * 1.1) - 1.) * (1. - min(1., loinP * 2.2)), grain = 1. + (gris(ENROBE, p * .37) - 1.) * .34 * (1. - loinP * .7) + gr * .85 + .16 * smoothstep(.28, .5, gr);
+    float gr = (gris(GRAVE, p * 1.1) - 1.) * (1. - min(1., loinP * 2.2)), grain = 1. + (gris(ENROBE, p * .37) - 1.) * .32 * (1. - min(1., loinP * 1.9)) + gr * .85 + .16 * smoothstep(.28, .5, gr);
     teinte = mix(neuf, vieux, clamp(t + (tache - .5) * .28 - plaque * .16 * step(.4, t), 0., 1.)) * grain;
     bosse = (1. + gr) * .0035; rugosite = .90 - .10 * plaque - .10 * tache;
-    #ifdef FIN                                                     // fissures des vieilles routes, dont certaines colmatées au bitume
-    if (t > .38 && loinP < .6) { float f1 = bruit(p * .5 + 3.) * .72 + bruit(p * 1.7) * .28, pix = max(length(fwidth(p)) * .7, .002), dm = abs(f1 - .5) / max(fwidth(f1), 1e-5) * pix, zoneF = bruit(p * .085 + 11.);
-      float fine = clamp(.5 + (.007 - dm) / pix, 0., 1.) * min(1., .02 / pix) * smoothstep(.55, .68, zoneF), joint = clamp(.5 + (.045 - dm) / pix, 0., 1.) * smoothstep(.40, .34, zoneF);
-      teinte = mix(teinte, vec3(.16), fine * .7); teinte = mix(teinte, vec3(.20, .20, .205), joint * .75); rugosite = mix(rugosite, .5, joint * .8); bosse *= 1. - joint * .7; }
+    #ifdef FIN                                                     // vieilles routes : fissures en long et en travers, certaines colmatées au bitume
+    if (t > .36 && demi < 19. && loinP < .6) { float pix = max(length(fwidth(p)) * .7, .002), zoneF = bruit(p * .07 + 11.), bout = smoothstep(0., 3., min(s, 52. - s));
+      float cote = step(0., x) * 2. - 1., dl = abs(x - cote * demi * (.12 + .5 * hach(vec2(cote, floor(t * 60.)))) - (bruit(vec2(s * .45, cote * 5.)) - .5) * .7 - (bruit(vec2(s * 2.6, 9.)) - .5) * .13);
+      float it = floor(s / 10.4), dt = abs(s - it * 10.4 - 2. - 6. * hach(vec2(it, 4.)) - (bruit(vec2(x * .9, it * 7.)) - .5) * .8 - (bruit(vec2(x * 4., it)) - .5) * .12);
+      float dm = min(dl, dt), fine = clamp(.5 + (.006 - dm) / pix, 0., 1.) * min(1., .018 / pix) * smoothstep(.55, .66, zoneF), joint = clamp(.5 + (.04 - dm) / pix, 0., 1.) * smoothstep(.38, .32, zoneF);
+      teinte = mix(teinte, vec3(.17), fine * .6 * bout); teinte = mix(teinte, vec3(.21, .21, .215), joint * .7 * bout); rugosite = mix(rugosite, .55, joint * .8 * bout); }
     #endif
     float centre = axe > 3.5 && axe < 4.5 ? demi * .5 : demi > 2.3 && axe < 4. ? demi * .5 : 0.;
     float tr = axe < 5. && demi < 19. ? traces(abs(x), centre) : 0.; teinte *= 1. - .10 * tr; rugosite -= .10 * tr; bosse *= 1. - .5 * tr;

@@ -30,6 +30,7 @@ def _sols(ctx):
     """Nature du sol sous la voirie : enrobé sous les chaussées (cache les fentes), terre battue sous les chemins."""
     vo = ctx.voirie
     chemins = [routes_maille.LineString(v.P).buffer(v.l / 2) for v in vo.voies if v.niv == 0 and v.n == 5]
+    ctx.peint_sol([vo.accotements], 16)
     ctx.peint_sol(chemins, 16)
     ctx.peint_sol([vo.trottoirs, vo.bords], 10)
     routes = vo.E0.buffer(-0.7)
