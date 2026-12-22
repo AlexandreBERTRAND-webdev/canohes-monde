@@ -4,8 +4,8 @@
 
 Repère d'une pièce, en mètres : x = sens de passage, y = à gauche du conducteur, z = haut ; origine au sol, au milieu de la pièce.
 Pièces : ilot, cabine, borne, barriere, signal (au-dessus d'une voie, face au conducteur), auvent (une voie de large, 5,6 m sur 13), poteau.
-Chacune existe en version « _loin », sans arrondis ni petits détails. La couleur (sRGB) est portée par les sommets, la matière par
-l'attribut _sty (codes de rendu/routes.js : 10 métal, 11 béton, 13 peinture, 14 vitre, 15 lampe). Aucune marque, aucun logo."""
+Chacune existe en version « _loin », sans arrondis ni petits détails. La couleur (sRGB) est dans l'attribut de sommet _teinte, la matière dans
+_sty (codes de rendu/routes.js : 10 métal, 11 béton, 13 peinture, 14 vitre, 15 lampe). Aucune marque, aucun logo."""
 import math, os, sys
 import bpy
 import bmesh                                                       # après bpy, qui le fournit
@@ -74,10 +74,10 @@ class Piece:
             e.smooth = len(e.link_faces) == 2 and e.calc_face_angle(0) < 0.62
         bmesh.ops.triangulate(bm, faces=bm.faces)
         me = bpy.data.meshes.new(self.nom); bm.to_mesh(me); bm.free()
-        # la matière est constante sur une face : les volumes ne partagent aucun sommet, on la passe donc du coin au sommet
-        v = me.attributes.new("_sty", "FLOAT", "POINT"); src = me.attributes["_sty_coin"]
+        # couleur et matière sont constantes sur un volume et les volumes ne partagent aucun sommet : on les passe du coin au sommet
+        v = me.attributes.new("_sty", "FLOAT", "POINT"); c = me.attributes.new("_teinte", "FLOAT_VECTOR", "POINT"); sty, col = me.attributes["_sty_coin"], me.color_attributes["Color"]
         for l in me.loops:
-            v.data[l.vertex_index].value = src.data[l.index].value
+            v.data[l.vertex_index].value = sty.data[l.index].value; c.data[l.vertex_index].vector = col.data[l.index].color[:3]
         me.attributes.remove(me.attributes["_sty_coin"])
         o = bpy.data.objects.new(self.nom, me); bpy.context.collection.objects.link(o); return o
 
@@ -228,7 +228,7 @@ def main():
     objets = [f(fin) for f in (ilot, cabine, borne, barriere, signal, auvent, poteau) for fin in (True, False)]
     os.makedirs(os.path.dirname(SORTIE), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=SORTIE, export_format="GLB", export_yup=True, export_attributes=True, export_normals=True, export_texcoords=False,
-                              export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_animations=False)
+                              export_materials="NONE", export_vertex_color="NONE", export_animations=False)
     for o in objets:
         print(f"{o.name:14s} {len(o.data.polygons):6d} triangles")
     print(os.path.getsize(SORTIE) // 1024, "Ko")

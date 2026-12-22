@@ -105,7 +105,7 @@ const CORPS_CHAUSSEE = `
   } else {
     float ax = max(fwidth(x), .004), as = max(fwidth(s), .004), ae = max(fwidth(eb), .004), rue = floor(t * 255. + .5), age = clamp(t, 0., 1.);
     // enrobé : grain du gravier, grandes nuances, traces de roulement claires et polies, filet sombre d'huile au milieu de la voie
-    vec3 neuf = vec3(.285, .280, .272), vieux = vec3(.525, .508, .478);
+    vec3 neuf = vec3(.300, .286, .264), vieux = vec3(.548, .518, .470);
     float gr = (gris(GRAVE, p * 1.1) - 1.) * (1. - min(1., loinP * 2.2)), grain = 1. + (gris(ENROBE, p * .37) - 1.) * .30 * (1. - min(1., loinP * 1.9)) + gr * .85 + .16 * smoothstep(.28, .5, gr);
     float ton = age + (tache - .5) * .30; bosse = (1. + gr) * .0035; rugosite = .92 - .10 * tache;
     if (!coeur) {
@@ -180,7 +180,7 @@ const SOLS_PIETONS = `
   // enrobé clair ou béton, avec reprises, joints, tampons carrés des réseaux et traces d'usage
   vec3 solTrottoir(vec2 p, float d, float s, float tache, float loinP) {
     float quartier = smoothstep(.42, .52, bruit(vMonde.xz * .009 + 3.1)), gr = (gris(GRAVE, p * 1.1) - 1.) * (1. - min(1., loinP * 2.5)), ad = max(fwidth(d), .004), as = max(fwidth(s), .004);
-    vec3 enr = vec3(.475, .462, .438) * (1. + (gris(ENROBE, p * .37) - 1.) * .22 + gr * .7), bet = vec3(.635, .61, .565) * (1. + (gris(BETON, p * .25) - 1.) * .22 + gr * .25), c = mix(enr, bet, quartier) * mix(.90, 1.06, tache);
+    vec3 enr = vec3(.492, .468, .430) * (1. + (gris(ENROBE, p * .37) - 1.) * .22 + gr * .7), bet = vec3(.635, .61, .565) * (1. + (gris(BETON, p * .25) - 1.) * .22 + gr * .25), c = mix(enr, bet, quartier) * mix(.90, 1.06, tache);
     #ifdef FIN
     float net = 1. - smoothstep(.3, .75, loinP);
     if (net > 0.) {
@@ -213,7 +213,7 @@ const CORPS_MATIERES = `
     if (d < .5) { float aa = max(fwidth(d), .004); teinte = mix(teinte, vec3(.70, .695, .675) * mix(.88, 1.08, gris(BETON, p * .5) * .5), 1. - clamp((d - .20) / aa + .5, 0., 1.)); teinte *= 1. - .3 * trait(d, .205, .014, aa); }
   } else if (k < 8.5) {                                                                                                                    // accotement : grave puis herbe
     float g = gris(GRAVE, p * .5), e = smoothstep(.15, .85, d + (bruit(p * 1.9) - .5) * .8); vec3 herbe = mat(HERBE, p * .5) * mix(vec3(1.25, 1.12, .92), vec3(1.0, 1.0, .82), tache);
-    herbe = mix(herbe, vColor.rgb * mix(.8, 1.15, gris(ENROBE, p * .5) * .5), mix(.45, .88, smoothstep(1.3, 3.2, d))); teinte = mix(vec3(.58, .545, .475) * mix(.72, 1.15, g * .5), herbe, dessus ? e : 1.); }
+    herbe = mix(herbe, vColor.rgb * mix(.8, 1.15, gris(ENROBE, p * .5) * .5), mix(.62, .95, smoothstep(.3, 1.8, d + (bruit(p * .8) - .5)))); teinte = mix(vec3(.58, .545, .475) * mix(.72, 1.15, g * .5), herbe, dessus ? e : 1.); }
   else if (k < 9.5) teinte = mat(PIERRE, p * .33) * mix(.85, 1.08, tache);                                                                  // mur de soutènement
   else if (k < 10.5) { float m = gris(BETON, p * .5); teinte = vColor.rgb * mix(.90, 1.06, m * .5); metal = .65; rugosite = .42 + .16 * m * .5; }                        // métal galvanisé
   else if (k < 11.5) { float coul = dessus ? 0. : smoothstep(.45, .8, bruit(vec2(p.x * 1.7, p.y * .12))); teinte = c * .5 * mix(.84, 1.1, gris(BETON, p * .25) * .5) * (1. - .2 * coul) * mix(.9, 1.05, tache); }   // béton brut
@@ -257,7 +257,7 @@ function maillePeage(P, pg, suffixe) {
   const l = planPeage(pg).map(q => [P[q[0] + suffixe] || P[q[0]], ...q.slice(1)]).filter(q => q[0]), n = l.reduce((s, q) => s + q[0].attributes.position.count, 0);
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), sty = new Float32Array(n), m = new THREE.Matrix4(), base = new THREE.Matrix4(), v = new THREE.Vector3(), R = new THREE.Matrix3(); let k = 0;
   base.makeRotationY(pg[2]).setPosition(pg[0], pg[4], -pg[1]);
-  for (const [g, x, y, z, demi, ex = 1, ey = 1] of l) { const a = g.attributes, c = a.color, st = a._sty;
+  for (const [g, x, y, z, demi, ex = 1, ey = 1] of l) { const a = g.attributes, c = a._teinte, st = a._sty;
     m.makeRotationY(demi ? Math.PI : 0).scale(v.set(ex, 1, ey)).setPosition(x, z, -y).premultiply(base); R.getNormalMatrix(m);
     for (let i = 0; i < a.position.count; i++, k++) { v.fromBufferAttribute(a.position, i).applyMatrix4(m).toArray(pos, k * 3); v.fromBufferAttribute(a.normal, i).applyMatrix3(R).normalize().toArray(nor, k * 3);
       col[k * 3] = c.getX(i); col[k * 3 + 1] = c.getY(i); col[k * 3 + 2] = c.getZ(i); sty[k] = st.getX(i); } }

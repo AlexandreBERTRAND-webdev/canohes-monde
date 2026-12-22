@@ -9,7 +9,8 @@ from scipy import ndimage as ndi
 from shapely.geometry import LineString, Point, Polygon
 from contexte import boite, quads
 from relief import COURT, epaisseur, triangle
-from routes_maille import REV, _terre, delaunay, leve, pose
+import routes_marquage
+from routes_maille import REV, _murets, _terre, delaunay, leve, pose, segments, teinte_enrobe
 
 MAT = dict(pierre=9, metal=10, beton=11, moellon=12, peinture=13, vitre=14, lampe=15, ilot=16, ballast=17)
 GRIS = np.array([0.5, 0.5, 0.5])
@@ -406,6 +407,10 @@ def prepare(ctx):
         toits = [i for i, (b, _) in enumerate(bat) if b.intersects(zone) and shapely.force_2d(b).intersection(axes).length > 4]
         ctx.peages.append((zone, shapely.union_all([shapely.force_2d(bat[i][0]) for i in toits]) if toits else None))
         bat[:] = [b for i, b in enumerate(bat) if i not in set(toits)]
+    # esplanade : tout ce qui n'est pas route y est de l'enrobé, sans accotement ni ligne de rive
+    vo = ctx.voirie; vo.esplanade = shapely.union_all([z for z, _ in ctx.peages] or [shapely.Polygon()]); shapely.prepare(vo.esplanade)
+    if ctx.peages:
+        vo.accotements = vo.accotements.difference(vo.esplanade.buffer(0.3))
 
 
 def peages(ctx):
@@ -449,12 +454,18 @@ def _peage(ctx, zone, toit):
     plate = zone.difference(vo.E0.buffer(-0.05))
     Tr = delaunay(shapely.segmentize(plate, 10.0))
     if len(Tr):
-        d = np.zeros((len(Tr), 3, 2))
-        pose(ctx, "chaussee", leve(Tr, lambda q: vo.haut[0].z(q, 60.0, z0) - 0.006), d, [0.35, 1.0, 0.0], 0)
+        fz = lambda q: vo.haut[0].z(q, 60.0, z0) - 0.006
+        pose(ctx, "chaussee", leve(Tr, fz), np.zeros((len(Tr), 3, 2)), [teinte_enrobe(v_[0]), 1.0, 0.0], 0)
+        ctx.peint_sol(plate, 10)
+        S = segments(plate, 10.0); S = S[~shapely.contains_xy(vo.E0.buffer(0.1), *S.mean(1).T)]
+        if len(S):                                              # rive de l'esplanade
+            h = fz(S.reshape(-1, 2)).reshape(-1, 2); _murets(ctx, "bordure", S, h - 0.4, h, REV["bordure"], [0.42] * 3)
     # l'auvent, les îlots, les cabines et les barrières sont des modèles posés par le jeu (public/ouvrages/peage.glb, rendu/routes.js)
     sens = [_sens_voie(v_, a + N * (i + 0.5) * pas, T, pas) for i in range(nb)]
     occ = [LineString([a + N * (i * pas) - T * 8.6, a + N * (i * pas) + T * 8.6]).buffer(0.8, cap_style="flat") for i in range(nb + 1)]
     ctx.occ |= ctx.plateau(occ)
+    # lignes de guidage devant chaque îlot, des deux côtés
+    routes_marquage._pose(ctx, [routes_marquage._rect(a + N * (i * pas), T * sg, N, 9.2, 32.0, -0.1, 0.1) for i in range(1, nb) for sg in (1, -1)], lambda q: vo.haut[0].z(q, 60.0, z0))
     m = (a + b) / 2
     ctx.meta.setdefault("peages", []).append([round(float(m[0]), 2), round(float(m[1]), 2), round(ang, 4), round(L, 2), round(z0, 2), nb, round(prof, 1), sens])
     return 1

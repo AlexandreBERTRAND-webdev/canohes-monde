@@ -194,6 +194,7 @@ def _genre_bord(ctx, niv, Q):
     if niv == 0:
         for g in (vo.trottoirs, vo.bords):
             shapely.prepare(g); r[(r > 0) & shapely.contains_xy(g, *Q.T)] = 1.0
+        r[shapely.contains_xy(vo.esplanade, *Q.T)] = 0.0         # esplanade de péage : l'enrobé continue
     return r
 
 

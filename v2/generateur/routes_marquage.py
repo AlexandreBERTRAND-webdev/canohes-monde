@@ -43,7 +43,10 @@ def plan_bande(ctx, v, a, b):
         k = np.unique(np.r_[a, st, b])
         return k, np.full(len(k) - 1, revetement(v))
     i = np.arange(a, b)
-    code = _axe(ctx, v, a, b) + 8 * _rives(ctx, v, a, b) + VILLE * ctx.voirie.habite(v)[a:b]
+    peint = _axe(ctx, v, a, b) + 8 * _rives(ctx, v, a, b)
+    if v.niv == 0 and not ctx.voirie.esplanade.is_empty:        # devant un péage, plus de voies : seulement les lignes de guidage
+        peint[shapely.contains_xy(ctx.voirie.esplanade, *((v.P[a:b] + v.P[a + 1:b + 1]) / 2).T)] = 0
+    code = peint + VILLE * ctx.voirie.habite(v)[a:b]
     change = i[1:][np.diff(code) != 0]
     k = np.unique(np.r_[a, st, change, b])
     return k, code[k[:-1] - a]
