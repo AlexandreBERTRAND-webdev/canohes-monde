@@ -112,8 +112,8 @@ const LIT = `
   vec3 matiere(int g, vec2 q, vec2 qx, vec2 qy, float pres) {
     float large = texture2D(grain, q * .043 + .7).r - .5, loin = texture2D(grain, q.yx * .137 + .31).r;
     if (g == 11) {                                             // feuillage
-      vec4 t = textureGrad(grain, q * 1.5, qx * 1.5, qy * 1.5);
-      gGrain = t.a * (.5 + loin) + large * .2;
+      float fin = textureGrad(grain, q * 1.5, qx * 1.5, qy * 1.5).a, touffe = textureGrad(grain, q * .42, qx * .42, qy * .42).a;   // feuilles de près, touffes de loin
+      gGrain = mix(fin, touffe, .55) * (.5 + loin) + large * .2;
       return vec3(.30, .34, .26) + vec3(1.75, 1.62, 1.35) * gGrain;
     }
     #ifdef TABLEAUX

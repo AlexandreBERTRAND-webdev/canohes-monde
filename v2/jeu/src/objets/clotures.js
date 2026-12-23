@@ -78,6 +78,10 @@ export function* clotures(t, sol, lots) {
       // une face nette de loin, tout le détail de près
       droit = (h, ep, col, grain, tete) => M.morceau(xm, ym, () => mur(M, s, h, ep, col, grain, tete), () => murSimple(M, s, h, ep, col, grain, tete)),
       pierre = h => M.morceau(xm, ym, () => murPierre(M, s, h, 0.42, PIERRES[teinte % 3]), () => murSimple(M, s, h, 0.4, PIERRES[teinte % 3], 'moellon', 'net')),
+      plante = (bas, h, large) => {
+        M.morceau(xm, ym, () => haie(M, s, bas, h, large, vert, PROFIL, 2), () => haie(M, s, bas, h, large, vert, PROFIL_LOIN, 4));
+        if (lots) feuillage(t, s, bas, h, large, vert, lots);
+      },
       village = s.z0 > MONTAGNE && teinte % 3 > 0; // dans les villages de montagne, les murs sont de pierre deux fois sur trois
     if (genre === 0) village ? pierre(h) : droit(h, 0.2, enduit, teinte % 2 ? 'gratte' : 'enduit', TETES[teinte % 6]);
     else if (genre === 1) {
@@ -87,12 +91,12 @@ export function* clotures(t, sol, lots) {
     } else if (genre === 2) {
       bande(t.clotures, s, 0.02, h, teinte % 3 ? 'rigide' : 'grillage');
       M.morceau(xm, ym, () => piquets(M, s, h), () => {});
-    } else if (genre === 3) M.morceau(xm, ym, () => haie(t, s, 0, h, 0.85, vert, lots), () => haieSimple(M, s, 0, h, 0.85, vert));
+    } else if (genre === 3) plante(0, h, 0.85);
     else if (genre === 4) pierre(h);
     else if (genre === 5) droit(h, 0.05, teinte % 2 ? [176, 132, 84] : [150, 118, 84], 'bois', 'net');
     else {
       droit(0.6, 0.2, enduit, 'gratte', 'dalle');
-      M.morceau(xm, ym, () => haie(t, s, 0.5, Math.max(h, 1.1), 0.5, vert, lots), () => haieSimple(M, s, 0.5, Math.max(h, 1.1), 0.5, vert)); // les feuilles restent au-dessus du muret
+      plante(0.5, Math.max(h, 1.1), 0.5); // les feuilles restent au-dessus du muret
     }
     if (++n % 50 === 0) yield;
   }
@@ -213,7 +217,15 @@ function murPierre(T, s, h, ep, col) {
     [0, s.libre0, 1],
     [n * m, s.libre1, -1],
   ])
-    if (libre) for (let j = 1; j < m - 1; j++) k > 0 ? T.face(K[o], K[o + j + 1], K[o + j]) : T.face(K[o], K[o + j], K[o + j + 1]);
+    if (libre) {
+      // bout du mur : sommets repris avec leur propre normale, sinon les pierres s'étirent
+      const B = PROFIL.map((_, j) => {
+        const p = K[o + j] * 3,
+          P = T.pos.a;
+        return T.sommet([P[p], -P[p + 2], P[p + 1]], [-s.ux * k, -s.uy * k, 0], nuance(col, PROFIL[j][3]), M);
+      });
+      for (let j = 1; j < m - 1; j++) k > 0 ? T.face(B[0], B[j + 1], B[j]) : T.face(B[0], B[j], B[j + 1]);
+    }
 }
 
 /** Bande ajourée (grille, grillage, lames) de la hauteur `bas` jusqu'à h. */
@@ -249,32 +261,29 @@ function piquets(T, s, h) {
   }
 }
 
-/** Coeur d'une haie : boudin arrondi et irrégulier, refermé en pointe aux bouts libres. De près, le lot commun ajoute les feuilles tout autour. */
+/** Section d'une haie, en largeurs et en hauteurs : complète, puis allégée pour le lointain. */
 const PROFIL = [
-  [-0.44, 0],
-  [-0.5, 0.42],
-  [-0.4, 0.82],
-  [-0.14, 0.98],
-  [0.14, 0.98],
-  [0.4, 0.82],
-  [0.5, 0.42],
-  [0.44, 0],
-];
-/** La haie vue de loin : un boudin d'un seul tenant. */
-function haieSimple(T, s, bas, h, large, col) {
-  const M = [245, 0, 0, GRAIN.feuilles],
-    rang = (a, b, nz) => {
-      const q = Math.sqrt(1 - nz * nz) * Math.sign(a),
-        d = [-s.uy * a * large, s.ux * a * large],
-        z = bas + (h - bas) * b - (b ? 0 : 0.1);
-      return { a: [s.x0 + d[0], s.y0 + d[1], s.z0 + z], b: [s.x1 + d[0], s.y1 + d[1], s.z1 + z], n: [-s.uy * q, s.ux * q, nz], c: nuance(col, 0.6 + 0.4 * b) };
-    };
-  nappe(T, [rang(0.44, 0, 0), rang(0.5, 0.5, 0.2), rang(0.26, 0.95, 0.85), rang(-0.26, 0.95, 0.85), rang(-0.5, 0.5, 0.2), rang(-0.44, 0, 0)], M, 1);
-}
-function haie(t, s, bas, h, large, col, lots) {
-  const T = t.meubles,
-    n = Math.max(1, Math.round(s.L / 2)),
-    m = PROFIL.length,
+    [-0.44, 0],
+    [-0.5, 0.42],
+    [-0.4, 0.82],
+    [-0.14, 0.98],
+    [0.14, 0.98],
+    [0.4, 0.82],
+    [0.5, 0.42],
+    [0.44, 0],
+  ],
+  PROFIL_LOIN = [
+    [-0.44, 0],
+    [-0.5, 0.5],
+    [-0.26, 0.95],
+    [0.26, 0.95],
+    [0.5, 0.5],
+    [0.44, 0],
+  ];
+/** Coeur d'une haie : boudin arrondi et irrégulier, refermé en pointe aux bouts libres ; une section tous les `pas` mètres. */
+function haie(T, s, bas, h, large, col, profil, pas) {
+  const n = Math.max(1, Math.round(s.L / pas)),
+    m = profil.length,
     M = [245, 0, 0, GRAIN.feuilles],
     nx = -s.uy,
     ny = s.ux,
@@ -287,7 +296,7 @@ function haie(t, s, bas, h, large, col, lots) {
     const x = s.x0 + (s.x1 - s.x0) * t_,
       y = s.y0 + (s.y1 - s.y0) * t_,
       z = s.z0 + (s.z1 - s.z0) * t_;
-    PROFIL.forEach(([a, b], j) => {
+    profil.forEach(([a, b], j) => {
       const w = hasard(Math.round(x * 5) + j, Math.round(y * 5) - j) - 0.5,
         e = a * large * k * (1 + w * 0.2),
         H = bas + (h - bas) * b * (0.55 + 0.45 * k) * (1 + w * 0.08) - (b ? 0 : 0.1),
@@ -301,20 +310,22 @@ function haie(t, s, bas, h, large, col, lots) {
     for (let j = 0; j < m - 1; j++) {
       const a = K[i * m + j],
         b = K[(i + 1) * m + j];
-      T.face(a, a + 1, b);
-      T.face(b, a + 1, b + 1);
+      T.face(a, b, a + 1);
+      T.face(b, b + 1, a + 1);
     }
   for (let j = 1; j < m - 1; j++) {
-    if (s.libre0) T.face(K[0], K[j + 1], K[j]);
-    if (s.libre1) T.face(K[(R - 1) * m], K[(R - 1) * m + j], K[(R - 1) * m + j + 1]);
+    if (s.libre0) T.face(K[0], K[j], K[j + 1]);
+    if (s.libre1) T.face(K[(R - 1) * m], K[(R - 1) * m + j + 1], K[(R - 1) * m + j]);
   }
-  if (!lots) return;
+}
+/** Feuilles qui dépassent tout autour de la haie, objets du lot commun visibles de près seulement : plus loin, clairsemées, elles feraient des taches. */
+function feuillage(t, s, bas, h, large, col, lots) {
   const q = Math.max(1, Math.round(s.L / 1.5)),
     cap = Math.atan2(s.uy, s.ux);
   for (let i = 0; i < q; i++) {
     const u = (i + 0.5) / q,
       x = s.x0 + (s.x1 - s.x0) * u,
       y = s.y0 + (s.y1 - s.y0) * u;
-    lots.pose(t, 'feuilles_haie', t.x0 + x, t.y0 + y, s.z0 + (s.z1 - s.z0) * u + bas, cap + (hasard(x, y) > 0.5 ? Math.PI : 0), { e: [s.L / q / 1.5, (h - bas) / 1.6, large / 0.85], teinte: col, loin: 0.45 });
+    lots.pose(t, 'feuilles_haie', t.x0 + x, t.y0 + y, s.z0 + (s.z1 - s.z0) * u + bas, cap + (hasard(x, y) > 0.5 ? Math.PI : 0), { e: [s.L / q / 1.5, (h - bas) / 1.6, large / 0.85], teinte: col, loin: 0.16 });
   }
 }
