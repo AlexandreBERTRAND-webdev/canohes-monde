@@ -1,5 +1,5 @@
 {
- "pourquoi": "Blocs calculés avant les corrections du générateur du 23/12/2026 (tournée du département). À refaire avec le générateur de cette branche ; vérifié : le relief des bords ne change pas, un bloc refait se raccorde à ses voisins non refaits.",
+ "pourquoi": "Blocs calculés avant les corrections du générateur du 23/12/2026 (tournée du département). À refaire avec le générateur de cette branche ; vérifié sur 11 blocs refaits hors tunnel : le relief des bords ne change pas, un bloc refait se raccorde donc à ses voisins non refaits.",
  "bloquant": [
   "343_3076",
   "300_3081",
