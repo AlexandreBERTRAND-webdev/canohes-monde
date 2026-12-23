@@ -41,7 +41,8 @@ export function lumieres(J, M) {
   lent.frustumCulled = false;
   lent.setColorAt(0, ROUGE);
   G.add(lent);
-  const N = J.qualite.niveau < 2 ? 40 : 110,
+  const simple = (J.qualite.finitions ?? J.qualite.niveau) < 2, // sans halo de finition (post.js), la lampe doit rayonner seule
+    N = J.qualite.niveau < 2 ? 40 : 110,
     flaque = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({
@@ -68,15 +69,27 @@ export function lumieres(J, M) {
   flaque.renderOrder = 5;
   G.add(flaque);
   const mPoints = new THREE.PointsMaterial({
-    map: halo(64, [
-      [0, 1],
-      [0.07, 0.9],
-      [0.15, 0.36],
-      [0.3, 0.11],
-      [0.52, 0.03],
-      [0.78, 0.006],
-      [1, 0],
-    ]),
+    map: halo(
+      64,
+      simple
+        ? [
+            [0, 1],
+            [0.1, 0.95],
+            [0.22, 0.42],
+            [0.45, 0.14],
+            [0.72, 0.03],
+            [1, 0],
+          ]
+        : [
+            [0, 1],
+            [0.07, 0.9],
+            [0.15, 0.36],
+            [0.3, 0.11],
+            [0.52, 0.03],
+            [0.78, 0.006],
+            [1, 0],
+          ],
+    ),
     color: 0xffd79a,
     size: 2.6,
     sizeAttenuation: true,
@@ -190,7 +203,7 @@ export function lumieres(J, M) {
       if (Math.abs(n - nuitAvant) > 0.01) {
         nuitAvant = n;
         mPoints.opacity = Math.min(1, n * 1.2);
-        flaque.material.opacity = Math.min(0.42, n * 0.45);
+        flaque.material.opacity = Math.min(1, n * 1.07) * (simple ? 0.8 : 0.42);
         for (const b of L.keys()) if (b.halos) b.halos.visible = n > 0.02;
         sale = true;
       }
