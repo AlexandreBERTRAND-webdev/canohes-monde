@@ -182,6 +182,11 @@ for (const cas of opt('cas', Object.keys(SCENES).join()).split(',')) {
         ` | chemin dévié de plus de 6° : ${pc(L.filter(q => q.devie > 0.1).length, L.length)} | sort de la route ${pc(L.filter(q => q.sortA >= 0).length, L.length)} (témoin ${pc(L.filter(q => q.sortB >= 0).length, L.length)})` +
         ` | vitesse au bout de 3 s ${(3.6 * quantile(L.map(q => q.vf), 0.5)).toFixed(0)} km/h (témoin ${(3.6 * quantile(L.map(q => q.v3), 0.5)).toFixed(0)}, le plus lent ${(3.6 * Math.min(...L.map(q => q.v3))).toFixed(0)})`,
     );
+    // jamais freiné hors de la route ; et il sort presque aussi souvent que sans aide (un coup de volant de 0,12 s est trop court pour promettre plus)
+    const part = f => L.filter(f).length / L.length,
+      freine = /traverse|trottoir|herbe/.test(cas) && quantile(P, 0.5) > 3,
+      retient = part(q => q.sortA >= 0) < part(q => q.sortB >= 0) * (nom.includes('0.12') ? 0.5 : 0.8);
+    if (L.length > 7 && (freine || retient)) (console.log(`      ECHEC : ${freine ? 'l’aide le freine' : 'l’aide l’empêche de sortir de la route'}`), (rate = true));
     if (DETAIL) for (const q of [...L].sort((a, b) => b.vPerdue - a.vPerdue).slice(0, 4)) console.log(`      -${(q.vPerdue * 3.6).toFixed(0)} km/h, dévié ${((q.devie * 180) / Math.PI).toFixed(0)}°, départ ${q.s.p.x.toFixed(0)}:${q.s.p.y.toFixed(0)}:${q.s.p.cap.toFixed(2)} v0 ${(q.s.v0 * 3.6).toFixed(0)} | ${q.ou}`);
   }
 }
