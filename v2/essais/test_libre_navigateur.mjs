@@ -128,7 +128,7 @@ function outils() {
     async roule(n) {
       const S = J.joueur,
         { V, C } = J.engins,
-        vu = { t: 0, retenu: 0, bride: 0, ou: '', vmin: 999, vmax: 0, hors: 0, horsFin: 0, trottoir: 0, contact: 0, anime: 0, d: 0 };
+        vu = { t: 0, retenu: 0, mene: 0, bride: 0, ou: '', vmin: 999, vmax: 0, hors: 0, horsFin: 0, trottoir: 0, contact: 0, anime: 0, d: 0 };
       let x = S.x,
         y = S.y;
       for (let k = 0; k < n * 20; k++) {
@@ -143,6 +143,7 @@ function outils() {
         y = S.y;
         if (S.mode === 'voiture' && !J.auto.actif && !C.etat.manoeuvre?.phase) {
           if (Math.abs(voulu) >= 0.06 && Math.abs(C.cmd.dir - voulu) > 1e-6) vu.retenu++; // sa commande n'arrive pas entière aux roues
+          if (!q && Math.abs(voulu) < 0.06 && Math.abs(C.cmd.dir) > 1e-6) vu.mene++; // hors de la route, l'aide tourne à sa place
           if (!q && C.etat.vAide < Math.min(J.options.vmax, V.fiche.vmax) / 3.6 - 1 && !(C.etat.mur < 99)) (vu.bride++, (vu.ou ||= `${Math.round(S.x)}:${Math.round(S.y)} conseil ${Math.round(C.etat.vAide * 3.6)}`));
         }
         vu.vmin = Math.min(vu.vmin, kmh);
@@ -287,7 +288,7 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
         lat = -(c.x - depart.x) * Math.sin(depart.cap) + (c.y - depart.y) * Math.cos(depart.cap),
         tourne = Math.abs(Math.atan2(Math.sin(c.cap - ici.cap), Math.cos(c.cap - ici.cap)));
       dit(`en plein virage (${v.tourne > 0 ? 'à gauche' : 'à droite'}), il sort à ${cote}`, b.dir === sens && !b.retenu && b.hors + c.hors > 0.5 && lat * sens > 3, { avant: [a.kmh, a.route], pendant: b, apres: c, ecart: +lat.toFixed(1) });
-      dit(`   et rien ne le ramène ni ne le freine : il file tout droit`, tourne < 0.25 && !c.bride && c.kmh > b.kmh, `cap changé de ${((tourne * 180) / Math.PI).toFixed(0)}° en 2,5 s, ${c.hors} s hors de la route, de ${b.kmh} à ${c.kmh} km/h`);
+      dit(`   et rien ne le ramène ni ne le freine : il file tout droit`, tourne < 0.3 && !c.mene && !c.bride && c.kmh > b.kmh, `cap changé de ${((tourne * 180) / Math.PI).toFixed(0)}° en 2,5 s, ${c.hors} s hors de la route, de ${b.kmh} à ${c.kmh} km/h`);
       await image('virage-' + cote);
     }
   });
@@ -305,11 +306,11 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
     const lat = o => -(o.x - t.x) * Math.sin(t.cap) + (o.y - t.y) * Math.cos(t.cap),
       av = o => (o.x - t.x) * Math.cos(t.cap) + (o.y - t.y) * Math.sin(t.cap),
       vers = o => Math.atan2(Math.sin(o.cap - t.cap), Math.cos(o.cap - t.cap));
-    for (; n < 60; n++) {
+    for (; n < 80; n++) {
       const o = (der = await L('ou')),
         vise = Math.max(-0.3, Math.min(0.3, (but - lat(o)) * 0.22)) - vers(o);
-      if (av(o) > 26) break;
-      await tient(...(n % 3 ? ['gaz'] : []), ...(Math.abs(vise) > 0.05 ? [vise > 0 ? 'gauche' : 'droite'] : []));
+      if (av(o) > 38 || (av(o) > 22 && Math.abs(vers(o)) < 0.05 && Math.abs(vise) < 0.05)) break;
+      await tient(...(n % 4 ? [] : ['gaz']), ...(Math.abs(vise) > 0.05 ? [vise > 0 ? 'gauche' : 'droite'] : []));
       const r = await L('roule', 0.1);
       if (!r.route) sur++;
     }
@@ -319,12 +320,13 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
       o2 = await L('ou'),
       ecart = lat(o2) - (lat(o1) + Math.tan(vers(o1)) * (av(o2) - av(o1))); // par rapport à la ligne droite qu'il suivait
     dit('il monte sur le trottoir', !r.route && Math.abs(lat(o1) - but) < 1, `à ${lat(o1).toFixed(1)} m de l'axe, rue de ${t.l} m`);
-    dit('   et il y reste, volant lâché', r.hors > 1.5 && Math.abs(ecart) < 0.35 && !r.bride && r.kmh > 15, { ...r, ecart: +ecart.toFixed(2) });
+    dit('   et il y reste, volant lâché : l’aide ne touche à rien', r.hors > 1.5 && !r.mene && !r.bride && r.kmh > 15, { ...r, ecart: +ecart.toFixed(2) });
     await image('trottoir');
-    const pres = await L('routePres');
+    const pres = await L('routePres'),
+      o3 = await L('ou'); // la voiture a roulé pendant la capture
     await toucheRoute();
     const q = await L('roule', 0.5);
-    dit('   « Route » : la voiture est sur la chaussée d’à côté', q.route && Math.hypot(q.x - o2.x, q.y - o2.y) < 12, { route: pres, ...q });
+    dit('   « Route » : la voiture est sur la chaussée d’à côté', q.route && Math.hypot(q.x - o3.x, q.y - o3.y) < 12, { route: pres, ...q });
   });
 
   // 3. un champ, dix secondes sans toucher au volant, puis quelques virages
@@ -336,7 +338,7 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
     await tient('gaz');
     const r = await L('roule', 10),
       cap = Math.abs(Math.atan2(Math.sin(r.cap - c.cap), Math.cos(r.cap - c.cap)));
-    dit('dix secondes dans le champ, tout droit, sans être ramené', cap < 0.03 && !r.retenu && !r.bride && !r.anime && r.d > Math.min(110, c.long - 10), { ...r, devie: +((cap * 180) / Math.PI).toFixed(1) });
+    dit('dix secondes dans le champ, tout droit, sans être ramené', cap < 0.03 && !r.retenu && !r.mene && !r.bride && !r.anime && r.d > Math.min(110, c.long - 10), { ...r, devie: +((cap * 180) / Math.PI).toFixed(1) });
     dit('   à la vitesse qu’il a choisie', r.vmax > 70, `${r.vmax} km/h pour 90 choisis`);
     await image('champ');
     await L('pose', c, 10);
