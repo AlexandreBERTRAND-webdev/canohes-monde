@@ -220,7 +220,8 @@ function loggia(F, plein) {
 
 // ── tuiles rondes : bout d'une tuile canal, posé sur l'égout, qui remonte la pente. x le long de l'égout, z vers la rue, y vers le haut ──
 export function tuileCanal(pente, faite) {
-  const F = new Forme(), R0 = faite ? 0.11 : 0.088, L = 0.4, N = 4, avance = faite ? 0 : 0.05, haut = faite ? 0.05 : 0.02, k0 = 2 * (N + 1);
+  const F = new Forme(), R0 = faite ? 0.13 : 0.088, L = 0.4, N = 4, avance = faite ? 0 : 0.05, haut = faite ? -0.06 : 0.02, // la faîtière est à cheval sur l'arête : ses bords touchent les deux pans, sans jour dessous
+    k0 = 2 * (N + 1);
   const angle = k => Math.PI * (1 - k / N), arc = (k, R, z) => [Math.cos(angle(k)) * R, haut - z * pente + Math.sin(angle(k)) * R * 0.92, z];
   for (let k = 0; k <= N; k++) {
     const n = norme([Math.cos(angle(k)), Math.sin(angle(k)), 0.1]);
