@@ -102,6 +102,52 @@ const colle = (A, B) => {
   return A;
 };
 
+/**
+ * Normales refaites d'après les faces : une arête de plus de 50 degrés reste franche. L'allègement garde sinon des normales qui bavent d'une
+ * face à l'autre, et une normale nulle rend le pixel noir avec un halo. tout = false : ne répare que les normales nulles ou retournées.
+ */
+function renormale(M, tout = true) {
+  const faces = [],
+    autour = new Map(),
+    cle = i => [0, 1, 2].map(k => Math.round(M.pos[i * 3 + k] * 5000)).join();
+  for (let t = 0; t < M.ind.length; t += 3) {
+    const s = [M.ind[t], M.ind[t + 1], M.ind[t + 2]],
+      [a, b, c] = s.map(i => [M.pos[i * 3], M.pos[i * 3 + 1], M.pos[i * 3 + 2]]),
+      u = b.map((v, k) => v - a[k]),
+      w = c.map((v, k) => v - a[k]),
+      n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]],
+      l = Math.hypot(...n);
+    if (l < 1e-9) continue;
+    const f = { s, c: s.map(cle), n: n.map(v => v / l), l };
+    faces.push(f);
+    for (const q of f.c) autour.has(q) ? autour.get(q).push(f) : autour.set(q, [f]);
+  }
+  const R = { pos: [], nor: [], coul: [], ind: [], de: [] },
+    vus = new Map(),
+    point = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  for (const f of faces)
+    f.s.forEach((i, k) => {
+      let n = M.nor.slice(i * 3, i * 3 + 3);
+      if (tout || Math.hypot(...n) < 0.3 || point(n, f.n) < 0) {
+        n = [0, 0, 0];
+        for (const g of autour.get(f.c[k])) if (point(f.n, g.n) > 0.64) for (let q = 0; q < 3; q++) n[q] += g.n[q] * g.l;
+        const l = Math.hypot(...n);
+        n = n.map(v => v / l);
+      }
+      const q = f.c[k] + '|' + n.map(v => Math.round(v * 40)).join() + '|' + M.coul[i];
+      let j = vus.get(q);
+      if (j === undefined) {
+        vus.set(q, (j = R.coul.length));
+        R.pos.push(M.pos[i * 3], M.pos[i * 3 + 1], M.pos[i * 3 + 2]);
+        R.nor.push(...n);
+        R.coul.push(M.coul[i]);
+        R.de.push(i);
+      }
+      R.ind.push(j);
+    });
+  return R;
+}
+
 // ── jeux entre panneaux : un trait noir de largeur constante, collé sur la tôle déjà allégée ──
 const JOINT = NOMS.indexOf('joint'),
   TOLE = new Set(['peinture', 'toit', 'cadre', 'noirmat', 'bleu', 'rouge', 'jaune', 'blanc', 'gris'].map(n => NOMS.indexOf(n)));
@@ -377,6 +423,7 @@ for (const f of readdirSync(brut).filter(f => f.endsWith('.json'))) {
   delete fiche.joints;
   delete fiche.trait;
   colle(caisse, jeux);
+  Object.assign(caisse, renormale(caisse, false));
   // obstacles de l'occlusion : tout ce qui est opaque, plus le sol
   const opaque = M => garde(M, M.ind.filter((_, k) => lot(NOMS[M.coul[M.ind[k - (k % 3)]]]) !== 'verre')),
     tout = opaque(caisse);
@@ -433,8 +480,9 @@ for (const f of readdirSync(brut).filter(f => f.endsWith('.json'))) {
       }
       colle(A, c);
     }
-    G.ajoute(niveau, A, eclaire(A, B));
-    compte[niveau] = A.ind.length / 3;
+    const N = renormale(A);
+    G.ajoute(niveau, N, eclaire(N, B));
+    compte[niveau] = N.ind.length / 3;
   }
   const poids = G.ecris(join(SORTIE, id + '.glb'), { fiche, palette: NOMS });
   console.log(id, (poids / 1024).toFixed(0), 'ko', JSON.stringify(compte), 'traits', jeux.ind.length / 3);
