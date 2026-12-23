@@ -147,7 +147,10 @@ const GENRES = {
     if (p < 60) m('panneaux_antenne', { dz: p });
   },
   cheminee: (m, p) => m('cheminee', { e: p }),
-  chateau_eau: (m, p) => m('chateau_eau', { e: [p, 26, p] }),
+  chateau_eau(m, p, h, x, y, cap) {
+    const r = Math.min(11, Math.max(3.5, cap)); // rond : le générateur met son rayon à la place du cap, et p est sa hauteur
+    m('chateau_eau', { e: [r, p || 25, r] });
+  },
   eolienne: (m, p) => m('eolienne', { e: p / 78 }),
   pylone_cable(m, p) {
     m('pylone_cable', { e: [1, p, 1] });
@@ -203,7 +206,7 @@ function pose(L, cle, g, x, y, z, cap, p) {
   const co = Math.cos(cap),
     si = Math.sin(cap),
     m = (nom, { dx = 0, dy = 0, dz = 0, c = 0, ...o } = {}) => L.pose(cle, nom, x + co * dx - si * dy, y + si * dx + co * dy, z + dz, cap + c, o);
-  if (GENRES[g]) GENRES[g](m, p, n => tire(x, y, n), x, y);
+  if (GENRES[g]) GENRES[g](m, p, n => tire(x, y, n), x, y, cap);
   else m(g);
 }
 

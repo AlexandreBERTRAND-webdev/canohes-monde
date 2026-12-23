@@ -35,6 +35,11 @@ LISSE_Z = {1: 30.0, 2: 26.0, 3: 22.0, 4: 18.0, 5: 13.0, 6: 9.0}
 LISSE_XY = {1: 12.0, 2: 9.0, 3: 7.0, 4: 6.0, 5: 5.0, 6: 4.0}
 
 
+# Tunnel du Puymorens (4,9 km) : ni la BD TOPO ni le laser n'en donnent l'altitude, et un bloc du milieu ne voit aucune des deux têtes : chacun
+# inventait la sienne (marches de 60 à 200 m aux bords). Altitude de la route aux deux têtes, et au joint entre les deux tronçons (droite entre les têtes).
+TETES = {(603243, 6160826): 1560.0, (600817, 6164397): 1520.5, (600739, 6164966): 1515.0}
+
+
 class Voie:
     """Un tronçon : attributs utiles et indices de ses points dans les tableaux du réseau."""
 
@@ -551,6 +556,10 @@ class Reseau:
             if m.any() and not m.all():
                 s = np.r_[0, np.cumsum(np.hypot(*np.diff(self.P[i], axis=0).T))]
                 t[i[m]] = np.interp(s[m], s[~m], t[i[~m]]); w[i[m]] = 0.02
+        for v in self.voies:
+            z = [TETES.get((round(q[-2] / 10), round(q[-1] / 10))) for q in v.bouts] if v.niv < 0 else [None]
+            if None not in z:
+                t[v.idx] = np.interp(v.S, [0, v.S[-1]], z); w[v.idx] = 1.0
 
     def _tablier(self, v, t):
         """Hauteur du tablier d'un pont vue par le laser (centile bas de la surface : ni voitures ni arbres)."""

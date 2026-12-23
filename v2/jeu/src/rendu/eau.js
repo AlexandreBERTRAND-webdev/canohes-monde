@@ -131,6 +131,7 @@ const FRAG_COULEUR = /* glsl */ `
     vec3 r = reflect(-v, n); ciel = mix(uHoriz, uHaut, pow(clamp(r.y, 0., 1.), .55));
     // entre deux berges, le regard rasant ne renvoie pas le ciel mais la rive : arbres, murs, herbes hautes
     if (douce) { float jour = dot(uHoriz, vec3(.3, .59, .11)); ciel = mix(vec3(.115, .125, .070) * jour * (.7 + .6 * lit2.z), ciel * vec3(.94, .98, .93), smoothstep(.04, .42, r.y + (c.x - .5) * .25)); }
+    if (douce) gLuit = mix(.34, .07, smoothstep(25., 220., d));   // le soleil fait briller une rivière ; vue de haut ou de loin, elle ne devient pas un ruban blanc
     if (typ == 2) e = smoothstep(.60, .78, c.z * .5 + b.z * .5) * .45 * smoothstep(.45, .12, prof) * smoothstep(0., .1, prof);   // petits remous sur les hauts-fonds
   }
   diffuseColor.rgb = mix(eau, vec3(.86, .9, .9), e);

@@ -3,6 +3,8 @@
 // elles restent nettes de près, ne scintillent pas de loin et ne coûtent aucun triangle.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { init as passages } from './passages.js';
+import { MATIERES_NATURE, TEINTES_NATURE } from './terrain.js';
 
 const NB_MATIERES = 8;                                             // couches de textures/routes.jpg, voir MATIERE
 const MATIERE = `
@@ -34,7 +36,7 @@ const SOMMET_PROJETE = `#include <project_vertex>
   mvPosition.xyz += (viewMatrix * vec4(0., 1., 0., 0.)).xyz * loin;
   gl_Position = projectionMatrix * mvPosition;`;
 const VAR_SOMMET = `uniform vec2 origine; attribute float sty; varying vec3 vMonde; varying vec2 vPlan; varying float vSty;`;
-const VAR_FRAG = `precision highp sampler2DArray; uniform sampler2DArray matieres, sols; varying vec3 vMonde; varying vec2 vPlan; varying float vSty; ${MATIERE}
+const VAR_FRAG = `precision highp sampler2DArray; uniform sampler2DArray matieres, sols; uniform vec4 natMat[18]; uniform vec3 natTeinte[18]; varying vec3 vMonde; varying vec2 vPlan; varying float vSty; ${MATIERE}
   vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
   // même correction de la photo et même mélange que le relief (terrain.js) : un bas-côté a la couleur du terrain qu'il touche
   vec3 teinteTerrain(vec3 c, vec3 propre, float part) { float l = dot(c, vec3(.3, .59, .11)); c = c * (1. + .9 * exp(-l * 14.)) + vec3(.012, .013, .006); l = dot(c, vec3(.3, .59, .11)); c = mix(vec3(l), c, 1.3);
@@ -59,7 +61,7 @@ function materiau(J, cle, tex, { corps, fonctions = '', plat = false, options = 
   m.userData.partage = true; if (fin) m.defines.FIN = '';
   m.customProgramCacheKey = () => 'routes-' + cle + (fin ? '-fin' : '');
   m.onBeforeCompile = s => {
-    s.uniforms.matieres = { value: tex }; s.uniforms.sols = SOLS; s.uniforms.origine = ORIGINE;
+    s.uniforms.matieres = { value: tex }; s.uniforms.sols = SOLS; s.uniforms.origine = ORIGINE; s.uniforms.natMat = { value: MATIERES_NATURE }; s.uniforms.natTeinte = { value: TEINTES_NATURE };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VAR_SOMMET)
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n vPlan = uv / 64.; vSty = sty;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vMonde = (modelMatrix * vec4(position, 1.)).xyz + vec3(origine.x, 0., origine.y);')
@@ -221,11 +223,13 @@ const CORPS_MATIERES = `
   } else if (k > 17.5) { teinte = paves(vec2(d, vPlan.y), vec2(.40, .60), vec3(.665, .635, .585), .10, p, tache, loinP);                      // dalles du centre
     if (d < .5) { float aa = max(fwidth(d), .004); teinte = mix(teinte, vec3(.70, .695, .675) * mix(.88, 1.08, gris(BETON, p * .5) * .5), 1. - clamp((d - .20) / aa + .5, 0., 1.)); teinte *= 1. - .3 * trait(d, .205, .014, aa); }
   } else if (k < 8.5) {                                                                                                                    // accotement : liseré de grave, puis le même sol que le terrain voisin
-    float g = gris(GRAVE, p * .5), e = smoothstep(.10, .60, d + (bruit(p * 1.9) - .5) * .7 + (bruit(p * .35) - .5) * .5), maigre = smoothstep(.30, .70, bruit(p * .13 + 7.));
-    vec3 fin1 = mix(texture(sols, vec3(p / 4., 1.)).rgb, texture(sols, vec3(p / 5., 9.)).rgb, maigre) * 4., large = texture(sols, vec3(p.yx * vec2(1., -1.) / 20., 1.)).rgb * 4.;
-    vec3 herbe = mix(vec3(1.), fin1, .92) * mix(vec3(1.), large, .5) * teinteTerrain(lin(vColor.rgb), mix(vec3(.366, .323, .122), vec3(.274, .262, .098), maigre), .55);
-    herbe = mix(herbe, vec3(.31, .25, .165) * mix(.6, 1.2, g * .5), smoothstep(.62, .80, bruit(p * .55 + 3.) * .7 + g * .15) * .7);                       // plaques de terre nue
-    teinte = mix(vec3(.58, .545, .475) * mix(.72, 1.15, g * .5), pow(max(herbe, vec3(0.)), vec3(1. / 2.2)), dessus ? e : 1.); }
+    float g = gris(GRAVE, p * .5), e = smoothstep(.10, .60, d + (bruit(p * 1.9) - .5) * .7 + (bruit(p * .35) - .5) * .5); int nt = int(vPlan.y + .5);  // nature voisine, voir solVoisin ; calcul repris de sol() et rocheTri() de terrain.js
+    vec4 mt = natMat[nt], fin1 = texture(sols, vec3(p / mt.y, mt.x)), large = texture(sols, vec3(p.yx * vec2(1., -1.) / (mt.y * 5.), mt.x)); float photo = step(.012, dot(abs(vColor.rgb - .502), vec3(1.)));                          // gris neutre : pas de photo pour ce bas-côté
+    vec3 vu = lin(vColor.rgb), terre = mix(vec3(1.), fin1.rgb * 4., nt == 5 || nt == 6 ? .55 : .92) * mix(vec3(1.), large.rgb * 4., .5) * teinteTerrain(vu, natTeinte[nt], mt.z * photo);
+    vec3 rocher = texture(sols, vec3(p / 8., 5.)).rgb * 4. * mix(vec3(1.), texture(sols, vec3(p / 40., 5.)).rgb * 4., .6) * mix(vec3(.30, .28, .255), teinteTerrain(vu, vec3(0.), 1.) * 1.83, .55 * photo);
+    terre = mix(terre, rocher, smoothstep(.22, .38, 1. - abs(nw.y) + (fin1.a * .7 + large.a * .3 - .5) * .12)) * (.86 + .54 * texture(sols, vec3(p.yx / 100., 1.)).g);
+    terre *= .74; rugosite = 1.;                                                                                                             // le relief ne reçoit pas les reflets du ciel, ce matériau si
+    teinte = mix(vec3(.54, .505, .44) * mix(.72, 1.15, g * .5), pow(max(terre, vec3(0.)), vec3(1. / 2.2)), dessus ? e : 1.); }
   else if (k < 9.5) teinte = mat(PIERRE, p * .33) * mix(.85, 1.08, tache);                                                                  // mur de soutènement
   else if (k < 10.5) { float m = gris(BETON, p * .5); teinte = vColor.rgb * mix(.90, 1.06, m * .5); metal = .65; rugosite = .42 + .16 * m * .5; }                        // métal galvanisé
   else if (k < 11.5) { float coul = dessus ? 0. : smoothstep(.45, .8, bruit(vec2(p.x * 1.7, p.y * .12))); teinte = c * .5 * mix(.84, 1.1, gris(BETON, p * .25) * .5) * (1. - .2 * coul) * mix(.9, 1.05, tache); }   // béton brut
@@ -299,8 +303,29 @@ export async function init(J) {
   couche('trottoir', { materiau: matieres, ombre: false, recoit: true, ordre: 1 });
   couche('bordure', { materiau: matieres, ombre: false, recoit: true, ordre: 1 });       // petites faces : bordures, raccords, cachées au loin
   couche('ouvrage', { materiau: matieres, ombre: true, recoit: true, ordre: 0 });
+  J.monde.surBloc(accordeBasCotes);
+  passages(J);
   J.monde.surBloc(function* (b) { if (b.meta.peages && b.meta.peages.length) yield* posePeages(J, b, lisse); });
   couche('rail', { materiau: fait(J, 'rail', tex, { corps: CORPS_RAIL, fonctions: LIGNES, options: decale(1) }), ombre: false, recoit: true, ordre: 1 });
+}
+
+/** Bas-côtés (style 8) : la nature du terrain voisin (sous-bois, garrigue, cour...), lue dans la carte des natures, va dans la deuxième coordonnée du plan, que ce style n'utilise pas.
+ *  Les bandes au ras de la chaussée sont dans la couche « bordure », qui n'arrive que de près : elles passent par le même calcul à leur arrivée, avant l'envoi. */
+function* accordeBasCotes(b) {
+  if (!b.natures) return;
+  b.groupe.addEventListener('childadded', ({ child }) => { if (child.name === 'bordure') solVoisin(b, child); });
+  let fait = 0;
+  for (const o of b.groupe.children) if (o.name === 'trottoir') { solVoisin(b, o); if ((fait += o.geometry.attributes.position.count) > 20000) { fait = 0; yield; } }
+}
+function solVoisin(b, o) {
+  const { natures } = b, n = b.meta.sol.n, { position: P, uv: U, sty: S } = o.geometry.attributes; if (!S?.array || !U?.array || !P.array) return;
+  const p = P.array, u = U.array, s = S.array, ex = o.scale.x / 65535, ez = o.scale.z / 65535, voix = new Uint8Array(256); let ci = -1, cj = -1, nature = 1;
+  for (let i = 0; i < s.length; i += 3) { if (s[i] !== 8) continue;                       // un triangle entier porte la même nature
+    const c = (o.position.x + (p[i * 3] + p[i * 3 + 3] + p[i * 3 + 6]) / 3 * ex) / 2 | 0, r = (2000 + o.position.z + (p[i * 3 + 2] + p[i * 3 + 5] + p[i * 3 + 8]) / 3 * ez) / 2 | 0;
+    if (c !== ci || r !== cj) { voix.fill(0); ci = c; cj = r; nature = 1; let plus = 0;
+      for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) { const q = natures[Math.min(n - 1, Math.max(0, r + j)) * n + Math.min(n - 1, Math.max(0, c + k))];
+        if (q < 16 && q !== 10 && q !== 13 && ++voix[q] > plus) { plus = voix[q]; nature = q; } } }
+    u[i * 2 + 1] = u[i * 2 + 3] = u[i * 2 + 5] = nature * 64; }
 }
 
 // Portée d'affichage par couche, en m, comptée du bord de la tuile : au-delà, ces pièces font moins d'un pixel. [tablette, bureau]

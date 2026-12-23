@@ -187,7 +187,9 @@ function poursuite(J, S, f, dt) {
   E.cap = tour(E.cap + tour(S.cap + E.regard - E.cap) * vers(dt, (2.4 + Math.min(3, v * 0.09)) * recule));
   E.z += (S.z - E.z) * vers(dt, 7);
   E.z = borne(E.z, S.z - 1.2, S.z + 1.2);
-  const tunnel = S.z < M.solEn(S.x, S.y) - 2.2,
+  // dans un passage ou un tunnel, la caméra reste avec la voiture, jusqu'à ce qu'elle en soit sortie elle aussi
+  const couvert = u => !!M.routeEn(S.x - Math.cos(E.cap) * u, S.y - Math.sin(E.cap) * u, S.z, 0.3, r => r.niv < 0),
+    tunnel = S.z < M.solEn(S.x, S.y) - 2.2 || couvert(0) || couvert(D0 * 0.4) || couvert(D0 * 0.8),
     // la voiture prend un peu d'avance quand elle accélère et se rapproche au freinage
     D = D0 * J.vue.zoom * (1 + Math.min(0.12, v * 0.003) + borne(E.elan * 0.016, -0.1, 0.09)) * (tunnel ? 0.8 : 1),
     H = (tunnel ? Math.min(H0, 2.1) : H0 * (0.75 + 0.25 * J.vue.zoom)) * (1 + Math.min(0.1, v * 0.002));
