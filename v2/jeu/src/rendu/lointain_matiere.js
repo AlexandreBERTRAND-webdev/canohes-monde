@@ -87,7 +87,9 @@ const FS_COULEUR = /* glsl */ `
   if (vAlt < 1. && any(lessThan(b, vec2(0.)))) eau = 1.;
   gMer = vec4(0.);
   vec3 c = vec3(0.);
-  if (eau < 1.) {
+  // sur la rive, les quatre pixels d'un même carré calculent la terre ET l'eau : sinon le niveau de détail des images lues sous condition n'a pas de sens
+  bool rivage = fwidth(eau) > 0.;
+  if (eau < 1. || rivage) {
     vec2 f = (vP - uZ3.xy) * uZ3.zw, ef = min(f, 1. - f);
     float fin = smoothstep(0., .04, min(ef.x, ef.y));                          // dans la photo fine, les vraies parcelles remplacent le grain
     vec3 photo = mix(texture2D(tI2, clamp(b, 0., 1.)).rgb, texture2D(tI1, clamp(a, 0., 1.)).rgb, k);
@@ -101,7 +103,7 @@ const FS_COULEUR = /* glsl */ `
     float neige = smoothstep(0., 260., vAlt - uNeige + (g1.g - .5) * 260.) * smoothstep(.55, .8, gNorm.y);
     c = mix(c, vec3(.82, .86, .92), neige);
   }
-  if (eau > 0.) {
+  if (eau > 0. || rivage) {
     // même eau que celle des blocs. Le fond descend comme dans les blocs (nature_eau.py) ; au-delà de leur portée, les hauts-fonds clairs s'élargissent pour rester visibles
     float r = max(rive, 0.), lac = smoothstep(.66, .60, n.a), prof = .12 + max(r, 18.) * mix(.045, .09, lac) * mix(1., .13, smoothstep(11000., 17000., d));
     vec3 v = normalize(vec3(uOeil.x - vP.x, uOeil.y - vAlt, vP.y - uOeil.z));

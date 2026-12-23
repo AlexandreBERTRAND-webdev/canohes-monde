@@ -269,7 +269,9 @@ vec3 detailB(vec3 mur, float type, float mat) {
 
 void composeBati(inout vec3 couleur) {
   float type = vInfo.x, mat = vInfo.y;
-  bN = inverseTransformDirection(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), viewMatrix);   // près de la caméra, vViewPosition est bien plus précis que vLoc
+  vec3 face = cross(dFdx(vViewPosition), dFdy(vViewPosition));                            // près de la caméra, vViewPosition est bien plus précis que vLoc
+  bN = inverseTransformDirection(face / max(length(face), 1e-20), viewMatrix);
+  vec2 dx = dFdx(vBati), dy = dFdy(vBati);                 // ici, hors de toute condition : après un « return » pris par le pixel voisin, une vraie carte graphique rend n'importe quoi
   bRelief = vec2(0.0); bVitre = 0.0; bEclat = vec3(0.0); bMetal = 0.0; bMiroir = 0.0; bRugosite = 0.92;
   ivec3 octets = ivec3(vTeinte * 255.0 + 0.5);
   int s = octets.r * 73 + octets.g * 151 + octets.b * 199;
@@ -327,7 +329,7 @@ void composeBati(inout vec3 couleur) {
   int choix = ouverture(int(type + 0.5), vInfo.z > 15.5, ivec2(k + 0.5), int(nb + 0.5), h2, s);
   if (choix == 0) return;
   float couche = imageTravee(choix, h, hb);
-  vec2 p = vec2((f.x - 0.5) * 3.0, f.y * 2.9), dx = dFdx(vBati), dy = dFdy(vBati);
+  vec2 p = vec2((f.x - 0.5) * 3.0, f.y * 2.9);
 #ifdef TROUS_BATI
   vec3 monde = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
   if (distance(monde.xz, uOeil.xy) < uOeil.z) {            // une vraie baie est modelée derrière : on perce le mur

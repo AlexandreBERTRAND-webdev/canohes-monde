@@ -129,7 +129,7 @@ ${PROFONDEUR}
 uniform sampler2D tIm, tAo, tHalo, tOeil; uniform float toneMappingExposure, uAo;
 ${GLSL_COURBE}
 void main() {
-  vec3 c = texture2D(tIm, vUv).rgb;
+  vec3 c = min(texture2D(tIm, vUv).rgb, vec3(64.));
   float ao = texture2D(tAo, vUv).r, d = dist(vUv), l = dot(c, vec3(.3, .59, .11));
   ao = mix(1., ao, uAo * (1. - smoothstep(90., 210., d)));
   // une surface en plein soleil garde sa lumière directe ; dans les creux, la lumière renvoyée par le sol reste chaude

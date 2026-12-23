@@ -39,8 +39,9 @@ vec3 bande(float b) {
 void main() {
   vec2 bord = smoothstep(vec2(.012), vec2(.06, .05), min(vUv2, 1. - vUv2));
   float a = bande(2.).r * vForme.w * bord.x * bord.y;
-  if (a < .004) discard;
-  vec3 A = bande(0.), B = bande(1.), l = vec3(dot(uLum, vR), dot(uLum, vH), dot(uLum, vVers)), k = l * l;
+  vec3 A = bande(0.), B = bande(1.);
+  if (a < .004) discard;                                     // après les lectures : un pixel écarté fausse le niveau de détail de ses voisins
+  vec3 l = vec3(dot(uLum, vR), dot(uLum, vH), dot(uLum, vVers)), k = l * l;
   float dir = k.x * (l.x > 0. ? A.r : A.g) + k.y * (l.y > 0. ? A.b : B.r) + k.z * (l.z > 0. ? B.b : B.g);
   float face = max(-l.z, 0.); dir *= 1. + 1.6 * pow(face, 10.) * (1. - a);
   float moyen = (A.r + A.g + B.g + B.b) * .25;
