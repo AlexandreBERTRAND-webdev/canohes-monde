@@ -219,7 +219,9 @@ function poursuite(J, S, f, dt) {
   M.versScene(x, y, z, J.camera.position);
   E.tangage += ((S.tangage || 0) - E.tangage) * vers(dt, 1.8);
   // le regard porte loin sur la route : l'horizon passe au-dessus de la voiture, elle occupe le tiers bas de l'image
-  const l = 14 + v * 0.5,
+  // coincée entre des murs, au pas : la caméra est tout près, on baisse les yeux vers la voiture, sinon l'enfant ne voit que la façade
+  const pres = J.auto.actif ? 0 : (1 - borne((E.mur - 0.3) / 0.4, 0, 1)) * borne(1.6 - v / 4, 0, 1),
+    l = (14 + v * 0.5) * (1 - 0.8 * pres),
     w = libre.a ? borne(1 - Math.abs(libre.a) * 1.5, 0, 1) : 1,
     zRoute = E.z + borne(l * Math.tan(E.tangage), -3, 3) * 0.5, // en côte, on lève un peu les yeux
     zVise = zRoute + H0 * 0.62 * (0.35 + 0.65 * w);

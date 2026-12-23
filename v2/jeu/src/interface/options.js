@@ -3,7 +3,7 @@ import { memoire } from './dom.js';
 
 export const DEFAUTS = {
   vmax: 90,
-  aide: true,
+  aide: true, // suit la route quand on lâche le volant, ralentit avant les virages ; ne retient jamais le joueur
   commande: 'boutons', // sur tablette : boutons, volant ou inclinaison (domaine Véhicules)
   gazAuto: false, // la voiture avance toute seule, l'enfant ne fait que tourner et freiner
   son: true,

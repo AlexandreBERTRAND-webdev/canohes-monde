@@ -6,6 +6,7 @@ import { creeVol } from './vol.js';
 import { creeParc } from './parc.js';
 import { creeEffets } from './effets.js';
 import { creeModes } from './modes.js';
+import { creeRencontres } from './rencontres.js';
 
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v),
   entre = (a, b, u) => a + (b - a) * u,
@@ -15,14 +16,13 @@ let V,
   C,
   P,
   FX,
+  RC,
   reste = 0,
   ecrit = null,
   avantD = 0,
   tEau = 0,
   tCoince = 0,
   tBord = 0,
-  tTouche = 0,
-  ignore = 0,
   tPoussiere = 0,
   nImage = 0;
 const avant = {},
@@ -35,6 +35,7 @@ export function init(J) {
   FX = J.effets = creeEffets(J);
   V = creeVoiture(J.monde);
   C = creeConducteur(J.monde, V);
+  RC = creeRencontres(J, V, C);
   const A = creeVol(J.monde, (x, y) => (J.lointain && J.lointain.solEn ? J.lointain.solEn(x, y) : undefined));
   J.engins = { V, C, A, boite };
   J.modes = creeModes(J, J.engins);
@@ -59,70 +60,6 @@ function passeVitesses(dt, v, gaz) {
   r = a / (SEUILS[boite.rapport - 1] * k);
   boite.regime += (borne(0.16 + 0.78 * r + (a < 2 ? gaz * 0.18 : 0), 0.14, 1) - boite.regime) * Math.min(1, dt * 9);
   boite.charge += (gaz - boite.charge) * Math.min(1, dt * 7);
-}
-
-// Vitesse à ne pas dépasser à cause des autres véhicules, du bord de la carte ou d'un bloc pas encore chargé.
-function limites(J, e, F) {
-  const M = J.monde,
-    c = Math.cos(e.cap),
-    s = Math.sin(e.cap),
-    v = Math.max(0, e.v),
-    d = 30 + v * 2.2;
-  let lim = 99;
-  const bx = e.x + c * d,
-    by = e.y + s * d;
-  if (!M.existe(M.cle(bx, by))) lim = Math.min(lim, Math.sqrt(2 * 4 * Math.max(0, bordDans(M, e, c, s, d) - 6)));
-  else if (!M.blocEn(bx, by)) lim = Math.min(lim, 9);
-  if (J.options.aide !== false && J.trafic && J.trafic.proche && v > 0.5)
-    for (const o of J.trafic.proche(e.x, e.y, 25 + v * 2.4)) {
-      const dx = o.x - e.x,
-        dy = o.y - e.y,
-        long = dx * c + dy * s,
-        k = v > 2 ? e.r / v : 0,
-        lat = -dx * s + dy * c - 0.5 * k * long * long,
-        trou = long - (F.long + (o.long || 4)) / 2,
-        face = Math.cos((o.cap || 0) - e.cap);
-      if (trou < -1 || Math.abs(lat) > (F.larg + (o.larg || 1.8)) / 2 + (face < 0 ? -0.35 : 0.15) || (o.z !== undefined && Math.abs(o.z - e.z) > 3))
-        continue;
-      lim = Math.min(lim, Math.max(0, (o.v || 0) * face) + Math.sqrt(2 * 3.6 * Math.max(0, trou - 1.6)));
-    }
-  return lim;
-}
-const bordDans = (M, e, c, s, d) => {
-  for (let k = 0; k < d; k += 4) if (!M.existe(M.cle(e.x + c * k, e.y + s * k))) return k;
-  return d;
-};
-
-// Contact avec une voiture du trafic : on se colle derrière elle, jamais de tonneau ; au bout d'un instant on la laisse partir.
-function contactTrafic(J, e, F, dt) {
-  if (ignore > 0) {
-    ignore -= dt;
-    return;
-  }
-  const o = J.trafic && J.trafic.touche ? J.trafic.touche(e.x, e.y, e.cap, F.long, F.larg) : null;
-  if (!o) {
-    tTouche = Math.max(0, tTouche - dt);
-    return;
-  }
-  const dx = e.x - o.x,
-    dy = e.y - o.y,
-    d = Math.hypot(dx, dy) || 1,
-    rel = Math.abs(e.v - (o.v || 0) * Math.cos((o.cap || 0) - e.cap)),
-    x = e.x + (dx / d) * 0.12,
-    y = e.y + (dy / d) * 0.12;
-  if (V.libreEn(x, y, e.cap)) {
-    e.x = x;
-    e.y = y;
-  }
-  if (tTouche < 0.05 && rel > 1.5) e.choc = Math.max(e.choc, rel * 0.6);
-  const devant = -dx * Math.cos(e.cap) - dy * Math.sin(e.cap) > 0;
-  if (devant === e.v > 0) e.v *= 1 - Math.min(1, dt * 9);
-  tTouche += dt;
-  if (tTouche > 0.9) {
-    ignore = 2.5;
-    tTouche = 0;
-    J.trafic.ecarte?.(e.x, e.y, 14);
-  }
 }
 
 export function maj(J, dt, t) {
@@ -190,7 +127,7 @@ function avance(J, dt, e, F) {
   } // déplacé par un autre module
   else if (Math.abs(S.v - ecrit.v) > 0.05) e.v = S.v;
   const cmd = C.maj(dt, J.entrees, { vmax: O.vmax, aide: O.aide, gazAuto: O.gazAuto }, false),
-    lim = limites(J, e, F);
+    lim = RC.limites(dt);
   if (lim < 98) C.etat.vAide = Math.min(C.etat.vAide, lim);
   const aide = C.aide();
   reste = Math.min(reste + dt, 0.1);
@@ -199,7 +136,7 @@ function avance(J, dt, e, F) {
     V.pas(cmd, aide);
     reste -= PAS;
   }
-  contactTrafic(J, e, F, dt);
+  RC.contact(dt, cmd);
   const u = reste / PAS;
   for (const k of SUIVIS) vue[k] = entre(avant[k], e[k], u);
   Object.assign(S, { x: vue.x, y: vue.y, z: vue.z, cap: vue.cap, v: e.v, dir: e.dir });
@@ -229,6 +166,7 @@ function affiche(J, dt, e, avanceM) {
     regime: boite.regime,
     rapport: C.cmd.recule ? 'R' : boite.rapport,
     coince: C.etat.coince,
+    propose: C.etat.propose,
     surface: e.surface.nom,
     glisse: e.glisse,
     contact: e.contact,
@@ -249,20 +187,20 @@ function signale(J, dt) {
   return tSignale > 0 && !J.auto.rapide ? dernier : 0;
 }
 
-// Jamais bloqué : dans l'eau, coincé ou au bord de la carte, la voiture revient toute seule sur la route.
+// La voiture n'est reposée toute seule que si elle ne peut plus avancer : murs malgré les dégagements, eau profonde, bout de la carte. Jamais parce qu'elle est hors de la route.
 function secours(J, dt, e, S) {
   if (J.auto.actif) {
     tEau = tCoince = tBord = 0;
     return;
   }
   const M = J.monde;
-  tEau = e.enEau > 0.05 ? tEau + dt : 0;
-  tCoince = C.etat.coince && J.options.aide !== false ? tCoince + dt : 0;
+  tEau = e.enEau > 0.05 && e.fond > 0.7 ? tEau + dt : 0;
+  tCoince = C.etat.coince && Math.abs(e.v) < 1.5 && J.options.aide !== false ? tCoince + dt : 0;
   const c = Math.cos(e.cap),
     s = Math.sin(e.cap),
     bord = !M.existe(M.cle(e.x + c * 10, e.y + s * 10));
   tBord = bord && Math.abs(e.v) < 1.5 ? tBord + dt : 0;
-  if ((tEau > 0.7 && V.auLarge()) || tEau > 2.4 || tCoince > 2.5 || !M.existe(M.cle(e.x, e.y))) {
+  if ((tEau > 1 && V.auLarge()) || tEau > 4 || tCoince > 1.2 || !M.existe(M.cle(e.x, e.y))) {
     tEau = tCoince = 0;
     J.remetSurRoute();
   } else if (tBord > 0.8) {

@@ -1,5 +1,5 @@
 // Commandes de conduite : clavier, manette, boutons tactiles, volant tactile, inclinaison de la tablette. Écrit J.entrees à chaque image.
-// Domaine Véhicules. Ce module crée #commandes (bas de l'écran) et rien d'autre ; le reste de l'écran appartient au domaine Interface.
+// Ce module crée #commandes (bas de l'écran) et rien d'autre. Les tailles --t, --b, --c et --roue servent aussi à placer le bouton « Route » (jeu.css).
 // Réglages lus dans J.options : commande ('boutons' | 'volant' | 'inclinaison'), gazAuto (accélérateur automatique pour les petits).
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -25,7 +25,8 @@ const TOUCHES = {
   ShiftLeft: 'gaz',
   ShiftRight: 'gaz',
 };
-const enfonce = new Set(),
+const tenus = new Map(); // doigt posé → { n : le bouton tenu, et pour le volant : a, x, tour, glisse }
+const enfonce = new Set(), // dans l'ordre où les touches ont été enfoncées
   tactile = { gauche: 0, droite: 0, gaz: 0, frein: 0, monte: 0, descend: 0, klaxon: 0 };
 let volant = 0,
   penche = 0,
@@ -48,13 +49,13 @@ const FORMES = {
   recule: '<path d="M24 24 50 50l26-26M24 50 50 76l26-26" />',
   klaxon: '<path class="plein" d="M22 42v18h14l24 16V26L36 42z" /><path d="M70 38c6 7 6 19 0 26M79 29c11 12 11 32 0 44" />',
   eau: '<path class="plein" d="M50 14c16 22 24 34 24 47a24 24 0 0 1-48 0c0-13 8-25 24-47z" />',
-  route: '<path d="M34 84 44 16M66 84 56 16" /><path stroke-dasharray="11 10" d="M50 82V18" />',
 };
 const NOMS = { gauche: 'Gauche', droite: 'Droite', gaz: 'Avance', frein: 'Freine', monte: 'Monte', descend: 'Descends', klaxon: 'Klaxon' };
 
 const STYLE = `
-#commandes { --t: clamp(78px, 15.5vmin, 122px); --petit: max(58px, calc(var(--t) * .8)); --rond: max(58px, calc(var(--t) * .66)); --b: calc(var(--bas, clamp(28px, 22dvh, 260px)) + env(safe-area-inset-bottom, 0px));
-  --c: var(--cote, clamp(22px, 5vw, 90px));
+:root { --t: clamp(78px, 15.5vmin, 122px); --c: var(--cote, clamp(22px, 5vw, 90px)); --b: calc(var(--bas, clamp(28px, 22dvh, 260px)) + env(safe-area-inset-bottom, 0px));
+  --roue: calc(var(--t) * 2.15); }
+#commandes { --petit: max(58px, calc(var(--t) * .8)); --rond: max(58px, calc(var(--t) * .66));
   position: fixed; inset: 0; z-index: 9; pointer-events: none; display: none; user-select: none; -webkit-user-select: none;
   -webkit-touch-callout: none; }
 #commandes.visible { display: block; } #commandes.auto .cmd { opacity: .5; }
@@ -84,18 +85,15 @@ const STYLE = `
   right: calc(var(--c) + var(--t) * 1.24 + env(safe-area-inset-right, 0px)); bottom: calc(var(--b) + var(--t) * .06); }
 #commandes.vol .klaxon { right: calc(var(--c) + var(--t) * 2.26 + env(safe-area-inset-right, 0px)); bottom: calc(var(--b) + var(--t) * .12); }
 #commandes .volant { left: calc(var(--c) - 6px + env(safe-area-inset-left, 0px)); bottom: calc(var(--b) - 8px);
-  width: calc(var(--t) * 2.15); height: calc(var(--t) * 2.15); border-radius: 50%; background: rgba(255, 253, 247, .3); }
+  width: var(--roue); height: var(--roue); border-radius: 50%; background: rgba(255, 253, 247, .3); }
 #commandes .volant svg path { stroke-width: 9; } #commandes .volant.appuye { transform: none; background: rgba(247, 196, 45, .4); }
-#commandes .secours { position: absolute; left: 50%; bottom: calc(var(--b) + var(--t) * .2); transform: translateX(-50%); display: flex;
-  align-items: center; gap: 8px; min-height: 62px; padding: 4px 22px 4px 10px; border-radius: 31px; border: 3px solid #1d2b4f;
-  background: #f7c42d; color: #1d2b4f; font: 800 18px "Baloo 2", system-ui, sans-serif; pointer-events: auto; }
-#commandes .secours svg { width: 44px; height: 44px; }
-#commandes .secours[hidden] { display: none; }
-@media (max-height: 480px) { #commandes { --t: clamp(66px, 20vmin, 84px); }
+/* écran couché et bas : le volant se serre, pour laisser sa place au bouton « Route » */
+@media (orientation: landscape) and (max-height: 680px) { :root { --roue: calc(var(--t) * 1.9); } }
+@media (max-height: 480px) { :root { --t: clamp(66px, 20vmin, 84px); }
   /* téléphone couché : le klaxon laisse la place au panneau d'une commune au long nom */
   #commandes .klaxon { right: calc(var(--c) + var(--t) * 1.36 + env(safe-area-inset-right, 0px)); } }
 /* téléphone tenu droit : en vol, quatre boutons à droite ; le klaxon passe au-dessus au lieu de toucher la flèche de droite */
-@media (orientation: portrait) and (max-width: 560px) { #commandes { --t: clamp(66px, 19vw, 84px); --c: 14px; }
+@media (orientation: portrait) and (max-width: 560px) { :root { --t: clamp(66px, 19vw, 84px); --c: 14px; }
   #commandes.vol .klaxon { right: calc(var(--c) + var(--t) * 1.24 + env(safe-area-inset-right, 0px)); bottom: calc(var(--b) + var(--t) * 2.22); } }`;
 
 export function init(J) {
@@ -131,9 +129,15 @@ export function init(J) {
 }
 const relache = () => {
   enfonce.clear();
-  for (const k in tactile) tactile[k] = 0;
-  volant = 0;
-  for (const b of Object.values(B)) b.classList.remove('appuye');
+  tenus.clear();
+  relis();
+};
+
+// Gauche et droite tenues ensemble (l'enfant change de pouce, ou appuie sur l'autre flèche avant de lâcher la première) : la dernière gagne.
+// Les additionner donnerait zéro, et la voiture irait tout droit.
+const sens = noms => {
+  const n = noms.filter(q => q === 'gauche' || q === 'droite').at(-1);
+  return n ? (n === 'gauche' ? 1 : -1) : 0;
 };
 
 // ── clavier ──
@@ -181,51 +185,68 @@ function cree(J) {
   v.innerHTML =
     '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 8a42 42 0 1 0 .01 0z"/><path d="M12 54h28M60 54h28M50 62v26"/><path class="plein" d="M38 46h24v14H38z"/></svg>';
   racine.append(v);
-  const s = (B.secours = document.createElement('button'));
-  s.type = 'button';
-  s.className = 'secours';
-  s.hidden = true;
-  s.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${FORMES.route}</svg>Remets-moi sur la route`;
-  s.addEventListener('click', () => J.remetSurRoute?.());
-  racine.append(s);
   document.body.append(racine);
   doigts(J);
 }
 // Chaque doigt tient un bouton ; il peut glisser vers le bouton voisin, et un appui un peu à côté compte aussi.
-function doigts(J) {
-  const tenus = new Map(),
-    centre = b => {
-      const r = b.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 };
-    };
-  const boutonPres = (x, y, marge) => {
-    let mieux = null,
-      d0 = 1e9;
-    for (const [n, b] of Object.entries(B)) {
-      if (n === 'secours' || b.hidden || (!b.offsetParent && !b.getClientRects().length)) continue;
-      const c = centre(b),
-        d = Math.max(Math.abs(x - c.x), Math.abs(y - c.y)) - c.r;
-      if (d < marge && d < d0) {
-        d0 = d;
-        mieux = n;
-      }
+const A_COTE = 30, // un appui à moins de 30 pixels d'un bouton est pour lui
+  GLISSE = 90, // un doigt posé plus loin, jusqu'à 90 pixels, prend le bouton s'il glisse dessus
+  TOUR = 1.15; // volant à fond pour un sixième de tour (66 degrés) : un pouce d'enfant n'a pas à en faire plus
+const centre = b => {
+  const r = b.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 };
+};
+function boutonPres(x, y, marge) {
+  let mieux = null,
+    d0 = 1e9;
+  for (const [n, b] of Object.entries(B)) {
+    if (b.hidden || (!b.offsetParent && !b.getClientRects().length)) continue;
+    const c = centre(b),
+      d = Math.max(Math.abs(x - c.x), Math.abs(y - c.y)) - c.r;
+    if (d < marge && d < d0) {
+      d0 = d;
+      mieux = n;
     }
-    return mieux;
-  };
-  const pose = (n, v) => {
-    if (n === 'volant') {
-      if (!v) volant = 0;
-    } else tactile[n] = v;
-    B[n].classList.toggle('appuye', !!v);
-  };
-  const tourneVolant = (e, o) => {
-    const c = centre(B.volant),
-      a = Math.atan2(e.clientY - c.y, e.clientX - c.x);
-    let d = a - o.a;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    o.a = a;
-    o.tour = borne(o.tour + d, -2.2, 2.2);
-    volant = borne(-o.tour / 1.7, -1, 1);
+  }
+  return mieux;
+}
+/** Ce que valent les boutons, d'après les doigts posés en ce moment. */
+function relis() {
+  const n = new Set([...tenus.values()].map(o => o.n));
+  for (const k in tactile) tactile[k] = +n.has(k);
+  if (!n.has('volant')) volant = 0;
+  for (const [k, b] of Object.entries(B)) b.classList.toggle('appuye', n.has(k));
+}
+/** Le doigt suit la couronne, comme sur un vrai volant ; posé au milieu, où un angle ne veut rien dire, il glisse à gauche ou à droite. */
+function prendVolant(e, o) {
+  const c = centre(B.volant);
+  o.glisse = Math.hypot(e.clientX - c.x, e.clientY - c.y) < c.r * 0.45;
+  o.a = Math.atan2(e.clientY - c.y, e.clientX - c.x);
+  o.x = e.clientX;
+  o.tour = -volant * TOUR; // un second doigt reprend le volant là où il est
+}
+function tourneVolant(e, o) {
+  const c = centre(B.volant),
+    x = e.clientX - c.x,
+    y = e.clientY - c.y,
+    a = Math.atan2(y, x);
+  let d = 0;
+  if (o.glisse) d = ((e.clientX - o.x) / (c.r * 0.6)) * TOUR;
+  else if (Math.hypot(x, y) > c.r * 0.3) d = Math.atan2(Math.sin(a - o.a), Math.cos(a - o.a)); // en passant par le milieu, l'angle sauterait
+  o.a = a;
+  o.x = e.clientX;
+  o.tour = borne(o.tour + d, -TOUR, TOUR); // jamais plus loin que « à fond » : au retour, le volant répond tout de suite
+  volant = borne(-o.tour / TOUR, -1, 1);
+}
+function doigts(J) {
+  const jeu = J.renderer.domElement,
+    aCote = new Map(); // doigts posés sur le jeu, à côté des boutons
+  const prend = (e, n) => {
+    const o = { n };
+    if (n === 'volant') prendVolant(e, o);
+    tenus.set(e.pointerId, o);
+    relis();
+    navigator.vibrate?.(8);
   };
   addEventListener(
     'pointerdown',
@@ -233,20 +254,16 @@ function doigts(J) {
       if (e.pointerType === 'mouse' && e.button) return;
       if (e.pointerType !== 'mouse') J.touche = true;
       if (!racine.classList.contains('visible') || J.pause) return;
-      const surJeu = e.target === J.renderer.domElement || racine.contains(e.target);
-      if (!surJeu || e.target.closest?.('.secours')) return;
-      const n = boutonPres(e.clientX, e.clientY, 30);
-      if (!n) return;
+      if (e.target !== jeu && !racine.contains(e.target)) return;
+      const n = boutonPres(e.clientX, e.clientY, A_COTE);
+      if (!n) {
+        const pres = boutonPres(e.clientX, e.clientY, GLISSE);
+        if (pres) aCote.set(e.pointerId, pres);
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
-      const o = { n, a: 0, tour: 0 };
-      if (n === 'volant') {
-        const c = centre(B.volant);
-        o.a = Math.atan2(e.clientY - c.y, e.clientX - c.x);
-      }
-      tenus.set(e.pointerId, o);
-      pose(n, 1);
-      navigator.vibrate?.(8);
+      prend(e, n);
     },
     true,
   );
@@ -254,28 +271,31 @@ function doigts(J) {
     'pointermove',
     e => {
       const o = tenus.get(e.pointerId);
-      if (!o) return;
+      if (!o) {
+        // le pouce s'était posé juste à côté : dès qu'il arrive sur le bouton, le bouton est à lui, et la caméra le lâche
+        const n = aCote.get(e.pointerId);
+        if (!n || boutonPres(e.clientX, e.clientY, 0) !== n) return;
+        aCote.delete(e.pointerId);
+        e.stopPropagation();
+        jeu.dispatchEvent(new PointerEvent('pointercancel', { pointerId: e.pointerId }));
+        return prend(e, n);
+      }
       e.stopPropagation();
       if (o.n === 'volant') return tourneVolant(e, o);
       const n = boutonPres(e.clientX, e.clientY, 26);
-      if (n === o.n || n === 'volant') return;
-      if (n && voisins(n, o.n)) {
-        pose(o.n, 0);
-        o.n = n;
-        pose(n, 1);
-      }
+      if (!n || n === o.n || !voisins(n, o.n)) return;
+      tenus.delete(e.pointerId); // remis en dernier : c'est l'appui le plus récent
+      tenus.set(e.pointerId, { n });
+      relis();
     },
     true,
   );
   const fin = e => {
-    const o = tenus.get(e.pointerId);
-    if (!o) return;
-    tenus.delete(e.pointerId);
-    if (![...tenus.values()].some(q => q.n === o.n)) pose(o.n, 0);
+    aCote.delete(e.pointerId);
+    if (tenus.delete(e.pointerId)) relis();
   };
   addEventListener('pointerup', fin, true);
   addEventListener('pointercancel', fin, true);
-  addEventListener('blur', () => tenus.clear());
 }
 const GROUPES = [
     ['gauche', 'droite'],
@@ -313,6 +333,15 @@ function protege() {
 }
 
 // ── inclinaison de la tablette ──
+/** De combien de degrés le côté droit de l'écran est plus bas que le gauche. Par la pesanteur : juste aussi quand la tablette est tenue presque debout,
+    là où les angles du navigateur sautent d'un coup de 180 degrés. */
+export function penteEcran(beta, gamma, tourne) {
+  const r = Math.PI / 180,
+    x = Math.cos(beta * r) * Math.sin(gamma * r),
+    y = Math.sin(beta * r),
+    q = ((tourne % 360) + 360) % 360;
+  return Math.asin(borne(q === 90 ? y : q === 270 ? -y : q === 180 ? -x : x, -1, 1)) / r;
+}
 let ecoute = false;
 async function regleMode(J, mode) {
   J.options.commande = J.commandes.modes.includes(mode) ? mode : 'boutons';
@@ -333,12 +362,10 @@ async function regleMode(J, mode) {
   zeroPenche = null;
   addEventListener('deviceorientation', e => {
     if (e.beta === null) return;
-    const o = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0,
-      a = o === 90 ? e.beta : o === 270 || o === -90 ? -e.beta : o === 180 ? -e.gamma : e.gamma;
+    const a = penteEcran(e.beta, e.gamma, (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0);
     if (zeroPenche === null) zeroPenche = borne(a, -12, 12);
-    const d = a - zeroPenche,
-      m = Math.abs(d) < 2.5 ? 0 : (Math.abs(d) - 2.5) / 19;
-    penche = -borne(Math.sign(d) * m, -1, 1);
+    const d = a - zeroPenche;
+    penche = -Math.sign(d) * borne((Math.abs(d) - 2) / 15, 0, 1); // rien sous 2 degrés, à fond à 17
   });
   return true;
 }
@@ -348,7 +375,7 @@ function manette(J) {
   const g = navigator.getGamepads ? [...navigator.getGamepads()].find(p => p && p.connected) : null;
   if (!g) return null;
   const b = i => (g.buttons[i] ? g.buttons[i].value : 0),
-    zone = v => (Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86),
+    zone = v => Math.sign(v) * borne((Math.abs(v) - 0.14) / 0.78, 0, 1), // à fond un peu avant le bord : beaucoup de manettes ne vont pas jusqu'à 1
     vol = J.joueur.mode === 'avion';
   const une = (i, f) => {
     const p = b(i) > 0.5;
@@ -378,13 +405,13 @@ function montre(J) {
     mode = J.options.commande || 'boutons',
     canadair = J.joueur.vehicule === 'canadair' && J.joueur.soute > 0.02,
     etat = [oui, vol, auto, mode, J.auto.actif, canadair].join();
-  B.secours.hidden = !(J.joueur.coince && J.options.aide === false) || !!document.querySelector('#secours:not([hidden])');
-  if (B.secours.hidden === false) racine.classList.add('visible');
   if (etat === vu) return;
   vu = etat;
-  const prise = [oui, vol, auto, mode].join();
-  if (prise !== tenu) relache(); // le pilote rend la main : le doigt déjà posé sur le bouton doit continuer à compter
+  const prise = [vol, auto, mode].join();
+  if (prise !== tenu) relache(); // le pilote rend la main, ou l'image se recouvre un instant : le doigt déjà posé sur le bouton continue à compter
   tenu = prise;
+  if (oui) document.body.classList.add('doigts'); // une fois pour toutes : le bouton « Route » ne change plus de place
+  document.body.classList.toggle('au-volant', mode === 'volant');
   racine.classList.toggle('visible', !!oui);
   racine.classList.toggle('vol', vol);
   racine.classList.toggle('auto', !!J.auto.actif);
@@ -404,7 +431,7 @@ export function maj(J, dt) {
     m = manette(J),
     mode = J.options.commande || 'boutons';
   tKlaxon = Math.max(0, tKlaxon - dt);
-  let dir = k('gauche') - k('droite') + t.gauche - t.droite + (m ? m.dir : 0);
+  let dir = sens([...enfonce]) || sens([...tenus.values()].map(o => o.n)) || (m ? m.dir : 0);
   if (!dir && mode === 'volant') dir = volant;
   if (!dir && mode === 'inclinaison' && (J.qualite.tactile || J.touche)) dir = penche;
   const haut = k('haut'),
