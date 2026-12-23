@@ -186,7 +186,9 @@ function poursuite(J, S, f, dt) {
   E.cap = tour(E.cap + tour(S.cap + E.regard - E.cap) * vers(dt, (2.4 + Math.min(3, v * 0.09)) * recule));
   E.z += (S.z - E.z) * vers(dt, 7);
   E.z = borne(E.z, S.z - 1.2, S.z + 1.2);
-  const tunnel = S.z < M.solEn(S.x, S.y) - 2.2,
+  // dans un passage ou un tunnel, la caméra reste avec la voiture, jusqu'à ce qu'elle en soit sortie elle aussi
+  const couvert = u => !!M.routeEn(S.x - Math.cos(E.cap) * u, S.y - Math.sin(E.cap) * u, S.z, 0.3, r => r.niv < 0),
+    tunnel = S.z < M.solEn(S.x, S.y) - 2.2 || couvert(0) || couvert(D0 * 0.4) || couvert(D0 * 0.8),
     // la voiture prend un peu d'avance quand elle accélère et se rapproche au freinage
     D = D0 * J.vue.zoom * (1 + Math.min(0.12, v * 0.003) + borne(E.elan * 0.016, -0.1, 0.09)) * (tunnel ? 0.8 : 1),
     H = (tunnel ? Math.min(H0, 2.1) : H0 * (0.75 + 0.25 * J.vue.zoom)) * (1 + Math.min(0.1, v * 0.002));
@@ -209,7 +211,8 @@ function poursuite(J, S, f, dt) {
   let z = E.z + hh;
   // relief : la caméra reste au-dessus du sol et voit la voiture par-dessus les bosses
   if (!tunnel) {
-    let mini = Math.max(M.hauteurEn(x, y, S.z), niveauEau(M, x, y) ?? -1e9) + 1.0;
+    // au-dessus du bas-côté ou d'un jardin (virage serré, bout d'impasse), elle passe par-dessus les haies et les murets
+    let mini = Math.max(M.hauteurEn(x, y, S.z), niveauEau(M, x, y) ?? -1e9) + (M.routeEn(x, y, S.z, 0.8) ? 1.0 : 2.3);
     for (let k = 1; k <= 4; k++) {
       const u = k / 5,
         h = M.solEn(S.x - c * d * u, S.y - s * d * u) + 0.35;
@@ -251,6 +254,13 @@ function murDerriere(M, S, c, s, D) {
       if (plein >= 2.8) return Math.max(2.2, d - plein - 0.5);
     } else plein = 0;
   }
+  // à l'arrêt ou presque : jamais la caméra dans une haie, un mur de jardin ou un portail, même minces ; elle se place juste avant
+  if (Math.abs(S.v) < 4)
+    for (let d = D; d > 3.4; d -= 0.35) {
+      let libre = true;
+      for (let e = -0.8; e <= 0.8 && libre; e += 0.4) for (const l of [-0.5, 0, 0.5]) if (M.obstacleEn(S.x - c * (d + e) - s * l, S.y - s * (d + e) + c * l, S.z)) libre = false;
+      if (libre) return d;
+    }
   return D;
 }
 

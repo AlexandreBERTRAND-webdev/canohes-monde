@@ -1,5 +1,6 @@
 // Ce que l'enfant voit vraiment : sert à faire naître et disparaître voitures et piétons hors de sa vue, et à ne dessiner que le visible.
 import * as THREE from 'three';
+import { entreCamera } from '../vehicules/entre_camera.js';
 
 const tour = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -49,6 +50,8 @@ export function creeVue(J) {
       const d = oeil.vrai ? Math.hypot(x - oeil.x, y - oeil.y) : Math.hypot(x - S.x, y - S.y);
       return d < portee && dans(x, y, z, 7) && !masque(x, y);
     },
+    /** Ce véhicule cache-t-il la voiture du joueur à la caméra ? */
+    gene: (v, haut) => oeil.vrai && entreCamera(oeil, S, v, haut),
     /** Distance à l'oeil, en mètres. */
     distance: (x, y) => (oeil.vrai ? Math.hypot(x - oeil.x, y - oeil.y) : Math.hypot(x - S.x, y - S.y)),
   };

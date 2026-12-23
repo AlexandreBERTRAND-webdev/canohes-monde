@@ -41,6 +41,12 @@ const NATURES = [
   [TERRE, 4, 0.55, 0.8, '#9b8c72'], // 16 terre battue, bas-côtés et chemins
   [GALETS, 1, 0.1, 1.2, '#8d867c'], // 17 ballast
 ];
+// les mêmes nombres pour les bas-côtés (routes.js)
+export const MATIERES_NATURE = NATURES.map(n => new THREE.Vector4(n[0], n[1], n[2], n[3])),
+  TEINTES_NATURE = NATURES.map(n => {
+    const c = new THREE.Color(n[4]);
+    return new THREE.Vector3(c.r, c.g, c.b);
+  });
 
 const partage = t => {
   t.userData.partage = true;
@@ -371,11 +377,6 @@ export async function init(J) {
   const { sols, roche } = await tableauSols(J),
     beige = uni(150, 142, 105),
     riche = J.qualite.niveau > 1;
-  const uMat = NATURES.map(n => new THREE.Vector4(n[0], n[1], n[2], n[3])),
-    uTeinte = NATURES.map(n => {
-      const c = new THREE.Color(n[4]);
-      return new THREE.Vector3(c.r, c.g, c.b);
-    });
   const uLim = { value: new THREE.Vector4(...LIMITES[J.qualite.niveau], 0) };
   const uNeige = { value: 1e5 };
   const regle = () => {
@@ -394,7 +395,7 @@ export async function init(J) {
       n.unpackAlignment = 1;
       n.needsUpdate = true;
       m.userData.textures.push(n);
-      Object.assign(u, { tNat: { value: n }, tSols: { value: sols }, uMat: { value: uMat }, uTeinte: { value: uTeinte }, tSens: { value: beige } });
+      Object.assign(u, { tNat: { value: n }, tSols: { value: sols }, uMat: { value: MATIERES_NATURE }, uTeinte: { value: TEINTES_NATURE }, tSens: { value: beige } });
       if (b.meta.sens) {
         u.tSens.value = textureSens(b);
         m.userData.textures.push(u.tSens.value);

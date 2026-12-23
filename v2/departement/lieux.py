@@ -243,6 +243,20 @@ def pose(x, y, r):
     return dict(x=round(a.x, 1), y=round(a.y, 1), d=round(d), dep=[round(dep.x, 1), round(dep.y, 1), round(float(np.arctan2(dev.y - dep.y, dev.x - dep.x)), 3)])
 
 
+def choisies(liste, genre, cle):
+    """Arrivées choisies sur image pendant la tournée du département (arrivees.json) : [x, y, cap] de la voiture, puis le point visé, 45 m plus loin, s'il change lui aussi."""
+    choix = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "arrivees.json")))[genre]
+    for q in liste:
+        a = choix.get(q[cle])
+        if a:
+            q["dep"] = a[:3]
+            if "cap" in q:
+                q["cap"] = a[2]
+            if len(a) > 3:
+                q["x"], q["y"] = a[3:]
+    return liste
+
+
 def bloc_de(x, y):
     return f"{int(x // BLOC)}_{int(y // BLOC)}"
 
@@ -392,8 +406,8 @@ def ecris(nom, o):
 if __name__ == "__main__":
     com, poly, dep = communes()
     print(len(com), "communes")
-    ecris("communes.json", com)
-    li = lieux(poly)
+    ecris("communes.json", choisies(com, "communes", "i"))
+    li = choisies(lieux(poly), "lieux", "id")
     print(len(li), "lieux sur", len(LIEUX))
     ecris("lieux.json", li)
     routes, eaux = fond_vecteur(dep)

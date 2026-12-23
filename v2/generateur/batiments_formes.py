@@ -15,6 +15,7 @@ from shapely.geometry.polygon import orient
 SEUIL = 0.16                 # erreur (m) sous laquelle on ne cherche pas plus loin
 ECRETE = 0.70                # un écart plus grand (cheminée, arbre, antenne) ne compte pas davantage
 PENTE_MIN, PENTE_MAX = 0.07, 1.9
+RAIDE = FLANCS = 1.0         # pente permise à un pan seul, et aux toits à plusieurs pans : au-delà de 45 degrés, le laser voit presque toujours un mur entre deux toits (voir regle)
 GRAND = 1e4
 
 
@@ -107,6 +108,13 @@ def moindres(A, z, tours=3):
     return x, erreur(z - A @ x)
 
 
+def regle(monument, montagne):
+    """Pentes permises : libres pour les flèches et les tours des monuments ; en montagne, seuls les toits à plusieurs pans peuvent dépasser 45 degrés."""
+    global RAIDE, FLANCS
+    RAIDE = PENTE_MAX if monument else 1.0
+    FLANCS = PENTE_MAX if monument or montagne else 1.0
+
+
 class Modele:
     """Toit d'un morceau. genre : plat, pan, deux, croupe, squelette. plans : fonctions affines (a, b, c) en repère tourné ;
     la surface est le minimum des plans (sauf squelette : un plan par face)."""
@@ -140,7 +148,7 @@ def essaie_pan(U, z, axe):
     u = U[:, axe]
     u0 = u.mean()
     x, e = moindres(np.column_stack([u - u0, np.ones(len(u))]), z)
-    if abs(x[0]) < PENTE_MIN or abs(x[0]) > PENTE_MAX:
+    if abs(x[0]) < PENTE_MIN or abs(x[0]) > RAIDE:
         return None
     pl = [0.0, 0.0, x[1] - x[0] * u0]
     pl[axe] = x[0]
@@ -169,7 +177,7 @@ def essaie_deux(U, z, axe):
     g, dr = np.minimum(u - c, 0), np.maximum(u - c, 0)
     x, _ = moindres(np.column_stack([np.ones(len(u)), g, dr]), z)
     h, sg, sd = x[0], x[1], -x[2]
-    if min(sg, sd) < PENTE_MIN or max(sg, sd) > PENTE_MAX:
+    if min(sg, sd) < PENTE_MIN or max(sg, sd) > FLANCS or (max(sg, sd) > RAIDE and min(sg, sd) < 0.7 * max(sg, sd)):  # un seul côté très raide : encore un mur
         return None
     if abs(sg - sd) < 0.12 * max(sg, sd):                        # pentes égales à la mesure près : on les rend égales
         x, _ = moindres(np.column_stack([np.ones(len(u)), -np.abs(u - c)]), z)
@@ -197,7 +205,7 @@ def essaie_croupes(U, z, Q):
     for S in choix:
         q = D[S].min(0)
         x, e = moindres(np.column_stack([np.ones(len(z)), q]), z)
-        if not PENTE_MIN < x[1] < PENTE_MAX:
+        if not PENTE_MIN < x[1] < FLANCS:
             continue
         pl = [[x[1] * n[k][0], x[1] * n[k][1], x[0] - x[1] * float(c[k] @ n[k])] for k in S]
         m = Modele("croupe", pl, e, 1.2, S)
@@ -212,7 +220,7 @@ def essaie_squelette(U, z, Q):
         return None
     d = shapely.distance(Q.exterior, shapely.points(U))
     x, e = moindres(np.column_stack([np.ones(len(z)), d]), z)
-    if not PENTE_MIN * 1.5 < x[1] < PENTE_MAX:
+    if not PENTE_MIN * 1.5 < x[1] < FLANCS:
         return None
     m = Modele("squelette", [[0, 0, x[0]]], e, 1.2)
     m.aretes = (float(x[0]), float(x[1]))

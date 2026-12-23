@@ -131,6 +131,7 @@ const FRAG_COULEUR = /* glsl */ `
     vec3 r = reflect(-v, n); ciel = mix(uHoriz, uHaut, pow(clamp(r.y, 0., 1.), .55));
     // entre deux berges, le regard rasant ne renvoie pas le ciel mais la rive : arbres, murs, herbes hautes
     if (douce) { float jour = dot(uHoriz, vec3(.3, .59, .11)); ciel = mix(vec3(.115, .125, .070) * jour * (.7 + .6 * lit2.z), ciel * vec3(.94, .98, .93), smoothstep(.04, .42, r.y + (c.x - .5) * .25)); }
+    if (douce) gLuit = mix(.34, .07, smoothstep(25., 220., d));   // le soleil fait briller une rivière ; vue de haut ou de loin, elle ne devient pas un ruban blanc
     if (typ == 2) e = smoothstep(.60, .78, c.z * .5 + b.z * .5) * .45 * smoothstep(.45, .12, prof) * smoothstep(0., .1, prof);   // petits remous sur les hauts-fonds
   }
   diffuseColor.rgb = mix(eau, vec3(.86, .9, .9), e);
@@ -163,6 +164,8 @@ function creeMateriauEau(J) {
       .replace('#include <map_fragment>', FRAG_COULEUR)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(OMBRE, 'if ( receiveShadow && gOmbre > 0. ) directLight.color *= mix( 1., ombreSoleil(), gOmbre );'))
       .replace('#include <specularmap_fragment>', 'float specularStrength = gLuit;')
+      // le soleil pile dans l'axe : le reflet scintille, il n'éblouit pas (à Collioure, un bassin devenait un rectangle blanc)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(.4));')
       .replace(
         '#include <normal_fragment_begin>',
         'vec3 normal = normalize((viewMatrix * vec4(gNormEau, 0.)).xyz); float faceDirection = 1.; vec3 nonPerturbedNormal = normal;',

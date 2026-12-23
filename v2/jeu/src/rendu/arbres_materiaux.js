@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { pixels, prepare as prepareImage } from '../noyau/images.js';
 import { COLONNES, LIGNES, maille } from './arbres_modeles.js';
 
-export const U = { uT: { value: 0 }, uOeil: { value: new THREE.Vector3() }, tModeles: { value: null } };
+export const U = { uT: { value: 0 }, uOeil: { value: new THREE.Vector3() }, uVoiture: { value: new THREE.Vector3() }, tModeles: { value: null } };
 const VUES = 4,
   PAS_VUE = (27 * Math.PI) / 180, // 4 hauteurs de regard : 0, 27, 54 et 81 degrés
   COL = 16,
@@ -141,7 +141,7 @@ function lumiere(s) {
 }
 
 const COMMUN = /* glsl */ `
-uniform float uT; uniform vec3 uOeil; uniform vec4 uFondu;   // début, largeur du fondu, fin, largeur
+uniform float uT; uniform vec3 uOeil, uVoiture; uniform vec4 uFondu;   // début, largeur du fondu, fin, largeur
 varying vec3 vTeinte;
 // part déjà passée au modèle suivant (0 près, 1 loin)
 float passe(float d, float b, float l) { return smoothstep(b - l, b, d); }
@@ -177,8 +177,10 @@ float taille = 1.;
   taille = plein ? step(.5, f1) * step(f2, FIN_PLEIN) : clamp((f1 * 1.3 - rang) / .3, 0., 1.) * (1. - clamp((f2 * 1.3 - rang) / .3, 0., 1.));
 #endif
 #ifdef EFFACE
-  // un rameau collé à la caméra se replie : la voiture reste visible sous les arbres, sans pointillés
-  if (!plein) { vec3 m = centre; m.xz = tour * m.xz; taille *= smoothstep(EFFACE, EFFACE * 3.4, distance(pied + m, uOeil)); }
+  // entre la caméra et la voiture (ou collé à la caméra), un rameau se replie et un tronc disparaît : la voiture reste visible sous les arbres, sans pointillés
+  vec3 versV = uVoiture - uOeil; float longV = max(dot(versV, versV), 1e-4);
+  if (!plein) { vec3 m = centre; m.xz = tour * m.xz; m += pied - uOeil; taille *= smoothstep(EFFACE, EFFACE * 3.4, length(m)) * smoothstep(EFFACE * .5, EFFACE * 1.25, distance(m, versV * clamp(dot(m, versV) / longV, 0., 1.))); }
+  else { vec2 m = pied.xz - uOeil.xz; if (distance(m, versV.xz * clamp(dot(m, versV.xz) / max(dot(versV.xz, versV.xz), 1e-4), 0., 1.)) < .55 + .05 * aQ.y) taille = 0.; }
 #endif
 bool cache = mA.w < 0. || taille < .02;
 `;
