@@ -254,8 +254,9 @@ function textesRue() {
   const r = J.monde.routeEn(S.x, S.y, S.z, 6)?.r; // voie de service ou parking, absente du réseau : seuls les blocs la connaissent
   return r ? { nom: nomPropre(r.nom), num: r.num || '', nat: r.n } : { nom: nomDuSol(S) };
 }
-/** Loin des routes, la plaque dit où l'on se promène : on a le droit d'y être. Clé : nature du sol (v2/CONTRAT.md). */
+/** Loin des routes, la plaque dit où l'on se promène : on a le droit d'y être. Clé : nature du sol (v2/CONTRAT.md) ; les cours, places et jardins s'y confondent. */
 const SOLS = {
+  0: 'Dans l’herbe',
   1: 'Dans la garrigue',
   2: 'Dans les champs',
   3: 'Dans les vignes',
@@ -264,17 +265,14 @@ const SOLS = {
   6: 'Dans la forêt',
   7: 'Dans les rochers',
   8: 'Sur le sable',
-  9: 'Sur la place',
-  10: 'Sur la place',
+  11: 'Dans l’herbe',
   12: 'Dans la prairie',
   13: 'Dans l’eau',
   14: 'Sur le terrain de sport',
-  15: 'Dans un jardin',
-  16: 'Sur la terre',
   17: 'Près des rails',
 };
 function nomDuSol(S) {
-  const nom = J.monde.solEn(S.x, S.y) < -0.4 ? 'Dans l’eau' : SOLS[J.monde.natureEn(S.x, S.y)] || 'Dans l’herbe';
+  const nom = J.monde.solEn(S.x, S.y) < -0.4 ? 'Dans l’eau' : SOLS[J.monde.natureEn(S.x, S.y)] || 'En balade';
   if (nom === solVu || !solDit) solDit = nom; // lu deux fois de suite : une tache de terre dans un pré ne fait pas clignoter la plaque
   solVu = nom;
   return solDit;

@@ -175,10 +175,15 @@ function plaqueChargee(etat) {
   J.objets.lieuProche = etat ? () => ({ nom: 'Boulangerie du Soleil', type: 'commerce', couleur: '#d5232f', x: 0, y: 0 }) : A.lieuProche;
   H.ville.textContent = etat ? 'Villefranche-de-Conflent' : A.ville;
   delete J.joueur.coince;
-  if (etat === 'bloque' || etat === 'volant') Object.defineProperty(J.joueur, 'coince', { get: () => true, set() {}, configurable: true, enumerable: true });
+  if (etat === 'bloque' || etat === 'volant')
+    Object.defineProperty(J.joueur, 'coince', { get: () => true, set() {}, configurable: true, enumerable: true });
   J.commandes.regle(etat === 'volant' ? 'volant' : 'boutons');
   J.ui.silence();
-  if (etat === 'calme') setTimeout(() => J.ui.annonce('Va où tu veux !', { icone: 'retourroute', sous: 'Route, herbe, chemins. Coincé ? Touche Route.', duree: 60000 }), 300);
+  if (etat === 'calme')
+    setTimeout(
+      () => J.ui.annonce('Va où tu veux !', { icone: 'retourroute', sous: 'Route, herbe, chemins. Coincé ? Touche Route.', duree: 60000 }),
+      300,
+    );
 }
 
 // ── écrans, ouverts par les vrais boutons ──

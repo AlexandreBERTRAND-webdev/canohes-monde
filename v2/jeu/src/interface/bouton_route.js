@@ -6,18 +6,21 @@ import { dessin } from './dessins.js';
 import { ouverte } from './fenetres.js';
 
 const BLOQUE = 1.5, // secondes à pousser l'accélérateur sans avancer
+  VA_ET_VIENT = 4, // secondes à buter, reculer et rebuter contre un mur sans sortir d'un rond de 6 m
   OUBLI = 5; // accélérateur lâché, voiture toujours arrêtée : au bout de ce temps, le bouton se calme
 let J,
   B = null,
   pousse = 0,
   lache = 0,
+  bute = 0,
+  coin = { x: 0, y: 0 }, // là où elle a touché le mur
   dernier = -1e9;
 
 function revient() {
   const t = performance.now();
   if (t - dernier < 450) return; // double toucher d'un enfant
   dernier = t;
-  pousse = lache = 0;
+  pousse = lache = bute = 0;
   classe(B, 'bloque', false);
   navigator.vibrate?.(8);
   J.remetSurRoute?.();
@@ -50,14 +53,19 @@ export function majBoutonRoute(dt) {
     conduit = S.mode === 'voiture' && !J.auto.actif && !!J.remetSurRoute;
   if (B.hidden === conduit) B.hidden = !conduit;
   if (!conduit || J.fige || J.charge) {
-    pousse = lache = 0;
+    pousse = lache = bute = 0;
     classe(B, 'bloque', false);
     return;
   }
   const v = Math.abs(S.v),
     gaz = J.entrees.gaz > 0.5;
   pousse = gaz && v < 0.4 ? pousse + dt : v > 1.5 ? 0 : pousse;
+  // l'aide recule toute seule quand la voiture touche un mur : si elle y revient toujours, elle est bloquée quand même
+  if (!bute && gaz && S.contact > 0.2) {
+    bute = dt;
+    coin = { x: S.x, y: S.y };
+  } else if (bute) bute = Math.hypot(S.x - coin.x, S.y - coin.y) > 6 ? 0 : bute + (gaz ? dt : 0);
   lache = gaz ? 0 : lache + dt;
-  if (lache > OUBLI) pousse = 0;
-  classe(B, 'bloque', !!S.coince || !!S.propose || pousse >= BLOQUE);
+  if (lache > OUBLI) pousse = bute = 0;
+  classe(B, 'bloque', !!S.coince || !!S.propose || pousse >= BLOQUE || bute >= VA_ET_VIENT);
 }

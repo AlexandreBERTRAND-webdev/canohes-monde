@@ -21,7 +21,13 @@ const nav = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage'],
 });
 const contexte = (l = 1180, h = 820) =>
-  nav.newContext({ viewport: { width: l, height: h }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  nav.newContext({
+    viewport: { width: l, height: h },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+    permissions: ['accelerometer', 'gyroscope', 'magnetometer'],
+  });
 const image = (p, nom) => p.screenshot({ path: join(dossier, nom + '.png'), timeout: 120000 });
 const pret = p => p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 240000, polling: 300 });
 const attend = async (p, f, delai = 30000, arg = null) => {
@@ -135,7 +141,16 @@ const roule = (p, n) =>
     }
     const A = J.ui.H.annonce;
     if (!A.hidden) vu.mots = A.innerText;
-    return { ...vu, dir: J.entrees.dir, tourne: +vu.tourne.toFixed(2), fait: Math.round(Math.hypot(S.x - x, S.y - y)), plaque: J.ui.H.rue.textContent, anime: b.classList.contains('bloque'), visible: b.getBoundingClientRect().width > 0, coince: !!S.coince };
+    return {
+      ...vu,
+      dir: J.entrees.dir,
+      tourne: +vu.tourne.toFixed(2),
+      fait: Math.round(Math.hypot(S.x - x, S.y - y)),
+      plaque: J.ui.H.rue.textContent,
+      anime: b.classList.contains('bloque'),
+      visible: b.getBoundingClientRect().width > 0,
+      coince: !!S.coince,
+    };
   }, n);
 const surRoute = p => p.evaluate(() => !!window.__J.monde.routeEn(window.__J.joueur.x, window.__J.joueur.y, window.__J.joueur.z, 1));
 /** Pose la voiture : 'champ' = 70 m d'herbe devant elle, loin de toute route ; 'mur' = face à un mur, 9 m devant. */
@@ -147,22 +162,30 @@ const place = (p, quoi) =>
       ok = (x, y) => M.blocEn(x, y) && !M.obstacleEn(x, y),
       loin = (x, y) => ok(x, y) && !M.routeEn(x, y, undefined, 12) && Math.abs(M.solEn(x, y) - M.solEn(x + 2, y + 2)) < 0.25,
       { x: x0, y: y0 } = J.depart;
-    for (let d = 20; d < 1400; d += 12)
-      for (let k = 0; k < 24; k++) {
-        const x = x0 + d * Math.cos(k * 0.262),
-          y = y0 + d * Math.sin(k * 0.262);
-        for (let j = 0; j < 8; j++) {
-          const cap = j * 0.785,
-            en = (av, lat) => [x + Math.cos(cap) * av - Math.sin(cap) * lat, y + Math.sin(cap) * av + Math.cos(cap) * lat],
-            tout = (a, b, f) => {
-              for (let q = a; q <= b; q += 1) if (![-1.5, 0, 1.5].every(l => f(...en(q, l)))) return false;
-              return true;
-            };
-          if (quoi === 'champ' ? !(M.natureEn(x, y) !== 13 && tout(-3, 70, loin)) : !(tout(-6, 9, ok) && [10, 11].every(q => [-3, -1.5, 0, 1.5, 3].every(l => M.obstacleEn(...en(q, l)))))) continue;
-          Object.assign(S, { x, y, cap, v: 0, z: M.hauteurEn(x, y) });
-          return { x: Math.round(x), y: Math.round(y), cap: +cap.toFixed(2) };
+    for (const herbe of quoi === 'champ' ? [true, false] : [false])
+      // de l'herbe, de la terre ou de la garrigue ; à défaut, n'importe quel sol libre
+      for (let d = 20; d < 1400; d += 12)
+        for (let k = 0; k < 24; k++) {
+          const x = x0 + d * Math.cos(k * 0.262),
+            y = y0 + d * Math.sin(k * 0.262);
+          if (herbe && ![0, 1, 2, 12].includes(M.natureEn(x, y))) continue;
+          for (let j = 0; j < 8; j++) {
+            const cap = j * 0.785,
+              en = (av, lat) => [x + Math.cos(cap) * av - Math.sin(cap) * lat, y + Math.sin(cap) * av + Math.cos(cap) * lat],
+              tout = (a, b, f) => {
+                for (let q = a; q <= b; q += 1) if (![-1.5, 0, 1.5].every(l => f(...en(q, l)))) return false;
+                return true;
+              };
+            if (
+              quoi === 'champ'
+                ? !(M.natureEn(x, y) !== 13 && tout(-3, 70, loin))
+                : !(tout(-6, 9, ok) && [10, 11].every(q => [-3, -1.5, 0, 1.5, 3].every(l => M.obstacleEn(...en(q, l)))))
+            )
+              continue;
+            Object.assign(S, { x, y, cap, v: 0, z: M.hauteurEn(x, y) });
+            return { x: Math.round(x), y: Math.round(y), cap: +cap.toFixed(2), sol: M.natureEn(x, y) };
+          }
         }
-      }
     return null;
   }, quoi);
 /** Un doigt posé, déplacé ou levé, comme le navigateur l'annonce. */
@@ -170,7 +193,17 @@ const doigt = (p, type, x, y, id = 21) =>
   p.evaluate(
     ([type, x, y, id]) => {
       const e = document.elementFromPoint(x, y) || document.getElementById('gl');
-      e.dispatchEvent(new PointerEvent('pointer' + type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: false }));
+      e.dispatchEvent(
+        new PointerEvent('pointer' + type, {
+          pointerId: id,
+          pointerType: 'touch',
+          clientX: x,
+          clientY: y,
+          bubbles: true,
+          cancelable: true,
+          isPrimary: false,
+        }),
+      );
     },
     [type, x, y, id],
   );
@@ -224,17 +257,25 @@ await etape('commandes', async () => {
   await doigt(p, 'move', vx + vr * 0.62, vy);
   v.push(await dir());
   await doigt(p, 'up', vx + vr * 0.62, vy);
-  verifie('volant : à fond, retour immédiat, lâché, puis glissé depuis le milieu', v[0] === 1 && v[1] < 0.9 && v[1] > 0.5 && v[2] === 0 && v[3] === -1, v.map(q => q.toFixed(2)).join(' '));
+  verifie(
+    'volant : à fond, retour immédiat, lâché, puis glissé depuis le milieu',
+    v[0] === 1 && v[1] < 0.9 && v[1] > 0.5 && v[2] === 0 && v[3] === -1,
+    v.map(q => q.toFixed(2)).join(' '),
+  );
   await image(p, 'parcours-volant');
 
-  await p.evaluate(() => window.__J.commandes.regle('inclinaison'));
+  const accepte = await p.evaluate(() => window.__J.commandes.regle('inclinaison'));
   const penche = async g => {
     await p.evaluate(g => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: g, gamma: g })), g);
     return dir();
   };
   await penche(0);
   const i = [await penche(1), await penche(20), await penche(-20)];
-  verifie('inclinaison : rien à plat, à fond à 20 degrés des deux côtés', i[0] === 0 && Math.abs(i[1]) === 1 && i[2] === -i[1], i.join(' '));
+  verifie(
+    'inclinaison : rien à plat, à fond à 20 degrés des deux côtés',
+    i[0] === 0 && Math.abs(i[1]) === 1 && i[2] === -i[1],
+    `${i.join(' ')}, capteur ${accepte ? 'accepté' : 'refusé'}`,
+  );
   await penche(0);
   await p.evaluate(() => window.__J.commandes.regle('boutons'));
   await p.waitForTimeout(500);
@@ -247,7 +288,11 @@ await etape('rouler où on veut', async () => {
   verifie('un champ est trouvé', !!ou, JSON.stringify(ou));
   await p.keyboard.down('ArrowUp');
   const r = await roule(p, 7);
-  verifie('en plein champ : elle roule, sans un mot ni un signe', r.vmax > 15 && r.fait > 15 && r.bloque === null && !/route|hors|revien|attention/i.test(r.mots) && r.visible, JSON.stringify(r));
+  verifie(
+    'en plein champ : elle roule, sans un mot ni un signe',
+    r.vmax > 15 && r.fait > 15 && r.bloque === null && !/route|hors|revien|attention/i.test(r.mots) && r.visible,
+    JSON.stringify(r),
+  );
   verifie('elle est restée dans le champ', !(await surRoute(p)));
   verifie('la plaque dit où l’on est, sans reproche', !!r.plaque && !/hors|route/i.test(r.plaque), r.plaque);
   await p.keyboard.down('ArrowLeft');
@@ -275,6 +320,7 @@ for (const aide of [true, false])
         await p.keyboard.press('Escape');
         await p.waitForFunction(i => !document.getElementById('f-' + i), id, { timeout: 20000 });
       }
+      await p.waitForSelector('#commandes .gaz', { timeout: 20000 });
     }
     verifie(`${nom} : réglage pris`, (await p.evaluate(() => window.__J.options.aide)) === aide);
     const ou = await place(p, 'mur'),
@@ -287,7 +333,7 @@ for (const aide of [true, false])
     await touche('touchStart', [ax, ay]);
     let r = null,
       total = 0;
-    while (total < 20 && !r?.anime) (r = await roule(p, 0.5)), (total += 0.5);
+    while (total < 20 && !r?.anime) ((r = await roule(p, 0.5)), (total += 0.5));
     verifie(`${nom} : bloquée contre le mur, le bouton s’anime`, r.anime, `au bout de ${total} s, ${JSON.stringify(r)}`);
     if (!aide) await image(p, 'parcours-bloque');
     // l'accélérateur reste tenu : c'est un second doigt qui touche « Route »
@@ -295,7 +341,11 @@ for (const aide of [true, false])
     await touche('touchStart', [ax, ay], [bx, by]);
     const remise = await attend(p, () => !window.__J.fige && !document.getElementById('b-route').classList.contains('bloque'), 20000);
     await p.waitForTimeout(700);
-    verifie(`${nom} : un toucher la remet sur la route`, remise && (await surRoute(p)), JSON.stringify(await p.evaluate(a => Math.round(Math.hypot(window.__J.joueur.x - a[0], window.__J.joueur.y - a[1])) + ' m plus loin', avant)));
+    verifie(
+      `${nom} : un toucher la remet sur la route`,
+      remise && (await surRoute(p)),
+      JSON.stringify(await p.evaluate(a => Math.round(Math.hypot(window.__J.joueur.x - a[0], window.__J.joueur.y - a[1])) + ' m plus loin', avant)),
+    );
     const s = await roule(p, 2);
     verifie(`${nom} : l’accélérateur toujours tenu, elle repart`, s.vmax > 5, JSON.stringify(s));
     await touche('touchEnd');
@@ -417,7 +467,12 @@ await etape('sans compte', async () => {
   await q.waitForSelector('#f-pause');
   await image(q, 'sanscompte-pause');
   await mots('pause');
-  for (const [mot, id] of [['Réglages', 'reglages'], ['trésors', 'tresors'], ['Comment jouer', 'aide']]) { // prettier-ignore
+  for (const [mot, id] of [
+    ['Réglages', 'reglages'],
+    ['trésors', 'tresors'],
+    ['Comment jouer', 'aide'],
+  ]) {
+    // prettier-ignore
     await q.locator('#f-pause .gros', { hasText: mot }).first().click();
     await q.waitForSelector('#f-' + id);
     await mots(mot);
