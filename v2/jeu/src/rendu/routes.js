@@ -34,13 +34,16 @@ const SOMMET_PROJETE = `#include <project_vertex>
   mvPosition.xyz += (viewMatrix * vec4(0., 1., 0., 0.)).xyz * loin;
   gl_Position = projectionMatrix * mvPosition;`;
 const VAR_SOMMET = `uniform vec2 origine; attribute float sty; varying vec3 vMonde; varying vec2 vPlan; varying float vSty;`;
-const VAR_FRAG = `precision highp sampler2DArray; uniform sampler2DArray matieres; varying vec3 vMonde; varying vec2 vPlan; varying float vSty; ${MATIERE}
+const VAR_FRAG = `precision highp sampler2DArray; uniform sampler2DArray matieres, sols; varying vec3 vMonde; varying vec2 vPlan; varying float vSty; ${MATIERE}
   vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
   vec3 mat(float k, vec2 p) { return texture(matieres, vec3(p, k)).rgb; }
   float gris(float k, vec2 p) { return texture(matieres, vec3(p, k)).r * 2.; }                 // détail autour de 1
   float hach(vec2 p) { vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float bruit(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
     return mix(mix(hach(i), hach(i + vec2(1., 0.)), f.x), mix(hach(i + vec2(0., 1.)), hach(i + vec2(1., 1.)), f.x), f.y); }`;
+
+// Textures de sol du domaine Nature (terrain.js) : les bas-côtés portent la même herbe et la même terre que le terrain qu'ils touchent.
+const SOLS = { value: null };
 
 // Le monde est recentré autour du joueur : on rend leur place aux grains et aux taches (modulo 10 km), sinon ils sauteraient.
 const ORIGINE = { value: new THREE.Vector2() }, recale = F => ORIGINE.value.set(F.x % 10000 - 5000, 5000 - F.y % 10000);
@@ -52,7 +55,7 @@ function materiau(J, cle, tex, { corps, fonctions = '', plat = false, options = 
   m.userData.partage = true; if (fin) m.defines.FIN = '';
   m.customProgramCacheKey = () => 'routes-' + cle + (fin ? '-fin' : '');
   m.onBeforeCompile = s => {
-    s.uniforms.matieres = { value: tex }; s.uniforms.origine = ORIGINE;
+    s.uniforms.matieres = { value: tex }; s.uniforms.sols = SOLS; s.uniforms.origine = ORIGINE;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VAR_SOMMET)
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n vPlan = uv / 64.; vSty = sty;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vMonde = (modelMatrix * vec4(position, 1.)).xyz + vec3(origine.x, 0., origine.y);')
@@ -201,7 +204,8 @@ const CORPS_MATIERES = `
   else if (k < 7.5) {
     if (k < 1.5) teinte = solTrottoir(p, d, vPlan.y, tache, loinP);
     else if (k < 2.5) teinte = paves(vec2(d, vPlan.y), vec2(.16, .20), vec3(.63, .58, .515), .16, p, tache, loinP);
-    else if (k < 3.5) teinte = mix(mat(HERBE, p * .5), vec3(.47, .45, .30), .32) * mix(vec3(1.16, 1.08, .95), vec3(.86, .92, .84), tache);       // herbe un peu sèche
+    else if (k < 3.5) { float sec = smoothstep(.34, .66, bruit(p * .16 + 11.) * .7 + tache * .3);                                               // gazon tondu, grillé par plaques : même herbe que le terrain
+      vec3 brin = mix(texture(sols, vec3(p / 4., 0.)).rgb, texture(sols, vec3(p / 5., 9.)).rgb, sec) * 4.; teinte = pow(max(mix(vec3(1.), brin, .92) * mix(vec3(.150, .185, .058), vec3(.300, .275, .110), sec), vec3(0.)), vec3(1. / 2.2)); }
     else if (k < 4.5) teinte = vec3(.72, .69, .63) * mix(.7, 1.2, gris(GRAVE, p * .5) * .5);
     else if (k < 5.5) teinte = mat(TERRE, p * .25) * .8;
     else if (k < 6.5) teinte = vec3(.60, .59, .565) * mix(.85, 1.1, gris(BETON, p * .25) * .5);
@@ -211,10 +215,13 @@ const CORPS_MATIERES = `
       float as = max(fwidth(vPlan.y), .004); teinte *= 1. - .35 * pierre * trait(mod(vPlan.y, 1.), .5, .012, as); }
   } else if (k > 17.5) { teinte = paves(vec2(d, vPlan.y), vec2(.40, .60), vec3(.665, .635, .585), .10, p, tache, loinP);                      // dalles du centre
     if (d < .5) { float aa = max(fwidth(d), .004); teinte = mix(teinte, vec3(.70, .695, .675) * mix(.88, 1.08, gris(BETON, p * .5) * .5), 1. - clamp((d - .20) / aa + .5, 0., 1.)); teinte *= 1. - .3 * trait(d, .205, .014, aa); }
-  } else if (k < 8.5) {                                                                                                                    // accotement : grave puis herbe
-    float g = gris(GRAVE, p * .5), e = smoothstep(.15, .85, d + (bruit(p * 1.9) - .5) * .8); vec3 herbe = mat(HERBE, p * .5) * mix(vec3(1.10, 1.0, .82), vec3(.92, .92, .76), tache);
-    vec3 sol = vColor.rgb; float gl = dot(sol, vec3(.3, .5, .2)); sol = mix(vec3(1.07, 1., .82) * gl, vec3(max(sol.r, sol.g * .94), sol.g, min(sol.b, sol.g * .80)), .4) * .86;                                     // photo aérienne, sans le bleu de ses ombres
-    herbe = mix(herbe, sol * mix(.74, 1.22, smoothstep(.12, .55, herbe.g)), mix(.55, .92, smoothstep(.3, 1.8, d + (bruit(p * .8) - .5)))); teinte = mix(vec3(.58, .545, .475) * mix(.72, 1.15, g * .5), herbe, dessus ? e : 1.); }
+  } else if (k < 8.5) {                                                                                                                    // accotement : liseré de grave, puis le même sol que le terrain voisin
+    float g = gris(GRAVE, p * .5), e = smoothstep(.10, .60, d + (bruit(p * 1.9) - .5) * .7 + (bruit(p * .35) - .5) * .5), maigre = smoothstep(.30, .70, bruit(p * .13 + 7.));
+    vec3 fin1 = mix(texture(sols, vec3(p / 4., 1.)).rgb, texture(sols, vec3(p / 5., 9.)).rgb, maigre) * 4., large = texture(sols, vec3(p.yx * vec2(1., -1.) / 20., 1.)).rgb * 4.;
+    vec3 photo = lin(vColor.rgb), propre = mix(vec3(.366, .323, .122), vec3(.274, .262, .098), maigre); photo *= dot(propre, vec3(.3, .59, .11)) / max(dot(photo, vec3(.3, .59, .11)), .02);
+    vec3 herbe = mix(vec3(1.), fin1, .92) * mix(vec3(1.), large, .5) * mix(propre, photo, .45);
+    herbe = mix(herbe, vec3(.31, .25, .165) * mix(.6, 1.2, g * .5), smoothstep(.62, .80, bruit(p * .55 + 3.) * .7 + g * .15) * .7);                       // plaques de terre nue
+    teinte = mix(vec3(.58, .545, .475) * mix(.72, 1.15, g * .5), pow(max(herbe, vec3(0.)), vec3(1. / 2.2)), dessus ? e : 1.); }
   else if (k < 9.5) teinte = mat(PIERRE, p * .33) * mix(.85, 1.08, tache);                                                                  // mur de soutènement
   else if (k < 10.5) { float m = gris(BETON, p * .5); teinte = vColor.rgb * mix(.90, 1.06, m * .5); metal = .65; rugosite = .42 + .16 * m * .5; }                        // métal galvanisé
   else if (k < 11.5) { float coul = dessus ? 0. : smoothstep(.45, .8, bruit(vec2(p.x * 1.7, p.y * .12))); teinte = c * .5 * mix(.84, 1.1, gris(BETON, p * .25) * .5) * (1. - .2 * coul) * mix(.9, 1.05, tache); }   // béton brut
@@ -277,6 +284,7 @@ function* posePeages(J, b, mat) {
 
 export async function init(J) {
   const [fx, fy] = J.monde.deScene({ x: 0, y: 0, z: 0 }); recale({ x: fx, y: fy }); J.bus.ecoute('origine', recale);
+  SOLS.value = J.nature?.sols || null;
   const tex = await chargeMatieres(J), couche = (nom, o) => J.monde.couche(nom, o);
   const decale = n => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -2 * n });
   const tous = J.materiauxRoutes = [], fait = (...a) => { const m = materiau(...a); tous.push(m); return m; };
@@ -297,6 +305,7 @@ let tour = 0;
 
 /** Reflets du ciel dès que le domaine Lointain et ciel fournit J.envCiel (sinon scene.environment suffit), et portée des petites pièces. */
 export function maj(J) {
+  SOLS.value ||= J.nature?.sols || null;
   if (J.envCiel && !J.scene.environment && J.materiauxRoutes?.[0]?.envMap !== J.envCiel) for (const m of J.materiauxRoutes) { m.envMap = J.envCiel; m.needsUpdate = true; }
   if (tour++ % 20) return;
   const S = J.joueur, h = S.hauteurSol || 0, k = J.qualite.tactile ? 0 : 1;

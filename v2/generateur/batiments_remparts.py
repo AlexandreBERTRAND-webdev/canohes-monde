@@ -10,7 +10,7 @@ RAIDE, HAUT_MIN = 1.5, 2.6                                     # pente (m par m)
 FENETRE = 2                                                    # m cherchés de part et d'autre pour lire le haut et le bas
 FRUIT = 0.09                                                   # inclinaison du parement
 UNI = T["UNI"]
-TERRE = np.array([0.47, 0.43, 0.33])                          # talus entre le chemin de ronde et le terrain
+TERRE = np.array([0.56, 0.52, 0.36])                          # glacis entre le chemin de ronde et le terrain : terre et herbe sèche, jamais de la pierre
 
 
 def zones(ctx):
@@ -100,13 +100,13 @@ def mur(M, z, a, b):
         M.quad("murs", [*ta, ha - 0.12], [*tb, hb - 0.12], [*(tb + e), hb - 0.12], [*(ta + e), ha - 0.12], (0, 0), (L, 0), (L, .16), (0, .16), clair * 0.6, UNI + mat)
     p, ep = z.get("parapet", 1.0), 0.55
     ia, ib = ta - n * ep, tb - n * ep
-    quad = lambda q, w, c: M.quad("murs", *q, (0, 0), (L, 0), (L, w), (0, w), c, UNI + mat)
+    quad = lambda q, w, c, sty=UNI + mat: M.quad("murs", *q, (0, 0), (L, 0), (L, w), (0, w), c, sty)
     if p:
         quad([[*ta, ha], [*tb, hb], [*tb, hb + p], [*ta, ha + p]], p, col)
         quad([[*ta, ha + p], [*tb, hb + p], [*ib, hb + p], [*ia, ha + p]], ep, col)
         quad([[*ib, hb - 0.1], [*ia, ha - 0.1], [*ia, ha + p], [*ib, hb + p]], p, col * 0.92)
     quad([[*(ia if p else ta), ha + 0.03], [*(ib if p else tb), hb + 0.03], [*mb, hb + 0.03], [*ma, ha + 0.03]], 1.6, np.clip(col * 0.9, 0, 1))
-    quad([[*ma, ha + 0.03], [*mb, hb + 0.03], [*rb, zb], [*ra, za]], 3.0, TERRE)
+    quad([[*ma, ha + 0.03], [*mb, hb + 0.03], [*rb, zb], [*ra, za]], 3.0, TERRE, UNI + 32 * MUR["rustique"])
 
 
 def construire(ctx, site):

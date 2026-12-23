@@ -139,6 +139,15 @@ void rangs(inout vec3 c, int k, vec2 q, vec2 p, vec2 dx, vec2 dy, float d) {
     c *= 1. - .16 * net * smoothstep(.2, .9, b) * (1. - smoothstep(uLim.z * .5, uLim.z, d)); }
   else if (k == 2) { c *= 1. + (b - .5) * .3 * net; gHaut += (b - .5) * .7 * net; }
 }
+// sable : creux et bosses des pas, plaques plus claires ou plus grises, bande mouillée et laisse de mer au ras de l'eau
+void plage(inout vec3 c, float part, vec2 p, vec4 bruit, vec4 gros) {
+  float pas = texture(tSols, vec3(p / 3.125, 6.)).a * .55 + texture(tSols, vec3(p.yx / 8., 2.)).a * .45, large = texture(tSols, vec3(p / 40., 9.)).g / .52;
+  vec3 s = c * (.80 + .40 * pas) * mix(vec3(.93, .95, 1.), vec3(1.07, 1.03, .95), clamp(large * 1.6 - 1.1, 0., 1.)) * (.80 + .20 * gros.g / .52);
+  float h = vLoc.z + (bruit.a - .5) * .30 + (gros.a - .5) * .25, laisse = smoothstep(.10, .0, abs(h - .62)) * smoothstep(.50, .72, texture(tSols, vec3(p / 2., 3.)).a);
+  s = mix(s, vec3(.17, .13, .085), laisse * .40 * step(vLoc.z, 1.5));
+  s *= mix(vec3(1.), vec3(.50, .49, .49), smoothstep(.44, .20, h));
+  c = mix(c, s, part); gHaut = mix(gHaut, gHaut * .6 + pas * .6, part); gRelief = mix(gRelief, 1.2, part);
+}
 vec3 solProche(vec2 p, float d, vec3 floue, vec3 dxp, vec3 dyp) {
   vec2 dx = dxp.xy, dy = dyp.xy;
   vec4 bruit = texture(tSols, vec3(p / 25., 9.)), gros = texture(tSols, vec3(p.yx / 100., 1.));
@@ -149,12 +158,13 @@ vec3 solProche(vec2 p, float d, vec3 floue, vec3 dxp, vec3 dyp) {
   if (n.w == n.x) { w.x += w.w; w.w = 0.; } else if (n.w == n.y) { w.y += w.w; w.w = 0.; } else if (n.w == n.z) { w.z += w.w; w.w = 0.; }
   if (n.z == n.x) { w.x += w.z; w.z = 0.; } else if (n.z == n.y) { w.y += w.z; w.z = 0.; }
   if (n.y == n.x) { w.x += w.y; w.y = 0.; }
-  vec3 C = vec3(0.); float S = 0., H = 0., R = 0.;
+  vec3 C = vec3(0.); float S = 0., H = 0., R = 0., P = 0.;
   for (int j = 0; j < 4; j++) if (w[j] > .03) {
     vec4 t = sol(n[j], p, dx, dy, floue); float k = pow(w[j], 1.5) * (.25 + t.a * 1.5); gHaut = t.a; rangs(t.rgb, n[j], q, p, dx, dy, d);
-    C += t.rgb * k; H += gHaut * k; R += uMat[n[j]].w * k; S += k; }
-  gHaut = H / S; gRelief = R / S;
-  return C / S * (.86 + .28 * gros.g / .52);
+    C += t.rgb * k; H += gHaut * k; R += uMat[n[j]].w * k; S += k; if (n[j] == 8) P += k; }
+  gHaut = H / S; gRelief = R / S; C *= (.86 + .28 * gros.g / .52) / S;
+  if (P > 0.) plage(C, P / S, p, bruit, gros);
+  return C;
 }
 `;
 

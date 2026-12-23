@@ -435,6 +435,19 @@ def trottoirs(ctx):
                 parapet(ctx, L[k], z[k])
 
 
+def _dessus_ilot(ctx, p):
+    """Ce qui pousse sur un terre-plein, d'après la photo : gazon s'il est vraiment vert, gravier ou sable s'il est clair, sinon le sol sec des bas-côtés."""
+    a, b, c, d = p.bounds
+    q = np.random.default_rng(int(p.area * 10) & 0xFFFF).uniform((a, b), (c, d), (160, 2))
+    q = np.clip(q[shapely.contains_xy(p, *q.T)][:40], 0, ctx.COTE - 1)
+    if not len(q):
+        return REV["herbe"]
+    r, v, u = np.median([ctx.teinte(x, y, 1) for x, y in q], 0)
+    if v - (r + u) / 2 > 0.032:
+        return REV["herbe"]
+    return REV["gravier"] if r + v + u > 1.62 else REV["accotement"]
+
+
 def ilots(ctx):
     """Îlots de carrefour, terre-pleins et centres de giratoires."""
     vo = ctx.voirie
@@ -445,11 +458,11 @@ def ilots(ctx):
         if q["genre"] == "giratoire":
             _giratoire(ctx, q)
         elif q["plein"]:
-            dessus = REV["herbe"] if p.area > 45 else REV["paves"]
+            dessus = _dessus_ilot(ctx, p) if p.area > 45 else REV["paves"]
             _plateforme(ctx, p, 0.16, dessus, jupe=False)
         else:
             coeur = p.buffer(-1.6)
-            _plateforme(ctx, p.difference(coeur), 0.15, REV["herbe"], jupe=False, fondu=1.25)
+            _plateforme(ctx, p.difference(coeur), 0.15, _dessus_ilot(ctx, p), jupe=False, fondu=1.25)
 
 
 def _giratoire(ctx, q):
