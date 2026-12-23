@@ -1,10 +1,5 @@
-// Travailleur : télécharge un conteneur (d.bin ou l.bin), le décompresse, lit le JSON et prépare le maillage du relief hors du fil principal.
-import { gunzipSync } from 'fflate';
-
-async function decompresse(rep) {
-  if (typeof DecompressionStream !== 'undefined') return new Response(rep.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const u = gunzipSync(new Uint8Array(await rep.arrayBuffer())); return u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
-}
+// Travailleur : télécharge un conteneur (d.bin, n.bin ou l.bin), le décompresse, remonte les maillages et prépare le relief hors du fil principal.
+import { TAB, couche, decompresse, estRef, ouvre, routes } from './decode.js';
 
 // Relief par morceaux de `cel` cellules : positions, normales et jupe (pour masquer les fentes entre niveaux de détail).
 function relief(ter, H, cel) {
@@ -25,55 +20,84 @@ function relief(ter, H, cel) {
   return res;
 }
 
-const TAB = { i8: Int8Array, u8: Uint8Array, i16: Int16Array, u16: Uint16Array, i32: Int32Array, u32: Uint32Array, f32: Float32Array };
-
-// ── découpage des tuiles : triangles rangés par case d'une soixantaine de mètres, pour n'envoyer que les cases visibles (voir rendu/plages.js) ──
-const COTE_CASE = 62.5, PEU = 300; // m ; en dessous de ce nombre de triangles, on ne découpe pas
+// ── cases : dans chaque tuile, les triangles sont rangés par case d'une soixantaine de mètres (ou par lot de 125 m pour les bâtiments), pour n'envoyer à la carte
+// graphique que les cases visibles (voir rendu/plages.js). Les fichiers de format 3 arrivent déjà rangés ; ceux d'avant sont triés ici. ──
+const COTE_CASE = 62.5, PEU = 300; // m ; en dessous de ce nombre de triangles, une seule case
 const NB = { pos: 3, col: 3, uv: 2, sty: 1 }; // valeurs par sommet
 
 /** Rang d'une case le long d'une courbe en Z : des cases voisines restent voisines en mémoire, donc moins de plages à dessiner. */
 const rangZ = (i, j) => { let r = 0; for (let b = 0; b < 3; b++) r |= ((i >> b) & 1) << (2 * b) | ((j >> b) & 1) << (2 * b + 1); return r; };
 
-/** Trie une couche d'une tuile. Rend ses tableaux rangés, la fin de chaque case (en sommets) et sa boîte (0..1 dans la tuile). */
-function decoupe(c, tab) {
-  const src = {}, S = {}; for (const k in NB) if (c[k]) src[k] = tab(c[k]);
-  const pos = src.pos, nt = pos.length / 9, nx = Math.min(8, Math.max(1, Math.round(c.e[0] / COTE_CASE))), nz = Math.min(8, Math.max(1, Math.round(c.e[2] / COTE_CASE)));
-  if (nt < PEU || nx * nz < 2) { for (const k in src) S[k] = src[k].slice(); return { tab: S }; }
-  const cas = new Uint8Array(nt), fin = new Uint32Array(65), boites = new Float32Array(64 * 6), K = 1 / (3 * 65536);
-  for (let c2 = 0; c2 < 64; c2++) for (let k = 0; k < 3; k++) { boites[c2 * 6 + k] = 1e9; boites[c2 * 6 + 3 + k] = -1e9; }
-  for (let t = 0; t < nt; t++) {
-    const o = t * 9, r = rangZ(((pos[o] + pos[o + 3] + pos[o + 6]) * K * nx) | 0, ((pos[o + 2] + pos[o + 5] + pos[o + 8]) * K * nz) | 0);
-    cas[t] = r; fin[r + 1]++;
-    for (let q = 0; q < 9; q++) { const v = pos[o + q], b = r * 6 + (q % 3); if (v < boites[b]) boites[b] = v; if (v > boites[b + 3]) boites[b + 3] = v; }
-  }
-  for (let r = 0; r < 64; r++) fin[r + 1] += fin[r];
-  const va = fin.slice(0, 64);
-  const vers = new Uint32Array(nt); for (let t = 0; t < nt; t++) vers[t] = va[cas[t]]++;
+/** Trie une couche de format 2 : [tableaux rangés, [[case, triangles], ...]]. */
+function trie(src, e) {
+  const pos = src.pos, nt = pos.length / 9, nx = Math.min(8, Math.max(1, Math.round(e[0] / COTE_CASE))), nz = Math.min(8, Math.max(1, Math.round(e[2] / COTE_CASE))), S = {};
+  if (nt < PEU || nx * nz < 2) { for (const k in src) S[k] = src[k].slice(); return [S, [[0, nt]]]; }
+  const cas = new Uint8Array(nt), fin = new Uint32Array(65), K = 1 / (3 * 65536);
+  for (let t = 0; t < nt; t++) { const o = t * 9, r = rangZ(((pos[o] + pos[o + 3] + pos[o + 6]) * K * nx) | 0, ((pos[o + 2] + pos[o + 5] + pos[o + 8]) * K * nz) | 0); cas[t] = r; fin[r + 1]++; }
+  const nombres = Array.from(fin.subarray(1)); for (let r = 0; r < 64; r++) fin[r + 1] += fin[r];
+  const vers = new Uint32Array(nt); for (let t = 0; t < nt; t++) vers[t] = fin[cas[t]]++;
   for (const k in src) { const n = NB[k] * 3, A = src[k], B = new A.constructor(A.length); for (let t = 0; t < nt; t++) { const a = t * n, b = vers[t] * n; for (let q = 0; q < n; q++) B[b + q] = A[a + q]; } S[k] = B; }
-  // cases vides retirées
-  const debuts = [], fins = [], B2 = []; for (let r = 0; r < 64; r++) if (fin[r + 1] > fin[r]) { debuts.push(fin[r] * 3); fins.push(fin[r + 1] * 3); for (let q = 0; q < 6; q++) B2.push(boites[r * 6 + q] / 65535); }
-  return { tab: S, cases: { debuts: Uint32Array.from(debuts), fins: Uint32Array.from(fins), boites: Float32Array.from(B2) } };
+  return [S, nombres.map((n, r) => [r, n]).filter(c => c[1])];
 }
 
-const estRef = v => Array.isArray(v) && v.length === 3 && typeof v[2] === 'string' && v[2] in TAB;
-/** Les tableaux des tuiles partent à part (libérés une fois sur la carte graphique) : on tasse ce qui reste et on corrige les références du JSON. */
-function tasse(entete, tampon) {
+/**
+ * Bornes de chaque case (en sommets) et boîte (0..1 dans la tuile). Murs : trois paquets par lot de 125 m, dessinés toujours (0), de près seulement (1) ou de loin seulement (2) ;
+ * `lot` donne le lot de chaque case, `lots` la boîte de chaque lot : le choix près ou loin se fait par lot entier.
+ */
+function bornes(nom, pos, cases, parLots) {
+  const n = cases.length, debuts = new Uint32Array(n), fins = new Uint32Array(n), boites = new Float32Array(n * 6), tout = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9], paquets = nom === 'murs' ? 3 : 1;
+  let t = 0;
+  cases.forEach(([, nb], k) => {
+    const B = [65535, 65535, 65535, 0, 0, 0]; debuts[k] = t * 3;
+    for (let i = t * 9, f = (t + nb) * 9; i < f; i += 3) for (let x = 0; x < 3; x++) { const v = pos[i + x]; if (v < B[x]) B[x] = v; if (v > B[x + 3]) B[x + 3] = v; }
+    for (let x = 0; x < 6; x++) { boites[k * 6 + x] = B[x] / 65535; tout[x] = x < 3 ? Math.min(tout[x], B[x] / 65535) : Math.max(tout[x], B[x] / 65535); }
+    fins[k] = (t += nb) * 3;
+  });
+  const res = { debuts, fins, boites, tout };
+  if (parLots) {
+    const lot = new Uint8Array(n), genre = new Uint8Array(n), lots = new Float32Array(17 * 6).map((_, i) => (i % 6 < 3 ? 1e9 : -1e9));
+    cases.forEach(([c], k) => { const l = (lot[k] = Math.min(16, (c / paquets) | 0)); genre[k] = l < 16 && paquets === 3 ? c % 3 : 0; for (let x = 0; x < 6; x++) lots[l * 6 + x] = (x < 3 ? Math.min : Math.max)(lots[l * 6 + x], boites[k * 6 + x]); });
+    Object.assign(res, { lot, genre, lots });
+  }
+  return res;
+}
+
+/** Tous les maillages du fichier : [{ nom, ou: 'i_j', o, e, tab, cases }]. */
+function maillages(entete, tab) {
+  const res = [], lots = (entete.bati || {}).lots || {};
+  const met = (nom, ou, o, e, T, cases, parLots) => res.push({ nom, ou, o, e, tab: T, cases: bornes(nom, T.pos, cases, parLots) });
+  for (const d of entete.couches || []) for (const t of couche(d, tab)) met(t.nom, t.i + '_' + t.j, t.o, t.e, t.tab, t.cases, t.parLots);
+  for (const [ou, L] of Object.entries(entete.tuiles || {})) for (const [nom, c] of Object.entries(L)) {
+    const src = {}; for (const k in NB) if (c[k]) src[k] = tab(c[k]);
+    const compte = lots[ou] && lots[ou][nom];
+    if (!compte) { const [T, cases] = trie(src, c.e); met(nom, ou, c.o, c.e, T, cases, false); continue; }
+    const cases = compte.map((n, k) => [k, n]).filter(q => q[1]), reste = src.pos.length / 9 - compte.reduce((a, n) => a + n, 0), T = {}; if (reste > 0) cases.push([compte.length, reste]);
+    for (const k in src) T[k] = src[k].slice(); met(nom, ou, c.o, c.e, T, cases, true);
+  }
+  delete entete.couches; delete entete.tuiles; return res;
+}
+
+/** Les maillages partent à part (libérés une fois sur la carte graphique) : on range les autres tableaux, transformations défaites, dans un seul tampon et on corrige leurs références. */
+function tasse(entete, tab) {
   const refs = [], cherche = (o, prof) => { for (const v of Object.values(o)) if (estRef(v)) refs.push(v); else if (v && typeof v === 'object' && prof < 4 && !(Array.isArray(v) && typeof v[0] !== 'object')) cherche(v, prof + 1); };
-  for (const [k, v] of Object.entries(entete)) if (k !== 'tuiles' && k !== 'routes' && k !== 'villes' && v && typeof v === 'object') estRef(v) ? refs.push(v) : cherche(v, 0);
-  let n = 0; const oct = r => r[1] * TAB[r[2]].BYTES_PER_ELEMENT; for (const r of refs) n += Math.ceil(oct(r) / 4) * 4;
-  const u = new Uint8Array(n), brut = new Uint8Array(tampon); let o = 0; for (const r of refs) { u.set(brut.subarray(r[0], r[0] + oct(r)), o); r[0] = o; o += Math.ceil(oct(r) / 4) * 4; }
+  for (const [k, v] of Object.entries(entete)) if (k !== 'routes' && k !== 'villes' && v && typeof v === 'object') estRef(v) ? refs.push(v) : cherche(v, 0);
+  const oct = r => Math.ceil((r[1] * TAB[r[2]].BYTES_PER_ELEMENT) / 4) * 4, u = new Uint8Array(refs.reduce((n, r) => n + oct(r), 0)); let o = 0;
+  for (const r of refs) { const A = tab(r); u.set(new Uint8Array(A.buffer, A.byteOffset, A.byteLength), o); r[0] = o; r.length = 3; o += oct(r); }
   return u.buffer;
 }
 
-self.onmessage = async ({ data: { id, url, cel } }) => {
+const encours = new Map(); // téléchargements que le jeu peut encore annuler
+self.onmessage = async ({ data: { id, url, cel, annule } }) => {
+  if (annule) return encours.get(annule)?.abort();
+  const arret = new AbortController(); encours.set(id, arret);
   try {
-    const rep = await fetch(url); if (!rep.ok) throw new Error('HTTP ' + rep.status);
-    const brut = await decompresse(rep), lj = new DataView(brut).getUint32(0, true), entete = JSON.parse(new TextDecoder().decode(new Uint8Array(brut, 4, lj)));
-    const base = Math.ceil((4 + lj) / 4) * 4, tampon = brut.slice(base), tab = r => new TAB[r[2]](tampon, r[0], r[1]), ter = entete.ter, H = tab(ter.h);
-    const mor = relief(ter, H, cel), transfert = []; for (const m of mor) transfert.push(m.pos.buffer, m.nor.buffer);
-    const couches = []; // [nom, description, tableaux, cases]
-    for (const t of Object.values(entete.tuiles || {})) for (const [nom, c] of Object.entries(t)) { const d = decoupe(c, tab); couches.push({ nom, o: c.o, e: c.e, ...d }); for (const a of Object.values(d.tab)) transfert.push(a.buffer); if (d.cases) transfert.push(d.cases.debuts.buffer, d.cases.fins.buffer, d.cases.boites.buffer); }
-    const nbTuiles = couches.length; delete entete.tuiles; const reste = tasse(entete, tampon); transfert.push(reste);
-    self.postMessage({ id, entete, tampon: reste, relief: mor, couches, nbTuiles, poids: brut.byteLength }, transfert);
-  } catch (e) { self.postMessage({ id, erreur: String(e && e.message || e) }); }
+    const t0 = performance.now(), rep = await fetch(url, { signal: arret.signal }); if (!rep.ok) throw new Error('HTTP ' + rep.status);
+    const brut = await decompresse(rep), t1 = performance.now(); encours.delete(id);
+    const { entete, tab } = ouvre(brut), ter = entete.ter, transfert = [];
+    routes(entete, tab);
+    const mor = ter ? relief(ter, tab(ter.h), cel) : []; for (const m of mor) transfert.push(m.pos.buffer, m.nor.buffer);
+    const couches = maillages(entete, tab); for (const c of couches) { for (const a of Object.values(c.tab)) transfert.push(a.buffer); for (const a of Object.values(c.cases)) if (a.buffer) transfert.push(a.buffer); }
+    const reste = tasse(entete, tab); transfert.push(reste);
+    self.postMessage({ id, entete, tampon: reste, relief: mor, couches, poids: brut.byteLength, temps: [t1 - t0, performance.now() - t1] }, transfert);
+  } catch (e) { encours.delete(id); self.postMessage({ id, erreur: arret.signal.aborted ? 'annulé' : String(e && e.message || e) }); }
 };

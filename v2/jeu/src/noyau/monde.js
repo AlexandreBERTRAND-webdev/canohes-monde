@@ -10,7 +10,7 @@ const CEL = 100, CEL_L = 100;                                      // cellules p
 
 export async function init(J) {
   const IDX = await (await fetch('blocs.json')).json();
-  const F = { x: 0, y: 0 }, blocs = new Map(), legers = new Map(), manque = new Map(), constructeurs = [], liberateurs = [], couches = new Map(), attente = [], arrivees = [];
+  const F = { x: 0, y: 0 }, blocs = new Map(), legers = new Map(), manque = new Map(), constructeurs = [], constructeursPres = [], liberateurs = [], couches = new Map(), attente = [], arrivees = [];
   const racine = new THREE.Group(); racine.name = 'monde'; J.scene.add(racine);
   const cle = (x, y) => Math.floor(x / C) + '_' + Math.floor(y / C);
   const existe = c => IDX.blocs[c] !== undefined, adresse = c => IDX.bases[IDX.blocs[c]] + c + '/';
@@ -18,7 +18,8 @@ export async function init(J) {
   // ── travailleurs ──
   const nbT = Math.max(1, Math.min(J.qualite.tactile ? 2 : 3, (navigator.hardwareConcurrency || 4) - 1)), trav = [], promesses = new Map(); let suiv = 0, tour = 0;
   for (let i = 0; i < nbT; i++) { const w = new Worker(__TRAVAILLEUR__); w.onmessage = ({ data }) => { const p = promesses.get(data.id); promesses.delete(data.id); data.erreur ? p.non(new Error(data.erreur)) : p.oui(data); }; trav.push(w); }
-  const lit = (url, cel) => new Promise((oui, non) => { const id = ++suiv; promesses.set(id, { oui, non }); trav[tour++ % nbT].postMessage({ id, url: new URL(url, location.href).href, cel }); });
+  // demande : objet qui retient le téléchargement en cours, pour pouvoir l'annuler
+  const lit = (url, cel, demande) => new Promise((oui, non) => { const id = ++suiv, w = trav[tour++ % nbT]; promesses.set(id, { oui, non }); demande.arrete = () => w.postMessage({ annule: id }); w.postMessage({ id, url: new URL(url, location.href).href, cel }); });
 
   // ── index partagés du relief : un tampon d'indices par niveau de détail ──
   const indices = new Map();
@@ -40,30 +41,40 @@ export async function init(J) {
   const infoCouche = n => couches.get(n) || couches.get('plein') || { materiau: plein, ombre: true, recoit: true, ordre: 0 };
 
   const oublie = function () { this.array = VIDE; };                  // les tableaux d'une tuile ne servent plus au processeur une fois sur la carte graphique
-  function mailleCouche({ nom, o, e, tab, cases }, b) {
+  function mailleCouche({ nom, ou, o, e, tab, cases }, b) {
     const g = new THREE.BufferGeometry(), at = (n, A, tai, norm) => { if (A) g.setAttribute(n, new THREE.BufferAttribute(A, tai, norm).onUpload(oublie)); };
     at('position', tab.pos, 3, true); at('color', tab.col, 3, true); at('uv', tab.uv, 2, false); at('sty', tab.sty, 1, false);
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(.5, .5, .5), Math.sqrt(3) / 2); g.boundingBox = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 1, 1));
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(...cases.tout.slice(0, 3)), new THREE.Vector3(...cases.tout.slice(3))); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
     const inf = infoCouche(nom), m = new THREE.Mesh(g, typeof inf.materiau === 'function' ? inf.materiau(b) : inf.materiau);
     m.name = nom; m.position.set(...o); m.scale.set(...e); m.castShadow = !!(inf.ombre && J.qualite.ombres); m.receiveShadow = !!(inf.recoit && J.qualite.ombres); m.renderOrder = inf.ordre || 0; m.updateMatrix(); m.matrixAutoUpdate = false;
-    if (cases) decoupe(m, cases);
+    m.userData.ou = ou; decoupe(m, cases);
     return m;
   }
 
   function* construit(b, rep) {
     const G = b.groupe, ent = b.meta;
     const mat = matRelief(b); b.matRelief = mat;
-    for (const m of rep.relief) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3).onUpload(oublie)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 4, true).onUpload(oublie)); g.setIndex(indexRelief(b.cel, 1));
+    for (const m of rep.relief) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3).onUpload(oublie)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 4, true).onUpload(oublie)); g.setIndex(indexRelief(b.cel, b.leger ? 1 : 10));             // le détail voulu est posé juste avant l'apparition (detailBloc) : un bloc neuf ne montre jamais ses 320 000 triangles d'un coup
       const r = b.cel * ent.ter.pas / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(r, (m.zmin + m.zmax) / 2, -r), Math.hypot(r, r, (m.zmax - m.zmin) / 2 + 3));
       const o = new THREE.Mesh(g, mat); o.name = 'relief'; o.position.set(m.x, 0, -m.y); o.receiveShadow = J.qualite.ombres && !b.leger; o.updateMatrix(); o.matrixAutoUpdate = false; o.userData.centre = [b.x0 + m.x + r, b.y0 + m.y + r]; o.userData.demi = r;
-      if (!b.leger && ent.trous) { const i0 = Math.round(m.x / ent.ter.pas), j0 = Math.round(m.y / ent.ter.pas), T = new Set(); for (const [i, j] of ent.trous) if (i >= i0 && i < i0 + b.cel && j >= j0 && j < j0 + b.cel) T.add((j - j0) * (b.cel + 1) + i - i0); if (T.size) { o.userData.trous = T; g.setIndex(indexMorceau(b, o, 1)); } }
+      if (!b.leger && ent.trous) { const i0 = Math.round(m.x / ent.ter.pas), j0 = Math.round(m.y / ent.ter.pas), T = new Set(); for (const [i, j] of ent.trous) if (i >= i0 && i < i0 + b.cel && j >= j0 && j < j0 + b.cel) T.add((j - j0) * (b.cel + 1) + i - i0); if (T.size) o.userData.trous = T; }
       b.morceaux.push(o); G.add(o); yield; }
     for (const c of rep.couches) { G.add(mailleCouche(c, b)); yield; }
     if (!b.leger) for (const f of constructeurs) { const it = f(b); if (it && it.next) yield* it; else yield; }
+    b.construit = true; if (b.recu) yield* posePres(b);
     yield* envoie(J, G);
     // ce que les autres domaines ajoutent plus tard (mobilier, photos d'arbres) passe aussi par l'envoi progressif, caché d'ici là
     G.addEventListener('childadded', ({ child }) => { if (!b.mort) accueille(b, child); });
   }
+  // ── n.bin : ce qui ne se voit que de près (débords, balcons, bordures, objets de façade), chargé quand on approche du bloc ──
+  const portePres = b => b.donnees && b.meta.v >= 3 && !b.leger;
+  function chargePres(b) { b.pres = 'charge'; nbN++; b.demandePres = {};
+    lit(b.url + 'n.bin', 0, b.demandePres).then(rep => { if (b.mort) return; b.recu = rep; if (b.pret) lancePres(b); }, e => { if (b.mort) return; if (e.message !== 'annulé') console.warn('bloc', b.cle, 'de près', e.message); b.pres = 'raté'; setTimeout(() => { b.pres = null; }, e.message === 'annulé' ? 500 : 15000); }).finally(() => nbN--); }
+  const lancePres = b => { if (b.posePres) return; b.posePres = true; arrivees.push({ b, o: { name: 'près ' + b.cle, parent: true }, montre: () => {}, it: posePres(b) }); };
+  function* posePres(b) { const { couches: L, entete, tampon } = b.recu; b.posePres = true; b.recu = null; b.pres = 'pret'; const tab = r => new TAB[r[2]](tampon, r[0], r[1]);
+    for (const [k, o] of Object.entries(entete.bati || {})) (b.meta.bati ||= {})[k] = Object.fromEntries(Object.entries(o).map(([n, v]) => [n, Array.isArray(v) ? tab(v) : v]));
+    for (const f of constructeursPres) { const it = f(b); if (it && it.next) yield* it; else yield; }
+    for (const c of L) { b.groupe.add(mailleCouche(c, b)); yield; } }
   /** Cache un objet qui vient d'arriver dans un bloc déjà affiché, le prépare par tranches, puis le montre. */
   function accueille(b, o) { const L = []; o.traverse(q => { L.push([q, q.layers.mask]); q.layers.mask = 0; });
     const montre = () => { for (const [q, m] of L) { q.layers.mask = m; ombreLoin(q); } };
@@ -73,50 +84,59 @@ export async function init(J) {
         for (let ci = Math.floor(xa / CASE); ci <= Math.floor(xb / CASE); ci++) for (let cj = Math.floor(ya / CASE); cj <= Math.floor(yb / CASE); cj++) { const k = ci * 100000 + cj; let t = b.cases.get(k); if (!t) b.cases.set(k, t = []); t.push(r, i); } } }); }
 
   async function charge(c, leger) {
-    const table = leger ? legers : blocs, [ix, iy] = c.split('_').map(Number), b = { cle: c, ix, iy, x0: ix * C, y0: iy * C, leger, pret: false, visible: false, morceaux: [], cel: leger ? CEL_L : CEL, url: adresse(c), groupe: new THREE.Group() };
+    const table = leger ? legers : blocs, [ix, iy] = c.split('_').map(Number), b = { cle: c, ix, iy, x0: ix * C, y0: iy * C, leger, pret: false, visible: false, morceaux: [], cel: leger ? CEL_L : CEL, url: adresse(c), groupe: new THREE.Group(), demande: {} };
     table.set(c, b); b.groupe.name = (leger ? 'léger ' : 'bloc ') + c;
-    try { const rep = await lit(b.url + (leger ? 'l.bin' : 'd.bin'), b.cel); if (table.get(c) !== b) return;
+    try { const rep = await lit(b.url + (leger ? 'l.bin' : 'd.bin'), b.cel, b.demande); if (table.get(c) !== b) return;
       b.meta = rep.entete; b.tampon = rep.tampon; b.tab = r => new TAB[r[2]](b.tampon, r[0], r[1]);
       const h = b.meta.ter.h; b.H = b.tab(h).slice(); if (b.meta.occ) b.occ = b.tab(b.meta.occ.d).slice(); if (b.meta.sol) b.natures = b.tab(b.meta.sol.d).slice();
-      if (!leger) indexeRoutes(b); b.donnees = true; place(b); attente.push({ b, it: construit(b, rep) });
-    } catch (e) { console.warn('bloc', c, leger ? 'léger' : '', e.message); table.delete(c); const m = manque.get(c + leger) || { n: 0 }; m.n++; m.t = performance.now() + 4000 * 2 ** Math.min(6, m.n); manque.set(c + leger, m); }
+      if (!leger) indexeRoutes(b); b.donnees = true; b.temps = rep.temps; place(b); attente.push({ b, it: construit(b, rep) });
+    } catch (e) { if (b.mort) return; console.warn('bloc', c, leger ? 'léger' : '', e.message); table.delete(c); const m = manque.get(c + leger) || { n: 0 }; m.n++; m.t = performance.now() + 4000 * 2 ** Math.min(6, m.n); manque.set(c + leger, m); }
   }
   const place = b => { b.groupe.position.set(b.x0 - F.x, 0, -(b.y0 - F.y)); b.groupe.updateMatrixWorld(true); };
   function libere(o) { o.traverse(q => { if (q.geometry && !q.geometry.userData.partage) { if (q.geometry.index && [...indices.values()].includes(q.geometry.index)) q.geometry.index = null; q.geometry.dispose(); } if (q.isInstancedMesh || q.isBatchedMesh) q.dispose();
       for (const m of [].concat(q.material || [])) if (m && !m.userData.partage && m !== plein) { for (const v of Object.values(m)) if (v && v.isTexture && !v.userData.partage) v.dispose(); if (m.userData.textures) for (const t of m.userData.textures) t.dispose(); m.dispose(); } }); }
-  function decharge(b) { (b.leger ? legers : blocs).delete(b.cle); racine.remove(b.groupe); if (!b.leger && b.donnees) for (const f of liberateurs) f(b); libere(b.groupe); b.mort = true; }
+  function decharge(b) { (b.leger ? legers : blocs).delete(b.cle); if (!b.donnees) b.demande.arrete?.(); if (b.pres === 'charge') b.demandePres.arrete?.(); racine.remove(b.groupe); if (!b.leger && b.donnees) for (const f of liberateurs) f(b); libere(b.groupe); b.mort = true; }
 
   // distance d'un point au carré d'un bloc
   const dist = (c, x, y) => { const [i, j] = c.split('_').map(Number), dx = Math.max(i * C - x, 0, x - (i + 1) * C), dy = Math.max(j * C - y, 0, y - (j + 1) * C); return Math.hypot(dx, dy); };
-  let nbD = 0, nbL = 0;
+  let nbD = 0, nbL = 0, nbN = 0;
+  const PRES = [180, 240, 340, 480]; // distance au bloc (m) où n.bin est demandé, par niveau de qualité : un peu plus que la portée d'affichage des détails
   function planifie() {
     const S = J.joueur, R = J.qualite.rayon * (S.mode === 'avion' && S.hauteurSol > 400 ? 0.6 : 1), RL = J.qualite.rayonLeger, hx = Math.cos(S.cap), hy = Math.sin(S.cap), av = Math.min(1500, Math.abs(S.v) * 12), px = S.x + hx * av, py = S.y + hy * av, t = performance.now();
     // pilote automatique : J.monde.vise = [[x, y], ...] donne les points du trajet à charger d'avance (du plus proche au plus lointain), à la place du « tout droit devant »
-    const vise = J.monde.vise && J.monde.vise.length ? J.monde.vise : null, prevus = c => { if (!vise) return dist(c, px, py) + 60; let m = 1e9; for (let k = 0; k < vise.length; k++) m = Math.min(m, dist(c, vise[k][0], vise[k][1]) + 60 + 90 * k); return m; };
+    const vise = J.monde.vise && J.monde.vise.length ? trajet(S, J.monde.vise) : null, prevus = c => { if (!vise) return dist(c, px, py) + 60; let m = 1e9; for (const [x, y, k] of vise) m = Math.min(m, dist(c, x, y) + 60 + 90 * k); return m; };
+    // à grande vitesse, les blocs que la route traverse passent avant ceux qu'elle longe
+    const vite = Math.abs(S.v) > 25, longe = c => (vite && vise && !vise.some(([x, y]) => dist(c, x, y) === 0) ? Math.min(900, Math.abs(S.v) * 9) : 0);
     const ci = Math.floor(S.x / C), cj = Math.floor(S.y / C), n = Math.ceil(RL / C) + 1, vd = [], vl = [];
-    for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const c = i + '_' + j; if (!existe(c)) continue; const d = Math.min(dist(c, S.x, S.y), prevus(c)), devant = ((i + .5) * C - S.x) * hx + ((j + .5) * C - S.y) * hy, p = d - (devant > 0 ? 250 : 0);
+    for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const c = i + '_' + j; if (!existe(c)) continue; const ici = dist(c, S.x, S.y), d = Math.min(ici, prevus(c)), devant = ((i + .5) * C - S.x) * hx + ((j + .5) * C - S.y) * hy, p = ici ? d - (devant > 0 ? 250 : 0) + longe(c) : -1e4;
       if (d < R && !blocs.has(c)) vd.push([p, c, false]); if (d < RL && d >= 0 && !legers.has(c)) vl.push([p + 600, c, true]); }
-    for (const b of [...blocs.values()]) if (b.donnees && dist(b.cle, S.x, S.y) > R + 700 && !(vise && prevus(b.cle) < R + 200)) decharge(b);
-    for (const b of [...legers.values()]) if (b.donnees && dist(b.cle, S.x, S.y) > RL + 1500) decharge(b);
+    // un bloc chargé reste un peu plus longtemps ; un téléchargement devenu inutile (demi-tour, changement de route, vitesse) s'arrête tout de suite et laisse la place
+    for (const b of [...blocs.values()]) if (dist(b.cle, S.x, S.y) > R + (b.donnees ? 700 : 150) && !(prevus(b.cle) < R + 200)) decharge(b);
+    for (const b of [...legers.values()]) if (dist(b.cle, S.x, S.y) > RL + (b.donnees ? 1500 : 400)) decharge(b);
     const pas = q => { const m = manque.get(q[1] + q[2]); return !m || m.t < t; }, tri = (a, b) => a[0] - b[0];
-    for (const q of vd.filter(pas).sort(tri)) { if (nbD >= (J.qualite.tactile ? 1 : 2)) break; nbD++; charge(q[1], false).finally(() => nbD--); }
+    const D = vd.filter(pas).sort(tri); for (const q of D) { if (nbD >= (J.qualite.tactile ? 1 : 2)) break; nbD++; charge(q[1], false).finally(() => nbD--); }
     for (const q of vl.filter(pas).sort(tri)) { if (nbL >= 3) break; nbL++; charge(q[1], true).finally(() => nbL--); }
+    // le détail de près après tout le reste, sauf pour le bloc où l'on est
+    if (S.mode !== 'avion' || (S.hauteurSol || 0) < 250) { const rn = PRES[J.qualite.niveau], L = []; for (const b of blocs.values()) if (portePres(b) && !b.pres) { const d = dist(b.cle, S.x, S.y); if (d < rn && (!d || !(vite && (nbD || D.length)))) L.push([d, b]); } L.sort(tri); for (const [, b] of L) { if (nbN >= (J.qualite.tactile ? 1 : 2)) break; chargePres(b); } }
   }
+  /** Points du trajet, resserrés : entre deux points donnés par le pilote (jusqu'à 600 m), aucun bloc ne doit être oublié. Troisième valeur : rang, du plus proche au plus lointain. */
+  function trajet(S, V) { const T = []; let a = [S.x, S.y]; V.forEach((v, k) => { for (let i = 1; i <= 4; i++) T.push([a[0] + ((v[0] - a[0]) * i) / 4, a[1] + ((v[1] - a[1]) * i) / 4, k - 1 + i / 4]); a = v; }); return T; }
   // construction étalée : quelques millisecondes par image
   function construitTranche(ms) { const fin = performance.now() + ms;
     while (arrivees.length && performance.now() < fin) { const q = arrivees[0]; let fini = true; try { const r = q.b.mort || !q.o.parent ? { done: true } : q.it.next(); if (r.value === 'attend') break; fini = r.done; } catch (e) { console.error('envoi', q.o.name, e); } if (fini) { q.montre(); arrivees.shift(); } }
     attente.sort((a, b) => (a.b.leger - b.b.leger) || rang(a.b) - rang(b.b));
     while (attente.length && performance.now() < fin) { const q = attente[0]; if (q.b.mort) { attente.shift(); continue; }
       try { const r = q.it.next(); if (r.value === 'attend') break; if (!r.done) continue; } catch (e) { console.error('construction du bloc', q.b.cle, e); }
-      attente.shift(); q.b.pret = true; racine.add(q.b.groupe); place(q.b); visibilite(); J.bus.emet('bloc', q.b); } }
+      attente.shift(); if (!q.b.leger) detailBloc(q.b); q.b.pret = true; racine.add(q.b.groupe); place(q.b); visibilite(); J.bus.emet('bloc', q.b); if (q.b.recu) lancePres(q.b); } }
   // priorité : le bloc du joueur, puis ceux de devant
-  const rang = b => { const S = J.joueur; return dist(b.cle, S.x, S.y) - (((b.ix + .5) * C - S.x) * Math.cos(S.cap) + ((b.iy + .5) * C - S.y) * Math.sin(S.cap) > 0 ? 400 : 0); };
+  const rang = b => { const S = J.joueur, d = dist(b.cle, S.x, S.y); return !d ? -1e4 : d - (((b.ix + .5) * C - S.x) * Math.cos(S.cap) + ((b.iy + .5) * C - S.y) * Math.sin(S.cap) > 0 ? 400 : 0); };
   function visibilite() { for (const b of legers.values()) { const d = blocs.get(b.cle); b.groupe.visible = !(d && d.pret); } }
   // niveau de détail du relief selon la distance : mailles de 5, 10, 25 puis 50 m
-  function detailRelief() {
-    const S = J.joueur, h = S.hauteurSol || 0, fin = J.qualite.niveau < 2 ? 180 : 260;
-    for (const b of blocs.values()) if (b.pret) for (const o of b.morceaux) {
-      const { centre, demi } = o.userData, q = Math.hypot(Math.max(0, Math.abs(centre[0] - S.x) - demi), Math.max(0, Math.abs(centre[1] - S.y) - demi), h), n = q < fin ? 1 : q < 700 ? 2 : q < 1600 ? 5 : 10;
+  function detailRelief() { for (const b of blocs.values()) if (b.pret) detailBloc(b); }
+  function detailBloc(b) {
+    const S = J.joueur, h = S.hauteurSol || 0, vite = S.v > 45 ? .6 : 1, fin = (J.qualite.niveau < 2 ? 180 : 260) * vite;
+    for (const o of b.morceaux) {
+      const { centre, demi } = o.userData, q = Math.hypot(Math.max(0, Math.abs(centre[0] - S.x) - demi), Math.max(0, Math.abs(centre[1] - S.y) - demi), h), n = q < fin ? 1 : q < 700 * vite ? 2 : q < 1600 * vite ? 5 : 10;
       if (o.userData.n !== n) { o.userData.n = n; o.geometry.setIndex(indexMorceau(b, o, n)); }
     }
   }
@@ -140,13 +160,16 @@ export async function init(J) {
   let prochain = 0;
   J.monde = { C, F, IDX, blocs, legers, racine, existe, adresse, cle, blocEn, solEn, hauteurEn, routeEn, obstacleEn, natureEn, communeEn, projette, planifie,
     versScene: (x, y, z, c = new THREE.Vector3()) => c.set(x - F.x, z, -(y - F.y)), deScene: v => [v.x + F.x, -v.z + F.y, v.y],
-    pret: (x, y) => { const b = blocs.get(cle(x, y)); return !existe(cle(x, y)) || !!(b && b.pret); }, enAttente: rayon => { if (rayon === undefined) return attente.length + arrivees.length + nbD;   // rayon : seulement ce qui se voit à cette distance
-      const S = J.joueur, pres = b => dist(b.cle, S.x, S.y) < rayon; return attente.filter(q => !q.b.leger && pres(q.b)).length + arrivees.filter(q => pres(q.b)).length + [...blocs.values()].filter(b => !b.donnees && pres(b)).length; },
-    surBloc: f => constructeurs.push(f), surDecharge: f => liberateurs.push(f), couche: (n, o) => couches.set(n, { ombre: true, recoit: true, ordre: 0, ...o }), relief: f => { matRelief = f; },
+    pret: (x, y) => { const b = blocs.get(cle(x, y)); return !existe(cle(x, y)) || !!(b && b.pret); }, enAttente: rayon => { if (rayon === undefined) return attente.length + arrivees.length + nbD + nbN;   // rayon : seulement ce qui se voit à cette distance
+      const S = J.joueur, pres = b => dist(b.cle, S.x, S.y) < rayon; return attente.filter(q => !q.b.leger && pres(q.b)).length + arrivees.filter(q => pres(q.b)).length + [...blocs.values()].filter(b => (!b.donnees || b.pres === 'charge' || b.recu || (portePres(b) && !b.pres && !dist(b.cle, S.x, S.y))) && pres(b)).length; },
+    surBloc: f => constructeurs.push(f), surPres: f => constructeursPres.push(f), surDecharge: f => liberateurs.push(f), couche: (n, o) => couches.set(n, { ombre: true, recoit: true, ordre: 0, ...o }), relief: f => { matRelief = f; },
     recale(x, y) { F.x = Math.round(x / 100) * 100; F.y = Math.round(y / 100) * 100; for (const b of blocs.values()) place(b); for (const b of legers.values()) place(b); J.bus.emet('origine', F); } };
   J.monde.maj = (dt, t) => { const S = J.joueur; if (Math.hypot(S.x - F.x, S.y - F.y) > 900) J.monde.recale(S.x, S.y); if (t > prochain) { prochain = t + 250; planifie(); detailRelief(); } construitTranche(tranche()); };
   // durée de construction par image : quelques millisecondes ; quand l'image est déjà lente, un dixième de sa durée ne se voit pas et le paysage arrive bien plus tôt
-  const tranche = () => (J.charge ? 30 : Math.min(400, Math.max(J.qualite.tactile ? 3 : 5, (J.dtReel || 0) * 100)));
+  const tranche = () => (J.charge ? 30 : Math.min(400, Math.max((J.qualite.tactile ? 3 : 5) * (Math.abs(J.joueur.v) > 35 && attente.length ? 2 : 1), (J.dtReel || 0) * 100)));   // à plus de 125 km/h, le bloc suivant passe avant
+  // un triangle vide par couche déclarée : de quoi compiler derrière l'écran d'attente les matières qu'aucun bloc de départ ne porte (rail, péage, bordures...)
+  J.monde.echantillons = () => { const G = new THREE.Group(); for (const [nom, inf] of couches) { if (typeof inf.materiau === 'function') continue; const g = new THREE.BufferGeometry(), at = (n, A, t, norm) => g.setAttribute(n, new THREE.BufferAttribute(A, t, norm)); at('position', new Uint16Array(9), 3, true); at('color', new Uint8Array(9), 3, true); at('uv', new Int16Array(6), 2, false); at('sty', new Uint8Array(3), 1, false);
+      const m = new THREE.Mesh(g, inf.materiau); m.name = 'essai ' + nom; m.castShadow = !!(inf.ombre && J.qualite.ombres); m.receiveShadow = !!(inf.recoit && J.qualite.ombres); G.add(m); } return G; };
   J.monde.indexRelief = indexRelief;                                 // sert au domaine Lointain pour simplifier le relief des blocs légers
 }
 export const maj = (J, dt, t) => J.monde.maj(dt, t);

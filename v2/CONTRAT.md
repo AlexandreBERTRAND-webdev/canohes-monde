@@ -111,3 +111,11 @@ JSON de `l.bin` : `{ v:2, bloc, ter:{ n:101, pas:20, h, z0, dz }, tuiles:{ "0_0"
 
 ## Vitesse du pilote automatique (alex, 23/12/2026)
 Mots d'alex : « l'option pour aller vite, je veux que ça aille encore plus vite des fois, rouler peut-être à 200 km/h par exemple, ou 300 km/h, et je parle du mode automatique ». Trois allures : Tortue (vitesse autorisée), Lièvre (pointes à 200 km/h), Fusée (300 km/h et plus sur route dégagée).
+
+## Format 3 des blocs et chargement (domaine Lointain, 23/12/2026)
+- Quatre fichiers par bloc : `d.bin` (tout ce qui se voit de loin ou sert à rouler), `n.bin` (vu seulement de près : couches `details` et `bordure`, `bati.objets`, `bati.tuiles`), `l.bin`, `p.jpg`. Toute mise en ligne doit copier `n.bin`. Le jeu lit encore les blocs de format 2.
+- Codage : `v2/generateur/compact.py` (maillages rangés de voisin en voisin, positions au centimètre, annoncées d'après les triangles voisins) et `export.Boite` (4e élément d'une référence = transformation). Décodage : `v2/jeu/src/noyau/decode.js`, utilisable dans Node (`decompresse`, `ouvre`, `routes`, `couche`). Essai aller et retour : `v2/essais/test_format.mjs`.
+- Rien ne change pour les modules du jeu : `b.tab(ref)`, `b.meta.routes[].p` et `dv`, couches déclarées par `J.monde.couche`. Nouveau : `J.monde.surPres(function*(b) { ... })`, appelé quand `n.bin` arrive (parfois plusieurs secondes après `surBloc`) ; `mesh.userData.ou` = tuile « i_j » ; `mesh.userData.cases` = cases visibles (`debuts`, `fins`, `boites`, et pour les murs `lot`, `genre`, `lots`).
+- L'échelle d'un maillage de couche vaut 655,35 m : son emprise réelle est dans `geometry.boundingBox` (0..1) et `userData.cases.tout`, pas dans `scale`.
+- Bâtiments : la version complète ou simplifiée d'un lot de 125 m est choisie par `rendu/plages.js` (`MURS_PRES`).
+- Calcul complet : `gh workflow run blocs.yml -f blocs=tout -f paquets=20`. Le travail `controle` relit la fiche de chaque bloc, dit ce qui manque et range dans l'artefact `complet` où prendre chaque bloc, avec une répartition en six sites. Reprise : même commande avec `-f precedent="<numéros des calculs>"`.

@@ -9,12 +9,23 @@ const E = { ombres: new Map(), oeil: new THREE.Vector3(), courant: null, J: null
 
 // ── ce qui porte ombre, et jusqu'où : [carte proche, carte lointaine], en m depuis la caméra (0 = jamais) ──
 const OMBRE = [
-  [/^(mobilier|objets)/, 90, 130],
+  [/^(mobilier|objets)/, 80, 110],
   [/^(piétons|trafic|voiture garée)/, 70, 0],
   [/^plein/, 90, 260],
 ];
 /** Au-delà de cette distance (m) une couche ne se voit plus : portée par niveau de qualité. */
-const PORTEE = { details: [110, 150, 240, 380], mobilier: [150, 210, 330, 460], trottoir: [260, 380, 700, 1100], marquage: [220, 320, 600, 900] };
+const PORTEE = {
+  details: [70, 100, 170, 250],
+  bordure: [70, 110, 220, 300],
+  mobilier: [150, 210, 330, 460],
+  trottoir: [260, 380, 700, 1100],
+  marquage: [220, 320, 600, 900],
+  plein: [600, 900], // au loin sur tablette, la photo du sol montre déjà ces petites pièces, la chaussée et les rails
+  rail: [500, 800, 1800, 2500],
+  chaussee: [900, 1300],
+};
+/** Bâtiments : en deçà, la version complète du lot de 125 m ; au-delà, la version simplifiée. */
+const MURS_PRES = [110, 150, 240, 320];
 
 /** À appeler une fois le moteur créé : les appels de dessin d'une tuile découpée deviennent des appels à plusieurs plages. */
 export function init(J) {
@@ -46,7 +57,7 @@ export const cascades = L => {
 export const oeil = p => E.oeil.copy(p);
 
 export const porteeOmbre = (nom, rang) => {
-  for (const [re, pres, loin] of OMBRE) if (re.test(nom)) return rang ? loin : pres;
+  for (const [re, pres, loin] of OMBRE) if (re.test(nom)) return (rang ? loin : pres) * (E.J?.qualite.niveau < 2 ? 0.7 : 1);
   return 1e9;
 };
 
@@ -63,6 +74,26 @@ function situe(plans, x0, y0, z0, x1, y1, z1) {
     if (r === 2 && n.x * (a ? x0 : x1) + n.y * (b ? y0 : y1) + n.z * (c ? z0 : z1) + p.constant < 0) r = 1;
   }
   return r;
+}
+
+/** Pour chaque lot de bâtiments : 1 si l'oeil est assez près pour la version complète. */
+function lotsPres(C, m) {
+  const R = MURS_PRES[E.J.qualite.niveau] ** 2,
+    { x: X, y: Y, z: Z } = E.oeil,
+    L = C.lots;
+  for (let l = 0; l < 17; l++) {
+    const q = l * 6;
+    if (L[q] > 1e8) continue;
+    const x0 = m[12] + m[0] * L[q],
+      x1 = m[12] + m[0] * L[q + 3],
+      y1 = m[13] + m[5] * L[q + 4],
+      z0 = m[14] + m[10] * L[q + 2],
+      z1 = m[14] + m[10] * L[q + 5];
+    const dx = Math.max(x0 - X, 0, X - x1),
+      dy = Math.max(Y - y1, 0),
+      dz = Math.max(z0 - Z, 0, Z - z1);
+    C.pres[l] = dx * dx + dy * dy + dz * dz < R * (C.pres[l] ? 1.15 : 1) ? 1 : 0; // un peu de marge : pas de va-et-vient au bord
+  }
 }
 
 /** Choisit les cases vues par un cadre, et fond celles qui se suivent. Rend vrai s'il y en a. */
@@ -82,12 +113,15 @@ function choisit(o, cadre) {
   const loin = rang === undefined ? C.portee?.[E.J.qualite.niveau] || 1e9 : C.porteesOmbre[rang];
   p.n = p.total = 0;
   if (!loin) return false;
+  if (C.genre) lotsPres(C, m);
+  const simple = rang === 1; // la carte d'ombre lointaine se contente partout de la version simplifiée des bâtiments
   const l2 = loin * loin,
     X = E.oeil.x,
     Y = E.oeil.y,
     Z = E.oeil.z;
   let fin = -1;
   for (let k = 0; k < n; k++) {
+    if (C.genre && C.genre[k] && C.genre[k] !== (simple ? 2 : 2 - C.pres[C.lot[k]])) continue; // l'autre version de ce lot
     const q = k * 6,
       x0 = tx + ex * B[q],
       y0 = ty + ey * B[q + 1],
@@ -142,22 +176,35 @@ const FONCTIONS = {
   },
 };
 
-/** Met un maillage au régime des cases. cases = { debuts, fins, boites }, boîtes dans le repère du maillage (6 nombres par case). */
+/** Met un maillage au régime des cases. cases = { debuts, fins, boites }, boîtes dans le repère du maillage (6 nombres par case) ; bâtiments : { lot, genre, lots } en plus (travailleur.js). */
 export function decoupe(o, cases) {
-  o.userData.cases = { ...cases, vue: plage(), ombre: plage(), portee: PORTEE[o.name], porteesOmbre: [porteeOmbre(o.name, 0), porteeOmbre(o.name, 1)] };
+  o.userData.cases = { ...cases, vue: plage(), ombre: plage(), portee: PORTEE[o.name], porteesOmbre: [porteeOmbre(o.name, 0), porteeOmbre(o.name, 1)], ...(cases.genre && { pres: new Uint8Array(17) }) };
   Object.assign(o, FONCTIONS);
 }
 
 /**
- * Derrière l'écran d'attente : la prochaine image dessine un peu de TOUT, vues et ombres comprises, même hors du champ. Chaque shader est ainsi prêt avant de jouer.
- * Rend la fonction qui remet tout en ordre.
+ * Derrière l'écran d'attente : la prochaine image dessine un peu de TOUT, vues et ombres comprises, même hors du champ, caché ou encore vide (piétons et trafic à venir).
+ * Chaque shader est ainsi prêt avant de jouer. Rend la fonction qui remet tout en ordre.
  */
 export function montreTout(scene) {
-  const L = [];
-  scene.traverse(o => {
-    if (!o.geometry || !o.frustumCulled) return;
-    o.frustumCulled = false;
-    L.push(o);
+  const L = [],
+    retiens = (o, cle, v) => {
+      L.push([o, cle, o[cle]]);
+      o[cle] = v;
+    };
+  const vois = o => {
+    if (o.isLight) return; // une lumière de plus changerait tous les shaders
+    if (!o.visible) {
+      let lampe = false;
+      o.traverse(q => (lampe ||= q.isLight));
+      if (lampe) return;
+      retiens(o, 'visible', true);
+    }
+    for (const q of o.children) vois(q);
+    if (!o.geometry) return;
+    if (o.isInstancedMesh && !o.count && o.instanceMatrix.count && o.geometry.attributes.position) retiens(o, 'count', 1);
+    if (!o.frustumCulled) return;
+    retiens(o, 'frustumCulled', false);
     const C = o.userData.cases;
     if (C)
       for (const p of [C.vue, C.ombre]) {
@@ -165,8 +212,9 @@ export function montreTout(scene) {
         p.debuts[0] = C.debuts[0];
         p.total = p.nombres[0] = C.fins[0] - C.debuts[0];
       }
-  });
-  return () => L.forEach(o => (o.frustumCulled = true));
+  };
+  vois(scene);
+  return () => L.forEach(([o, cle, v]) => (o[cle] = v));
 }
 
 export const CALQUE_LOIN = 5;
