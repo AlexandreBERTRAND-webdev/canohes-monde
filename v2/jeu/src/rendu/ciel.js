@@ -252,7 +252,7 @@ function pose(J, heure, reflets) {
   U.uSol.value.copy(bas).multiplyScalar(0.32);
 
   regleBrume(J, im, mie, s, nuit);
-  J.renderer.toneMappingExposure = (J.qualite.niveau > 1 ? 1.1 : 1.18) * mele(1, 1.9, lisse(20, 3, deg)) * mele(1, 1.12, nuit);
+  J.renderer.toneMappingExposure = ((J.qualite.finitions ?? J.qualite.niveau) > 1 ? 1.1 : 1.18) * mele(1, 1.9, lisse(20, 3, deg)) * mele(1, 1.12, nuit);
   J.lumiere = { heure, hauteur: deg, nuit, soleil: coul.clone(), haut: haut.clone(), bas: bas.clone(), direction: J.dirSoleil };
   nuages.lumiere(J, J.lumiere);
   if (reflets) refletsCiel(J);

@@ -81,12 +81,16 @@ function taille(J) {
   }
 }
 
-/** Change le niveau de qualité en cours de jeu. */
-function regleQualite(J, n) {
+/**
+ * Change le niveau de qualité en cours de jeu. doux : baisse décidée par le jeu lui-même en pleine partie. On garde alors les finitions et les deux cascades d'ombre :
+ * les retirer obligerait à recompiler tous les shaders d'un coup, donc à figer l'image. La partie suivante, elle, part au niveau conseillé.
+ */
+function regleQualite(J, n, doux = false) {
   n = Math.min(3, Math.max(0, Math.round(n)));
   const q = J.qualite;
   if (q.niveau === n) return;
   q.niveau = n;
+  q.finitions = doux && n === 1 ? 2 : n;
   q.ombres = n > 0;
   q.pixel = Math.min(devicePixelRatio || 1, NIVEAUX.pixel[n]);
   D.echelle = D.portee = D.poids = 1;
@@ -217,7 +221,7 @@ function conseille(J, duree, retard, charge) {
   } else if (D.peine > 8 && n > 0 && !D.baisse) {
     D.baisse = true;
     conseil.ecris(n - 1);
-    regleQualite(J, n - 1);
+    regleQualite(J, n - 1, true);
   }
 }
 
@@ -364,6 +368,19 @@ function figurants(J) {
         G.add(o);
       }
     };
+  // ombres des matières à deux faces ou découpées dans une image (parasols, voiles, grillages) : aucun bloc de départ n'en porte forcément
+  if (J.qualite.ombres) {
+    const map = new THREE.DataTexture(new Uint8Array(4).fill(255), 1, 1);
+    map.needsUpdate = true;
+    for (const o of [{ side: THREE.DoubleSide }, { map, alphaTest: 0.5 }, { map, alphaTest: 0.5, side: THREE.DoubleSide }]) {
+      const m = new THREE.MeshBasicMaterial(o),
+        g = new THREE.PlaneGeometry(0.1, 0.1);
+      for (const p of [new THREE.Mesh(g, m), new THREE.InstancedMesh(g, m, 1)]) {
+        p.castShadow = true;
+        G.add(p);
+      }
+    }
+  }
   essaie(() => lot(vehicule('moto'), matiere()));
   essaie(() => {
     const o = new THREE.Mesh(rameDe('TER')[0], matieresTrain());

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLSL_COURBE } from './brume.js';
 
 const P = { rt: null, ldr: null, ao: null, ao2: null, oeil: null, neuf: true, halo: [], quad: null, cam: null, m: {}, w: 0, h: 0 };
-export const actif = J => J.qualite.niveau > 1;
+export const actif = J => (J.qualite.finitions ?? J.qualite.niveau) > 1; // finitions : voir regleQualite (scene.js)
 
 const VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const passe = (fs, uniforms, plus = {}) =>
