@@ -1,6 +1,6 @@
 """Style de chaque bâtiment d'après les données : usage, nature, époque, matériaux des fichiers fonciers, altitude, commune, photo, OpenStreetMap.
 Les palettes sont dans styles/batiments.json."""
-import json, math, os
+import colorsys, json, math, os
 import numpy as np
 from scipy.spatial import cKDTree
 from contexte import RACINE, hexa
@@ -12,6 +12,8 @@ MUR = dict(enduit=0, rustique=1, pierre=2, cayrou=3, brique=4, bardage=5, beton=
 TOIT = dict(canal=0, mecanique=1, ardoise=2, lauze=3, bac=4, gravier=5, verre=6, dalle=7)
 
 COMMERCES = {"restaurant", "bar", "cafe", "pub", "fast_food", "pharmacy", "bank", "ice_cream", "post_office", "cinema", "nightclub", "driving_school", "veterinary", "doctors", "dentist", "clinic", "bureau_de_change"}
+BARDES = ("hangar", "commerce", "agricole", "serre", "abri")
+VIVES = ("66053", "66016", "66148", "66048")                   # Côte Vermeille : façades de couleur franche
 ECOLES = {"school", "kindergarten", "college", "university", "music_school"}
 
 
@@ -146,6 +148,8 @@ def genre(b, alt):
     if u in ("Annexe", "Indifférencié", "Sportif", "Religieux") and (a < 75 or h < 3.0) and not logements:
         if b.epoque == "ancien" and h > 4.2:
             return "grange" if alt > 700 else "ville_ancien"
+        if h > 4.6 and a >= 22 and alt < 900 and (b.densite >= 14 or b.mitoyen > 0.35):
+            return "ville_ancien"                                # deux niveaux dans un bourg : une maison, pas un garage aux murs nus
         if a < 16 and b.mitoyen < 0.1:
             return "abri"
         return "annexe"
@@ -210,6 +214,14 @@ def couleur_toit(b, r):
     return np.clip((c * k + ref / ref.mean() * cible * (1 - k)) * r.uniform(0.86, 1.06), 0.05, 0.98)
 
 
+def patine(col, r, vive=False):
+    """Teinte d'un mur au soleil depuis des années : pigments passés, blanc jamais pur, un peu plus clair ou plus sombre d'une maison à l'autre."""
+    h, s, v = colorsys.rgb_to_hsv(*np.clip(col, 0, 1))
+    s = min(s * (0.86 if vive else 0.72), 0.52 if vive else 0.40) * r.uniform(0.86, 1.12)
+    v = min(v, 0.91) * r.uniform(0.86, 1.0)
+    return np.array(colorsys.hsv_to_rgb((h + r.uniform(-0.008, 0.008)) % 1, max(s, 0.045), v))
+
+
 def habille(ctx, b):
     """Complète le bâtiment : matières, couleurs, menuiseries, étages."""
     r = b.r
@@ -227,7 +239,8 @@ def habille(ctx, b):
         b.mur, b.col = seul["matiere"], hexa(seul["teinte"])
     if b.mur in ("pierre", "cayrou", "brique") and not mon:      # la teinte d'enduit deviendrait criarde sur un mur apparent
         b.col = 0.18 * b.col + 0.82 * np.array([0.71, 0.64, 0.53] if b.mur != "brique" else [0.70, 0.49, 0.37])
-    b.col = np.clip(b.col * r.uniform(0.955, 1.03) + r.uniform(-0.012, 0.012, 3), 0, 1)
+    b.col = np.clip(b.col * r.uniform(0.93, 1.02), 0, 1) if b.type in BARDES or mon or seul else patine(b.col, r, b.insee in VIVES)
+    b.machicoulis = S["machicoulis"].get(b.p.get("cleabs"), 0)
     vol = com.get("volets") or t["volets"]
     b.volets = S["volets"][vol[r.integers(len(vol))]]
     b.toit = matiere_toit(b)
@@ -240,7 +253,7 @@ def habille(ctx, b):
         n = 1
     b.niv = n
     b.socle = bool(b.type in ("ville_ancien", "mas", "ecole", "immeuble", "montagne_enduit") and b.mur in ("enduit", "rustique") and r.random() < 0.5)
-    b.cadres = bool(b.type in ("ville_ancien", "montagne_ancien", "mas", "ecole", "montagne_enduit") and r.random() < 0.45)
+    b.cadres = b.machicoulis > 0 or bool(b.type in ("ville_ancien", "montagne_ancien", "mas", "ecole", "montagne_enduit") and r.random() < 0.45)
 
 
 def prepare(ctx, L, lab):

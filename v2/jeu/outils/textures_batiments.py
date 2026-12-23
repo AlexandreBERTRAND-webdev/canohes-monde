@@ -5,7 +5,8 @@ Usage : python v2/jeu/outils/textures_batiments.py <dossier de travail> [matiere
   du bâtiment, et leurs reliefs. Ordre = MUR puis TOIT de v2/generateur/batiments_styles.py.
 - travees_c.webp (couleur et ombre), travees_m.webp (masques : rouge = mur, vert = menuiserie teintée, bleu = vitre), travees_n.webp (relief ;
   bleu = encadrement) : 40 travées de façade de 384 px (8 x 5), dessinées ici. Une travée = 3,0 m x 2,9 m, soit 130 pixels par mètre.
-- travees_h.webp : hauteur (0 = -0,85 m, 1 = +0,35 m par rapport au mur), 192 px par travée, pour creuser les fenêtres vues de près."""
+Tout près du joueur, ces dessins habillent de vraies baies modelées : si une ouverture change de place ou de taille ici, mettre à jour BAIES dans
+v2/jeu/src/rendu/batiments_formes.js."""
 import io, json, math, os, sys, urllib.request
 import numpy as np
 from PIL import Image
@@ -178,8 +179,8 @@ class Travee:
         gy, gx = np.gradient(g, px)
         n = np.stack([-gx, gy], -1) * .55
         n = n / np.sqrt(1 + (n ** 2).sum(-1, keepdims=True))
-        red = lambda a, p=PX: a.reshape(p, N // p, p, N // p, -1).mean((1, 3))
-        return red(c), red(self.m), np.dstack([red(n) * .5 + .5, red(self.e[..., None])]), red((np.clip(self.h, -.85, .35) + .85) / 1.2, PX // 2)[..., 0]
+        red = lambda a: a.reshape(PX, N // PX, PX, N // PX, -1).mean((1, 3))
+        return red(c), red(self.m), np.dstack([red(n) * .5 + .5, red(self.e[..., None])])
 
 
 def t_aveugle(t): pass
@@ -503,7 +504,7 @@ DESSINS = [t_aveugle, *[lambda t, a=a: t_volets(t, *a) for a in (("persienne", "
 
 def travees():
     assert len(DESSINS) == 40, len(DESSINS)
-    A = [np.zeros((5 * PX, 8 * PX, 3), np.float32) for _ in range(3)] + [np.zeros((5 * PX // 2, 8 * PX // 2), np.float32)]
+    A = [np.zeros((5 * PX, 8 * PX, 3), np.float32) for _ in range(3)]
     for k, f in enumerate(DESSINS):
         t = Travee(100 + k)
         f(t)
@@ -511,7 +512,7 @@ def travees():
             p = len(r)
             y, x = (k // 8) * p, (k % 8) * p
             a[y:y + p, x:x + p] = r
-    for a, nom in zip(A, ("c", "m", "n", "h")):                  # sans perte : une compression ferait baver une travée sur sa voisine
+    for a, nom in zip(A, ("c", "m", "n")):                       # sans perte : une compression ferait baver une travée sur sa voisine
         Image.fromarray((np.clip(a, 0, 1) * 255).round().astype("uint8")).save(os.path.join(SORTIE, f"travees_{nom}.webp"), lossless=True, method=6)
 
 

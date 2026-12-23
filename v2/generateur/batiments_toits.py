@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 from shapely.geometry import Polygon
 import batiments_formes as F
+import batiments_vie
 from batiments_maille import T
 from batiments_styles import TOIT, MUR
 from contexte import triangule
@@ -115,11 +116,11 @@ def couvre(M, b, site):
                 P = [(q2, pl) for q, pl in P for q2 in F.polygones(q.difference(w), 0.05)]
         for q, pl in P + plus:
             surface(M, b, q, pl)
-            if b.toit in ("canal", "mecanique", "ardoise", "lauze") and b.type not in ("ville_ancien", "annexe", "abri"):   # en ville dense, on s'en passe
+            if b.toit in ("canal", "mecanique"):
                 note_faitages(faitages, q, pl)
         if d is not None:
             bordure(M, b, m, P, d, egout)
-    pose_faitages(M, b, faitages, 5.0 if site.sobre else 0.6)
+    pose_faitages(b, faitages)
     for x, y, z in b.cheminees:
         cheminee(M, b, x, y, z, b.type == "ville_ancien" or site.sobre)
 
@@ -138,6 +139,8 @@ def toit_plat(M, b, m, h, site):
         return
     M.marque = "terrasse"
     e = Polygon(q.exterior)
+    if b.machicoulis:
+        e = machicoulis(M, b, e, z, z + h)
     haut = shapely.difference(e, i)
     t = triangule(haut)
     gris = np.clip(b.col * 0.55 + 0.38, 0, 1) if not b.creneaux else b.col
@@ -151,6 +154,28 @@ def toit_plat(M, b, m, h, site):
         creneaux(M, b, e, z + h)
 
 
+def machicoulis(M, b, q, z, zt):
+    """Parapet en encorbellement porté par des consoles, avec le vide sombre des mâchicoulis entre elles. Renvoie le contour élargi."""
+    s, zb, sty = b.machicoulis, z - 0.45, T["UNI"] + 32 * MUR[b.mur]
+    grand = Polygon(q.buffer(s, join_style="mitre", mitre_limit=1.8).exterior)
+    c, t, n, l = F.aretes(grand)
+    for k in range(len(c)):
+        a, d = c[k], c[k] + t[k] * l[k]
+        M.quad("murs", [*a, zb], [*d, zb], [*d, zt], [*a, zt], (0, 0), (l[k], 0), (l[k], zt - zb), (0, zt - zb), b.col, sty)
+    dessous = triangule(shapely.difference(grand, q))[:, ::-1]
+    M.tri("murs", np.dstack([dessous, np.full(dessous.shape[:2], zb)]), dessous - np.floor(dessous.min((0, 1))), b.col * 0.30, sty)
+    c, t, n, l = F.aretes(q)
+    for k in range(len(c)):
+        nb = int(l[k] // 0.85)
+        cap = math.atan2(t[k][1], t[k][0])
+        for i in range(nb):
+            p = c[k] + t[k] * (i + 0.5) * l[k] / nb
+            for part, bas, haut in ((1.0, 0.0, 0.42), (0.55, 0.42, 0.85)):
+                m = p - n[k] * s * part / 2                        # n regarde vers l'intérieur
+                M.boite("murs", (m[0], m[1], zb - (bas + haut) / 2), (0.34, s * part, haut - bas), cap, b.col * 1.04, sty, 12)
+    return grand
+
+
 def creneaux(M, b, q, z):
     """Merlons au sommet des tours et des châteaux."""
     c, t, n, l = F.aretes(q)
@@ -158,7 +183,7 @@ def creneaux(M, b, q, z):
         nb = int(l[k] // 1.7)
         for i in range(nb):
             p = c[k] + t[k] * (i + 0.5) * l[k] / nb + n[k] * 0.3
-            M.boite("details", (p[0], p[1], z + 0.45), (0.95, 0.6, 0.9), math.atan2(t[k][1], t[k][0]), b.col, T["UNI"] + 32 * MUR[b.mur])
+            M.boite("murs", (p[0], p[1], z + 0.45), (0.95, 0.6, 0.9), math.atan2(t[k][1], t[k][0]), b.col, T["UNI"] + 32 * MUR[b.mur])
 
 
 def bordure(M, b, m, P, d, egout):
@@ -188,6 +213,8 @@ def bordure(M, b, m, P, d, egout):
                     bas = 0.14
                     if b.toit in ("canal", "mecanique"):
                         col = b.coltoit * 0.8
+                if plat and b.toit in ("canal", "mecanique"):
+                    batiments_vie.rang(b, a, u, L, za, pente(pl))
                 bout = "ONDE" if ga else "UNI"                   # bouts de tuiles visibles le long de l'égout des toits canal
                 M.quad("details", [*a, za - bas], [*e, ze - bas], [*e, ze], [*a, za], (0, 0), (L, 0), (L, bas), (0, bas), col, T[bout] + 32 * MUR["enduit"])
                 if bas == 0.14:
@@ -210,10 +237,8 @@ def note_faitages(F_, q, pl):
             F_.setdefault(cle, []).append((a, e, pl))
 
 
-def pose_faitages(M, b, faitages, mini):
-    """Rangée de tuiles faîtières sur les faîtages et les arêtiers."""
-    M.marque = "faitage"
-    col = b.coltoit * (0.9 if b.toit != "ardoise" else 1.25)
+def pose_faitages(b, faitages, mini=0.8):
+    """Rangs de tuiles faîtières sur les faîtages et les arêtiers (dessinés de près seulement)."""
     for v in faitages.values():
         if len(v) != 2:
             continue
@@ -229,14 +254,8 @@ def pose_faitages(M, b, faitages, mini):
         # p1 est à gauche de a -> e : le faîtage est saillant si p1 descend en s'éloignant de p2
         if float((p1[:2] - p2[:2]) @ g) > -0.08:
             continue
-        for s, p in ((1, p1), (-1, p2)):
-            w = g * 0.15 * s
-            A, E = np.array([*a, float(zp(p1, a)) + 0.09]), np.array([*e, float(zp(p1, e)) + 0.09])
-            B, D = np.array([*(a + w), float(zp(p, a + w)) + 0.02]), np.array([*(e + w), float(zp(p, e + w)) + 0.02])
-            if s > 0:
-                M.quad("details", A, E, D, B, (0, 0), (L, 0), (L, .15), (0, .15), col, T["UNI"] + 32 * MUR["enduit"])
-            else:
-                M.quad("details", E, A, B, D, (0, 0), (L, 0), (L, .15), (0, .15), col, T["UNI"] + 32 * MUR["enduit"])
+        za, ze = float(zp(p1, a)), float(zp(p1, e))
+        batiments_vie.rang(b, a, (e - a) / L, L, za, (ze - za) / L, True)
 
 
 def cheminee(M, b, x, y, z, simple=False):

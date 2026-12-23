@@ -4,7 +4,9 @@ Enchaînement
 1. batiments_releve : emprises nettoyées, jamais sur une chaussée, toits et volumes tirés du laser (batiments_formes, batiments_monuments) ;
 2. batiments_styles : type, époque, matières et couleurs de chaque bâtiment ;
 3. batiments_facades, batiments_toits, batiments_details : maillage ;
-4. couches exportées : `murs` (murs ET toits, un seul matériau) et `details` (débords, cheminées, seuils, balcons : affichés de près seulement).
+4. batiments_loin : version simplifiée pour voir loin, triangles rangés par lots de 125 m (niveaux de détail) ;
+5. batiments_vie : emplacements des petits objets et des rangs de tuiles, fabriqués par le jeu tout près du joueur ;
+6. couches exportées : `murs` (murs ET toits, un seul matériau) et `details` (débords, cheminées, seuils, balcons : affichés de près seulement).
 La couche `toits` n'est pas utilisée, pour économiser un appel de dessin par tuile.
 
 Fourni aux autres domaines
@@ -18,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage as ndi
 from batiments_maille import Maille, T
-import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_ornements, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
+import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_loin as LO, batiments_ornements, batiments_remparts, batiments_vie as VIE, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
 
 _G = None
 DENSE = 6000                                                   # au-delà de ce nombre de bâtiments dans un bloc, les détails se font plus sobres
@@ -168,13 +170,18 @@ def sauts_internes(b):
 def murs(M, b, site, ctx, details):
     P = profils(b)
     faces = orientation(b, P, site)
-    for (a, t, n, L, prof), face in zip(P, faces):
-        for s0, s1, zv in intervalles(b, a, t, n, L, prof, site):
+    creux = rentrants(P)
+    for (a, t, n, L, prof), face, coins in zip(P, faces, creux):
+        I = intervalles(b, a, t, n, L, prof, site)
+        for k, (s0, s1, zv) in enumerate(I):
             if s1 - s0 < 0.05:
                 continue
             w = FA.Mur(a, t, n, L, prof, s0, s1)
             zg = ctx.z(a + t * np.linspace(s0, s1, max(2, int((s1 - s0) / 2.5) + 2))[:, None] + n * 0.15)
             w.sol = (float(zg.min()), float(zg.max()))
+            w.pente = (float(zg[0]), float(zg[-1])) if w.sol[1] - w.sol[0] > 0.5 else (b.z0 - 0.1,) * 2          # rue plate : même ligne de pied tout autour
+            # angle rentrant : coin du bâtiment, ou voisin plus haut qui avance au bout du mur
+            w.coins = ("g" if "g" in coins and k == 0 or zv is None and k and I[k - 1][2] is not None else "") + ("d" if "d" in coins and k == len(I) - 1 or zv is None and k + 1 < len(I) and I[k + 1][2] is not None else "")
             w.zb, w.face = w.sol[0] - 0.45, face
             if zv is not None:
                 if zv > max([w.haut(s0), w.haut(s1)] + [z for s, z in prof if s0 <= s <= s1]) - 0.1:
@@ -192,13 +199,26 @@ def murs(M, b, site, ctx, details):
         mur_interne(M, b, site, details, *saut)
 
 
+def rentrants(P):
+    """Bouts de chaque mur qui touchent un angle rentrant du même bâtiment : « g », « d », « gd » ou vide."""
+    res = [""] * len(P)
+    for i, (a, t, n, L, _) in enumerate(P):
+        for j, (a2, t2, _, L2, _) in enumerate(P):
+            if i != j and abs(a2[0] - a[0] - t[0] * L) + abs(a2[1] - a[1] - t[1] * L) < 0.02:
+                if t[0] * t2[1] - t[1] * t2[0] < -0.3 and min(L, L2) > 0.4:
+                    res[i] += "d"
+                    res[j] += "g"
+                break
+    return res
+
+
 HABITES = ("immeuble", "hlm", "ville_ancien", "villa", "pavillon", "contemporain", "chalet", "mas", "montagne_ancien", "montagne_enduit", "ecole", "eglise")
 
 
 def mur_interne(M, b, site, details, a, t, n, s0, s1, za, ze, va, ve):
     """Mur visible au-dessus d'un volume plus bas du même bâtiment : fenêtres s'il est assez haut, sinon simple bande."""
     w = FA.Mur(a, t, n, s1, [(s0, za), (s1, ze)], s0, s1)
-    w.zb, w.sol = min(va, ve) - 0.05, (b.z0, b.z0)
+    w.zb, w.sol, w.pente = min(va, ve) - 0.05, (b.z0, b.z0), (va, ve)
     haut = min(za, ze) - max(va, ve)
     w.face = "cote" if b.type in HABITES and haut >= 1.9 and (not b.monument or b.type == "eglise") else "aveugle"
     if w.face == "cote" or za < va - 0.02 or ze < ve - 0.02:
@@ -231,7 +251,10 @@ def orientation(b, P, site):
     for i, (a, t, n, L, _) in enumerate(P):
         c = float(n @ nr)
         meme = c > 0.9 and notes[i] < notes[k] + 7 and L > 2.4
-        res.append("rue" if i == k or meme and b.type not in ("annexe", "abri", "grange", "grange_plaine", "eglise", "villa", "pavillon", "contemporain") else "jardin" if c < -0.6 or (c > 0.9 and i != k) else "cote")
+        rue = i == k or meme and b.type not in ("annexe", "abri", "grange", "grange_plaine", "eglise", "villa", "pavillon", "contemporain")
+        d, v = site.vers_rue(a + t * L / 2 + n * 0.6)
+        borde = d < 13 and float(v @ n) > 0.5                   # mur de côté le long d'une autre rue : de vraies fenêtres, comme côté jardin
+        res.append("rue" if rue else "jardin" if c < -0.6 or c > 0.9 or borde else "cote")
     b.rue = (P[k][0] + P[k][1] * P[k][3] / 2, nr)
     return res
 
@@ -249,7 +272,7 @@ def niveau(ctx, b, site):
     if h < 2.0:                                                  # rue plus haute que l'égout : on se cale sur le terrain le plus bas
         b.z0 = float(z.min()) + 0.1
         h = b.egout - b.z0
-    b.hf = float(np.clip(h / b.niv, 2.2, 4.4))
+    b.hf = float(np.clip(h / b.niv, 2.2, 3.6 if b.type in HABITES else 4.4))       # au-delà, des fenêtres de géant : le haut du mur reste nu
 
 
 def auvent(b):
@@ -294,7 +317,7 @@ def batit(ctx, b, site):
     """Maillage complet d'un bâtiment : {couche: (positions, uv, couleurs, styles)}."""
     M = Maille()
     FA.reglages(b)
-    b.vitrines = []
+    b.vitrines, b.objets, b.rangs = [], [], []
     niveau(ctx, b, site)
     b.ouvert = auvent(b)
     TO.couvre(M, b, site)
@@ -305,8 +328,14 @@ def batit(ctx, b, site):
         murs(M, b, site, ctx, details)
         passage(M, b, ctx)
         batiments_details.pose(M, b, site, details, ctx)
+        VIE.toiture(b)
     b.compte = M.compte
-    return M.rendu()
+    b.zbas = float(ctx.z(np.asarray(b.g.exterior.coords)[:, :2]).min()) - 0.5
+    d = M.rendu()
+    if LO.toujours(b) or b.ouvert:
+        return {c: [(0, v)] for c, v in d.items()}
+    loin = LO.simplifie(b, site)
+    return {c: [(1 if c == "murs" else 0, v)] + ([(2, loin)] if c == "murs" and loin is not None else []) for c, v in d.items()}
 
 
 def _paquet(a):
@@ -320,7 +349,7 @@ def _paquet(a):
             if os.environ.get("BATI_STRICT"):
                 raise
             d = dict(souci=f"{b.p.get('cleabs')} {e!r}")
-        res.append((i, d, b.vitrines if hasattr(b, "vitrines") else [], getattr(b, "rue", None), getattr(b, "z0", None), getattr(b, "ouvert", False), getattr(b, "compte", {})))
+        res.append((i, d, {k: getattr(b, k, v) for k, v in dict(vitrines=[], rue=None, z0=None, ouvert=False, compte={}, objets=[], rangs=[]).items()}))
     return res
 
 
@@ -382,21 +411,23 @@ def construire(ctx):
     ST.prepare(ctx, tous, lab)
     cheminees(ctx, tous, lab, Z)
     ctx._bati_lab = lab
-    _G = (ctx, tous, Site(ctx, lab, Z, len(tous)))
-    vitrines, entrees, occ, soucis = [], [], [], []
+    site = Site(ctx, lab, Z, len(tous))
+    _G = (ctx, tous, site)
+    vitrines, entrees, occ, soucis, pieces = [], [], [], [], []
     ouvrages = {}
-    for i, d, vit, rue, z0, ouvert, compte in en_parallele(R.processus(), len(tous), _paquet):
+    for i, d, suite in en_parallele(R.processus(), len(tous), _paquet):
         b = tous[i]
         if not ctx.dedans(b.x, b.y):
             continue
         L.append(b)
+        b.objets, b.rangs = suite["objets"], suite["rangs"]
+        vit, rue, z0, ouvert, compte = (suite[k] for k in ("vitrines", "rue", "z0", "ouvert", "compte"))
         for k, v in compte.items():
             ouvrages[k] = ouvrages.get(k, 0) + v
         if "souci" in d:
             soucis.append(d["souci"])
             continue
-        for couche, (P, uv, col, sty) in d.items():
-            ctx.ajoute(couche, P, col=col, uv=uv, sty=sty, ancre=(b.x, b.y))
+        pieces.append((b.x, b.y, d))
         if not ouvert:
             q = b.g
             for c in b.passages:
@@ -408,13 +439,17 @@ def construire(ctx):
             entrees.append([round(float(rue[0][0]), 2), round(float(rue[0][1]), 2), round(z0, 2), round(math.atan2(rue[1][1], rue[1][0]), 3), k])
     _G = None
     ctx.occ |= ctx.plateau(occ)
+    pieces += batiments_remparts.construire(ctx, site)
+    lots = LO.range_lots(ctx, pieces)
+    n = [sum(sum(v["murs"][k::3]) for v in lots.values() if "murs" in v) for k in range(3)]
+    ctx.journal("murs : toujours", n[0], "près", n[1], "loin", n[2], "triangles ; détails", sum(sum(v.get("details", [])) for v in lots.values()))
     n = batiments_four.construire(ctx)
     if n:
         ctx.journal("four solaire d'Odeillo :", n, "héliostats")
     n = batiments_ornements.construire(ctx)
     if n:
         ctx.journal("couronnements de monuments :", n)
-    ctx.meta["bati"] = dict(vitrines=vitrines, entrees=entrees)
+    ctx.meta["bati"] = dict(vitrines=vitrines, entrees=entrees, lots=lots, **VIE.exporte(L))
     ctx.journal("triangles par ouvrage :", dict(sorted(ouvrages.items(), key=lambda t: -t[1])))
     genres = {}
     for b in L:
