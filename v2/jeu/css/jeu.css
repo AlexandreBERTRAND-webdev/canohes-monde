@@ -1596,8 +1596,10 @@ body:not(.en-jeu) #commandes {
   overflow: auto;
   touch-action: pan-y;
 }
+/* elle s'efface : le doigt posé tout de suite est déjà pour « Avance » */
 #accueil.part {
   animation: part 0.36s ease-in both;
+  pointer-events: none;
 }
 #accueil header {
   flex: none;
@@ -1770,6 +1772,7 @@ body:not(.en-jeu) #commandes {
 }
 #rideau.part {
   animation: disparait 0.42s ease-in both;
+  pointer-events: none;
 }
 @keyframes disparait {
   to {
