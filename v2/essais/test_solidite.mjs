@@ -239,8 +239,9 @@ if (veut('reseau')) {
     await p.locator('#f-fiche .or').click();
     verifie('« Y être » sans connexion : on reste', (await attend(p, () => !document.getElementById('rideau') && !window.__J.fige, 40000)) && Math.abs((await etat(p)).x - avant.x) < 80, { s: Math.round((Date.now() - t0) / 1000), ...(await etat(p)) });
     const mot = () => p.evaluate(() => { const a = window.__J.ui.H.annonce; return a.hidden ? '' : a.textContent; }); // prettier-ignore
+    await attend(p, () => /Internet/.test(window.__J.ui.H.annonce.textContent) && !window.__J.ui.H.annonce.hidden, 4000);
     const dit = await mot();
-    verifie('   un mot le dit', /Internet/.test(dit), dit);
+    verifie('   un mot le dit', /Internet/.test(dit), dit || 'aucun mot affiché');
     await image(p, 'solidite-hors-connexion');
     await p.evaluate(() => window.__J.auto.lance({ allure: 'fusee' }));
     const e = await avance(p, 30).catch(x => x.message);
