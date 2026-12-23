@@ -101,7 +101,7 @@ await etape('accueil', async () => {
   await avance(p, 2);
   await p.click('#b-vite', { force: true });
   verifie('un autre : Fusée', await attend(p, () => window.__J.auto.actif && window.__J.auto.allure === 'fusee' && window.__J.auto.rapide));
-  verifie('le dessin allumé est celui de l’allure', (await p.getAttribute('#b-vite .cran.ici', 'data-a')) === 'fusee');
+  verifie('le dessin allumé est celui de l’allure', await attend(p, () => document.querySelector('#b-vite .cran.ici')?.dataset.a === 'fusee'));
   await avance(p, 3);
   await p.waitForTimeout(1200);
   await image(p, 'parcours-vite');

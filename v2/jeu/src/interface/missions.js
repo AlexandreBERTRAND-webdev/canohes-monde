@@ -108,7 +108,7 @@ function construit() {
   H.auto = el(
     'button',
     { class: 'allure', on: { click: conduis }, 'aria-label': 'La voiture conduit toute seule jusque-là' },
-    el('span', { class: 'allure-icone', html: dessin('tortue') }),
+    (H.autoIcone = el('span', { class: 'allure-icone' })),
     el('span', {}, 'Conduis-moi'),
   );
   H.bandeau = el(
@@ -126,6 +126,11 @@ function majBandeau(d) {
     cache = J.auto.actif || M.fini;
   if (H.bandeau.hidden !== cache) H.bandeau.hidden = cache; // le pilote a son propre bandeau
   if (cache) return;
+  const allure = J.ui.allureChoisie();
+  if (H.autoIcone.dataset.a !== allure) {
+    H.autoIcone.dataset.a = allure;
+    H.autoIcone.innerHTML = dessin(allure); // il partira à cette allure-là
+  }
   ecris(H.mot, M.e.mot[0].toUpperCase() + M.e.mot.slice(1));
   ecris(H.reste, M.d.avion && d < 400 ? 'Appuie sur la goutte d’eau !' : distance(d));
   H.auto.hidden = !!M.d.avion;

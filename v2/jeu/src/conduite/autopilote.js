@@ -88,7 +88,10 @@ export function init(J) {
   };
   auto.regleAllure = a => {
     auto.allure = allureDe(a);
-    if (auto.actif) signale();
+    if (auto.actif) {
+      pilote.P.rend = false; // il allait rendre le volant : l'enfant a changé d'avis, on continue
+      signale();
+    }
     return auto.allure;
   };
   auto.allureSuivante = () => auto.regleAllure(suivante(auto.allure));

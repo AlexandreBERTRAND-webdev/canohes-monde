@@ -137,8 +137,10 @@ export function pilote(allure = choisie, destination) {
     annonce('Le pilote automatique n’est pas encore là.', { icone: 'tortue' });
     return;
   }
-  if (!destination && A.actif) A.regleAllure(a);
-  else A.lance({ allure: a, destination }); // en cas de refus, le pilote explique lui-même pourquoi
+  if (!destination && A.actif) {
+    A.regleAllure(a);
+    majPilote(); // le dessin répond au doigt, sans attendre le prochain rafraîchissement
+  } else A.lance({ allure: a, destination }); // en cas de refus, le pilote explique lui-même pourquoi
 }
 const allureEnCours = () => J.auto.allure || (J.auto.rapide ? 'lievre' : 'tortue');
 function etatPilote() {
@@ -422,7 +424,7 @@ export function init(jeu) {
   J = jeu;
   choisie = allureDe(memoire.lis('allure'));
   document.body.classList.toggle('tactile', J.qualite.tactile);
-  J.ui = Object.assign(J.ui || {}, { enJeu: false, annonce, silence, panneauCommune, pilote, commune: undefined, H });
+  J.ui = Object.assign(J.ui || {}, { enJeu: false, annonce, silence, panneauCommune, pilote, allureChoisie: () => choisie, commune: undefined, H });
   construit();
   addEventListener('keydown', touche);
   J.bus.ecoute('mode', majMode);
