@@ -78,7 +78,15 @@ const HERBES = {
 /** Marge libre au bord d'une chaussée à l'endroit (x, y) : distance au bord, ou null loin de toute route. */
 const bordRoute = (m, x, y) => {
   const r = m.routeEn(x, y, undefined, 5);
-  return r && r.r.niv >= 0 ? { e: r.d - r.r.l / 2, urb: r.r.urb, chemin: r.r.n === 5 } : null;
+  return r && r.r.niv >= 0 ? { e: r.d - r.r.l / 2, z: r.r.niv ? NaN : r.z, urb: r.r.urb, chemin: r.r.n === 5 } : null;
+};
+/** Altitude du pied d'une touffe : l'accotement (routes_maille.py) passe un peu au-dessus du terrain, l'herbe pousse dessus et non dessous. */
+const pied = (m, x, y, r) => {
+  const sol = m.solEn(x, y);
+  if (!r || !(r.e < 1.9)) return sol;
+  const d = Math.max(0, Math.min(1, r.e / 1.3)),
+    z = Math.max(Math.min(sol, r.z - 0.03 - 0.1 * d), r.z - 0.12 - 0.16 * d);
+  return z > sol && z - sol < 0.4 ? z : sol;
 };
 /** Teinte d'une plante pour que sa couleur moyenne rejoigne celle du sol sous elle. */
 function accorde(G, sol, tuile, part, clair) {
@@ -109,7 +117,7 @@ function gazon(J, c, T, al, G) {
     const sol = teinteSol(b, x, y, nat),
       h = w[2] * (0.65 + 0.7 * t) * (r && !r.urb && r.e < 2.5 ? 1.25 : 1),
       estVert = v < w[1];
-    pose(G, c.t, x, y, m.solEn(x, y) - 0.02, capPente(m, x, y, (t * 7) % 1), h, 0.34 + 1.3 * h + 0.2 * al(), accorde(G, sol, estVert ? 22 : 24, 0.72, 0.95 + 0.35 * al()), choix(estVert ? vert : sec, al()));
+    pose(G, c.t, x, y, pied(m, x, y, r) - 0.02, capPente(m, x, y, (t * 7) % 1), h, 0.34 + 1.3 * h + 0.2 * al(), accorde(G, sol, estVert ? 22 : 24, 0.72, 0.95 + 0.35 * al()), choix(estVert ? vert : sec, al()));
   }
 }
 /** Touffes hautes, épis et fleurs, plus denses par plaques et sur les bas-côtés de campagne. */
@@ -140,7 +148,7 @@ function herbe(J, c, T, al, G) {
     if (d > dens || m.obstacleEn(x, y)) continue;
     const vert = v < w[1],
       sol = teinteSol(b, x, y, nat);
-    pose(G, c.t, x, y, m.solEn(x, y) - 0.03, capPente(m, x, y, (t * 7) % 1), h, h * (0.9 + 0.7 * al()), accorde(G, sol, vert ? 21 : 23, 0.5, 0.95 + 0.4 * al()), choix(G.petits[vert ? 'verte' : 'epis'].lignes, al()));
+    pose(G, c.t, x, y, pied(m, x, y, r) - 0.03, capPente(m, x, y, (t * 7) % 1), h, h * (0.9 + 0.7 * al()), accorde(G, sol, vert ? 21 : 23, 0.5, 0.95 + 0.4 * al()), choix(G.petits[vert ? 'verte' : 'epis'].lignes, al()));
   }
 }
 

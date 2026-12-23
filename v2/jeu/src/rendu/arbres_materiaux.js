@@ -191,6 +191,8 @@ vFeuille = vec2(mod(mA.w, 4096.), floor(mA.w / 4096.)) / 4095.;
   vTeinte = rvb(mB.w) * rvb(aQ.z);
 #else
   vTeinte = rvb(mB.w) * couleurArbre(aQ.z);
+  // troncs et branches : écorce plus grise que la texture, pied assombri contre le sol, haut dans l'ombre du feuillage
+  if (plein) vTeinte *= vec3(.80, .85, .83) * mix(.55, 1., smoothstep(0., .05, mA.y)) * mix(1., .78, smoothstep(.25, .65, mA.y));
 #endif
 `;
 

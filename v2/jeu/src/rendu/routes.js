@@ -226,6 +226,7 @@ const CORPS_MATIERES = `
     float g = gris(GRAVE, p * .5), e = smoothstep(.10, .60, d + (bruit(p * 1.9) - .5) * .7 + (bruit(p * .35) - .5) * .5), maigre = smoothstep(.30, .70, bruit(p * .13 + 7.));
     vec3 fin1 = mix(texture(sols, vec3(p / 4., 1.)).rgb, texture(sols, vec3(p / 5., 9.)).rgb, maigre) * 4., large = texture(sols, vec3(p.yx * vec2(1., -1.) / 20., 1.)).rgb * 4.;
     vec3 herbe = mix(vec3(1.), fin1, .92) * mix(vec3(1.), large, .5) * teinteTerrain(lin(vColor.rgb), mix(vec3(.366, .323, .122), vec3(.274, .262, .098), maigre), .55);
+    herbe = mix(vec3(dot(herbe, vec3(.3, .59, .11))) * vec3(1.12, 1., .62), herbe, .55) * vec3(.80, .74, .72) * mix(.72, 1.12, smoothstep(.25, .75, bruit(p * .21 + 5.) * .6 + bruit(p * 1.3) * .4));                          // plus sourd que la photo, par plaques : plus de ruban vert pâle le long des routes
     herbe = mix(herbe, vec3(.31, .25, .165) * mix(.6, 1.2, g * .5), smoothstep(.62, .80, bruit(p * .55 + 3.) * .7 + g * .15) * .7);                       // plaques de terre nue
     teinte = mix(vec3(.58, .545, .475) * mix(.72, 1.15, g * .5), pow(max(herbe, vec3(0.)), vec3(1. / 2.2)), dessus ? e : 1.); }
   else if (k < 9.5) teinte = mat(PIERRE, p * .33) * mix(.85, 1.08, tache);                                                                  // mur de soutènement
