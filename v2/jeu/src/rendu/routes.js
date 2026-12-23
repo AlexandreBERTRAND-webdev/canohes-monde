@@ -201,7 +201,9 @@ const SOLS_PIETONS = `
     #endif
     return c; }`;
 const CORPS_MATIERES = `
-  float k = floor(vSty + .5); vec3 nw = (vec4(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), 0.) * viewMatrix).xyz; bool dessus = abs(nw.y) > .55;
+  // toutes les dérivées ici, jamais sous une condition sur d : un liseré clair courait le long des trottoirs
+  float pasD = max(fwidth(vPlan.x), .004), pasS = max(fwidth(vPlan.y), .004);
+  float k = floor(vSty + .5); vec3 nw = cross(dFdx(vViewPosition), dFdy(vViewPosition)); nw = (vec4(nw / max(length(nw), 1e-20), 0.) * viewMatrix).xyz; bool dessus = abs(nw.y) > .55;
   vec2 p = dessus ? vMonde.xz : abs(nw.x) > abs(nw.z) ? vec2(vMonde.z, vMonde.y) : vec2(vMonde.x, vMonde.y);
   float tache = bruit(p * .31) * .6 + bruit(p * .06) * .4, d = vPlan.x, loinP = clamp(length(vViewPosition) / 90., 0., 1.); vec3 c = vColor.rgb * 2.; rugosite = .93;
   if (k > 1.5 && k < 9.5 || k > 11.5 && k < 12.5 || k > 16.5 && k < 17.5) bosse = (k > 8.5 && k < 9.5 ? mat(PIERRE, p * .33).g : k > 11.5 && k < 12.5 ? mat(MOELLON, p * .4).g : k < 3.5 && k > 2.5 ? mat(HERBE, p * .5).g : gris(GRAVE, p * .5) * .5) * .03; else if (k < 12.5 || k > 15.5) bosse = gris(BETON, p * .5) * .003;
@@ -215,15 +217,16 @@ const CORPS_MATIERES = `
     else if (k < 5.5) teinte = mat(TERRE, p * .25) * .8;
     else if (k < 6.5) teinte = vec3(.60, .59, .565) * mix(.85, 1.1, gris(BETON, p * .25) * .5);
     else { float gr = (gris(GRAVE, p * 1.1) - 1.) * (1. - min(1., loinP * 2.5)); teinte = mix(vec3(.43, .422, .408), vec3(.545, .525, .49), smoothstep(.3, .75, tache)) * (1. + (gris(ENROBE, p * .37) - 1.) * .25 + gr * .6); bosse = gr * .003; }   // sol de ruelle
-    if (dessus && k > .5 && k < 2.5 && d < .5) { float aa = max(fwidth(d), .004), pierre = 1. - clamp((d - .15) / aa + .5, 0., 1.);          // pierre de bordure
+    if (dessus && k > .5 && k < 2.5 && d < .5) { float aa = pasD, pierre = 1. - clamp((d - .15) / aa + .5, 0., 1.);          // pierre de bordure
       teinte = mix(teinte, vec3(.70, .695, .675) * mix(.88, 1.08, gris(BETON, p * .5) * .5), pierre); teinte *= 1. - .30 * trait(d, .155, .014, aa);
-      float as = max(fwidth(vPlan.y), .004); teinte *= 1. - .35 * pierre * trait(mod(vPlan.y, 1.), .5, .012, as); }
+      teinte *= 1. - .35 * pierre * trait(mod(vPlan.y, 1.), .5, .012, pasS); }
   } else if (k > 17.5) { teinte = paves(vec2(d, vPlan.y), vec2(.40, .60), vec3(.665, .635, .585), .10, p, tache, loinP);                      // dalles du centre
-    if (d < .5) { float aa = max(fwidth(d), .004); teinte = mix(teinte, vec3(.70, .695, .675) * mix(.88, 1.08, gris(BETON, p * .5) * .5), 1. - clamp((d - .20) / aa + .5, 0., 1.)); teinte *= 1. - .3 * trait(d, .205, .014, aa); }
+    if (d < .5) { float aa = pasD; teinte = mix(teinte, vec3(.70, .695, .675) * mix(.88, 1.08, gris(BETON, p * .5) * .5), 1. - clamp((d - .20) / aa + .5, 0., 1.)); teinte *= 1. - .3 * trait(d, .205, .014, aa); }
   } else if (k < 8.5) {                                                                                                                    // accotement : liseré de grave, puis le même sol que le terrain voisin
     float g = gris(GRAVE, p * .5), e = smoothstep(.10, .60, d + (bruit(p * 1.9) - .5) * .7 + (bruit(p * .35) - .5) * .5), maigre = smoothstep(.30, .70, bruit(p * .13 + 7.));
     vec3 fin1 = mix(texture(sols, vec3(p / 4., 1.)).rgb, texture(sols, vec3(p / 5., 9.)).rgb, maigre) * 4., large = texture(sols, vec3(p.yx * vec2(1., -1.) / 20., 1.)).rgb * 4.;
     vec3 herbe = mix(vec3(1.), fin1, .92) * mix(vec3(1.), large, .5) * teinteTerrain(lin(vColor.rgb), mix(vec3(.366, .323, .122), vec3(.274, .262, .098), maigre), .55);
+    herbe = mix(vec3(dot(herbe, vec3(.3, .59, .11))) * vec3(1.12, 1., .62), herbe, .55) * vec3(.80, .74, .72) * mix(.72, 1.12, smoothstep(.25, .75, bruit(p * .21 + 5.) * .6 + bruit(p * 1.3) * .4));                          // plus sourd que la photo, par plaques : plus de ruban vert pâle le long des routes
     herbe = mix(herbe, vec3(.31, .25, .165) * mix(.6, 1.2, g * .5), smoothstep(.62, .80, bruit(p * .55 + 3.) * .7 + g * .15) * .7);                       // plaques de terre nue
     teinte = mix(vec3(.58, .545, .475) * mix(.72, 1.15, g * .5), pow(max(herbe, vec3(0.)), vec3(1. / 2.2)), dessus ? e : 1.); }
   else if (k < 9.5) teinte = mat(PIERRE, p * .33) * mix(.85, 1.08, tache);                                                                  // mur de soutènement
@@ -244,7 +247,7 @@ const CORPS_RAIL = `
     teinte = mix(vec3(.55, .51, .46), vec3(.43, .385, .34), tache) * mix(.5, 1.28, g * .5); bosse = g * .02;
     float tr = tirets(vPlan.y, .24, .6, aa) * (1. - clamp((x - demi) / max(fwidth(x), .004) + .5, 0., 1.)); vec3 bois = mix(vec3(.55, .54, .52), vec3(.36, .29, .23), vColor.r) * mix(.8, 1.12, gris(BETON, p * .5) * .5);
     teinte = mix(teinte, bois, tr * .92); teinte = mix(teinte, teinte * vec3(.72, .60, .52), exp(-pow((x - demi * .56) / .22, 2.)) * .6); }
-  else if (k < 1.5) { teinte = vec3(.66, .66, .68); metal = .85; rugosite = .28; }                                                                                           // table de roulement polie
+  else if (k < 1.5) { float finR = smoothstep(60., 220., length(vViewPosition)); teinte = mix(vec3(.66, .66, .68), vec3(.50, .47, .44), finR); metal = .85 * (1. - finR); rugosite = mix(.28, .9, finR); }                                                                                           // table de roulement polie
   else teinte = vec3(.36, .26, .20);                                                                                                        // rail rouillé`;
 
 // ── gares de péage : pièces de public/ouvrages/peage.glb (outils/blender/peage.py), réunies en un seul maillage par gare ──

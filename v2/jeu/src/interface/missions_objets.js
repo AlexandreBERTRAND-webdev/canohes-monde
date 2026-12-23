@@ -119,7 +119,7 @@ function repere() {
       `varying float h; varying vec3 n, o;
       void main(){ h = position.y / 30.; vec4 p = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; o = -p.xyz; gl_Position = projectionMatrix * p; }`,
       `varying float h; varying vec3 n, o; uniform float t;
-      void main(){ float d = abs(dot(normalize(n.xz), normalize(o.xz))), a = pow(1. - h, 1.8) * smoothstep(.1, .95, d) * (.92 + .08 * sin(t * 3. - h * 14.));
+      void main(){ float d = min(1., abs(dot(n.xz, o.xz)) / max(length(n.xz) * length(o.xz), 1e-6)), a = pow(max(0., 1. - h), 1.8) * smoothstep(.1, .95, d) * (.92 + .08 * sin(t * 3. - h * 14.));
         gl_FragColor = vec4(mix(vec3(.0, .55, .5), vec3(.75, 1., .95), pow(d, 6.) * .45), .34 * a); }`,
     ),
   );

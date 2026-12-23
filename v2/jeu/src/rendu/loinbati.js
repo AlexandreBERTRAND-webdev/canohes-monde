@@ -13,9 +13,10 @@ let mat = null;
 
 // ── matière : couleurs des sommets, fenêtres éclairées la nuit ──
 const FENETRES = /* glsl */ `
+float uMur = abs(vMondeN.x) > abs(vMondeN.z) ? vMondeP.z : vMondeP.x;
+vec2 q = vec2(uMur / 2.5, vMondeP.y / 2.9), l = fwidth(q);
 if (uNuitB > .01 && abs(vMondeN.y) < .5) {
-  float u = abs(vMondeN.x) > abs(vMondeN.z) ? vMondeP.z : vMondeP.x;
-  vec2 q = vec2(u / 2.5, vMondeP.y / 2.9), i = floor(q), f = fract(q), l = fwidth(q);
+  vec2 i = floor(q), f = fract(q);
   vec3 h3 = fract(vec3(mod(i.x, 40.), i.y, floor(vMondeN.x * 3.)) * .1031);
   h3 += dot(h3, h3.zyx + 31.32);
   float allume = step(.82, fract((h3.x + h3.y) * h3.z)) * step(.3, f.x) * step(f.x, .68) * step(.3, f.y) * step(f.y, .76);
@@ -36,7 +37,7 @@ export function matiereBatiments() {
       .replace('#include <fog_vertex>', '#include <fog_vertex>\n vMondeP = (modelMatrix * vec4(transformed, 1.)).xyz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMondeP;\nuniform float uNuitB;')
-      .replace('#include <emissivemap_fragment>', 'vec3 vMondeN = normalize(cross(dFdx(vMondeP), dFdy(vMondeP)));\n' + FENETRES);
+      .replace('#include <emissivemap_fragment>', 'vec3 vMondeN = cross(dFdx(vMondeP), dFdy(vMondeP)); vMondeN /= max(length(vMondeN), 1e-20);\n' + FENETRES);
   };
   return mat;
 }

@@ -60,6 +60,9 @@ C.fog_pars_fragment = `
   #endif
   varying vec3 vBrume;
   ${GLSL_BRUME}
+  // L'éclat du soleil sur un vernis, une vitre ou un mât dépasse ce qu'un pixel sait garder : il devenait un point noir entouré d'un halo blanc. Au loin on le retient
+  // davantage, sinon chaque hauban clignote. Un pixel sans valeur devient noir au lieu de se répandre.
+  vec3 borneEclat(vec3 c) { return mix(vec3(0.), min(c, vec3(mix(20., 6., smoothstep(30., 200., length(vBrume))))), greaterThan(c, vec3(0.))); }
   vec3 metBrume(vec3 c) {
     if (dot(vBrume, vBrume) < uBrume[1].w * uBrume[1].w) return c;
     vec3 T, m = (vec4(vBrume, 0.) * viewMatrix).xyz, v = brumeVoile(m, cameraPosition.y, T);
@@ -85,7 +88,7 @@ C.fog_pars_fragment = `
 C.tonemapping_fragment = `
 #ifdef USE_FOG
   #define BRUME_MISE
-  gl_FragColor.rgb = metBrume(gl_FragColor.rgb);
+  gl_FragColor.rgb = metBrume(borneEclat(gl_FragColor.rgb));
 #endif
 #if defined( TONE_MAPPING )
   gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );

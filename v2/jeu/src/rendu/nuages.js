@@ -32,19 +32,25 @@ const FS = /* glsl */ `
 uniform sampler2D tNuages; uniform vec3 uLum, uCoul, uHaut, uBas; varying vec2 vUv2; varying vec4 vForme; varying vec3 vVers, vR, vH, vM;
 ${GLSL_BRUME}
 // une des trois bandes de la planche (voir outils/nuages.py), à la case de ce nuage ; on reste à l'écart des cases voisines
-vec3 bande(float b) {
-  vec2 q = clamp(vec2(vForme.z > .5 ? 1. - vUv2.x : vUv2.x, vUv2.y), .012, .988);
-  return texture2D(tNuages, vec2((vForme.x + q.x) / 3., 1. - (b + (vForme.y + 1. - q.y) * .5) / 3.), -.5).rgb;
+vec3 bande(float b, float flou) {
+  // vu d'en haut, un cumulus n'a pas de dessous plat : sous un axe qui monte avec le regard, on relit ses bourgeons à l'envers
+  float haut = smoothstep(.02, .28, vVers.y), axe = .13 + .20 * haut, y = vUv2.y > axe ? vUv2.y : axe + (axe - vUv2.y) * 1.25 / max(haut, .03);
+  vec2 q = clamp(vec2(vForme.z > .5 ? 1. - vUv2.x : vUv2.x, y), .012, .988);
+  return texture2D(tNuages, vec2((vForme.x + q.x) / 3., 1. - (b + (vForme.y + 1. - q.y) * .5) / 3.), flou).rgb;
 }
 void main() {
   vec2 bord = smoothstep(vec2(.012), vec2(.06, .05), min(vUv2, 1. - vUv2));
-  float a = bande(2.).r * vForme.w * bord.x * bord.y;
-  if (a < .004) discard;
-  vec3 A = bande(0.), B = bande(1.), l = vec3(dot(uLum, vR), dot(uLum, vH), dot(uLum, vVers)), k = l * l;
+  vec3 A = bande(0., -.5), B = bande(1., -.5), A2 = bande(0., 3.5);
+  float haut = smoothstep(.02, .28, vVers.y), relief = (A.r + A.g + A.b - A2.r - A2.g - A2.b) * .333;
+  float a = bande(2., -.5).r * vForme.w * bord.x * bord.y;
+  if (vUv2.y < .13 + .20 * haut) a *= smoothstep(.12, .5, haut);   // presque de profil : son dessous plat suffit
+  if (a < .004) discard;                                     // après les lectures : un pixel écarté fausse le niveau de détail de ses voisins
+  vec3 l = vec3(dot(uLum, vR), dot(uLum, vH), dot(uLum, vVers)), k = l * l;
   float dir = k.x * (l.x > 0. ? A.r : A.g) + k.y * (l.y > 0. ? A.b : B.r) + k.z * (l.z > 0. ? B.b : B.g);
   float face = max(-l.z, 0.); dir *= 1. + 1.6 * pow(face, 10.) * (1. - a);
   float moyen = (A.r + A.g + B.g + B.b) * .25;
   vec3 c = uCoul * dir * .52 + uHaut * (A.b * .34 + moyen * .16) + uBas * B.r * .30;
+  c *= 1. - haut * (.26 + .16 * smoothstep(.34, .10, vUv2.y)) + relief * (.8 + 2.2 * haut);                // les bosses se détachent, même soleil dans le dos
   vec3 T, v = brumeVoile(vM, cameraPosition.y, T); c = c * T + v;
   gl_FragColor = vec4(c, a);
   #include <tonemapping_fragment>
@@ -128,6 +134,22 @@ export function lumiere(J, q) {
 
 const tourne = (v, c) => ((((v - c + COTE / 2) % COTE) + COTE) % COTE) - COTE / 2; // le champ de nuages suit le joueur en se répétant
 
+/** De combien relever un nuage pour qu'il passe au-dessus des montagnes au lieu de les couper : le relief est relu de temps en temps, le nuage monte en douceur. */
+function monte(J, c, x, y, dt) {
+  if (!J.lointain?.pret) return 0;
+  const sol = J.lointain.solEn;
+  const neuf = c.vu === undefined || Math.hypot(x - c.vu[0], y - c.vu[1]) > 9000; // passé de l'autre côté du champ : tout de suite à sa place
+  if (neuf || Math.hypot(x - c.vu[0], y - c.vu[1]) > 150) {
+    let h = 0;
+    for (const [u, w] of [[0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45], [0.25, 0.25], [-0.25, -0.25]]) h = Math.max(h, sol(x + u * c.l, y + w * c.l) || 0);
+    c.but = Math.max(0, h + 250 + c.l * 0.2 - c.z);
+    c.vu = [x, y];
+    if (neuf) c.haut = c.but;
+  }
+  c.haut += (c.but - c.haut) * Math.min(1, dt * 0.05);
+  return c.haut;
+}
+
 /** Taches d'ombre au sol, au-dessus de 150 m seulement et sur ordinateur : au volant, elles éteindraient la rue sans qu'on voie pourquoi. */
 function ombresAuSol(J, k) {
   const d = J.dirSoleil,
@@ -163,11 +185,12 @@ export function maj(J, dt, t) {
         y: y + S.y - F.y,
         d: Math.hypot(x, y),
         bord: Math.min(1, (COTE / 2 - Math.max(Math.abs(x), Math.abs(y))) / 5000),
+        z: c.z + monte(J, c, x + S.x, y + S.y, dt),
       };
     })
     .sort((a, b) => b.d - a.d); // du plus loin au plus près
   lieux.forEach((q, i) => {
-    P.setXYZW(i, q.x, q.c.z, -q.y, q.c.l);
+    P.setXYZW(i, q.x, q.z, -q.y, q.c.l);
     Q.setXYZW(i, q.c.i % 3, Math.floor(q.c.i / 3), q.c.miroir, q.c.o * q.bord);
   });
   N.geo.instanceCount = n;

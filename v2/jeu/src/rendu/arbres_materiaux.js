@@ -161,7 +161,13 @@ vec3 rvb(float c) { return vec3(mod(c, 256.), mod(floor(c / 256.), 256.), floor(
 `;
 const POSE = /* glsl */ `
 litModele();
-float ca = cos(aP.w), sa = sin(aP.w), ep = fract(aQ.w) * 8.; mat2 tour = mat2(ca, -sa, sa, ca);
+#ifdef PENTE
+  // herbe : le cap et la pente du sol tiennent dans un seul nombre (voir capPente, semis.js)
+  float cap = mod(aP.w, 256.) * .0245437; vec2 pente = (vec2(mod(floor(aP.w / 256.), 256.), floor(aP.w / 65536.)) - 128.) / 64.;
+#else
+  float cap = aP.w;
+#endif
+float ca = cos(cap), sa = sin(cap), ep = fract(aQ.w) * 8.; mat2 tour = mat2(ca, -sa, sa, ca);
 vec3 pied = (modelMatrix * vec4(aP.xyz, 1.)).xyz; float dOeil = distance(pied, uOeil), rang = floor(mC.w) / 255.; bool plein = mB.x == 0. && mB.y == 0. && mB.z == 0.;
 vec3 centre = vec3(mA.x * aQ.y, mA.y * aQ.x, mA.z * (ep > 0. ? ep : aQ.y));
 // fondus entre modèles : chaque rameau grandit ou rapetisse à son tour, jamais de trame de points
@@ -178,6 +184,9 @@ bool cache = mA.w < 0. || taille < .02;
 `;
 const PLACE = /* glsl */ `
 vec3 transformed = centre + mB.xyz * sqrt(aQ.x * aQ.y) * taille; transformed.xz = tour * transformed.xz;
+#ifdef PENTE
+  transformed.y += dot(transformed.xz, pente);
+#endif
 float souple = fract(mC.w), phase = pied.x * .11 + pied.z * .07, vent = (sin(uT * 1.1 + phase) + .5 * sin(uT * 2.7 + phase * 2.3)) * .012 * aQ.x + sin(uT * 4.3 + phase * 5. + mA.x * 23. + mA.y * 17.) * .012;
 transformed.x += vent * souple; transformed.z += vent * .6 * souple;
 transformed += aP.xyz; if (cache) transformed = vec3(0., -9999., 0.);
@@ -186,6 +195,8 @@ vFeuille = vec2(mod(mA.w, 4096.), floor(mA.w / 4096.)) / 4095.;
   vTeinte = rvb(mB.w) * rvb(aQ.z);
 #else
   vTeinte = rvb(mB.w) * couleurArbre(aQ.z);
+  // troncs et branches : écorce plus grise que la texture, pied assombri contre le sol, haut dans l'ombre du feuillage
+  if (plein) vTeinte *= vec3(.80, .85, .83) * mix(.55, 1., smoothstep(0., .05, mA.y)) * mix(1., .78, smoothstep(.25, .65, mA.y));
 #endif
 `;
 
@@ -197,6 +208,7 @@ export function materiauModeles(texture, { fondu = null, efface = 0, sol = false
     defs = { FIN_PLEIN: finPlein.toFixed(2) };
   if (fondu) defs.FONDU = '';
   if (teinteSol) defs.TEINTE_SOL = '';
+  if (sol) defs.PENTE = '';
   const m = new THREE.MeshLambertMaterial({ alphaTest: roche ? 0 : 0.5, side: roche ? THREE.FrontSide : THREE.DoubleSide, alphaToCoverage: !roche });
   m.defines = { ...defs, ...(efface ? { EFFACE: efface.toFixed(2) } : {}) };
   m.userData = { partage: true, uFondu };
@@ -208,7 +220,7 @@ export function materiauModeles(texture, { fondu = null, efface = 0, sol = false
       .replace('#include <common>', '#include <common>\n' + COMMUN + LIT_MODELE)
       .replace(
         '#include <beginnormal_vertex>',
-        POSE + 'vec3 objectNormal = vec3(mC.x / aQ.y, mC.y / aQ.x, mC.z / aQ.y); objectNormal.xz = tour * objectNormal.xz; objectNormal = normalize(objectNormal);',
+        POSE + 'vec3 objectNormal = vec3(mC.x / aQ.y, mC.y / aQ.x, mC.z / aQ.y); objectNormal.xz = tour * objectNormal.xz;\n#ifdef PENTE\nobjectNormal.xz -= pente * objectNormal.y;\n#endif\nobjectNormal = normalize(objectNormal);',
       )
       .replace('#include <begin_vertex>', PLACE);
     s.fragmentShader = s.fragmentShader

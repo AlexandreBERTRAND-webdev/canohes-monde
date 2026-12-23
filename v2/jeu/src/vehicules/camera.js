@@ -6,7 +6,7 @@ const borne = (v, a, b) => (v < a ? a : v > b ? b : v),
   tour = a => Math.atan2(Math.sin(a), Math.cos(a)),
   vers = (dt, k) => 1 - Math.exp(-k * dt);
 const VUES = { voiture: ['poursuite', 'capot', 'interieur', 'dessus'], avion: ['poursuite', 'cockpit', 'aile', 'dessus'] };
-const E = { cap: null, z: 0, dist: 1, leve: 0, penche: 0, tangage: 0, taux: 0, capVu: 0, fov: -4, base: 0, mur: 1, regard: 0, elan: 0, vVue: 0, t: 0 },
+const E = { cap: null, z: 0, dist: 1, leve: 0, penche: 0, tangage: 0, taux: 0, capVu: 0, fov: -4, base: 0, mur: 1, cote: 0, regard: 0, elan: 0, vVue: 0, t: 0 },
   libre = { a: 0, b: 0, tenu: false, t: 9 };
 const cible = new THREE.Vector3(),
   q = new THREE.Quaternion(),
@@ -127,7 +127,7 @@ export function maj(J, dt) {
     E.tangage = 0;
     E.taux = 0;
     E.capVu = S.cap;
-    E.mur = 1;
+    E.mur = E.cote = 0; // zéro : la première image se place tout de suite, sans glisser à travers un mur
     E.leve = 0;
     E.regard = 0;
     E.elan = 0;
@@ -190,19 +190,23 @@ function poursuite(J, S, f, dt) {
     // la voiture prend un peu d'avance quand elle accélère et se rapproche au freinage
     D = D0 * J.vue.zoom * (1 + Math.min(0.12, v * 0.003) + borne(E.elan * 0.016, -0.1, 0.09)) * (tunnel ? 0.8 : 1),
     H = (tunnel ? Math.min(H0, 2.1) : H0 * (0.75 + 0.25 * J.vue.zoom)) * (1 + Math.min(0.1, v * 0.002));
-  const a = E.cap + libre.a,
-    c = Math.cos(a),
-    s = Math.sin(a),
-    b = libre.b,
+  const b = libre.b,
     dh = D * Math.cos(b * 0.9),
     hh = H + D * Math.sin(Math.max(b, -0.2)) * 0.95;
-  // murs : on s'approche tout de suite, on s'éloigne lentement, et on monte un peu pour garder la vue
-  const lib = tunnel ? 1 : borne(murDerriere(M, S, c, s, dh) / dh, 0.3, 1);
-  E.mur += (lib - E.mur) * vers(dt, lib < E.mur ? 9 : 1.4);
-  const d = dh * E.mur,
+  // murs : on passe à côté si la place est libre (coin de rue, départ dos à une façade), sinon on s'approche ; tout de suite dans un sens, lentement dans l'autre
+  const [lib, cote] = tunnel ? [1, 0] : placeLibre(M, S, E.cap + libre.a, dh, Math.abs(libre.a) < 0.05);
+  if (!E.mur) [E.mur, E.cote] = [lib, cote];
+  E.cote += (cote - E.cote) * vers(dt, cote ? 3 : 1.2);
+  const a = E.cap + libre.a + E.cote,
+    c = Math.cos(a),
+    s = Math.sin(a),
+    // pendant qu'elle passe de côté, la caméra croise encore le mur : elle reste devant lui
+    place = cote ? Math.min(lib, borne(murDerriere(M, S, c, s, dh) / dh, 0.3, 1)) : lib;
+  E.mur += (place - E.mur) * vers(dt, place < E.mur ? 9 : 1.4);
+  const d = Math.max(dh * E.mur, Math.min(dh, f.long / 2 + 1.9)), // jamais au-dessus du toit : la voiture sortait de l'image
     x = S.x - c * d,
     y = S.y - s * d;
-  let z = E.z + hh + (1 - E.mur) * dh * 0.32;
+  let z = E.z + hh;
   // relief : la caméra reste au-dessus du sol et voit la voiture par-dessus les bosses
   if (!tunnel) {
     let mini = Math.max(M.hauteurEn(x, y, S.z), niveauEau(M, x, y) ?? -1e9) + 1.0;
@@ -219,13 +223,19 @@ function poursuite(J, S, f, dt) {
   M.versScene(x, y, z, J.camera.position);
   E.tangage += ((S.tangage || 0) - E.tangage) * vers(dt, 1.8);
   // le regard porte loin sur la route : l'horizon passe au-dessus de la voiture, elle occupe le tiers bas de l'image
-  // coincée entre des murs, au pas : la caméra est tout près, on baisse les yeux vers la voiture, sinon l'enfant ne voit que la façade
+  // coincée entre des murs, au pas, ou caméra passée de côté : on regarde près de la voiture, sinon l'enfant ne voit que la façade
   const pres = J.auto.actif ? 0 : (1 - borne((E.mur - 0.3) / 0.4, 0, 1)) * borne(1.6 - v / 4, 0, 1),
-    l = (14 + v * 0.5) * (1 - 0.8 * pres),
+    l = (14 + v * 0.5) * (1 - Math.max(0.8 * pres, 0.7 * Math.min(1, Math.abs(E.cote)))),
     w = libre.a ? borne(1 - Math.abs(libre.a) * 1.5, 0, 1) : 1,
     zRoute = E.z + borne(l * Math.tan(E.tangage), -3, 3) * 0.5, // en côte, on lève un peu les yeux
-    zVise = zRoute + H0 * 0.62 * (0.35 + 0.65 * w);
-  M.versScene(S.x + Math.cos(E.cap + E.regard * 0.6) * l * w, S.y + Math.sin(E.cap + E.regard * 0.6) * l * w, zVise, cible);
+    xv = S.x + Math.cos(E.cap + E.regard * 0.6) * l * w,
+    yv = S.y + Math.sin(E.cap + E.regard * 0.6) * l * w,
+    loin = Math.max(1, Math.hypot(xv - x, yv - y));
+  // la voiture entière reste dans l'image : tout près d'elle ou au-dessus, on baisse les yeux juste assez, sans perdre l'horizon
+  const arriere = S.z + 0.45 - Math.sin(S.tangage || 0) * f.long * 0.5,
+    baisse = Math.min(0.42, Math.atan2(z - arriere, Math.max(0.6, d - f.long / 2)) - J.camera.fov * 0.00872665 * 0.84),
+    zVise = Math.min(zRoute + H0 * 0.62 * (0.35 + 0.65 * w), z - Math.tan(Math.max(-0.5, baisse)) * loin);
+  M.versScene(xv, yv, zVise, cible);
   J.camera.lookAt(cible);
   // l'horizon penche à peine dans les virages, du côté où l'on tourne
   E.penche += (borne(E.taux * v * 0.0032, -0.04, 0.04) - E.penche) * vers(dt, 2.4);
@@ -242,6 +252,28 @@ function murDerriere(M, S, c, s, D) {
     } else plein = 0;
   }
   return D;
+}
+
+/**
+ * Où mettre la caméra quand un mur gêne : [part de la distance libre, écart d'angle]. Droit derrière si c'est possible, sinon de plus en plus de côté, en commençant
+ * par le côté où elle est déjà pour ne pas hésiter entre deux. De côté, la vue doit être entièrement dégagée : pas question de regarder la voiture à travers un coin de maison.
+ * deCote : faux quand le joueur regarde lui-même autour de lui.
+ */
+const ECARTS = [0.25, 0.45, 0.65, 0.85];
+function placeLibre(M, S, a, dh, deCote) {
+  const droit = borne(murDerriere(M, S, Math.cos(a), Math.sin(a), dh) / dh, 0.3, 1);
+  if (droit > 0.8 || !deCote) return [droit, 0];
+  const sens = E.cote < 0 ? -1 : 1;
+  for (const e of ECARTS) for (const k of [sens, -sens]) if (degage(M, S, a + e * k, dh * 0.9)) return [0.9, e * k];
+  return [droit, 0];
+}
+/** Vrai si rien ne coupe la vue entre la voiture et une caméra placée à la distance D, sur deux mètres de large. */
+function degage(M, S, a, D) {
+  const c = Math.cos(a),
+    s = Math.sin(a);
+  for (let d = 2.4; d <= D + 1; d += 0.8)
+    for (let k = -1; k <= 1; k++) if (M.obstacleEn(S.x - c * d - s * k, S.y - s * d + c * k, S.z)) return false;
+  return true;
 }
 
 function poursuiteVol(J, S, f, dt, aile) {

@@ -138,7 +138,7 @@ const LIT = `
 const COULEUR = `diffuseColor.rgb *= vColor.rgb;
   {
     int g = int(vMat.a * 255.0 / 20.0 + .5);
-    vec3 lx = dFdx(vLoc), ly = dFdy(vLoc), an = g == 11 ? normalize(cross(lx, ly)) : normalize(vNl), ab = abs(an);
+    vec3 lx = dFdx(vLoc), ly = dFdy(vLoc), lc = cross(lx, ly), an = g == 11 && dot(lc, lc) > 0. ? normalize(lc) : normalize(vNl), ab = abs(an);
     vec2 tg = ab.y > .72 ? vec2(1.0, 0.0) : LONG(an, ab);        // direction horizontale de la face
     vec2 q, qx, qy;
     if (ab.y > .72) { q = vLoc.xz; qx = lx.xz; qy = ly.xz; }
@@ -183,8 +183,8 @@ function habille(m, tex, nuit, J, relief, lot) {
       .replace('#include <common>', '#include <common>\n' + LIT)
       .replace('#include <color_fragment>', COULEUR.replace('LONG(an, ab)', long_))
       .replace('#include <normal_fragment_maps>', RELIEF)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vMat.r * (.86 + .28 * gGrain), .06, 1.0);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.g;')
+      .replace('#include <roughnessmap_fragment>', 'float finM = smoothstep(50., 240., vViewPosition.z), roughnessFactor = clamp(max(vMat.r * (.86 + .28 * gGrain), .7 * finM), .06, 1.0);' /* au loin, une tôle ou un mât plus fin qu’un pixel cesse de miroiter : ses reflets clignotaient */)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.g * (1. - .85 * finM);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * vMat.b * 6.0 * nuit;');
   };
   m.customProgramCacheKey = () => 'mobilier' + (lot ? 'L' : 'T') + Object.keys(m.defines).join();
