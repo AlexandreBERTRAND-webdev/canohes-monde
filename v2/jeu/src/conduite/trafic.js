@@ -329,8 +329,12 @@ export function init(J) {
       avance(o, dt, t);
     }
     if (premier) {
-      for (let k = 0; k < but * 2 && V.length < but; k++) naissances.nait(true);
-      premier = !V.length && but > 0;
+      // tout le monde d'un coup à l'arrivée quelque part ; si le paysage n'est pas encore là, on repasse un peu plus tard au lieu d'insister à chaque image
+      if (t > prochain) {
+        for (let k = 0, rates = 0; V.length < but && k < but * 2 && rates < 25; k++) rates = naissances.nait(true) ? 0 : rates + 1;
+        premier = !V.length && but > 0;
+        prochain = t + 200;
+      }
     } else if (t > prochain && V.length < but) {
       prochain = t + (S.v > 40 ? 50 : 90);
       naissances.nait(false);
@@ -343,6 +347,7 @@ export function init(J) {
   J.bus.ecoute('teleport', () => {
     V.length = 0;
     premier = true;
+    prochain = 0;
     if (pietons) pietons.vide();
   });
 }
