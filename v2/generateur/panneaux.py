@@ -10,7 +10,7 @@ from panneaux_pose import Bords
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 # ordre de pose : ce qui compte le plus choisit sa place en premier
-RANG = {"DS": 0, "D42": 1, "D43": 1, "D21": 1, "EB10": 2, "EB20": 2, "AB3a": 3, "AB4": 3, "B1": 4, "D61": 5, "B14": 5, "C20a": 6, "J4": 5}
+RANG = {"DS": 0, "D42": 1, "D43": 1, "D21": 1, "EB10": 2, "EB20": 2, "AB3a": 3, "AB4": 3, "B1": 4, "D61": 5, "B14": 5, "C20a": 6, "J4": 5, "E31": 3}
 _TOUS = None
 
 
@@ -29,8 +29,35 @@ def bords(ctx):
     return ctx.bords
 
 
+def _ecran(ctx):
+    """Fonction qui dit si un panneau se voit à 24 m : aucun tronc ni houppier bas sur la ligne de vue du conducteur, et aucun grand panneau juste derrière qu'il cacherait."""
+    a = ctx.meta.get("arbres") or {}
+    if not a.get("n"):
+        a = dict(x=[-1e6], y=[-1e6], l=[0])
+    from scipy.spatial import cKDTree
+    X = np.column_stack([a["x"], a["y"]]).astype(float) / 8
+    rayon = np.minimum(np.asarray(a["l"], float) / 10 / 2, 4.0)
+    arbre = cKDTree(X)
+
+    def vu(x, y, cap):
+        u, n = np.array([math.cos(cap), math.sin(cap)]), np.array([-math.sin(cap), math.cos(cap)])
+        for gx, gy, c in ctx.bords.grands:                          # grands panneaux déjà posés, qui regardent le même conducteur
+            d = np.array([gx - x, gy - y])
+            if math.cos(c - cap) > 0.8 and 0 < d @ u < 26 and abs(d @ n) < 2.2:
+                return False
+        p, o = np.array([x, y]), np.array([x, y]) - u * 24 + n * 2.6        # l'oeil du conducteur, au milieu de sa voie
+        for i in arbre.query_ball_point((p + o) / 2, 17):
+            v = X[i] - p
+            t = float(np.clip(v @ (o - p) / ((o - p) @ (o - p)), 0, 1))
+            if math.hypot(*(v - (o - p) * t)) < min(0.35 * rayon[i] + 0.25, 1.3) and v @ (o - p) > -1:
+                return False
+        return True
+    return vu
+
+
 def construire(ctx):
     B = bords(ctx)
+    B.grands, B.vu = [], _ecran(ctx)
     S, rates = [], 0
     for v in _supports(ctx):
         q = pose(ctx, B, v)
@@ -61,17 +88,21 @@ def pose(ctx, B, v):
         px, py, z, c, urb = *p, cap, gamme == 0
         opt = {}
     else:
-        ec = (1.7, 2.3, 1.3, 3.0, 0.9) if grand and gamme else (1.3, 1.7, 1.0, 2.2, 0.7) if gamme else (0.6, 0.8, 0.45, 1.1, 1.6)
-        gl = (0, -4, -8, 4, -14, 8) if code not in ("AB3a", "AB4", "B1", "C20a", "C12") else (0, -1.5, 1.5, -3, -5, -7, -9)
-        q = B.au_bord(x, y, cap, cote, ec, gl, voisin=1.6 if grand else 1.0)
+        ec = (1.7, 2.3, 1.3, 3.0, 0.9) if grand and gamme else (1.3, 1.7, 1.0, 2.2, 0.7) if gamme else (0.45, 0.6, 0.35, 0.85, 1.2, 1.6)      # en ville, près de la bordure : le trottoir reste libre
+        gl = (0, -4, -8, 4, -14, 8, 16) if code not in ("AB3a", "AB4", "B1", "C20a", "C12") else (0, -1.5, 1.5, -3, -5, -7, -9)
+        q = B.au_bord(x, y, cap, cote, ec, gl, voisin=1.6 if grand else 1.0, vu=B.vu)
         if q is None:
             return None
         px, py, z, c, urb, i, s = q
+        if code == "E31" and (urb or gamme == 0):                   # dans une agglomération, le nom du quartier n'est pas annoncé
+            return None
         opt = dict(l=round(B.R[i]["l"], 1)) if code == "DS" else {}
         if code == "PR":                                            # borne : au ras de l'herbe, face à la route
             z = ctx.z1(px, py)
             c = c + (math.pi / 2 if cote == 0 else -math.pi / 2)
     B.occupe(px, py)
+    if grand:
+        B.grands.append((px, py, c))
     sol = ctx.z1(px, py)
     bas = 0.0 if code == "PR" else 2.2 if urb and not grand else 1.6 if grand and gamme <= 1 else 1.05 if gamme == 1 else 1.5
     z0 = max(sol, z - 0.6)

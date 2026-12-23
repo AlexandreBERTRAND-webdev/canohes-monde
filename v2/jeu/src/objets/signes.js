@@ -1429,6 +1429,7 @@ const SIGNES = {
     },
   }),
   M2: ([c, t]) => bandeau(c + t, [t], 0.13, BLANC, NOIR, NOIR),
+  E31: ([c, t]) => bandeau(c + t, [t], 0.16, NOIR, BLANC, BLANC),
   E32: ([c, t]) => bandeau(c + t, [t], 0.15, BLANC, NOIR, NOIR, { it: true }),
   COL: ([c, n, a]) => bandeau(c + n, [n, a], 0.17, BLANC, NOIR, NOIR),
   E36: ([c, a, b]) => {

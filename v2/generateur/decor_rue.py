@@ -11,9 +11,9 @@ BITUME = 10                                                        # nature de s
 
 def _loin(faits, x, y, r):
     """Vrai si rien n'est déjà posé à moins de r mètres ; retient le point."""
-    c = int(x // 20), int(y // 20)
-    for i in range(c[0] - 1, c[0] + 2):
-        for j in range(c[1] - 1, c[1] + 2):
+    c, k = (int(x // 20), int(y // 20)), int(r // 20) + 1
+    for i in range(c[0] - k, c[0] + k + 1):
+        for j in range(c[1] - k, c[1] + k + 1):
             if any(math.hypot(a - x, b - y) < r for a, b in faits.get((i, j), ())):
                 return False
     faits.setdefault(c, []).append((x, y))
@@ -21,27 +21,37 @@ def _loin(faits, x, y, r):
 
 
 def lampadaires(D):
-    """Un lampadaire tous les 25 à 32 m dans les rues, des deux côtés sur les larges avenues ; lanterne au mur dans les ruelles."""
+    """Un lampadaire tous les 24 à 31 m là où l'on habite, des deux côtés sur les larges avenues ; lanterne au mur dans les ruelles.
+    Une route de campagne reste dans le noir, même si le relevé la dit en agglomération."""
     B, ctx, faits = D.B, D.ctx, {}
     for x, y, t in D.osm:                                           # ceux qui sont relevés passent d'abord
         if t.get("highway") == "street_lamp" and ctx.dedans(x, y) and _loin(faits, x, y, 8):
             q = B.route(x, y, r=16)
             cap = _vers_route(B, q, x, y)
             if B.libre(x, y, 0.05, 0.0, 0.5):
-                D.pose("lamp_rue", x, y, None, cap); B.occupe(x, y)
+                D.pose(_modele(B, B.R[q[0]] if q else None, x, y), x, y, None, cap); B.occupe(x, y)
     for i, r in enumerate(B.R):
         ln = B.lignes[i]
         if not r["urb"] or r["niv"] != 0 or r["n"] > 1 or ln.length < 18:
             continue
         avenue = r["imp"] <= 3 or r["l"] > 8.5
-        pas = 31.0 if avenue else 26.0
+        pas = 31.0 if avenue else 27.0
         n = max(1, int(ln.length / pas))
         cote0 = int(ctx.alea(*B.P[i][0, :2], 7).integers(2))
         for k in range(n):
             s = (k + 0.5) * ln.length / n
             c, a = B.cap(i, s), ln.interpolate(s)
+            if not ctx.dedans(a.x, a.y) or not B.habite(a.x, a.y):
+                continue
             for cote in ((cote0, 1 - cote0) if r["l"] > 9.5 else (cote0,)):
-                _lampe(D, B, faits, i, r, a, c, cote, avenue)
+                _lampe(D, B, faits, i, r, a, c, cote)
+
+
+def _modele(B, r, x, y):
+    """Mât d'avenue (8 m) sur les grands axes, lanterne de style dans les vieux centres serrés, mât simple (5 m) ailleurs."""
+    if r and (r["imp"] <= 3 or r["l"] > 8.5):
+        return "lamp_av"
+    return "lamp_rue" if B.habite(x, y, 32, 11) else "lamp_lot"
 
 
 def _vers_route(B, q, x, y):
@@ -52,7 +62,7 @@ def _vers_route(B, q, x, y):
     return math.atan2(p.y - y, p.x - x)
 
 
-def _lampe(D, B, faits, i, r, a, c, cote, avenue):
+def _lampe(D, B, faits, i, r, a, c, cote):
     n = np.array([math.sin(c), -math.cos(c)]) * (1 if cote == 0 else -1)
     m = B.mur(a.x, a.y, *n, portee=r["l"] / 2 + 1.7)
     if m and abs(m[1] @ n) > 0.8:                                   # maison tout au bord : lanterne sur la façade
@@ -63,7 +73,7 @@ def _lampe(D, B, faits, i, r, a, c, cote, avenue):
     q = B.au_bord(a.x, a.y, c, cote, (0.45, 0.6, 0.35, 0.9, 1.3), (0, 3, -3, 6), voisin=1.3)
     if q and _loin(faits, q[0], q[1], 19):
         B.occupe(q[0], q[1])
-        D.pose("lamp_av" if avenue else "lamp_rue", q[0], q[1], None, q[3] + (math.pi / 2 if cote == 0 else -math.pi / 2))
+        D.pose(_modele(B, r, q[0], q[1]), q[0], q[1], None, q[3] + (math.pi / 2 if cote == 0 else -math.pi / 2))
 
 
 def feux(D):

@@ -129,7 +129,13 @@ function support(t, [x, y, z, face, bas, gamme, codes, opt]) {
   for (const d of D) {
     h -= d.h;
     t.plaque(d, x, y, z + h, face, { recule: gros ? 0.095 : 0.052 });
-    if (!gros) for (const k of [0.22, 0.78]) pl.acier(t.plaques, F.collier, x, y, z + h + d.h * k, face);
+    if (!gros)
+      t.plaques.morceau(
+        x,
+        y,
+        () => [0.22, 0.78].forEach(k => pl.acier(t.plaques, F.collier, x, y, z + h + d.h * k, face)),
+        () => {},
+      );
     h -= jeu;
   }
 }
@@ -148,7 +154,7 @@ function rue(t, [x, y, z, face, nom, mur]) {
   x -= t.u0;
   y -= t.v0;
   const d = plaqueRue(nom);
-  if (mur) return t.plaque(d, x, y, z, face, { ep: 0.012 });
+  if (mur) return t.plaque(d, x, y, z, face, { ep: 0.012, dos: false });
   t.planche.acier(t.plaques, F.poteau, x, y, z, face, { e: [1, 2.42, 1] });
   t.plaque(d, x, y, z + 2.08, face, { recule: 0.045 });
 }

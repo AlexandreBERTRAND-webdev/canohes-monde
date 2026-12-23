@@ -87,7 +87,8 @@ export function init(J) {
       T.ranger(b, 'commerces', c[0], c[1], c);
       const [g, nom] = [c[6], c[7]],
         t = genreDe(g);
-      L.push({ nom: nom || t[0], type: t[0], couleur: couleurs(g, nom)[0], x: b.x0 + c[0], y: b.y0 + c[1] });
+      // seulement les lieux qui ont une façade et une enseigne dans le jeu : les autres ne se voient pas
+      if (c[4]) L.push({ nom: nom || t[0], type: t[0], couleur: couleurs(g, nom)[0], x: b.x0 + c[0], y: b.y0 + c[1], z: c[2], cap: c[3] });
       if (g === 'amenity:pharmacy' && c[4]) croix.ajoute(b, c);
     }
     lieux.set(b, L);
@@ -113,16 +114,29 @@ export function init(J) {
     for (const e of t.elements('entrees')) entree(t, e);
   });
   J.objets.croix = croix;
+  /** Vrai si un bâtiment coupe la vue : au moins 3 m d'obstacle sur la ligne (un muret ou une voiture garée ne cachent pas une enseigne). */
+  const cache = (x, y, dx, dy, e) => {
+    let n = 0;
+    for (let k = 2; k < e - 1.5; k++) if (J.monde.obstacleEn(x + (dx * k) / e, y + (dy * k) / e) && ++n > 2) return true;
+    return false;
+  };
+  /** Lieu que le joueur a sous les yeux : à moins de r mètres, vu du côté de sa façade, au même niveau, et devant lui (ou tout contre). */
   J.objets.lieuProche = (x, y, r = 22) => {
-    const b = J.monde.blocEn(x, y);
+    const b = J.monde.blocEn(x, y),
+      S = J.joueur;
     let m = null,
       d = r;
     for (const l of (b && lieux.get(b)) || []) {
-      const e = Math.hypot(l.x - x, l.y - y);
-      if (e < d) {
-        d = e;
-        m = l;
-      }
+      const dx = l.x - x,
+        dy = l.y - y,
+        e = Math.hypot(dx, dy);
+      if (e >= d) continue;
+      if (-dx * Math.cos(l.cap) - dy * Math.sin(l.cap) < 0.25 * e) continue; // derrière la façade, ou trop de biais pour lire
+      if (Math.abs(l.z - 2.6 - J.monde.solEn(x, y)) > 5) continue; // autre rue, plus haut ou plus bas
+      if (e > 7 && S && dx * Math.cos(S.cap) + dy * Math.sin(S.cap) < -0.35 * e) continue; // dans le dos
+      if (cache(x, y, dx, dy, e)) continue;
+      d = e;
+      m = l;
     }
     if (!m) return null;
     if (m.lien === undefined) {
@@ -153,9 +167,9 @@ function commerce(t, [x, y, z, cap, l, h, g, nom, , , tendu]) {
   if (PLAQUES.has(k)) {
     const L = Math.min(l, 3.6),
       p = plaquePublique(nom, genreDe(g)[0], L, 0.42);
-    return t.plaque(p, ...en(0.05, 0), z, cap, { ep: 0.05 });
+    return t.plaque(p, ...en(0.05, 0), z, cap, { ep: 0.05, dos: false });
   }
-  t.plaque(bandeau(g, nom, large, h), ...en(0.06, 0), z, cap, { ep: 0.08 });
+  t.plaque(bandeau(g, nom, large, h), ...en(0.06, 0), z, cap, { ep: 0.08, dos: false });
   if (store && !tendu && l < 9) t.meubles.ajoute(F.store, ...en(0.04, 0), z - 0.02, cap, { e: [1, 1, large * 0.96], teinte: rvb(store) });
   else if (!tendu) for (const a of [-0.3, 0.3]) t.meubles.ajoute(F.rampe, ...en(0.06, a * large), z + h + 0.02, cap);
   if (['tobacco', 'newsagent'].includes(k) || /tabac/i.test(nom)) {
@@ -176,7 +190,7 @@ function entree(t, [g, x, y, z, cap]) {
   const c = Math.cos(cap),
     s = Math.sin(cap),
     en = (d, a) => [x + c * d - s * a, y + s * d + c * a];
-  if (g === 0) t.plaque(plaquePublique('Liberté Égalité Fraternité', '', 3.4, 0.3), ...en(0.06, 0), z + 3.95, cap, { ep: 0.04 });
+  if (g === 0) t.plaque(plaquePublique('Liberté Égalité Fraternité', '', 3.4, 0.3), ...en(0.06, 0), z + 3.95, cap, { ep: 0.04, dos: false });
   const L = g === 0 ? ['europe', 'france', 'catalogne'] : ['france'];
   L.forEach((nom, i) => {
     const a = (i - (L.length - 1) / 2) * 1.1;

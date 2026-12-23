@@ -136,22 +136,18 @@ export class Planche {
       U.a[k] = u;
       U.a[k + 1] = v;
     };
-    const eventail = (i0, sens) => {
-      const k = tas.idx.place((n - 2) * 3),
-        I = tas.idx.a;
-      for (let i = 1; i < n - 1; i++) {
-        I[k + i * 3 - 3] = i0;
-        I[k + i * 3 - 2] = i0 + (sens ? i : i + 1);
-        I[k + i * 3 - 1] = i0 + (sens ? i + 1 : i);
+    // face pleine en éventail ; pas > 1 : contour simplifié, vu de loin
+    const eventail = (i0, sens, pas = 1) => {
+      for (let i = 1; i < n - 1; i += pas) {
+        const j = Math.min(i + pas, n - 1);
+        sens ? tas.face(i0, i0 + i, i0 + j) : tas.face(i0, i0 + j, i0 + i);
       }
     };
     const i0 = tas.sommets;
     for (const q of C) sommet(q, ep / 2, nx, 0, -ny, q[0], q[1]);
-    eventail(i0, true);
     this.plage(c, i0, n);
     const i1 = tas.sommets;
     for (const q of C) sommet(q, -ep / 2, -nx, 0, ny, dos === 'dessin' ? 1 - q[0] : q[0], q[1]);
-    eventail(i1, false);
     this.plage(dos === 'dessin' ? c : this.metal, i1, n);
     const i2 = tas.sommets;
     for (let i = 0; i <= n; i++) {
@@ -161,10 +157,20 @@ export class Planche {
         L = Math.hypot(a, b) || 1;
       for (const e of [ep / 2, -ep / 2]) sommet(q, e, (ux * a) / L, b / L, (-uy * a) / L, 0.5, 0.5);
     }
-    const k = tas.idx.place(n * 6),
-      I = tas.idx.a;
-    for (let i = 0; i < n; i++) I.set([i2 + i * 2, i2 + i * 2 + 1, i2 + i * 2 + 2, i2 + i * 2 + 2, i2 + i * 2 + 1, i2 + i * 2 + 3], k + i * 6);
     this.plage(this.metal, i2, (n + 1) * 2);
+    const faces = pas => {
+      eventail(i0, true, pas);
+      if (dos) eventail(i1, false, pas);
+    };
+    tas.morceau(
+      x,
+      y,
+      () => {
+        faces(1);
+        for (let i = i2; i < i2 + n * 2; i += 2) (tas.face(i, i + 1, i + 2), tas.face(i + 2, i + 1, i + 3));
+      },
+      () => faces(n > 11 ? 3 : 1),
+    );
   }
   /** Forme nue (poteau, potence) en acier galvanisé, dans le même maillage que les plaques. */
   acier(tas, f, x, y, z, cap, o) {
@@ -176,6 +182,16 @@ export class Planche {
       U[k * 2 + 1] = 0.5;
     }
     this.plage(this.metal, i, n);
+  }
+
+  /** Lueur de nuit de chaque sommet du tas des plaques : pleine sur les dessins marqués `lueur` (enseignes, affiches). */
+  lueurs(n) {
+    const L = new Uint8Array(n * 4);
+    for (let k = 0; k < this.plages.length; k += 3) {
+      const v = (this.plages[k].d.lueur || 0) * 255;
+      if (v) for (let i = this.plages[k + 1], f = i + this.plages[k + 2]; i < f; i++) L[i * 4] = v;
+    }
+    return L;
   }
 
   /** Range les dessins par étages, les dessine peu à peu et renvoie la texture. */

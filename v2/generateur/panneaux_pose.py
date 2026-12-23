@@ -79,11 +79,27 @@ class Bords:
                     return False
         if self.sur_enrobe(x, y, marge):
             return False
-        for i in range(int(x // 4) - 1, int(x // 4) + 2):
-            for j in range(int(y // 4) - 1, int(y // 4) + 2):
-                if any(math.hypot(a - x, b - y) < voisin for a, b in self.grille.get((i, j), ())):
-                    return False
-        return True
+        return not self.voisins(x, y, voisin)
+
+    def voisins(self, x, y, r):
+        """Vrai si un support est déjà posé à moins de r mètres (4 au plus)."""
+        c = int(x // 4), int(y // 4)
+        return any(math.hypot(a - x, b - y) < r for i in range(c[0] - 1, c[0] + 2) for j in range(c[1] - 1, c[1] + 2) for a, b in self.grille.get((i, j), ()))
+
+    def contre_mur(self, x, y, mur=0.2, voisin=0.8, route=0.35):
+        """Place pour un petit objet au pied d'une façade : `libre` juge au mètre près et y refuse tout, ici on mesure les vraies emprises."""
+        c, p = self.ctx, Point(x, y)
+        if not c.dedans(x, y) or self.voisins(x, y, voisin) or self.sur_enrobe(x, y, route):
+            return False
+        if self.arbre_b is not None and len(self.arbre_b.query(p, predicate="dwithin", distance=mur)):
+            return False
+        return self.arbre_c is None or not any(self.R[i]["niv"] == 0 for i in self.arbre_c.query(p, predicate="dwithin", distance=route))
+
+    def habite(self, x, y, r=55.0, mini=4):
+        """Vrai s'il y a au moins `mini` bâtiments de plus de 40 m2 à moins de r mètres."""
+        if self.arbre_b is None:
+            return False
+        return sum(self.bati[i].area > 40 for i in self.arbre_b.query(Point(x, y), predicate="dwithin", distance=r)) >= mini
 
     def sur_enrobe(self, x, y, marge=0.0):
         """Vrai si le point est sur la surface roulable, carrefours et congés compris (faux si Routes ne l'a pas fournie)."""
@@ -102,8 +118,9 @@ class Bords:
     def occupe(self, x, y):
         self.grille.setdefault((int(x // 4), int(y // 4)), []).append((x, y))
 
-    def au_bord(self, x, y, cap, cote=0, ecarts=(0.7, 1.0, 1.4, 0.5, 2.0, 2.8), glisse=(0, -3, 3, -6, 6, -10), marge=0.3, voisin=1.1):
-        """Place libre au bord droit (cote 0) ou gauche (1) pour qui roule vers cap. Renvoie (x, y, z de la chaussée, cap de la route, urbain) ou None."""
+    def au_bord(self, x, y, cap, cote=0, ecarts=(0.7, 1.0, 1.4, 0.5, 2.0, 2.8), glisse=(0, -3, 3, -6, 6, -10), marge=0.3, voisin=1.1, vu=None):
+        """Place libre au bord droit (cote 0) ou gauche (1) pour qui roule vers cap. Renvoie (x, y, z de la chaussée, cap de la route, urbain, indice, abscisse) ou None.
+        vu(x, y, cap) : place bien visible ? Les autres ne servent qu'à défaut."""
         q = self.route(x, y, cap, niv=0) or self.route(x, y, cap)
         if q is None:
             return None
@@ -118,6 +135,7 @@ class Bords:
                 a = ln.interpolate(t)
                 n = np.array([math.sin(c), -math.cos(c)]) * (1 if cote == 0 else -1)
                 places.append((t, c, a, n, self._recul(a, n, r["l"] / 2)))
+        defaut = None
         for mini, maxi in ((-1, 1.5), (1.5, 7.2)):                  # d'abord où la chaussée est droite, sinon dans l'évasement du carrefour
             for t, c, a, n, bord in places:
                 if not mini < bord - r["l"] / 2 <= maxi:
@@ -125,8 +143,11 @@ class Bords:
                 for e in ecarts:
                     p = np.array([a.x, a.y]) + n * (bord + e)
                     if self.libre(p[0], p[1], marge=min(marge, e - 0.05), voisin=voisin):
-                        return float(p[0]), float(p[1]), self.zroute(i, t), c, bool(r["urb"]), i, t
-        return None
+                        q = float(p[0]), float(p[1]), self.zroute(i, t), c, bool(r["urb"]), i, t
+                        if vu is None or vu(q[0], q[1], c):
+                            return q
+                        defaut = defaut or q
+        return defaut
 
     # ---- façades ----
     def mur(self, x, y, dx, dy, portee=12.0):

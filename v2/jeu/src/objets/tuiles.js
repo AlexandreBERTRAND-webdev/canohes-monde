@@ -1,5 +1,5 @@
 // Petits objets du monde (panneaux, mobilier, clôtures, enseignes) : fabriqués par tuiles de 250 m autour du joueur, puis fondus en trois maillages par tuile
-// (plaques avec leur planche de dessins, meubles colorés, clôtures ajourées). Une tuile coûte donc au plus trois appels de dessin.
+// (plaques avec leur planche de dessins, murs et supports colorés, clôtures ajourées), montrés selon la distance. Les objets modelés (bancs, lampadaires, vélos...) vont dans le lot commun (lots.js).
 // Usage : J.objets.tuiles.batisseur(function* (T) { … }) ; T.plaque(…), T.meubles.ajoute(forme, …), T.clotures…, T.elements('cle') = éléments du bloc rangés dans cette tuile.
 import * as THREE from 'three';
 import { matieres } from './matieres.js';
@@ -7,7 +7,14 @@ import { Planche } from './planche.js';
 
 export const COTE = 250;
 const PAR_BLOC = 8,
-  RAYON = [160, 230, 330, 420];
+  RAYON = [160, 230, 330, 420],
+  // au-delà : trop fin pour se voir (par niveau de qualité)
+  VU_AJOURS = [60, 90, 140, 190],
+  VU_PLAQUES = [90, 120, 190, 260],
+  VU_OMBRE = [0, 35, 60, 90],
+  // en deçà, les murs et les haies ont leurs couronnements et leurs bosses ; au-delà, quelques faces suffisent
+  VU_DETAIL = [18, 32, 50, 70],
+  CELLULES = 4; // la tuile est partagée en 4 x 4 carrés qui passent de l'un à l'autre séparément
 
 /** Tableau typé qui grandit tout seul. */
 class Pile {
@@ -37,6 +44,7 @@ export class Tas {
     this.pos = new Pile(Float32Array);
     this.nor = new Pile(Int8Array);
     this.idx = new Pile(Uint32Array);
+    this.morceaux = [];
     if (genre === 'meubles') {
       this.col = new Pile(Uint8Array);
       this.mat = new Pile(Uint8Array);
@@ -96,6 +104,44 @@ export class Tas {
     for (let i = 0; i < f.idx.length; i++) I[m + i] = f.idx[i] + b;
     return b;
   }
+  /** Un même objet dessiné deux fois, complet puis simplifié : un seul des deux se montre, selon la distance de son carré. (x, y) locaux à la tuile. */
+  morceau(x, y, complet, simple) {
+    const c = v => Math.min(CELLULES - 1, Math.max(0, Math.floor((v / COTE) * CELLULES))),
+      a = this.idx.n;
+    complet();
+    const b = this.idx.n;
+    simple();
+    this.morceaux.push([c(y) * CELLULES + c(x), a, b, this.idx.n]);
+  }
+  /** Un sommet coloré (tas « meubles ») : point [x, y, z] local à la tuile, normale, couleur et matière. Rend son numéro. */
+  sommet(v, n, col, mat) {
+    const k = this.sommets,
+      p = this.pos.place(3),
+      q = this.nor.place(4),
+      c = this.col.place(4),
+      m = this.mat.place(4),
+      P = this.pos.a,
+      N = this.nor.a,
+      C = this.col.a;
+    P[p] = v[0];
+    P[p + 1] = v[2];
+    P[p + 2] = -v[1];
+    N[q] = n[0] * 127;
+    N[q + 1] = n[2] * 127;
+    N[q + 2] = -n[1] * 127;
+    C[c] = col[0];
+    C[c + 1] = col[1];
+    C[c + 2] = col[2];
+    this.mat.a.set(mat, m);
+    return k;
+  }
+  face(a, b, c) {
+    const i = this.idx.place(3),
+      I = this.idx.a;
+    I[i] = a;
+    I[i + 1] = b;
+    I[i + 2] = c;
+  }
   /** Quadrilatère a, b, c, d (points [x, y, z] locaux à la tuile), normale unique, coordonnées de dessin [u0, v0, u1, v1]. */
   quad(a, b, c, d, n, uv, col, mat) {
     const k = this.sommets,
@@ -136,6 +182,7 @@ export class Tas {
       g.setAttribute('color', new THREE.BufferAttribute(this.col.coupe(), 4, true));
       g.setAttribute('mat', new THREE.BufferAttribute(this.mat.coupe(), 4, true));
     } else g.setAttribute('uv', new THREE.BufferAttribute(this.uv.coupe(), 2));
+    if (this.lu) g.setAttribute('lu', new THREE.BufferAttribute(this.lu, 4, true));
     const i = this.idx.coupe();
     g.setIndex(new THREE.BufferAttribute(this.sommets < 65536 ? new Uint16Array(i) : i, 1));
     g.computeBoundingSphere();
@@ -144,15 +191,46 @@ export class Tas {
   }
 }
 
+/** Choix du dessin des morceaux d'un maillage : la liste d'indices est recopiée quand un carré passe de loin à près. */
+class Niveaux {
+  constructor(maillage, morceaux) {
+    this.g = maillage.geometry;
+    this.tout = this.g.index.array.slice();
+    this.morceaux = morceaux;
+    this.g.index.setUsage(THREE.DynamicDrawUsage);
+    this.masque = -1;
+  }
+  choisit(masque) {
+    if (masque === this.masque) return;
+    this.masque = masque;
+    const A = this.g.index.array;
+    let n = 0,
+      fin = 0;
+    const copie = (a, b) => {
+      A.set(this.tout.subarray(a, b), n);
+      n += b - a;
+    };
+    for (const [c, a, b, d] of this.morceaux) {
+      if (a > fin) copie(fin, a);
+      masque & (1 << c) ? copie(a, b) : copie(b, d);
+      fin = d;
+    }
+    copie(fin, this.tout.length);
+    this.g.index.needsUpdate = true;
+    this.g.setDrawRange(0, n);
+  }
+}
+
 export function tuiles(J) {
   const T = new Map(),
     file = [],
     batisseurs = [],
     indexeurs = [],
+    adieux = [],
     M = matieres(J);
   let prochain = 0,
     derniere = null;
-  const api = { M, batisseur: f => batisseurs.push(f), indexeur: f => indexeurs.push(f), toutes: T, ranger, enAttente: () => file.length, vide };
+  const api = { M, batisseur: f => batisseurs.push(f), indexeur: f => indexeurs.push(f), surRetrait: f => adieux.push(f), toutes: T, ranger, enAttente: () => file.length, vide };
 
   /** Range un élément du bloc b, situé en (x, y) locaux, dans la liste `cle` de sa tuile. */
   function ranger(b, cle, x, y, e) {
@@ -177,6 +255,7 @@ export function tuiles(J) {
       if (t.b === b) {
         t.mort = true;
         T.delete(k);
+        for (const f of adieux) f(t);
       }
   });
 
@@ -210,7 +289,7 @@ export function tuiles(J) {
       if (!tas.idx.n) return;
       const m = new THREE.Mesh(tas.geometrie(), mat);
       m.name = 'mobilier';
-      m.castShadow = o.ombre !== false && J.qualite.ombres;
+      m.castShadow = false; // décidé par la distance, voir montre()
       m.receiveShadow = J.qualite.ombres;
       m.matrixAutoUpdate = false;
       this.groupe.add(m);
@@ -226,11 +305,19 @@ export function tuiles(J) {
     }
     const tex = yield* t.planche.texture(t.plaques.uv);
     yield;
-    if (tex) t.pose(t.plaques, M.plaques(tex));
+    if (tex) {
+      t.plaques.lu = t.planche.lueurs(t.plaques.sommets);
+      t.mPlaques = t.pose(t.plaques, M.plaques(tex));
+    }
     yield;
-    t.pose(t.meubles, M.meubles);
+    t.mMurs = t.pose(t.meubles, M.meubles);
+    t.niveaux = [
+      [t.mPlaques, t.plaques],
+      [t.mMurs, t.meubles],
+    ].flatMap(([m, tas]) => (m && tas.morceaux.length ? new Niveaux(m, tas.morceaux) : []));
     yield;
-    t.pose(t.clotures, M.clotures);
+    t.mAjours = t.pose(t.clotures, M.clotures);
+    if (t.mAjours) t.mAjours.renderOrder = 2;
     t.groupe.position.set(t.u0, 0, -t.v0);
     t.groupe.matrixAutoUpdate = false;
     t.groupe.updateMatrix();
@@ -239,10 +326,40 @@ export function tuiles(J) {
     for (const f of t.fin) f(t);
     t.plaques = t.meubles = t.clotures = t.planche = null;
     t.prete = true;
+    montre(t);
+  }
+  /** Ce qui se dessine d'une tuile à cette distance, et ce qui porte une ombre. */
+  function montre(t) {
+    const S = J.joueur,
+      q = J.qualite.niveau,
+      d = Math.max(dist(t, S.x, S.y), (S.hauteurSol || 0) * 0.7),
+      ombre = J.qualite.ombres && d < VU_OMBRE[q];
+    if (t.mAjours) {
+      t.mAjours.visible = d < VU_AJOURS[q];
+      t.mAjours.castShadow = false;
+    }
+    if (t.mPlaques) {
+      t.mPlaques.visible = d < VU_PLAQUES[q];
+      t.mPlaques.castShadow = ombre && d < 30;
+    }
+    if (t.mMurs) t.mMurs.castShadow = ombre;
+    const pres = d > VU_DETAIL[q] ? 0 : carresProches(t, S, VU_DETAIL[q]);
+    for (const n of t.niveaux) n.choisit(pres);
+  }
+  /** Carrés de la tuile à moins de r mètres du joueur, un bit chacun. */
+  function carresProches(t, S, r) {
+    const c = COTE / CELLULES,
+      x = S.x - t.x0,
+      y = S.y - t.y0;
+    let m = 0;
+    for (let j = 0; j < CELLULES; j++)
+      for (let i = 0; i < CELLULES; i++) if (Math.hypot(Math.max(i * c - x, 0, x - (i + 1) * c), Math.max(j * c - y, 0, y - (j + 1) * c)) < r) m |= 1 << (j * CELLULES + i);
+    return m;
   }
   function retire(k, t) {
     t.mort = true;
     T.delete(k);
+    for (const f of adieux) f(t);
     t.b.groupe.remove(t.groupe);
     t.groupe.traverse(o => {
       if (o.geometry && !o.geometry.userData.partage) o.geometry.dispose();
@@ -288,6 +405,7 @@ export function tuiles(J) {
     if (t > prochain) {
       prochain = t + 200;
       planifie();
+      for (const q of T.values()) if (q.prete) montre(q);
     }
     if (!file.length) return;
     derniere ||= t;
