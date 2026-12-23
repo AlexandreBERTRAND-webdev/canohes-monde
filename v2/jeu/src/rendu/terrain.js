@@ -23,21 +23,21 @@ const HERBE = 0,
 const NATURES = [
   [SECHE, 4, 0.5, 0.6, '#a39a62'], // 0 herbe rase
   [MAIGRE, 5, 0.5, 0.8, '#8f8c58'], // 1 friche, garrigue
-  [TERRE, 4, 0.45, 1.2, '#a5825c'], // 2 terre nue
-  [TERRE, 4, 0.35, 1.2, '#a58760'], // 3 vigne
+  [TERRE, 4, 0.5, 1.0, '#a0896a'], // 2 terre nue
+  [TERRE, 4, 0.42, 1.0, '#a18b6b'], // 3 vigne
   [SECHE, 4, 0.35, 1.0, '#8d9156'], // 4 verger
-  [FEUILLES, 2.5, 0.35, 1.2, '#62613d'], // 5 sous-bois feuillu
-  [AIGUILLES, 4, 0.35, 1.0, '#676343'], // 6 sous-bois résineux
+  [FEUILLES, 3, 0.3, 0.7, '#77714c'], // 5 sous-bois feuillu
+  [AIGUILLES, 4, 0.3, 0.7, '#766e4d'], // 6 sous-bois résineux
   [ROCHE, 8, 0.5, 1.6, '#96918a'], // 7 roche
   [SABLE, 4, 0.25, 0.8, '#d9c8a2'], // 8 sable
-  [GRAVIER, 4, 0.25, 0.8, '#b5ac9b'], // 9 cour, gravier, dallage
+  [SABLE, 3, 0.3, 0.5, '#aaa294'], // 9 cour, gravier, dallage
   [BITUME, 4, 0.2, 0.6, '#77777a'], // 10 bitume
   [ALPAGE, 8, 0.6, 0.8, '#8f9160'], // 11 pelouse alpine
-  [HERBE, 4, 0.4, 0.5, '#7d9449'], // 12 prairie
+  [HERBE, 4, 0.45, 0.6, '#828c54'], // 12 prairie
   [GALETS, 2, 0.15, 1.3, '#a39c8c'], // 13 fond d'eau
-  [HERBE, 4, 0.12, 0.4, '#6f9a45'], // 14 terrain de sport
-  [HERBE, 4, 0.22, 0.5, '#7c9550'], // 15 jardin
-  [TERRE, 4, 0.2, 0.5, '#b8794f'], // 16 terre battue
+  [HERBE, 4, 0.15, 0.4, '#70884a'], // 14 terrain de sport
+  [HERBE, 4, 0.3, 0.6, '#7e8850'], // 15 jardin
+  [TERRE, 4, 0.55, 0.8, '#9b8c72'], // 16 terre battue, bas-côtés et chemins
   [GALETS, 1, 0.1, 1.2, '#8d867c'], // 17 ballast
 ];
 
@@ -52,14 +52,15 @@ const uni = (r, g, b) => {
   return partage(t);
 };
 
-/** Charge une image et rend ses pixels. */
-export async function pixels(url) {
+/** Charge une image et rend ses pixels, réduits si besoin. */
+export async function pixels(url, echelle = 1) {
   const im = await new THREE.ImageLoader().loadAsync(url),
     c = document.createElement('canvas');
-  c.width = im.width;
-  c.height = im.height;
+  c.width = im.width * echelle;
+  c.height = im.height * echelle;
   const g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(im, 0, 0);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(im, 0, 0, c.width, c.height);
   return g.getImageData(0, 0, c.width, c.height);
 }
 
@@ -93,7 +94,7 @@ async function tableauSols(J) {
 
 const COMMUN = /* glsl */ `
 uniform sampler2D tPhoto; uniform float uNeige;
-varying vec3 vLoc; varying vec3 vNorm;
+varying vec3 vLoc; varying vec3 vNorm; varying float vBois;
 // Photo IGN : on éclaircit les ombres, on retire le voile bleu et les dominantes roses.
 vec3 corrige(vec3 c) {
   float l = dot(c, vec3(.3, .59, .11));
@@ -119,7 +120,8 @@ vec4 sol(int k, vec2 p, vec2 dx, vec2 dy, vec3 floue) {
   float g = m.y * 5.; vec4 b = textureGrad(tSols, vec3(p.yx * vec2(1., -1.) / g, m.x), dx.yx * vec2(1., -1.) / g, dy.yx * vec2(1., -1.) / g);
   float lf = dot(floue, vec3(.3, .59, .11)), lt = dot(dir, vec3(.3, .59, .11));
   vec3 t = mix(dir, floue * clamp(mix(lt / max(lf, .01), 1., .55), .6, 1.7), m.z);
-  return vec4(a.rgb * 4. * mix(vec3(1.), b.rgb * 4., .55) * t, a.a * .7 + b.a * .3);
+  float net = k == 5 || k == 6 ? .55 : .92;                    // litière des bois : moins contrastée, sinon elle fourmille en pente
+  return vec4(mix(vec3(1.), a.rgb * 4., net) * mix(vec3(1.), b.rgb * 4., .5) * t, a.a * .7 + b.a * .3);
 }
 vec3 rocheTri(vec3 p, vec3 n, vec3 dxp, vec3 dyp) {
   vec2 w = abs(n.xz); w /= w.x + w.y + 1e-4; const float e = 8.;
@@ -167,10 +169,13 @@ const COULEUR_DETAIL = /* glsl */ `
   if (proche > .004) {
     vec3 floue = corrige(textureLod(tPhoto, uvb, mix(4.6, 2.2, smoothstep(60., uLim.x, d))).rgb);
     vec3 s = solProche(vLoc.xy, d, floue, dxp * 1.5, dyp * 1.5);              // un peu plus doux que la netteté maximale : pas de grain qui scintille
-    float r = smoothstep(.26, .40, 1. - n.y + (gHaut - .5) * .12);
+    float r = smoothstep(.22, .38, 1. - n.y + (gHaut - .5) * .12);
     if (r > .01) { float h = gHaut; vec3 t = rocheTri(vLoc, n, dxp, dyp) * mix(vec3(.30, .28, .255), floue * 1.1, .55); s = mix(s, t, r); gHaut = mix(h, gHaut, r); gRelief = mix(gRelief, 1.8, r); }
     c = mix(c, s, proche);
   }
+  if (vBois > .01) {   // cimes vues de loin : les galets de la texture, très agrandis, font des couronnes rondes
+    float h = texture(tSols, vec3(vLoc.xy / 130., 10.)).a * .65 + texture(tSols, vec3(vLoc.yx / 57., 10.)).a * .35;
+    c = mix(c, mix(c, vec3(.070, .092, .036), .55) * (.42 + 1.15 * h), smoothstep(.1, .8, vBois)); gHaut = mix(gHaut, h, vBois); }
   diffuseColor.rgb = neige(c, vLoc.z, n, gHaut - .5);
   // le relief du grain n'existe que si un pixel couvre moins d'un grain ; au-delà ce ne serait que du bruit
   gRelief *= proche * (1. - smoothstep(.012, .045, max(length(dxp.xy), length(dyp.xy))));
@@ -186,13 +191,66 @@ if (gRelief > .01) {
 #endif
 `;
 
-const SOMMET = s =>
+/** Au loin, le sol des bois se soulève jusqu'au milieu des arbres : une nappe de feuillage continue ferme les trous entre les cimes, sans un triangle de plus. */
+const SOMMET = (s, bois) =>
   (s.vertexShader = s.vertexShader
-    .replace('#include <common>', '#include <common>\nuniform vec3 uOrg; varying vec3 vLoc; varying vec3 vNorm;')
+    .replace('#include <common>', '#include <common>\nuniform vec3 uOrg; uniform vec4 uLim; uniform sampler2D tBois; varying vec3 vLoc; varying vec3 vNorm; varying float vBois;')
     .replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\n{ vec4 w = modelMatrix * vec4(position, 1.); vLoc = vec3(w.x - uOrg.x, uOrg.z - w.z, w.y); vNorm = vec3(normal.x, normal.y, normal.z); }',
+      `#include <begin_vertex>
+      { vec4 w = modelMatrix * vec4(position, 1.); vLoc = vec3(w.x - uOrg.x, uOrg.z - w.z, w.y); vNorm = vec3(normal.x, normal.y, normal.z); vBois = 0.;
+      ${bois ? 'float haut = texture2D(tBois, vLoc.xy / 2000.).r * 32.; if (haut > 0.) { haut *= smoothstep(uLim.w, uLim.w * 1.7, distance(w.xyz, cameraPosition)); transformed.y += haut; vBois = clamp(haut * .3, 0., 1.); }' : ''} }`,
     ));
+
+/** Hauteur de la nappe de feuillage (10 m par pixel, ligne 0 = sud) : bois serrés seulement, à plus de 25 m d'une lisière, d'une route ou d'un toit. */
+function textureBois(b) {
+  const n = 200,
+    N = b.meta.sol.n,
+    k = N / n,
+    M = new Uint8Array(n * n),
+    lus = Math.ceil(k / 2) ** 2, // un pixel sur quatre suffit
+    A = b.meta.arbres;
+  let nb = 0;
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      let c = 0;
+      for (let v = 0; v < k; v += 2) for (let u = 0; u < k; u += 2) c += (b.natures[(N - 1 - j * k - v) * N + i * k + u] + 1) >> 1 === 3; // natures 5 et 6 : sous-bois
+      if (c >= lus * 0.7) {
+        M[j * n + i] = 1;
+        nb++;
+      }
+    }
+  if (nb < 40 || !A || !A.n) return null;
+  const [H, C] = hauteursBois(b, A, n),
+    d = new Uint8Array(n * n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      let plein = M[j * n + i];
+      for (let v = -2; v <= 2 && plein; v++) for (let u = -2; u <= 2; u++) plein &= M[Math.min(n - 1, Math.max(0, j + v)) * n + Math.min(n - 1, Math.max(0, i + u))];
+      const q = ((j / 5) | 0) * (n / 5) + ((i / 5) | 0);
+      if (plein && C[q]) d[j * n + i] = Math.min(255, (H[q] / C[q]) * 0.58 * 8);
+    }
+  const t = new THREE.DataTexture(d, n, n, THREE.RedFormat);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+}
+/** Somme des hauteurs et nombre d'arbres par case de 50 m. */
+function hauteursBois(b, A, n) {
+  const m = n / 5,
+    H = new Float32Array(m * m),
+    C = new Uint16Array(m * m),
+    x = b.tab(A.x),
+    y = b.tab(A.y),
+    h = b.tab(A.h);
+  for (let i = 0; i < A.n; i++) {
+    const q = Math.min(m - 1, (y[i] / 400) | 0) * m + Math.min(m - 1, (x[i] / 400) | 0);
+    H[q] += h[i] / 5;
+    C[q]++;
+  }
+  return [H, C];
+}
 
 /** Texture des rangs : angle de la parcelle, et décalage de phase pour que les rayures tombent sur les rangs instanciés, d'un bloc à l'autre. */
 function textureSens(b) {
@@ -218,11 +276,49 @@ export const phaseRang = (x0, y0, a) => {
   return u - Math.floor(u);
 };
 
-function chargePhoto(b, cote, u, mat, attente) {
+// ── couleur moyenne du sol, pour accorder les herbes ──
+const LIN = NATURES.map(n => new THREE.Color(n[4]).toArray()),
+  N_TEINTES = 128,
+  gris = c => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+/** Même correction de la photo que le shader (corrige). */
+function corrigeTeinte(r, g, b) {
+  let c = [r, g, b],
+    l = gris(c);
+  const k = 1 + 0.9 * Math.exp(-l * 14);
+  c = [c[0] * k + 0.012, c[1] * k + 0.013, c[2] * k + 0.006];
+  l = gris(c);
+  c = c.map(v => l + (v - l) * 1.3);
+  c[2] = Math.min(c[2], Math.max(c[1] * 0.96, c[0] * 0.9));
+  c[0] = Math.min(c[0], c[1] * 1.16);
+  return [c[0] * 1.04, c[1] * 1.03, c[2] * 0.96].map(v => Math.min(0.9, Math.max(0.004, v)));
+}
+/** Photo réduite à 16 m par pixel, gardée en mémoire pour les herbes. */
+function gardeTeintes(b, im) {
+  const c = document.createElement('canvas');
+  c.width = c.height = N_TEINTES;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(im, 0, 0, N_TEINTES, N_TEINTES);
+  b.teintes = g.getImageData(0, 0, N_TEINTES, N_TEINTES).data;
+}
+/** Couleur du sol (lumière linéaire) au point (x, y) d'une nature donnée : même mélange que le shader, sans le grain. */
+export function teinteSol(b, x, y, nature) {
+  const dir = LIN[nature];
+  if (!b || !b.teintes) return dir;
+  const n = N_TEINTES,
+    o = (Math.min(n - 1, Math.max(0, ((2000 - (y - b.y0)) / 2000) * n) | 0) * n + Math.min(n - 1, Math.max(0, ((x - b.x0) / 2000) * n) | 0)) * 4,
+    f = corrigeTeinte(...[0, 1, 2].map(k => (b.teintes[o + k] / 255) ** 2.2)),
+    k = Math.min(1.7, Math.max(0.6, (gris(dir) / Math.max(gris(f), 0.01)) * 0.45 + 0.55)),
+    p = NATURES[nature][2];
+  return dir.map((v, i) => v * (1 - p) + f[i] * k * p);
+}
+
+function chargePhoto(b, cote, u, mat, attente, fini) {
   const im = new Image();
   im.crossOrigin = 'anonymous';
   im.onload = async () => {
     if (b.mort) return;
+    fini?.(im);
     let src = im;
     if (cote < 1024) {
       try {
@@ -241,7 +337,7 @@ function chargePhoto(b, cote, u, mat, attente) {
     u.tPhoto.value = t;
   };
   im.onerror = () => {
-    if (!b.mort && attente < 3) setTimeout(() => chargePhoto(b, cote, u, mat, attente + 1), 3000 * (attente + 1));
+    if (!b.mort && attente < 3) setTimeout(() => chargePhoto(b, cote, u, mat, attente + 1, fini), 3000 * (attente + 1));
   };
   im.src = b.url + 'p.jpg';
 }
@@ -249,9 +345,9 @@ function chargePhoto(b, cote, u, mat, attente) {
 /** Par niveau de qualité : début et fin du fondu vers la photo, distance où les rangs dessinés remplacent les rangs plantés. */
 export const LIMITES = [
   [120, 260, 60],
-  [200, 420, 120],
-  [280, 600, 190],
-  [320, 700, 240],
+  [200, 420, 100],
+  [280, 600, 170],
+  [320, 700, 210],
 ];
 
 export async function init(J) {
@@ -293,12 +389,16 @@ export async function init(J) {
         })();
       }
       if (riche) m.defines = { GRAIN: '' };
+      const bois = textureBois(b);
+      u.tBois = { value: bois || beige };
+      m.userData.bois = !!bois;
+      if (bois) m.userData.textures.push(bois);
     }
-    chargePhoto(b, b.leger ? (riche ? 512 : 256) : 1024, u, m, 0);
-    m.customProgramCacheKey = () => (b.leger ? 'relief-leger' : 'relief-detail') + riche;
+    chargePhoto(b, b.leger ? (riche ? 512 : 256) : 1024, u, m, 0, b.leger ? null : im => (gardeTeintes(b, im), J.bus.emet('photo', b)));
+    m.customProgramCacheKey = () => (b.leger ? 'relief-leger' : 'relief-detail') + riche + !!m.userData.bois;
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u);
-      SOMMET(s);
+      SOMMET(s, m.userData.bois);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\n' + COMMUN + (b.leger ? '' : DETAIL))
         .replace(
