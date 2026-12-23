@@ -112,12 +112,13 @@ jobs:
         run: echo "n=$(echo "$PAQUET" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
         env: { PAQUET: "${{ matrix.paquet }}" }
       # même si la machine a été arrêtée en route : les blocs déjà faits ne sont pas perdus
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: "blocs-${{ steps.nom.outputs.n }}", path: sortie, retention-days: 30 }
+      # les fiches d'abord : sur une machine arrêtée, un bloc fini pendant l'envoi n'a pas de fiche sans ses fichiers, et la reprise le refait
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "journaux-${{ steps.nom.outputs.n }}", path: journaux, retention-days: 30 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "blocs-${{ steps.nom.outputs.n }}", path: sortie, retention-days: 30 }
   controle:
     needs: [communs, calcul]
     if: always() && needs.communs.result == 'success'
