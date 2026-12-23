@@ -38,7 +38,7 @@ for (let k = 0; k < opt('departs', 200); k++) {
   for (let n = 0; n < 60 * 7; n++) {
     if (!M.blocEn(e.x, e.y)) break;
     const cmd = C.maj(1 / 60, { gaz: 1, frein: 0, dir, main: 0 }, { vmax: 90, aide: true }, false),
-      manoeuvre = C.etat.degage > 0 || C.etat.coule > 0 || C.etat.demi;
+      manoeuvre = !!C.etat.manoeuvre?.phase; // nez dans un mur : elle recule un instant toute seule, voir test_murs.mjs
     T.images++;
     if (!manoeuvre && Math.abs(cmd.dir - dir) > 1e-6) {
       T.retenu++;
@@ -48,10 +48,10 @@ for (let k = 0; k < opt('departs', 200); k++) {
     if (e.contact > 0.2) touche = true;
     if (!M.routeEn(e.x, e.y, e.z, 0.3)) {
       sorti = true;
-      if (!touche && !e.enEau) {
+      if (!touche && !e.enEau && !M.routeEn(e.x, e.y, e.z, 2)) {
         T.herbe++;
         T.vHerbe += e.v;
-        if (C.etat.vAide < Math.min(e.surface.v, 25) - 1 && !(C.etat.mur < 99) && !(C.etat.braque > 0.3)) T.bride++;
+        if (C.etat.vAide < Math.min(e.surface.v, 25) - 1 && !(C.etat.mur < 99) && !cmd.serre) T.bride++;
       }
     }
   }

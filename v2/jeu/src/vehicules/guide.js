@@ -15,6 +15,25 @@ export function creeGuide(monde) {
     perdu = 0;
 
   // ── bouts de routes, pour enchaîner les tronçons ──
+  /** Le carrefour de ce bout. Un tronçon de quelques mètres a ses deux carrefours tout près : on prend celui de ce côté, sinon la ligne ferait demi-tour. */
+  function noeud(r, bout) {
+    const p = r.p,
+      i = bout ? p.length - 3 : 0,
+      j = bout ? 0 : p.length - 3;
+    let mieux = null,
+      ecart = 0;
+    for (const k of [r.a, r.b]) {
+      if (!k) continue;
+      const [x, y] = k.split(',').map(Number),
+        d = Math.hypot(x - p[i], y - p[i + 1]),
+        q = d - Math.hypot(x - p[j], y - p[j + 1]);
+      if (d < 14 && q < ecart) {
+        ecart = q;
+        mieux = k;
+      }
+    }
+    return mieux;
+  }
   function bouts(b) {
     let t = index.get(b);
     if (t) return t;
@@ -34,11 +53,8 @@ export function creeGuide(monde) {
           y = p[i * 3 + 1],
           v = { r, bout, x, y, z: p[i * 3 + 2] };
         met(t.pts, Math.floor(x / 4) + ',' + Math.floor(y / 4), v);
-        for (const k of [r.a, r.b])
-          if (k) {
-            const [kx, ky] = k.split(',').map(Number);
-            if (Math.hypot(kx - x, ky - y) < 14) met(t.noms, k, v);
-          }
+        const k = noeud(r, bout);
+        if (k) met(t.noms, k, v);
       }
     }
     return t;
@@ -50,6 +66,7 @@ export function creeGuide(monde) {
       x = p[i * 3],
       y = p[i * 3 + 1],
       z = p[i * 3 + 2],
+      nom = noeud(r, bout),
       vus = new Set(),
       res = [];
     const prend = v => {
@@ -70,7 +87,7 @@ export function creeGuide(monde) {
         cj = Math.floor(y / 4);
       for (let a = -1; a <= 1; a++)
         for (let c = -1; c <= 1; c++) for (const v of t.pts.get(ci + a + ',' + (cj + c)) || []) if (Math.hypot(v.x - x, v.y - y) < 2.5) prend(v);
-      for (const k of [r.a, r.b]) for (const v of t.noms.get(k) || []) prend(v);
+      for (const v of t.noms.get(nom) || []) prend(v);
     }
     return res;
   }
@@ -110,12 +127,38 @@ export function creeGuide(monde) {
   }
   const permis = (r, sens) => r.s === 0 || r.s === sens; // sens : 1 dans le sens des points, -1 à rebours
 
+  /** Dans un rond-point : la sortie la plus proche du tout droit, parmi toutes celles de l'anneau. Sans elle, la voiture faisait un tour de trop. */
+  function sortieVisee(e, cap) {
+    let mieux = null,
+      note = 9,
+      q = e;
+    for (let i = 0; i < 24 && q; i++) {
+      let suite = null;
+      for (const v of suites(q.r, q.sens > 0 ? 1 : 0)) {
+        const sens = v.bout ? -1 : 1;
+        if (!permis(v.r, sens)) continue;
+        if (v.r.n === 4) {
+          suite ||= { r: v.r, sens };
+          continue;
+        }
+        const c = Math.abs(ecartCap(capSortie(v.r, v.bout, 22), cap)) + (v.r.n === 5 ? 0.9 : 0) + (impasse(v.r, v.bout ? 0 : 1) ? 1.3 : 0);
+        if (c < note) {
+          note = c;
+          mieux = v.r;
+        }
+      }
+      q = suite && suite.r !== e.r ? suite : null;
+    }
+    return mieux;
+  }
+
   // Choix de la suite à un noeud. `envie` : -1 l'enfant tourne à droite, 1 à gauche, 0 rien.
   function choisit(e, envie, an) {
     const fin = e.sens > 0 ? 1 : 0,
       S = suites(e.r, fin);
     if (!S.length) return null;
-    const arrive = capSortie(e.r, fin, 9) + Math.PI;
+    const arrive = capSortie(e.r, fin, 9) + Math.PI,
+      vise = e.r.n === 4 && an ? sortieVisee(e, an.cap) : null;
     let mieux = null,
       cout = 1e9;
     for (const v of S) {
@@ -134,10 +177,7 @@ export function creeGuide(monde) {
         // dans un rond-point : tout droit, sauf envie contraire
         const tout = an ? an.tour > 1.05 : false;
         if (v.r.n === 4) c = envie > 0 && !tout ? -1 : 0.5;
-        else {
-          const dd = an ? Math.abs(ecartCap(capSortie(v.r, v.bout, 22), an.cap)) : 0;
-          c = envie < 0 || tout ? -2 : dd < 0.95 ? dd - 0.5 : 1 + dd;
-        }
+        else c = envie < 0 || tout ? -2 : v.r === vise ? -0.5 : 2;
       }
       if (c < cout) {
         cout = c;
@@ -298,9 +338,20 @@ export function creeGuide(monde) {
         }
       }
     };
-    floute(X, 7);
-    floute(Y, 7);
+    // Route étroite : on arrondit moins, sinon la ligne coupe l'angle par l'herbe.
+    floute(X, 3);
+    floute(Y, 3);
+    const X3 = X.slice(),
+      Y3 = Y.slice();
+    floute(X, 4);
+    floute(Y, 4);
     floute(D, 14);
+    const E = W.map(l => borne((5.6 - l) / 1.8, 0, 1));
+    floute(E, 6);
+    for (let i = 0; i < n; i++) {
+      X[i] += (X3[i] - X[i]) * E[i];
+      Y[i] += (Y3[i] - Y[i]) * E[i];
+    }
     const U = new Float64Array(n),
       V = new Float64Array(n),
       K = new Float64Array(n),
@@ -316,8 +367,8 @@ export function creeGuide(monde) {
       B[i] = W[i]; // décalage vers la droite
     }
     for (let i = 0; i < n; i++) {
-      const a = Math.max(0, i - 2),
-        b = Math.min(n - 1, i + 2),
+      const a = Math.max(0, i - 1),
+        b = Math.min(n - 1, i + 1),
         m = i;
       if (m === a || m === b) continue;
       const c1 = Math.atan2(V[m] - V[a], U[m] - U[a]),
@@ -328,7 +379,8 @@ export function creeGuide(monde) {
   }
 
   // Projection de la voiture sur la ligne : indice réel, écart latéral (positif = à gauche), cap de la ligne.
-  function situe(x, y, i0) {
+  // Dans une épingle, les deux branches se touchent : on préfère celle qui va dans le sens de la voiture.
+  function situe(x, y, i0, cap) {
     let mieux = 1e9,
       res = null;
     const L = ligne,
@@ -340,24 +392,34 @@ export function creeGuide(monde) {
         l2 = dx * dx + dy * dy || 1e-9,
         u = borne(((x - L.X[i]) * dx + (y - L.Y[i]) * dy) / l2, 0, 1);
       const d = Math.hypot(x - L.X[i] - dx * u, y - L.Y[i] - dy * u);
-      if (d < mieux) {
-        mieux = d;
-        const l = Math.sqrt(l2);
+      const l = Math.sqrt(l2),
+        note = d + 2 * (1 - (Math.cos(cap) * dx + Math.sin(cap) * dy) / l);
+      if (note < mieux) {
+        mieux = note;
         res = { i: i + u, lat: (-(x - L.X[i]) * dy + (y - L.Y[i]) * dx) / l, cap: Math.atan2(dy, dx) };
       }
     }
     return res;
   }
 
+  // Bien posée sur la ligne déjà tracée, avec de la route devant.
+  function surLigne(e) {
+    const q = situe(e.x, e.y, sLigne, e.cap);
+    return !!q && Math.abs(q.lat) < 1.6 && Math.abs(ecartCap(e.cap, q.cap)) < 1 && (ligne.n - q.i) * PASL > 12 + Math.abs(e.v) * 2;
+  }
+
   // Mise à jour : à appeler à chaque image. Rend null si aucune route n'est suivie, sinon la consigne de l'aide.
-  function maj(dt, e, envie) {
+  // `suit` : la voiture suit la ligne toute seule, mains lâchées.
+  function maj(dt, e, envie, suit) {
     refait -= dt;
     const av = Math.abs(e.v),
       dist = borne(30 + av * 4.6, 40, 330);
     if (refait <= 0 || !ligne) {
       refait = envie ? 0.12 : 0.25;
       const ici = trouve(e.x, e.y, e.z, e.cap);
-      if (!ici || ici.dehors > 9 || ici.ang > 1.25) {
+      if (suit && ligne && !envie && surLigne(e) && !(ici && plan.some(p => p.r === ici.r && p.sens === ici.sens))) {
+        refait = 0.08; // une autre route passe tout près (épingle, carrefour serré) : on garde la sienne
+      } else if (!ici || ici.dehors > 9 || ici.ang > 1.25) {
         perdu += 0.25;
         if (perdu > 0.5) {
           ligne = null;
@@ -378,13 +440,13 @@ export function creeGuide(monde) {
         }
       }
     }
-    const q = ligne && situe(e.x, e.y, sLigne);
+    const q = ligne && situe(e.x, e.y, sLigne, e.cap);
     if (!q) return null;
     sLigne = q.i;
     // courbure de la ligne un peu en avant (le volant met un temps à tourner), corrigée par l'écart de cap et l'écart latéral
     const L = ligne,
       ecart = ecartCap(e.cap, q.cap),
-      w = 1 / (2.1 + av * 0.24);
+      w = 1 / (1.7 + av * 0.27);
     const courbure =
       courbureMoyenne(L, q.i + (av * 0.08) / PASL, q.i + (0.6 + av * 0.36) / PASL) - 2 * w * Math.sin(ecart) - w * w * borne(q.lat, -2.2, 2.2);
     const v = Math.min(vitesse(q.i, L), Math.max(3.2, Math.sqrt(4.4 / Math.max(1e-4, Math.abs(courbure))))); // de travers : on ne réaccélère pas
