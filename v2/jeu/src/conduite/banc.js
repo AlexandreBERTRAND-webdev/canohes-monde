@@ -383,6 +383,41 @@ export function outilsEssai(J, auto) {
     }
     J.pause = false;
   };
+  // Le monde arrive-t-il à temps ? Trajet du banc à la vraie vitesse, trente images par seconde sans dessin : __J.auto.tempsReel(307)(60).
+  // Le retard est le temps perdu par rapport à un monde déjà chargé.
+  auto.tempsReel = numero => async (secondes, avant = 45) => {
+    await auto.part(numero)(avant);
+    J.pause = true;
+    const P = auto.voiture.P,
+      F = P.fil,
+      dt = 1 / 30,
+      d0 = performance.now(),
+      s0 = P.s,
+      reste = auto.duree,
+      T = { attente: 0, relais: 0, vMin: 1e9, vMax: 0, marge: 1e9 };
+    let k = 0,
+      calcul = 0;
+    for (; k < secondes * 30 && auto.actif && P.fil === F; k++) {
+      const c0 = performance.now();
+      J.monde.maj(dt, heure());
+      calcul += performance.now() - c0;
+      J.trafic?.maj?.(dt, heure());
+      auto.maj(dt, heure());
+      const i = Math.min(F.n - 1, Math.round(P.s / 1.5));
+      if (auto.attente === 'chargement') T.attente += dt;
+      if (!J.monde.pret(F.x[i], F.y[i])) T.relais += dt; // on roule sur un bloc dont le détail n'est pas fini
+      T.vMin = Math.min(T.vMin, P.v);
+      T.vMax = Math.max(T.vMax, P.v);
+      await attend(Math.max(0, d0 + k * dt * 1000 - performance.now()));
+    }
+    J.pause = false;
+    const t = k * dt,
+      f = v => Math.round(v * 3.6);
+    console.warn(
+      `temps réel ${numero} : ${((P.s - s0) / 1000).toFixed(1)} km en ${t.toFixed(0)} s (${f((P.s - s0) / t)} km/h, de ${f(T.vMin)} à ${f(T.vMax)}), retard ${(t - (reste - auto.duree)).toFixed(1)} s, ` +
+        `attente du monde ${T.attente.toFixed(1)} s, bloc sans son détail ${T.relais.toFixed(1)} s, construction ${(calcul / k).toFixed(1)} ms par image, temps vrai ${((performance.now() - d0) / 1000).toFixed(0)} s`,
+    );
+  };
   // Ce que dessine ce domaine à cet instant (trafic, piétons, trains, étoiles, missions), en triangles et en appels, hors ombres
   auto.poids = () => {
     const T = {};

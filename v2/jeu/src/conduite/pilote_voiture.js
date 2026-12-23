@@ -161,6 +161,12 @@ export function creePiloteVoiture(J) {
   }
 
   // ── contraintes devant : monde pas encore chargé, feux, autres véhicules ──
+  /** Le bloc est là. En allure rapide, un bloc dont les données sont lues mais dont le détail se construit encore suffit : son bloc léger est à l'écran. */
+  const prete = (x, y) => {
+    const M = J.monde;
+    if (M.pret(x, y)) return true;
+    return P.mixte > 0.5 && !!M.legers && !!M.blocEn(x, y) && !!M.legers.get(M.cle(x, y))?.pret;
+  };
   function distancePrete() {
     // jusqu'où les blocs sont là, en m depuis le début du fil
     const F = P.fil,
@@ -169,7 +175,7 @@ export function creePiloteVoiture(J) {
     let n = 0;
     while (P.pret < loin && P.pret < F.longueur && n++ < 60) {
       const i = Math.min(F.n - 1, Math.round(P.pret / DS));
-      if (!J.monde.pret(F.x[i], F.y[i])) return P.pret;
+      if (!prete(F.x[i], F.y[i])) return P.pret;
       P.pret += 25;
     }
     return Infinity;
