@@ -33,7 +33,8 @@ const TOUR = [
   ['Castelnou', 675900, 6169000],
   ['Canohès', 686300, 6172800],
 ];
-const V0 = 62,
+const V0 = 62, // m/s, en Tortue : 223 km/h ; Lièvre 420 km/h, Fusée 800 km/h
+  PART = { tortue: 0, lievre: 0.4, fusee: 1 },
   borne = (v, a, b) => (v < a ? a : v > b ? b : v),
   tour = a => {
     a %= 2 * Math.PI;
@@ -113,8 +114,8 @@ export function creePiloteAvion(J) {
   function maj(dt, t) {
     // pas d'accéléré tant qu'on est bas, ou loin sous l'altitude voulue : on monte d'abord
     const bas = S.z - sol(S.x, S.y) < 90 || S.z < P.zT - 120,
-      rapide = J.auto.rapide && !(bas && P.mixte < 0.5);
-    P.mixte = borne(P.mixte + (rapide ? dt / 4 : -dt / 3), 0, 1);
+      part = bas && P.mixte < 0.3 ? 0 : (PART[J.auto.allure] ?? 0);
+    P.mixte += borne(part - P.mixte, -dt / 3, dt / 4);
     const m = P.mixte * P.mixte * (3 - 2 * P.mixte),
       vT = V0 * (1 + 2.6 * m);
     P.v += borne(vT - P.v, -22 * dt, (P.v < V0 ? 13 : 20) * dt);

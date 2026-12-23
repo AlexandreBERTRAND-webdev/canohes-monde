@@ -1,5 +1,5 @@
 // Preuve par simulation du pilote automatique, sans rendu :
-//   node v2/essais/test_autopilote.mjs <donnees> <blocs> [--trajets=30] [--trafic] [--ips=60] [--accelere|--normal]
+//   node v2/essais/test_autopilote.mjs <donnees> <blocs> [--trajets=30] [--trafic] [--ips=60] [--allure=tortue,lievre,fusee]
 //        [--graine=1] [--detail] [--pires] [--seul=nom] [--divers] [--mnt=fichier]
 // <donnees> : dossier qui contient reseau.bin ; <blocs> : dossier des blocs calculés (d.bin).
 // Le vrai monde.js, le vrai réseau et le vrai pilote tournent dans Node ; seuls le travailleur et fetch sont remplacés.
@@ -198,15 +198,15 @@ for (let i = 0; i < +(opt.trajets ?? 30); i++) {
 }
 const T = opt.seul ? T0.filter(t => t.nom.includes(opt.seul)) : T0;
 let mauvais = 0;
-for (const rapide of opt.accelere ? [true] : opt.normal ? [false] : [false, true]) {
-  console.log(rapide ? '\n== automatique accélérée ==' : '\n== automatique normale ==');
+for (const allure of opt.allure ? opt.allure.split(',') : ['tortue', 'lievre', 'fusee']) {
+  console.log(`\n== ${allure} ==`);
   const res = [];
   for (const t of T) {
     const t0 = performance.now(),
-      M = await mesureTrajet(J, hote, { ...t, rapide, ips: +(opt.ips || 60), minutes: +opt.minutes || 0 });
+      M = await mesureTrajet(J, hote, { ...t, allure, ips: +(opt.ips || 60), minutes: +opt.minutes || 0 });
     res.push(M);
     if (!M.arrive) mauvais++;
-    if (opt.detail || res.length <= 5 || !M.arrive)
+    if (opt.detail || res.length <= 9 || !M.arrive)
       console.log(ligne(M, opt.detail), `[${((performance.now() - t0) / 1000).toFixed(0)} s de calcul]`);
   }
   if (opt.pires)
@@ -222,6 +222,6 @@ for (const rapide of opt.accelere ? [true] : opt.normal ? [false] : [false, true
       const m = res.reduce((a, b) => ((b[k] || 0) > (a[k] || 0) ? b : a));
       console.log('  pire', k, m[k], m.nom, m[l] || '');
     }
-  console.log(bilan(rapide ? 'accéléré' : 'normal', res));
+  console.log(bilan(allure, res));
 }
 process.exitCode = mauvais ? 1 : 0;

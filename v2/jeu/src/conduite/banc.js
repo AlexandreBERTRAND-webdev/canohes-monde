@@ -2,7 +2,9 @@
 // Sert dans Node (v2/essais/test_autopilote.mjs) et dans le jeu, sur les vrais blocs, avec ?essai=1 : __J.auto.banc(numero).
 import { voie, lit, DS } from './fil.js';
 import { majCameraRapide } from './camera_rapide.js';
+import { allureDe, NOMS } from './allures.js';
 
+const AXES = ['A9', 'N116', 'D914', 'D900', 'D612', 'D66', 'D117', 'D83'];
 const ecart = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const COINS = [
   [2, 0.85],
@@ -12,19 +14,19 @@ const COINS = [
 ];
 
 /** hote : { avance(dt) → promesse, un pas de tout le jeu ; heure() en ms ; patiente(ms) ; detail(texte) } */
-export async function mesureTrajet(J, hote, { nom, dep, arr, rapide, ips = 20, minutes }) {
+export async function mesureTrajet(J, hote, { nom, dep, arr, allure = 'tortue', ips = 20, minutes }) {
   const S = J.joueur,
     R = J.reseau.R,
     dt = 1 / ips;
   await prepare(J, hote, dep);
   let arrive = false;
   const oter = J.bus.ecoute('arrivee', () => (arrive = true));
-  if (!J.auto.lance({ destination: { nom, x: arr.x, y: arr.y }, rapide })) {
+  if (!J.auto.lance({ destination: { nom, x: arr.x, y: arr.y }, allure })) {
     oter?.();
     return { nom, arrive: false, raison: 'pas de route' };
   }
   const M = releve(J, hote, dt, nom),
-    limite = (minutes || (rapide ? 45 : 200)) * 60;
+    limite = (minutes || (allure === 'tortue' ? 200 : 45)) * 60;
   let duree = 0; // temps du jeu, en secondes ; l'horloge de la page compterait aussi le temps de calcul
   while (!arrive && duree < limite && J.auto.actif) {
     await hote.avance(dt);
@@ -79,7 +81,11 @@ function releve(J, hote, dt, nom) {
       sec: 0,
       contact: 0,
       arret: 0,
+      t200: 0, // secondes au-dessus de 200 et de 300 km/h au compteur
+      t300: 0,
+      vPointe: 0,
     },
+    axes: {}, // par grand axe : secondes, mètres, secondes au-dessus de 200 et de 300
     perdu: {}, // secondes perdues sur la vitesse du fil, par raison
     ...{ aMax: 0, fMax: 0, latMax: 0, wMax: 0, wCam: 0, saut: 0, demi: 0, sensInterdit: 0, bouchon: 0 },
   };
@@ -98,6 +104,18 @@ function releve(J, hote, dt, nom) {
       ds = Math.hypot(S.x - avant.x, S.y - avant.y),
       w = Math.abs(ecart(avant.cap, S.cap)) / dt;
     M.m += ds;
+    const kmh = Math.round(S.v * 3.6),
+      plus200 = kmh >= 200 ? dt : 0,
+      plus300 = kmh >= 300 ? dt : 0,
+      f = P.fil,
+      num = f && R.nums[R.num[f.arcs[f.rang[Math.min(f.n - 1, Math.floor(P.s / DS))]] >> 1]];
+    M.t200 += plus200;
+    M.t300 += plus300;
+    M.vPointe = Math.max(M.vPointe, kmh);
+    if (AXES.includes(num)) {
+      const q = (M.axes[num] ||= [0, 0, 0, 0]);
+      [dt, ds, plus200, plus300].forEach((v, i) => (q[i] += v));
+    }
     if (ds > S.v * dt * 1.6 + 0.4) {
       M.saut++;
       M.ouSaut = `${ici()} de ${ds.toFixed(2)} m à ${P.s | 0} m du départ`;
@@ -208,6 +226,12 @@ function releve(J, hote, dt, nom) {
 }
 
 // ── comptes rendus ──
+const vites = M =>
+  `pointe à ${M.vPointe} km/h, ${f0((M.t200 / M.min / 60) * 100)} % du temps au-dessus de 200 et ${f0((M.t300 / M.min / 60) * 100)} % au-dessus de 300` +
+  Object.entries(M.axes)
+    .filter(q => q[1][1] > 1500)
+    .map(([n, [t, m, a, b]]) => ` ; ${n} ${f1(m / 1000)} km à ${f0((m / t) * 3.6)} km/h, ${f0((a / t) * 100)} % et ${f0((b / t) * 100)} %`)
+    .join('');
 const f0 = v => v.toFixed(0),
   f1 = v => v.toFixed(1),
   f2 = v => v.toFixed(2);
@@ -216,6 +240,7 @@ export function ligne(M, detail) {
   const ou = t => (detail && t ? ` (${t})` : '');
   return [
     `${M.nom} : ${M.arrive ? 'arrivé' : 'ÉCHEC ' + M.raison}, ${f1(M.km)} km en ${f1(M.min)} min (${f0((M.m / M.min / 60) * 3.6)} km/h)`,
+    vites(M),
     `écart à la voie ${f2(M.lat)} m${ou(M.pire)}`,
     `hors chaussée ${f1(M.hors)} s (un coin ${f1(M.coin)} s, dont ${f1(M.coinNet)} s de plus de 35 cm) sur ${f1(M.verif / 1000)} km vérifiés, marches ${M.marche} (sol ${M.marcheSol})`,
     `accélération ${f1(M.aMax)} / ${f1(M.fMax)}, freinages secs ${M.sec}, latérale ${f1(M.latMax)} m/s²${ou(M.ouLat)}`,
@@ -232,6 +257,7 @@ export function bilan(titre, res) {
   return [
     `BILAN ${titre} : ${res.filter(m => m.arrive).length}/${res.length} arrivées`,
     `${f0(som('km'))} km en ${f0(som('min'))} min (${f0((som('km') / som('min')) * 60)} km/h)`,
+    `pointe ${max('vPointe')} km/h, ${f0((som('t200') / som('min') / 60) * 100)} % du temps au-dessus de 200, ${f0((som('t300') / som('min') / 60) * 100)} % au-dessus de 300`,
     `écart maximal à la voie ${f2(max('lat'))} m`,
     `hors chaussée ${f1(som('hors'))} s (un coin dehors ${f1(som('coin'))} s, dont ${f1(som('coinNet'))} s de plus de 35 cm) sur ${f0(som('verif') / 1000)} km vérifiés`,
     `marches ${som('marche')} (sol ${som('marcheSol')}), freinages secs ${som('sec')}`,
@@ -242,7 +268,7 @@ export function bilan(titre, res) {
   ].join(' ; ');
 }
 
-// ── trajets : les cinq imposés, puis au hasard ──
+// ── trajets : neuf imposés (les quatre derniers sur les grands axes), puis au hasard ──
 export function trajetsNommes(R) {
   const V = Object.fromEntries(R.villes.map(v => [v[0], { x: v[1], y: v[2] }]));
   return [
@@ -251,6 +277,10 @@ export function trajetsNommes(R) {
     ['Collioure → Banyuls par la corniche', { x: 706936, y: 6158493 }, V['Banyuls-sur-Mer']],
     ['Prades → Vernet-les-Bains', V['Prades'], V['Vernet-les-Bains']],
     ['Canohès → Le Perthus', { x: 686576, y: 6172664 }, V['Le Perthus']],
+    ['Perpignan → Argelès par la D914', { x: 692400, y: 6175000 }, V['Argelès-sur-Mer']],
+    ['Perpignan → Le Boulou par la D900', { x: 690000, y: 6173500 }, V['Le Boulou']],
+    ['Salses → Le Boulou par l’A9', V['Salses-le-Château'], V['Le Boulou']],
+    ['Millas → Prades par la N116', V['Millas'], V['Prades']],
   ].map(([nom, dep, arr]) => ({ nom, dep, arr }));
 }
 
@@ -321,28 +351,30 @@ export function outilsEssai(J, auto) {
     for (let i = 0; i < Math.min(t.length, max); i += 280) console.warn(`${titre}${i ? ' suite' : ''} ${t.slice(i, i + 280)}`);
   };
   // Un trajet entier sur les blocs du site ; le compte rendu sort dans la console (repris par captures.mjs).
-  // 0 à 4 : trajets nommés à vitesse normale ; 5 à 9 : les mêmes en accéléré ; à partir de 10 : au hasard, un sur deux en accéléré
+  // centaine = allure (1 Tortue, 2 Lièvre, 3 Fusée), reste = trajet : 0 à 8 nommés, à partir de 10 au hasard. 306 = D900 en Fusée.
+  const trajet = numero => (numero % 100 < 10 ? trajetsNommes(J.reseau.R)[(numero % 100) % 9] : trajetHasard(J, numero % 100)),
+    allureDuBanc = numero => allureDe(['tortue', 'tortue', 'lievre', 'fusee'][Math.floor(numero / 100)]);
   auto.banc = async numero => {
     await J.reseau.charge;
-    const rapide = numero < 10 ? numero >= 5 : numero % 2 === 1,
-      t = numero < 10 ? trajetsNommes(J.reseau.R)[numero % 5] : trajetHasard(J, numero);
+    const allure = allureDuBanc(numero),
+      t = trajet(numero);
     if (!t) return console.warn(`banc ${numero} : pas de trajet possible sur ces blocs`);
     auto.details = [];
     J.pause = true;
-    const M = await mesureTrajet(J, hote(), { ...t, rapide }).finally(() => (J.pause = false));
-    ecrit('banc', (rapide ? 'accéléré, ' : '') + ligne(M, true));
+    const M = await mesureTrajet(J, hote(), { ...t, allure }).finally(() => (J.pause = false));
+    ecrit('banc', `${NOMS[allure]}, ${ligne(M, true)}`);
     ecrit('banc détails', auto.details.sort((a, b) => b.startsWith('contact') - a.startsWith('contact')).join(' ; '), 1120); // les contacts d'abord
     return M;
   };
-  // Part sur un trajet du banc, avance de n secondes sans dessiner, puis laisse le jeu continuer à l'écran : __J.auto.part(6)(60)
+  // Part sur un trajet du banc, avance de n secondes sans dessiner, puis laisse le jeu continuer à l'écran : __J.auto.part(306)(60)
   auto.part = numero => async secondes => {
     await J.reseau.charge;
-    const t = trajetsNommes(J.reseau.R)[numero % 5],
+    const t = trajet(numero),
       h = hote();
     auto.details = [];
     J.pause = true;
     await prepare(J, h, t.dep);
-    auto.lance({ destination: { nom: t.nom.split('→').pop().trim(), ...t.arr }, rapide: numero >= 5 });
+    auto.lance({ destination: { nom: t.nom.split('→').pop().trim(), ...t.arr }, allure: allureDuBanc(numero) });
     for (let k = 0; k < secondes * 20 && auto.actif; k++) await h.avance(0.05);
     J.modes?.poseVoiture?.({ x: J.joueur.x, y: J.joueur.y, z: J.joueur.z, cap: J.joueur.cap }); // la caisse n'a pas suivi la simulation : sur un pont, elle tomberait dessous
     for (let k = 0; k < 60; k++) {

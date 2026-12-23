@@ -1,13 +1,14 @@
 // Domaine Conduite automatique : J.auto, pour la voiture et l'avion. Voir v2/CONTRAT.md.
-// J.auto = { actif, rapide, destination, restant (m), duree (s), prochaine (étape),
+// J.auto = { actif, allure ('tortue' | 'lievre' | 'fusee'), rapide (vrai en Lièvre et en Fusée), destination, restant (m), duree (s), prochaine (étape),
 //            regard ({ x, y, cap } pour la caméra), attente ('chargement' | 'feu' | 'trafic' | ''),
-//            lance({ destination?, rapide? }) → vrai si le trajet part, faux s'il n'y a pas de route (une promesse si la carte n'est pas encore lue),
-//            accelere(vrai|faux), arrete() }
+//            lance({ destination?, allure? ou rapide? }) → vrai si le trajet part, faux s'il n'y a pas de route (une promesse si la carte n'est pas encore lue),
+//            regleAllure(nom), allureSuivante(), accelere(vrai|faux), arrete() }
 // Quand J.auto.actif est vrai, le pilote pose lui-même J.joueur (x, y, z, cap, v, dir) :
 // voiture.js et avion.js ne calculent plus la position, ils posent et animent le modèle.
 import { creePiloteVoiture } from './pilote_voiture.js';
 import { creePiloteAvion } from './pilote_avion.js';
 import { outilsEssai } from './banc.js';
+import { allureDe, suivante } from './allures.js';
 
 const REPERES = {
   // si J.lieux n'est pas encore là
@@ -26,11 +27,16 @@ export function init(J) {
     demande = 0;
   const auto = (J.auto = {
     actif: false,
-    rapide: false,
+    allure: 'tortue',
+    get rapide() {
+      return this.allure !== 'tortue';
+    },
+    set rapide(b) {
+      if (!!b !== this.rapide) this.allure = b ? 'lievre' : 'tortue';
+    },
     destination: null,
     restant: 0,
     duree: 0,
-    facteur: 6,
     prochaine: null,
     regard: null,
     attente: '',
@@ -54,7 +60,7 @@ export function init(J) {
     const S = J.joueur,
       d = resout(o.destination),
       p = S.mode === 'avion' ? avion : voiture;
-    auto.rapide = !!o.rapide;
+    auto.allure = allureDe(o.allure ?? o.rapide);
     if (p === voiture && !J.reseau.pret) {
       // carte pas encore lue : on part dès qu'elle arrive
       const n = ++demande;
@@ -80,11 +86,17 @@ export function init(J) {
     signale();
     return true;
   };
+  auto.regleAllure = a => {
+    auto.allure = allureDe(a);
+    if (auto.actif) signale();
+    return auto.allure;
+  };
+  auto.allureSuivante = () => auto.regleAllure(suivante(auto.allure));
   auto.accelere = b => {
     auto.rapide = b === undefined ? !auto.rapide : !!b;
     if (auto.actif) signale();
   };
-  // Rend la main. En accéléré, la voiture ralentit d'abord en douceur (1 à 4 s), puis le joueur conduit.
+  // Rend la main. En Lièvre ou en Fusée, la voiture ralentit d'abord en douceur (1 à 4 s), puis le joueur conduit.
   auto.arrete = (o = {}) => {
     demande++;
     if (!auto.actif) return;
@@ -115,6 +127,7 @@ export function init(J) {
       raison,
       actif: auto.actif,
       vitesse: auto.rapide ? 'rapide' : 'normale',
+      allure: auto.allure,
       rapide: auto.rapide,
       destination: auto.destination,
     });
