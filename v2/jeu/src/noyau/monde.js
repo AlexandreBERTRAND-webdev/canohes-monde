@@ -86,19 +86,22 @@ export async function init(J) {
       r.p = P; r.cum = S; const m = r.l / 2 + 12; for (let i = 0; i < n - 1; i++) { const xa = Math.min(P[i * 3], P[i * 3 + 3]) - m, xb = Math.max(P[i * 3], P[i * 3 + 3]) + m, ya = Math.min(P[i * 3 + 1], P[i * 3 + 4]) - m, yb = Math.max(P[i * 3 + 1], P[i * 3 + 4]) + m;
         for (let ci = Math.floor(xa / CASE); ci <= Math.floor(xb / CASE); ci++) for (let cj = Math.floor(ya / CASE); cj <= Math.floor(yb / CASE); cj++) { const k = ci * 100000 + cj; let t = b.cases.get(k); if (!t) b.cases.set(k, t = []); t.push(r, i); } } }); }
 
-  // La photo du sol arrive à part, et sans elle le relief est d'un beige uni : c'étaient les pans jaunes vus autour de Collioure. On l'attend donc avant de construire.
-  // Au loin, un bloc sans photo n'est pas montré (le fond du décor est déjà en place) et sera redemandé ; de près, il faut un sol : quatre secondes au plus.
-  async function attendPhoto(b) {
-    b.matRelief = matRelief(b); const T = b.matRelief.userData.textures, n = T && T.length; if (!T) return;
-    for (const t0 = performance.now(); T.length === n && !b.mort; await new Promise(f => setTimeout(f, 25))) if (performance.now() - t0 > (b.leger ? 12000 : 4000)) { if (b.leger) throw new Error('photo absente'); return; }
+  // La photo du sol arrive à part, et sans elle le relief est d'un beige uni : c'étaient les pans jaunes vus autour de Collioure. Elle est donc demandée en même temps que
+  // le bloc, et attendue avant de construire. Au loin, un bloc sans photo n'est pas montré (le fond du décor est déjà là) et sera redemandé ; sous les roues, il faut un sol
+  // sans tarder. Douze tours au moins : sur une machine très lente, la photo est là mais son tour n'est pas encore venu.
+  async function attendPhoto(b, T, n) {
+    if (!T) return;
+    for (let k = 0, t0 = performance.now(); T.length === n && !b.mort; k++) { if (k > 12 && performance.now() - t0 > (b.leger ? 25000 : dist(b.cle, J.joueur.x, J.joueur.y) ? 12000 : 4000)) { if (b.leger) throw new Error('photo absente'); return; } await new Promise(f => setTimeout(f, 25)); }
   }
+  const peint = b => { b.matRelief = matRelief(b); const T = b.matRelief.userData.textures; return [T, T && T.length]; };   // la photo s'ajoutera à cette liste
   async function charge(c, leger) {
     const table = leger ? legers : blocs, [ix, iy] = c.split('_').map(Number), b = { cle: c, ix, iy, x0: ix * C, y0: iy * C, leger, pret: false, visible: false, morceaux: [], cel: leger ? CEL_L : CEL, url: adresse(c), groupe: new THREE.Group(), demande: { encore: manque.has(c + leger) } };
     table.set(c, b); b.groupe.name = (leger ? 'léger ' : 'bloc ') + c;
-    try { const rep = await lit(b.url + (leger ? 'l.bin' : 'd.bin'), b.cel, b.demande); if (table.get(c) !== b) return;
+    try { let photo; if (leger) photo = peint(b); else if (typeof document !== 'undefined') fetch(b.url + 'p.jpg').then(r => r.blob()).catch(() => {});   // de près, la matière a besoin du contenu du bloc : la photo attend dans le cache du navigateur
+      const rep = await lit(b.url + (leger ? 'l.bin' : 'd.bin'), b.cel, b.demande); if (table.get(c) !== b) return;
       manque.delete(c + leger); b.meta = rep.entete; b.tampon = rep.tampon; b.tab = r => new TAB[r[2]](b.tampon, r[0], r[1]);
       const h = b.meta.ter.h; b.H = b.tab(h).slice(); if (b.meta.occ) b.occ = b.tab(b.meta.occ.d).slice(); if (b.meta.sol) b.natures = b.tab(b.meta.sol.d).slice();
-      if (!leger) indexeRoutes(b); b.donnees = true; b.temps = rep.temps; place(b); await attendPhoto(b); if (table.get(c) !== b) return; b.enFile = true; attente.push({ b, it: construit(b, rep) });
+      if (!leger) indexeRoutes(b); b.donnees = true; b.temps = rep.temps; place(b); await attendPhoto(b, ...(photo || peint(b))); if (table.get(c) !== b) return; b.enFile = true; attente.push({ b, it: construit(b, rep) });
     } catch (e) { if (b.mort) return; console.warn('bloc', c, leger ? 'léger' : '', e.message); table.delete(c); b.mort = true; const m = manque.get(c + leger) || { n: 0 }; m.n++; m.t = performance.now() + 2000 * 2 ** Math.min(4, m.n); // 4, 8, 16 puis 32 s : ni boucle folle, ni longue absence une fois la connexion revenue
       manque.set(c + leger, m); }
   }
