@@ -4,6 +4,8 @@ les arbres clairsemés par le domaine Nature (ctx.leger["arbres"]). Budget : 150
 Bâtiments : presque tous tiennent dans une boîte (position, angle, longueur, largeur, hauteur, deux couleurs, 17 octets) que le jeu
 transforme en murs et toit (src/rendu/loinbati.js). Seuls les grands bâtiments de forme compliquée gardent leurs triangles (couche « bati »).
 Les boîtes sont rangées de la plus grande à la plus petite : de loin, le jeu ne dessine que le début de la liste."""
+from types import SimpleNamespace
+
 import numpy as np
 import shapely
 from shapely.geometry import Polygon, box
@@ -38,7 +40,10 @@ def volumes(ctx):
     if getattr(ctx, "_bati", None):
         import batiments
         if hasattr(batiments, "simplifiee"):
-            return batiments.simplifiee(ctx)
+            try:
+                return batiments.simplifiee(ctx)
+            except shapely.errors.GEOSException:
+                return un_par_un(ctx, batiments)
     res = []
     for g, p in ctx.couche("batiment"):
         c = g.centroid
@@ -50,6 +55,22 @@ def volumes(ctx):
                 z = ctx.z(np.asarray(q.exterior.coords)[:, :2])
                 h = max(2.5, float(p.get("hauteur") or 4))
                 res.append((q, float(z.min()) - 1, float(np.median(z)) + h, ctx.teinte(c.x, c.y, 3), MUR * (0.9 + 0.2 * ((c.x * 7.3) % 1))))
+    return res
+
+
+def un_par_un(ctx, B):
+    """Un corps de bâtiment mal formé ne doit pas priver le bloc de toute sa version légère : celui-là garde son contour d'ensemble, à la hauteur moyenne de ses toits."""
+    res, simples = [], 0
+    for b in ctx._bati:
+        try:
+            res += B.simplifiee(SimpleNamespace(_bati=[b], z=ctx.z))
+        except shapely.errors.GEOSException:
+            aires = np.array([q.area for q, _, _ in b.pans])
+            hauts = np.array([float(B.TO.zp(pl, np.asarray(q.centroid.coords[0]))) for q, pl, _ in b.pans])
+            zb = float(ctx.z(np.asarray(b.g.exterior.coords)[:, :2]).min()) - 1.0
+            res += [(s, zb, float(aires @ hauts / aires.sum()), b.coltoit, b.col) for s in B.F.polygones(b.g.simplify(1.0), 20)]
+            simples += 1
+    ctx.journal("léger :", simples, "bâtiment(s) mal formé(s), gardé(s) par leur contour")
     return res
 
 
