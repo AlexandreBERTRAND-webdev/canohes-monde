@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { decoupe, ombreLoin } from '../rendu/plages.js';
 import { envoie, nouvelleImage } from './envoi.js';
+import { compte } from './tranche.js';
 export const C = 2000;
 const TAB = { i8: Int8Array, u8: Uint8Array, i16: Int16Array, u16: Uint16Array, i32: Int32Array, u32: Uint32Array, f32: Float32Array };
 const VIDE = new Uint8Array(0);
@@ -56,7 +57,7 @@ export async function init(J) {
 
   function* construit(b, rep) {
     const G = b.groupe, ent = b.meta;
-    const mat = b.matRelief;
+    const mat = b.matRelief; if (rep.relief.length) b.hauteurs = [Math.min(...rep.relief.map(m => m.zmin)) - 30, Math.max(...rep.relief.map(m => m.zmax)) + 150];   // 150 m : clochers, pylônes, éoliennes
     for (const m of rep.relief) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3).onUpload(oublie)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 4, true).onUpload(oublie)); g.setIndex(indexRelief(b.cel, b.leger ? 1 : 10));             // le détail voulu est posé juste avant l'apparition (detailBloc) : un bloc neuf ne montre jamais ses 320 000 triangles d'un coup
       const r = b.cel * ent.ter.pas / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(r, (m.zmin + m.zmax) / 2, -r), Math.hypot(r, r, (m.zmax - m.zmin) / 2 + 3));
       const o = new THREE.Mesh(g, mat); o.name = 'relief'; o.position.set(m.x, 0, -m.y); o.receiveShadow = J.qualite.ombres && !b.leger; o.updateMatrix(); o.matrixAutoUpdate = false; o.userData.centre = [b.x0 + m.x + r, b.y0 + m.y + r]; o.userData.demi = r;
@@ -79,12 +80,13 @@ export async function init(J) {
     for (const f of constructeursPres) { const it = f(b); if (it && it.next) yield* it; else yield; }
     for (const c of L) { b.groupe.add(mailleCouche(c, b)); yield; } }
   /** Cache un objet qui vient d'arriver dans un bloc déjà affiché, le prépare par tranches, puis le montre. */
-  function accueille(b, o) { const L = []; o.traverse(q => { L.push([q, q.layers.mask]); q.layers.mask = 0; });
+  function accueille(b, o) { o.updateMatrixWorld(true); const L = []; o.traverse(q => { L.push([q, q.layers.mask]); q.layers.mask = 0; });
     const montre = () => { for (const [q, m] of L) { q.layers.mask = m; ombreLoin(q); } };
     arrivees.push({ b, o, montre, it: envoie(J, o) }); }
-  function indexeRoutes(b) { b.cases = new Map(); (b.meta.routes || []).forEach(r => { const q = r.p, n = q.length / 3, P = new Float64Array(q.length), S = new Float64Array(n); for (let i = 0; i < n; i++) { P[i * 3] = q[i * 3] + b.x0; P[i * 3 + 1] = q[i * 3 + 1] + b.y0; P[i * 3 + 2] = q[i * 3 + 2]; if (i) S[i] = S[i - 1] + Math.hypot(P[i * 3] - P[i * 3 - 3], P[i * 3 + 1] - P[i * 3 - 2]); }
+  /** Range les routes d'un bloc par cases. En pleine partie, par petits bouts : une ville entière prendrait 6 à 10 ms d'un coup. */
+  async function indexeRoutes(b) { const C = new Map(); let t0 = performance.now(); for (const r of b.meta.routes || []) { if (!J.charge && performance.now() - t0 > 1.5) { await new Promise(f => setTimeout(f, 12)); t0 = performance.now(); } const q = r.p, n = q.length / 3, P = new Float64Array(q.length), S = new Float64Array(n); for (let i = 0; i < n; i++) { P[i * 3] = q[i * 3] + b.x0; P[i * 3 + 1] = q[i * 3 + 1] + b.y0; P[i * 3 + 2] = q[i * 3 + 2]; if (i) S[i] = S[i - 1] + Math.hypot(P[i * 3] - P[i * 3 - 3], P[i * 3 + 1] - P[i * 3 - 2]); }
       r.p = P; r.cum = S; const m = r.l / 2 + 12; for (let i = 0; i < n - 1; i++) { const xa = Math.min(P[i * 3], P[i * 3 + 3]) - m, xb = Math.max(P[i * 3], P[i * 3 + 3]) + m, ya = Math.min(P[i * 3 + 1], P[i * 3 + 4]) - m, yb = Math.max(P[i * 3 + 1], P[i * 3 + 4]) + m;
-        for (let ci = Math.floor(xa / CASE); ci <= Math.floor(xb / CASE); ci++) for (let cj = Math.floor(ya / CASE); cj <= Math.floor(yb / CASE); cj++) { const k = ci * 100000 + cj; let t = b.cases.get(k); if (!t) b.cases.set(k, t = []); t.push(r, i); } } }); }
+        for (let ci = Math.floor(xa / CASE); ci <= Math.floor(xb / CASE); ci++) for (let cj = Math.floor(ya / CASE); cj <= Math.floor(yb / CASE); cj++) { const k = ci * 100000 + cj; let t = C.get(k); if (!t) C.set(k, t = []); t.push(r, i); } } } b.cases = C; }
 
   // La photo du sol arrive à part, et sans elle le relief est d'un beige uni : c'étaient les pans jaunes vus autour de Collioure. Elle est donc demandée en même temps que
   // le bloc, et attendue avant de construire. Au loin, un bloc sans photo n'est pas montré (le fond du décor est déjà là) et sera redemandé ; sous les roues, il faut un sol
@@ -98,16 +100,18 @@ export async function init(J) {
   const peint = async b => { await sol; if (b.mort) return []; b.matRelief = matRelief(b); const T = b.matRelief.userData.textures; return [T, T && T.length]; };   // la photo s'ajoutera à cette liste
   async function charge(c, leger) {
     const table = leger ? legers : blocs, [ix, iy] = c.split('_').map(Number), b = { cle: c, ix, iy, x0: ix * C, y0: iy * C, leger, pret: false, visible: false, morceaux: [], cel: leger ? CEL_L : CEL, url: adresse(c), groupe: new THREE.Group(), demande: { encore: manque.has(c + leger) } };
-    table.set(c, b); b.groupe.name = (leger ? 'léger ' : 'bloc ') + c;
+    table.set(c, b); b.groupe.name = (leger ? 'léger ' : 'bloc ') + c; b.cote = C; immobile(b.groupe);
     try { let photo; if (leger) photo = peint(b); else if (typeof document !== 'undefined') fetch(b.url + 'p.jpg').then(r => r.blob()).catch(() => {});   // de près, la matière a besoin du contenu du bloc : la photo attend dans le cache du navigateur
       const rep = await lit(b.url + (leger ? 'l.bin' : 'd.bin'), b.cel, b.demande); if (table.get(c) !== b) return;
       manque.delete(c + leger); b.meta = rep.entete; b.tampon = rep.tampon; b.tab = r => new TAB[r[2]](b.tampon, r[0], r[1]);
       const h = b.meta.ter.h; b.H = b.tab(h).slice(); if (b.meta.occ) b.occ = b.tab(b.meta.occ.d).slice(); if (b.meta.sol) b.natures = b.tab(b.meta.sol.d).slice();
-      if (!leger) indexeRoutes(b); b.donnees = true; b.temps = rep.temps; place(b); await attendPhoto(b, ...(await (photo || peint(b)))); if (table.get(c) !== b) return; b.enFile = true; attente.push({ b, it: construit(b, rep) });
+      if (!leger) { await indexeRoutes(b); if (table.get(c) !== b) return; } b.donnees = true; b.temps = rep.temps; place(b); await attendPhoto(b, ...(await (photo || peint(b)))); if (table.get(c) !== b) return; b.enFile = true; attente.push({ b, it: construit(b, rep) });
     } catch (e) { if (b.mort) return; console.warn('bloc', c, leger ? 'léger' : '', e.message); table.delete(c); b.mort = true; const m = manque.get(c + leger) || { n: 0 }; m.n++; m.t = performance.now() + 2000 * 2 ** Math.min(4, m.n); // 4, 8, 16 puis 32 s : ni boucle folle, ni longue absence une fois la connexion revenue
       manque.set(c + leger, m); }
   }
-  const place = b => { b.groupe.position.set(b.x0 - F.x, 0, -(b.y0 - F.y)); b.groupe.updateMatrixWorld(true); };
+  // rien ne bouge dans un bloc : ses objets ne sont replacés que quand l'origine saute (ou un par un à leur arrivée), pas à chaque image
+  const immobile = G => { G.matrixAutoUpdate = false; G.updateMatrixWorld = () => {}; };
+  const place = b => { b.groupe.position.set(b.x0 - F.x, 0, -(b.y0 - F.y)); b.groupe.updateMatrix(); THREE.Group.prototype.updateMatrixWorld.call(b.groupe, true); };
   function libere(o) { o.traverse(q => { if (q.geometry && !q.geometry.userData.partage) { if (q.geometry.index && [...indices.values()].includes(q.geometry.index)) q.geometry.index = null; q.geometry.dispose(); } if (q.isInstancedMesh || q.isBatchedMesh) q.dispose();
       for (const m of [].concat(q.material || [])) if (m && !m.userData.partage && m !== plein) { for (const v of Object.values(m)) if (v && v.isTexture && !v.userData.partage) v.dispose(); if (m.userData.textures) for (const t of m.userData.textures) t.dispose(); m.dispose(); } }); }
   function decharge(b) { (b.leger ? legers : blocs).delete(b.cle); if (!b.donnees) b.demande.arrete?.(); if (b.pres === 'charge') b.demandePres.arrete?.(); racine.remove(b.groupe); if (!b.leger && b.donnees) for (const f of liberateurs) f(b); libere(b.groupe); b.mort = true; }
@@ -159,7 +163,9 @@ export async function init(J) {
   }
 
   // ── interrogation ──
-  const blocEn = (x, y) => { const b = blocs.get(cle(x, y)); return b && b.donnees ? b : null; }, legerEn = (x, y) => { const b = legers.get(cle(x, y)); return b && b.donnees ? b : null; };
+  // le dernier bloc trouvé est gardé : roues, trafic et piétons le demandent des centaines de fois par image, presque toujours au même endroit
+  let vu = null;
+  const blocEn = (x, y) => { if (vu && !vu.mort && vu.donnees && x >= vu.x0 && y >= vu.y0 && x < vu.x0 + C && y < vu.y0 + C) return vu; const b = blocs.get(cle(x, y)); return b && b.donnees ? (vu = b) : null; }, legerEn = (x, y) => { const b = legers.get(cle(x, y)); return b && b.donnees ? b : null; };
   const lisH = (b, x, y) => { const T = b.meta.ter, n = T.n, fx = Math.min(n - 1.0001, Math.max(0, (x - b.x0) / T.pas)), fy = Math.min(n - 1.0001, Math.max(0, (y - b.y0) / T.pas)), i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, k = j * n + i, H = b.H; return T.z0 + T.dz * ((H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + n] * (1 - u) + H[k + n + 1] * u) * v); };
   const solEn = (x, y) => { const b = blocEn(x, y) || legerEn(x, y); if (b) return lisH(b, x, y); const z = J.lointain && J.lointain.solEn ? J.lointain.solEn(x, y) : undefined; return z !== undefined ? z : (J.joueur && J.joueur.z) || 0; };
   // z tient compte du dévers r.dv (millièmes, positif quand la gauche monte) : virages relevés et raccords de carrefour (domaine Routes)
@@ -185,9 +191,9 @@ export async function init(J) {
       const S = J.joueur, pres = b => dist(b.cle, S.x, S.y) < rayon; return attente.filter(q => !q.b.leger && pres(q.b)).length + arrivees.filter(q => pres(q.b)).length + [...blocs.values()].filter(b => (!b.enFile || b.pres === 'charge' || b.recu || (portePres(b) && !b.pres && !dist(b.cle, S.x, S.y))) && pres(b)).length; },
     surBloc: f => constructeurs.push(f), surPres: f => constructeursPres.push(f), surDecharge: f => liberateurs.push(f), couche: (n, o) => couches.set(n, { ombre: true, recoit: true, ordre: 0, ...o }), relief: f => { matRelief = f; solDeclare(); },
     recale(x, y) { F.x = Math.round(x / 100) * 100; F.y = Math.round(y / 100) * 100; for (const b of blocs.values()) place(b); for (const b of legers.values()) place(b); J.bus.emet('origine', F); } };
-  J.monde.maj = (dt, t) => { solDeclare(); const S = J.joueur; if (Math.hypot(S.x - F.x, S.y - F.y) > 900) J.monde.recale(S.x, S.y); if (t > prochain) { prochain = t + 250; planifie(); detailRelief(); } construitTranche(tranche()); };
+  J.monde.maj = (dt, t) => { solDeclare(); const S = J.joueur; if (Math.hypot(S.x - F.x, S.y - F.y) > 900) J.monde.recale(S.x, S.y); if (t > prochain) { prochain = t + 250; planifie(); detailRelief(); } const t0 = performance.now(); construitTranche(tranche()); J.travail = 0; compte(J, t0); };
   // durée de construction par image : quelques millisecondes ; quand l'image est déjà lente, un dixième de sa durée ne se voit pas et le paysage arrive bien plus tôt
-  const tranche = () => (J.charge ? 30 : Math.min(400, Math.max((J.qualite.tactile ? 3 : 5) * (Math.abs(J.joueur.v) > 35 && attente.length ? 2 : 1), (J.dtReel || 0) * 100)));   // à plus de 125 km/h, le bloc suivant passe avant
+  const tranche = () => (J.charge ? 30 : Math.min(400, Math.max((J.qualite.tactile ? 3 : 5) * (Math.abs(J.joueur.v) > 35 && attente.length ? 1.4 : 1), (J.dtReel || 0) * 100)));   // à plus de 125 km/h, le bloc suivant passe avant
   // un triangle vide par couche déclarée : de quoi compiler derrière l'écran d'attente les matières qu'aucun bloc de départ ne porte (rail, péage, bordures...)
   J.monde.echantillons = () => { const G = new THREE.Group(); for (const [nom, inf] of couches) { if (typeof inf.materiau === 'function') continue; const g = new THREE.BufferGeometry(), at = (n, A, t, norm) => g.setAttribute(n, new THREE.BufferAttribute(A, t, norm)); at('position', new Uint16Array(9), 3, true); at('color', new Uint8Array(9), 3, true); at('uv', new Int16Array(6), 2, false); at('sty', new Uint8Array(3), 1, false);
       const m = new THREE.Mesh(g, inf.materiau); m.name = 'essai ' + nom; m.castShadow = !!(inf.ombre && J.qualite.ombres); m.receiveShadow = !!(inf.recoit && J.qualite.ombres); G.add(m); } return G; };

@@ -10,6 +10,7 @@ import { VOLANTS } from './aeronefs.js';
 import { creeMatieres, creeEnvironnement, TEINTES } from './materiaux.js';
 import { litGlb, pourTrafic, creeMatieresGlb, enLots, ombreContact, ombreDeLot } from './glb.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { jumelle } from '../rendu/ombres.js';
 
 export function creeModeles(renderer, detail = 1, ombres = true) {
   const env = creeEnvironnement(renderer),
@@ -53,7 +54,7 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     }
     const d = new THREE.Mesh(
       new THREE.CircleGeometry(rayon, 48),
-      new THREE.MeshLambertMaterial({ map: texDisque, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0 }),
+      new THREE.MeshLambertMaterial({ map: texDisque, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, opacity: 0 }),
     );
     d.visible = false;
     d.renderOrder = 4;
@@ -410,7 +411,8 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     return r;
   }
   // La couleur d'instance (ou de matériau) ne teinte que la carrosserie, pas les vitres ni les pneus.
-  let mLeger = null;
+  let mLeger = null,
+    mGroupe = null;
   function matLeger() {
     if (mLeger) return mLeger;
     const m = (mLeger =
@@ -468,6 +470,7 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     matieres: M,
     chargeGlb,
     matiereLegere: matLeger,
+    matiereGroupee: () => (mGroupe ||= M.suit(jumelle(matLeger()))), // pour un maillage groupé (voitures garées)
   };
 }
 

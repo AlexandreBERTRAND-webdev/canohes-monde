@@ -333,7 +333,7 @@ export function matieres(J) {
     nuit = { value: 0 },
     neuf = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }),
     // fondu et non découpé : les fils fins se perdent en voile gris au loin au lieu de clignoter
-    clot = new THREE.MeshStandardMaterial({ map: ajours(), transparent: true, alphaTest: 0.06, depthWrite: false, side: THREE.DoubleSide, roughness: 0.55, metalness: 0.35 });
+    clot = new THREE.MeshStandardMaterial({ map: ajours(), transparent: true, alphaTest: 0.06, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, roughness: 0.55, metalness: 0.35 }); // en une fois : sinon three.js la dessine recto puis verso, et la prépare de nouveau à chaque tuile
   clot.userData.partage = true;
   const meubles = habille(neuf(), tex, nuit, J, relief, false),
     lot = habille(neuf(), tex, nuit, J, relief, true),

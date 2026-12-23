@@ -5,6 +5,7 @@ import { U, atlasFeuilles, materiauImposteur, materiauModeles, photographie } fr
 import { LIMITES, phaseRang } from './terrain.js';
 import { SEMIS } from './semis.js';
 import { bilan } from './nature_bilan.js';
+import { finTranche, compte } from '../noyau/tranche.js';
 
 const CASE = 25; // cases de l'index des arbres, en m
 /** Distances par niveau de qualité, en m : modèle fin, modèle simple, vigne fine, vigne simple, gazon, herbes hautes, buissons et rochers,
@@ -454,7 +455,10 @@ class Semis {
     const T = this.taille;
     if (Math.hypot(x - this.x, y - this.y) > T * 0.35 || actif !== this.actif) this.recense(x, y, actif);
     this.actif = actif;
-    const fin = performance.now() + (this.J.charge ? 20 : 0.9 + Math.min(8, (this.J.dtReel || 0) * 40)); // un appareil lent garde le même rythme par seconde
+    if (!this.file.length && !this.sale) return;
+    const debut = performance.now(),
+      lent = (this.J.dtReel || 0) * 40, // un appareil lent garde le même rythme par seconde
+      fin = this.J.charge ? debut + 20 : lent > 1.5 ? debut + 0.9 + Math.min(8, lent) : finTranche(this.J, 0.9 + lent);
     while (this.file.length && performance.now() < fin) {
       const [, k, i, j] = this.file.shift(),
         c = { x0: i * T, y0: j * T, t: [] };
@@ -469,6 +473,7 @@ class Semis {
       for (const c of this.cases.values()) this.lot.colle(c.t);
       this.lot.fin();
     }
+    compte(this.J, debut);
   }
 }
 

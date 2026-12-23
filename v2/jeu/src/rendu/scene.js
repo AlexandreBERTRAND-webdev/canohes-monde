@@ -321,7 +321,8 @@ export function rends(J, dt) {
   plans(J, c);
   c.updateMatrixWorld();
   plages.oeil(c.position);
-  exemplaires.maj(J, c, ombres.maj(J));
+  const cadre = exemplaires.maj(J, c, ombres.maj(J));
+  if (J.monde) plages.cadreBlocs([J.monde.blocs, J.monde.legers], cadre, ombres.lumieres);
   l.position.copy(c.position);
   l.quaternion.copy(c.quaternion);
   if (l.fov !== c.fov || l.aspect !== c.aspect) {
@@ -338,7 +339,7 @@ export function rends(J, dt) {
   r.render(J.sceneLoin, l);
   r.clearDepth();
   if (cible) cible.resolveDepthBuffer = true;
-  r.render(J.scene, c);
+  plages.revue(() => r.render(J.scene, c));
   if (cible) post.fin(J, dt);
   D.gpu?.fin();
   J.mesure.triangles = r.info.render.triangles;

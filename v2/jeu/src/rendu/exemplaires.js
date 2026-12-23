@@ -148,7 +148,7 @@ function copie(A, n) {
 }
 const versions = T => T.attributs().reduce((s, a) => s + a.version, 0) + '/' + T.lisCompte();
 
-/** Juste avant le rendu : caméra et cartes d'ombre placées. */
+/** Juste avant le rendu : caméra et cartes d'ombre placées. Rend le cadre de la vue. */
 export function maj(J, camera, ombre) {
   const t = performance.now();
   if (t > G.suivant) {
@@ -177,4 +177,5 @@ export function maj(J, camera, ombre) {
     trie(T, mobile ? 0.5 : 5);
     T.versions = versions(T);
   }
+  return cadre;
 }

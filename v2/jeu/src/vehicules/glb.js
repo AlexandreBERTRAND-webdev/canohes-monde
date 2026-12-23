@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PALETTE, LOTS } from './palette.js';
 import { TEINTES } from './materiaux.js';
+import { jumelle } from '../rendu/ombres.js';
 
 const FEUX = Object.values(PALETTE).filter(m => m.f !== undefined),
   NB_FEUX = 1 + Math.max(...FEUX.map(m => m.f));
@@ -250,6 +251,7 @@ export function ombreContact(long, larg, x = 0) {
 /** La même ombre sous un lot de véhicules instanciés (trafic, voitures garées) : elle partage les places du lot, un appel de dessin pour tous.
  *  À brancher sur `materiau.onBeforeRender` ; geometrie.userData.ombre = [longueur, largeur, x]. */
 const sousLots = new WeakMap();
+let matLots = null;
 export function ombreDeLot(renderer, scene, camera, geometrie, lot) {
   const d = geometrie.userData.ombre;
   if (!d || !lot.isInstancedMesh) return;
@@ -257,7 +259,7 @@ export function ombreDeLot(renderer, scene, camera, geometrie, lot) {
   if (!o) {
     const u = ombreContact(...d);
     u.geometry.userData.partage = true;
-    o = new THREE.InstancedMesh(u.geometry, u.material, 1);
+    o = new THREE.InstancedMesh(u.geometry, (matLots ||= jumelle(u.material)), 1);
     o.name = u.name;
     o.renderOrder = 2;
     o.frustumCulled = false;

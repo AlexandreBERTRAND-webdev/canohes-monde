@@ -238,6 +238,7 @@ function feuTournant(J) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     fog: false,
   });
   m.userData.partage = true;
