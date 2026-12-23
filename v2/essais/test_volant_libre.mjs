@@ -1,4 +1,4 @@
-// Le volant est au joueur : node v2/essais/test_volant_libre.mjs <dossier de blocs> [...] [--departs=200] [--graine=1]
+// Le volant est au joueur : node v2/essais/test_volant_libre.mjs <dossier de blocs> [...] [--departs=200] [--graine=1] [--vehicule=citadine]
 // Depuis des routes au hasard, il braque et tient : la commande doit passer entière, la voiture doit pouvoir quitter la route, et rien ne doit la ramener ni la brider dans l'herbe.
 import { ouvreMonde } from './monde_node.mjs';
 import { creeVoiture } from '../jeu/src/vehicules/physique.js';
@@ -13,7 +13,7 @@ const { J, va, blocs } = await ouvreMonde(args.filter(a => !a.startsWith('--')))
   M = J.monde,
   V = creeVoiture(M),
   C = creeConducteur(M, V);
-V.regle(fiche('citadine'));
+V.regle(fiche(args.find(v => v.startsWith('--vehicule='))?.split('=')[1] ?? 'citadine'));
 
 const T = { essais: 0, retenu: 0, images: 0, sorties: 0, mur: 0, bride: 0, herbe: 0, vHerbe: 0 },
   exemples = [];
@@ -51,7 +51,7 @@ for (let k = 0; k < opt('departs', 200); k++) {
       if (!touche && !e.enEau && !M.routeEn(e.x, e.y, e.z, 2)) {
         T.herbe++;
         T.vHerbe += e.v;
-        if (C.etat.vAide < Math.min(e.surface.v, 25) - 1 && !(C.etat.mur < 99) && !cmd.serre) T.bride++;
+        if (C.etat.vAide < 24 && !(C.etat.mur < 99)) T.bride++;
       }
     }
   }

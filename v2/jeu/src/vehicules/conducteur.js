@@ -3,12 +3,13 @@
 import { creeGuide } from './guide.js';
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-const PIVOT = 1.9; // rad/s, quand la voiture tourne plus court que son braquage
+const PIVOT = 1.9, // rad/s, quand la voiture tourne plus court que son braquage
+  VTOURNE = 6; // m/s : quand il tourne lui-même, l'aide ne ralentit jamais plus que ça
 
 export function creeConducteur(monde, voiture) {
   const guide = creeGuide(monde),
     cmd = { gaz: 0, frein: 0, dir: 0, main: 0, vmax: 90, recule: false, vif: false, pivote: 0, serre: 0, leve: 0 };
-  const etat = { poids: 0, mains: 0, suit: false, braque: 0, propose: false, cligno: 0, aide: null, manoeuvre: null, repit: 0, epuise: false, coince: false, tarrete: 0, vAide: 99 };
+  const etat = { poids: 0, lache: 9, cote: 0, serie: false, dansAxe: false, place: 0, suit: false, braque: 0, propose: false, cligno: 0, aide: null, manoeuvre: null, repit: 0, epuise: false, coince: false, tarrete: 0, vAide: 99 };
 
   // Un mur dans la trajectoire : on lève le pied avant de le toucher, d'autant moins qu'on ne fera que le frôler. Rend la vitesse conseillée.
   function murDevant(e, F) {
@@ -28,20 +29,33 @@ export function creeConducteur(monde, voiture) {
   }
 
   // Le volant est à l'enfant, partout et toujours : dès qu'il y touche, l'aide ne tourne plus rien (consigne d'alex du 23/12/2026).
-  // Mains lâchées : si la voiture est bien dans l'axe de sa route, elle se met à la suivre, et continue tant qu'il ne retouche pas au volant.
+  // Mains lâchées : si la voiture est dans l'axe de sa route, elle se met à la suivre. Si son dernier coup de volant l'envoie ailleurs (l'autre trottoir, le champ),
+  // elle y va : l'aide ne défait jamais ce qu'il vient de faire.
   function direction(dt, e, u, aide) {
     if (Math.abs(u) >= 0.06) {
-      etat.poids = 0;
+      if (etat.lache) etat.serie = etat.lache < 1.2 && u * etat.cote > 0; // des petits coups du même côté : il est en train de tourner
+      etat.poids = etat.lache = 0;
       etat.suit = false;
-      etat.mains = 0.4;
+      etat.cote = Math.sign(u);
       return u;
     }
-    etat.mains = Math.max(0, (etat.mains || 0) - dt);
-    const dehors = aide ? Math.abs(aide.lat - decalageAxe(aide)) - aide.l / 2 : 9,
-      ecart = aide ? Math.abs(aide.ecart) : 9;
-    etat.suit = etat.suit ? dehors < 2.5 && ecart < 1.4 : !etat.mains && !!e.route && dehors < 0 && ecart < 0.4;
+    etat.lache += dt;
+    if (etat.lache > 3) etat.cote = 0; // son dernier coup de volant est loin
+    const axe = aide ? aide.lat - decalageAxe(aide) : 0, // place dans la chaussée, depuis son milieu
+      dehors = aide ? Math.abs(axe) - aide.l / 2 : 9,
+      ecart = aide ? Math.abs(aide.ecart) : 9,
+      revient = aide && aide.ecart * etat.cote < 0; // il redressait : on finit le geste
+    etat.dansAxe = !!e.route && dehors < -0.4 && ecart < (revient ? 0.4 : 0.12);
+    if (!etat.suit && etat.dansAxe && etat.lache > (etat.serie ? 1.2 : 0.3)) {
+      etat.suit = true;
+      etat.place = axe; // il a choisi sa place sur la route : on la garde, puis on revient sans hâte dans la file
+    } else if (etat.suit) etat.suit = dehors < 2.5 && ecart < 1.4;
     etat.poids = etat.suit ? Math.min(1, etat.poids + dt * 2.6) : 0;
     if (!etat.suit) return u;
+    if (etat.lache > 2.5) {
+      const file = -decalageAxe(aide);
+      etat.place += borne(file - etat.place, -0.8 * dt, 0.8 * dt);
+    }
     const k = aide.courbure;
     if (Math.abs(k) > voiture.courbureMax() && e.v < 6) cmd.pivote = borne(e.v * borne(k, -0.6, 0.6), -PIVOT, PIVOT); // angle de rue plus serré que son braquage : elle tourne sur place, au pas
     return borne(k / voiture.courbureMax(), -1, 1) * etat.poids;
@@ -172,7 +186,7 @@ export function creeConducteur(monde, voiture) {
     const actif = opt.aide !== false && !auto && e.v > -0.3 && !cmd.recule && !e.enLair;
     const envie = Math.abs(cmd.dir) > 0.4 ? Math.sign(cmd.dir) : 0;
     if (actif) {
-      a = guide.maj(dt, e, envie, etat.suit);
+      a = guide.maj(dt, e, envie, etat.suit, L => etat.place + decalageAxe(L));
       etat.aide = a;
     } else guide.oublie();
     if (!auto) cmd.dir = direction(dt, e, cmd.dir, actif ? a : null);
@@ -181,9 +195,12 @@ export function creeConducteur(monde, voiture) {
     cmd.serre = auto ? 0 : borne((Math.abs(etat.braque) - 0.15) * 6, 0, 1);
     cmd.leve = actif ? borne((Math.abs(etat.braque) - 0.25) * 3, 0, 1) : 0; // le pied se lève un peu après : doubler d'un coup de volant ne ralentit guère
     if (actif) {
-      // Sur sa route : on ralentit avant un virage. Hors de la route : rien.
-      const tenu = Math.abs(entrees.dir) >= 0.06;
-      if (a && (e.surRoute || etat.suit)) etat.vAide = tenu ? a.vVirage : Math.max(a.v, Math.min(a.vVirage, 4)); // au bout d'une route, on continue doucement dans l'herbe
+      // Il suit sa route : on ralentit avant un virage. S'il va ailleurs (tout droit au croisement, à l'opposé du virage, en travers de la route, au bout), rien.
+      const u = entrees.dir;
+      if (a && Math.abs(u) >= 0.06) {
+        if (e.surRoute && a.sens * u > 0.25) etat.vAide = Math.max(a.vVirage, VTOURNE);
+      } else if (a && etat.suit) etat.vAide = a.v;
+      else if (a && etat.dansAxe) etat.vAide = a.vVirage; // il vient de lâcher le volant
       if (++etat.n % 4 === 0) {
         etat.mur = murDevant(e, F);
       }
@@ -208,7 +225,10 @@ export function creeConducteur(monde, voiture) {
     guide.oublie();
     Object.assign(etat, {
       poids: 0,
-      mains: 0,
+      lache: 9,
+      cote: 0,
+      serie: false,
+      dansAxe: false,
       suit: false,
       braque: 0,
       propose: false,

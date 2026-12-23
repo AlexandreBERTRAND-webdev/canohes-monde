@@ -409,8 +409,8 @@ export function creeGuide(monde) {
   }
 
   // Mise à jour : à appeler à chaque image. Rend null si aucune route n'est suivie, sinon la consigne de l'aide.
-  // `suit` : la voiture suit la ligne toute seule, mains lâchées.
-  function maj(dt, e, envie, suit) {
+  // `suit` : la voiture suit la ligne toute seule, mains lâchées ; `place(aide)` : alors, à combien de mètres de la ligne (positif à gauche).
+  function maj(dt, e, envie, suit, place) {
     refait -= dt;
     const av = Math.abs(e.v),
       dist = borne(30 + av * 4.6, 40, 330);
@@ -447,15 +447,17 @@ export function creeGuide(monde) {
     const L = ligne,
       ecart = ecartCap(e.cap, q.cap),
       w = 1 / (1.7 + av * 0.27);
-    const courbure =
-      courbureMoyenne(L, q.i + (av * 0.08) / PASL, q.i + (0.6 + av * 0.36) / PASL) - 2 * w * Math.sin(ecart) - w * w * borne(q.lat, -2.2, 2.2);
-    const v = Math.min(vitesse(q.i, L), Math.max(3.2, Math.sqrt(4.4 / Math.max(1e-4, Math.abs(courbure))))); // de travers : on ne réaccélère pas
+    const lat = q.lat - (suit && place ? place({ ligne: L, i: q.i }) : 0),
+      courbure =
+        courbureMoyenne(L, q.i + (av * 0.08) / PASL, q.i + (0.6 + av * 0.36) / PASL) - 2 * w * Math.sin(ecart) - w * w * borne(lat, -2.2, 2.2);
+    const vVirage = vitesse(q.i, L);
     return {
       courbure,
       lat: q.lat,
       ecart,
-      v,
-      vVirage: vitesse(q.i, L, 3.9, 3.1, false), // virages seulement : ni fin de route, ni rappel vers l'axe
+      v: Math.max(Math.min(vVirage, 4), Math.min(vVirage, Math.abs(ecart) > 0.3 ? Math.max(3.2, Math.sqrt(4.4 / Math.max(1e-4, Math.abs(courbure)))) : 99)), // très de travers : on ne réaccélère pas
+      vVirage,
+      sens: sensVirage, // de quel côté tourne le virage qui fait ralentir : 1 gauche, -1 droite
       l: L.l[Math.floor(q.i)] || L.route.l,
       i: q.i,
       ligne: L,
@@ -475,18 +477,22 @@ export function creeGuide(monde) {
     }
     return n ? t / n : 0;
   }
-  // Vitesse conseillée : virages (accélération latérale confortable) et bout de route, avec la distance pour ralentir.
-  function vitesse(i0, L, ay = 3.9, frein = 3.1, bout = true) {
+  // Vitesse conseillée dans les virages (accélération latérale confortable), avec la distance pour ralentir. Une route qui s'arrête ne fait pas ralentir : on continue dans l'herbe.
+  let sensVirage = 0;
+  function vitesse(i0, L, ay = 3.9, frein = 3.1) {
     let v = 99;
+    sensVirage = 0;
     const a = Math.max(1, Math.floor(i0));
     for (let i = a; i < L.n - 1; i++) {
       const k = Math.abs(L.K[i]);
       if (k < 0.002) continue;
       const s = Math.max(0, (i - i0) * PASL - 3),
         w = Math.sqrt(Math.max(7, ay / k) + 2 * frein * s);
-      if (w < v) v = w;
+      if (w < v) {
+        v = w;
+        sensVirage = Math.sign(L.K[i]);
+      }
     }
-    if (bout && L.fini) v = Math.min(v, Math.sqrt(2 * frein * Math.max(0, (L.n - 1 - i0) * PASL - 4)));
     return v;
   }
   // Clignotant : somme des changements de cap sur les prochaines secondes, si c'est un vrai changement de rue.

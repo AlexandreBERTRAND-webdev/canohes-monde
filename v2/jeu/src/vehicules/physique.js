@@ -116,7 +116,8 @@ export function creeVoiture(monde) {
   // ── sol sous les quatre roues ──
   const sol = { z: 0, pente: 0, haut: [0, 0, 0, 0] };
   const L = [0, 0, 0, 0];
-  let pasSol = 2 * PAS;
+  let pasSol = 2 * PAS,
+    guide = false; // conduite automatique
   // Un pneu enveloppe une marche isolée (bord de chaussée, trottoir) : la hauteur lue ne varie jamais plus vite qu'une forte pente parcourue à cette vitesse.
   function lisSol(net) {
     const vif = (0.7 + Math.abs(e.v) * (e.surRoute ? 0.24 : 0.4)) * pasSol;
@@ -131,7 +132,9 @@ export function creeVoiture(monde) {
         b = i & 1 ? -d : d; // 0 avant gauche, 1 avant droite, 2 arrière gauche, 3 arrière droite
       const h = profil.corrige(e, a, monde.hauteurEn(e.x + c * a - s * b, e.y + s * a + c * b, e.z));
       const bas = e.surface0 === null ? h : Math.max(h, e.surface0 - 0.5 + 0.05 * Math.sin(n * 0.018 + i * 1.3)); // dans l'eau, la voiture flotte un instant
-      L[i] = net || Math.abs(h - L[i]) > 3.5 ? bas : L[i] + borne((bas - L[i]) * 0.55, -vif, vif);
+      const q = bas - L[i],
+        m = vif + (guide ? 0 : Math.max(0, Math.abs(q) - 0.3) * 0.15); // longue montée raide : la roue rattrape le sol au lieu de s'y enfoncer
+      L[i] = net || Math.abs(h - L[i]) > 3.5 ? bas : L[i] + borne(q * 0.55, -m, m);
     }
     const hav = (L[0] + L[1]) / 2,
       har = (L[2] + L[3]) / 2;
@@ -152,9 +155,8 @@ export function creeVoiture(monde) {
   // ── longitudinal : moteur, freins, pente, air ──
   function longitudinal(dt, cmd, aide) {
     const s = e.surface,
-      vmax = Math.min((cmd.vmax || 90) / 3.6, F.vmax / 3.6),
-      vSol = F.toutTerrain ? Math.max(s.v, 14) : s.v;
-    let cible = Math.min(vmax, e.enEau > 0 ? (e.fond > GUE ? 3 : 8) : vSol); // dans l'eau peu profonde, on passe à gué
+      vmax = Math.min((cmd.vmax || 90) / 3.6, F.vmax / 3.6);
+    let cible = Math.min(vmax, e.enEau > 0 ? (e.fond > GUE ? 3 : 8) : 99); // dans l'eau peu profonde, on passe à gué ; ailleurs, le terrain ne limite rien
     if (aide && aide.v < cible) cible = Math.max(0, aide.v);
     e.vCible = cible;
     e.frein += (cmd.frein - e.frein) * Math.min(1, dt * (cmd.frein > e.frein ? 9 : 16)); // pédale de frein progressive
@@ -168,7 +170,7 @@ export function creeVoiture(monde) {
       if (e.v < -0.2) retient += Math.max(adh, 3 + Math.max(0, -pente)) * cmd.gaz;
       else a += Math.max(pousse * borne((cible - e.v) / 1.6, 0, 1), (1.6 - pente) * grimpe(e.v)) * cmd.gaz;
     }
-    if (e.v > cible) retient += Math.min(5.8 * s.adh, 0.3 + (e.v - cible) * 4); // limiteur, terrain mou ou virage annoncé par l'aide
+    if (e.v > cible) retient += Math.min(5.8 * s.adh, 0.3 + (e.v - cible) * 4); // limiteur, ou virage annoncé par l'aide
     if (cmd.gaz <= 0.02 && cmd.frein <= 0.02) retient += 1.15 + 0.012 * Math.abs(e.v); // frein moteur
     if (cmd.leve && e.v > VSERRE) {
       // il tient le volant à fond : la voiture ralentit d'elle-même, franchement, pour tourner vraiment
@@ -497,7 +499,9 @@ export function creeVoiture(monde) {
     const n = Math.max(1, Math.round(dt / PAS)),
       pasGarde = pasSol;
     pasSol = dt;
+    guide = true;
     lisSol(false);
+    guide = false;
     pasSol = pasGarde;
     for (let i = 0; i < n; i++) suspension(dt / n);
   }
