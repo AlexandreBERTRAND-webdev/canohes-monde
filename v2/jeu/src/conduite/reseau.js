@@ -60,6 +60,7 @@ export function init(J) {
       console.warn('réseau : décodage sur le fil principal,', e.message);
       R = prepareReseau(brut);
     }
+    fermeHorsCarte(R, J.monde);
     Object.assign(J.reseau, fabriqueReseau(R), { pret: true });
     J.bus.emet('reseau', J.reseau);
     return J.reseau;
@@ -68,6 +69,19 @@ export function init(J) {
     J.reseau.erreur = e.message;
     return null;
   });
+}
+
+/** Pas de route au-delà des blocs construits : le pilote et le trafic ne s'engagent jamais dans le vide (version d'essai, frontières du département). */
+export function fermeHorsCarte(R, monde) {
+  if (!monde?.existe) return 0;
+  const la = n => monde.existe(monde.cle(R.X[n], R.Y[n]));
+  let n = 0;
+  for (let e = 0; e < R.ne; e++)
+    if (!la(R.A[e]) || !la(R.B[e])) {
+      R.ouvert[2 * e] = R.ouvert[2 * e + 1] = 0;
+      n++;
+    }
+  return n;
 }
 
 // ── services sur le réseau décodé ──
@@ -122,6 +136,7 @@ export function fabriqueReseau(R) {
           const k = j * g.nc + i;
           for (let q = g.G0[k]; q < g.G0[k + 1]; q++) {
             const e = g.G[q];
+            if (!ouvert[2 * e] && !ouvert[2 * e + 1]) continue; // rue en escalier (largeurs.js)
             if (o.boucle && R.drap[e] & 4) continue;
             if (o.filtre && !o.filtre(e)) continue;
             const p = projette(e, x, y);

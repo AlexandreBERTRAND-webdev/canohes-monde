@@ -41,7 +41,8 @@ for (const d of [...communes, ...lieux]) {
     continue;
   }
   await va(x, y);
-  const p = routeProche(M, x, y, cap, { libre: (a, b, c) => V.libreEn(a, b, c) }),
+  // comme le jeu : une vraie route d'abord ; sinon le point prévu, s'il est sur une piste (route empierrée du Canigou)
+  const p = routeProche(M, x, y, cap, { libre: (a, b, c) => V.libreEn(a, b, c) }) || (M.routeEn(x, y, undefined, 3) && { x, y, z: M.hauteurEn(x, y), cap }),
     ennuis = [];
   if (!p) ennuis.push('aucune route');
   else {

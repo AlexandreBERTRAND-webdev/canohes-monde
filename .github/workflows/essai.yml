@@ -8,7 +8,7 @@ on:
         default: ""
       url: { description: "Adresse du jeu en ligne à tester à la place", default: "" }
       vues:
-        description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs), ou « controle [formats] [écrans] » (v2/essais/chevauchements.mjs), ou « comptes », ou « parcours », ou « villages [--exige-tout] »"
+        description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs), ou « controle [formats] [écrans] » (v2/essais/chevauchements.mjs), ou « comptes », ou « parcours », ou « villages [--exige-tout] », ou « yetre Village_a Village_b »"
         default: "temoins"
       avec:
         description: "Branches d'autres domaines à réunir le temps de l'essai, séparées par des espaces (rien n'est poussé)"
@@ -52,6 +52,8 @@ jobs:
           if [ "${VUES%% *}" = controle ]; then node v2/essais/chevauchements.mjs "$URL" captures ${VUES#controle} | tee captures/rapport.txt; exit; fi
           # « villages » : arrivée dans chacun des villages et des lieux, sans rendu (v2/essais/test_villages.mjs)
           case "$VUES" in villages*) set -o pipefail; node v2/essais/test_villages.mjs donnees site/blocs ${VUES#villages} | tee captures/rapport.txt; exit;; esac
+          # « yetre Corsavy Eus ... » : chercher un village, « Y être », puis automatique (v2/essais/test_yetre.mjs)
+          case "$VUES" in yetre*) set -o pipefail; node v2/essais/test_yetre.mjs "$URL" captures ${VUES#yetre} | tee captures/rapport.txt; exit;; esac
           # « comptes » et « parcours » : essais de l'interface de bout en bout
           case "$VUES" in comptes|parcours) node "v2/essais/test_$VUES.mjs" "$URL" captures | tee captures/rapport.txt; exit;; esac
           node v2/essais/captures.mjs "$URL" captures $VUES | tee captures/rapport.txt
