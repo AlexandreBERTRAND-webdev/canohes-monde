@@ -45,3 +45,20 @@ export function pixels(url, o = {}) {
   promises.delete(url);
   return p;
 }
+
+/**
+ * Image prête pour la carte graphique, réduite et retournée selon `options` (celles de createImageBitmap). Demandé sur le fil principal, ce travail s'y fait malgré tout :
+ * 16 ms par photo de bloc sur un bon ordinateur, un à-coup à chaque bloc qui arrive. vignette = n : rend aussi ses teintes en n × n pixels, première ligne au nord.
+ */
+async function developpe(blob, options, vignette) {
+  const im = await createImageBitmap(blob, options);
+  if (!vignette) return { im };
+  const toile = typeof document === 'undefined' ? new OffscreenCanvas(vignette, vignette) : Object.assign(document.createElement('canvas'), { width: vignette, height: vignette }),
+    g = toile.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  if (options.imageOrientation === 'flipY') g.setTransform(1, 0, 0, -1, 0, vignette);
+  g.drawImage(im, 0, 0, vignette, vignette);
+  return { im, teintes: g.getImageData(0, 0, vignette, vignette).data };
+}
+const developpeAPart = aPart(developpe, r => (r.teintes ? [r.im, r.teintes.buffer] : [r.im]), true);
+export const image = (blob, options, vignette) => developpeAPart([blob, options, vignette]);

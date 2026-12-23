@@ -1,7 +1,7 @@
 // Domaine Nature : matériau du relief. De près, textures de sol mélangées selon la nature (vigne, herbe, sable, roche...) ;
 // de loin et en avion, la photo aérienne corrigée prend le relais en fondu. Rien n'est jamais affiché par carrés de 2 m.
 import * as THREE from 'three';
-import { pixels, prepare as prepareImage } from '../noyau/images.js';
+import { image, pixels, prepare as prepareImage } from '../noyau/images.js';
 
 const COTE = 2000,
   NB_COUCHES = 12,
@@ -317,13 +317,14 @@ export function teinteSol(b, x, y, nature) {
   return dir.map((v, i) => v * (1 - p) + f[i] * k * p);
 }
 
-/** Photo du bloc, lue, réduite et retournée hors du fil principal : son arrivée ne fait pas sauter d'image. Rend [image, renversée]. */
-async function litPhoto(url, cote) {
+/** Photo du bloc, lue, réduite et retournée hors du fil principal : son arrivée ne fait pas sauter d'image. Rend [image, renversée, teintes si on les veut et si elles sont prêtes]. */
+async function litPhoto(url, cote, teintes) {
   const rep = await fetch(url);
   if (!rep.ok) throw new Error('photo ' + rep.status);
   const blob = await rep.blob();
   try {
-    return [await createImageBitmap(blob, { resizeWidth: cote, resizeHeight: cote, resizeQuality: 'high', imageOrientation: 'flipY' }), true];
+    const r = await image(blob, { resizeWidth: cote, resizeHeight: cote, resizeQuality: 'high', imageOrientation: 'flipY' }, teintes && N_TEINTES);
+    return [r.im, true, r.teintes];
   } catch {
     // navigateur ancien, sans ces options : décodage ordinaire
     const lien = URL.createObjectURL(blob);
@@ -335,15 +336,15 @@ async function litPhoto(url, cote) {
   }
 }
 async function chargePhoto(b, cote, u, mat, attente, fini) {
-  let im, renversee;
+  let im, renversee, teintes;
   try {
-    [im, renversee] = await litPhoto(b.url + 'p.jpg', cote);
+    [im, renversee, teintes] = await litPhoto(b.url + 'p.jpg', cote, !!fini);
   } catch {
     if (!b.mort && attente < 3) setTimeout(() => chargePhoto(b, cote, u, mat, attente + 1, fini), 3000 * (attente + 1));
     return;
   }
   if (b.mort) return im.close?.();
-  fini?.(im, renversee);
+  fini?.(im, renversee, teintes);
   const t = new THREE.Texture(im);
   t.colorSpace = THREE.SRGBColorSpace;
   t.flipY = !renversee;
@@ -410,7 +411,11 @@ export async function init(J) {
       m.userData.bois = !!bois;
       if (bois) m.userData.textures.push(bois);
     }
-    chargePhoto(b, b.leger ? (riche ? 512 : 256) : 1024, u, m, 0, b.leger ? null : (im, renversee) => (gardeTeintes(b, im, renversee), J.bus.emet('photo', b)));
+    chargePhoto(b, b.leger ? (riche ? 512 : 256) : 1024, u, m, 0, b.leger ? null : (im, renversee, teintes) => {
+      if (teintes) b.teintes = teintes;
+      else gardeTeintes(b, im, renversee);
+      J.bus.emet('photo', b);
+    });
     m.customProgramCacheKey = () => (b.leger ? 'relief-leger' : 'relief-detail') + riche + !!m.userData.bois;
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u);

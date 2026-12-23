@@ -1,6 +1,7 @@
 // Domaine Lointain et ciel : lecture du relief et des images du lointain (écrits par v2/departement/lointain.py), mise en textures.
 import * as THREE from 'three';
 import { aPart } from '../noyau/a_part.js';
+import { image } from '../noyau/images.js';
 
 /** Défait la prédiction du relief écrite par departement/lointain.py. */
 export function decode(z, tab) {
@@ -126,7 +127,7 @@ export async function texImage(J, nom, max, avance) {
   let src = im;
   try {
     const reduit = im.width > max && { resizeWidth: max, resizeHeight: Math.round((im.height * max) / im.width), resizeQuality: 'high' };
-    src = await createImageBitmap(blob, { ...reduit, imageOrientation: 'flipY' });
+    src = (await image(blob, { ...reduit, imageOrientation: 'flipY' })).im;
   } catch {
     /* navigateur ancien : l'image telle quelle */
   }

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { compile } from '../rendu/scene.js';
 import { limiteOmbre, ombreLoin, range } from '../rendu/plages.js';
+import { image } from './images.js';
 
 const E = { scene: null, cam: null, rt: null, mat: null, maille: null };
 // ce qui est déjà parti (hors de userData, que three.js recopie quand on duplique un objet)
@@ -68,8 +69,8 @@ function* decodeAPart(t) {
   };
   fetch(im.src)
     .then(r => r.blob())
-    .then(b => createImageBitmap(b, { premultiplyAlpha: 'none', ...(t.flipY && { imageOrientation: 'flipY' }) }))
-    .then(pose)
+    .then(b => image(b, { premultiplyAlpha: 'none', ...(t.flipY && { imageOrientation: 'flipY' }) }))
+    .then(r => pose(r.im))
     .catch(() => {}) // tant pis : l'image part telle quelle
     .finally(() => (fini = true));
   for (const t0 = performance.now(); !fini && performance.now() - t0 < 3000; ) yield 'attend';

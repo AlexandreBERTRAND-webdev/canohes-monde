@@ -1,9 +1,10 @@
 // Calculs du démarrage menés hors du fil principal, pendant qu'il prépare le reste.
 /**
  * Rend une version de `f` qui tourne dans un travailleur. `f` doit se suffire à elle-même (ni import ni variable du module) : c'est son texte qui part.
- * donne(resultat) et prend(arguments) : tampons cédés au lieu d'être copiés. Si le travailleur est refusé ou échoue, le même calcul se fait ici.
+ * donne(resultat) : ce qui est cédé au retour au lieu d'être copié. Si le travailleur est refusé ou échoue, le même calcul se fait ici.
+ * dure : le travailleur reste là d'une demande à l'autre (ce qui sert aussi en pleine partie).
  */
-export function aPart(f, donne = () => []) {
+export function aPart(f, donne = () => [], dure = false) {
   let w = null, // travailleur ; false : refusé
     adresse,
     suite = 0;
@@ -23,7 +24,7 @@ export function aPart(f, donne = () => []) {
     w.onmessage = ({ data }) => {
       attendus.get(data.id)?.(data);
       attendus.delete(data.id);
-      if (attendus.size) return;
+      if (dure || attendus.size) return;
       w.terminate(); // un calcul demandé plus tard en refera un
       URL.revokeObjectURL(adresse);
       w = null;
