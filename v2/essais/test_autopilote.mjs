@@ -1,6 +1,6 @@
 // Preuve par simulation du pilote automatique, sans rendu :
 //   node v2/essais/test_autopilote.mjs <donnees> <blocs> [--trajets=30] [--trafic] [--ips=60] [--allure=tortue,lievre,fusee]
-//        [--graine=1] [--detail] [--pires] [--seul=nom] [--divers] [--mnt=fichier]
+//        [--graine=1] [--detail] [--pires] [--seul=nom] [--divers]
 // <donnees> : dossier qui contient reseau.bin ; <blocs> : dossier des blocs calculés (d.bin).
 // Le vrai monde.js, le vrai réseau et le vrai pilote tournent dans Node ; seuls le travailleur et fetch sont remplacés.
 // Là où un bloc manque, on roule quand même et ces kilomètres sont comptés « non vérifiés sur la chaussée ».
@@ -98,21 +98,20 @@ const J = {
   qualite: { niveau: 2, tactile: false, ombres: false, rayon: 700, rayonLeger: 0 },
   joueur: { mode: 'voiture', x: 0, y: 0, z: 0, cap: 0, v: 0, dir: 0 },
 };
-// Relief grossier de tout le département (essais de l'avion) : --mnt=fichier, 1200 x 720 altitudes au pas de 100 m, coin nord-ouest 600000, 6206000
-if (opt.mnt) {
-  const b = readFileSync(opt.mnt),
-    M = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)),
-    lis = (i, j) => Math.max(0, M[Math.min(719, Math.max(0, j)) * 1200 + Math.min(1199, Math.max(0, i))]);
-  const solEn = (x, y) => {
-    const u = (x - 600000) / 100 - 0.5,
-      v = (6206000 - y) / 100 - 0.5,
-      i = Math.floor(u),
-      j = Math.floor(v),
-      a = u - i,
-      c = v - j;
-    return (lis(i, j) * (1 - a) + lis(i + 1, j) * a) * (1 - c) + (lis(i, j + 1) * (1 - a) + lis(i + 1, j + 1) * a) * c;
-  };
-  J.lointain = { solEn };
+// Relief grossier de tout le département, pour les essais de l'avion : lointain.bin des données communes, s'il est là
+const RELIEF = join(DON, 'lointain.bin');
+if (opt.divers && existsSync(RELIEF)) {
+  const { decode, dans, lis } = await mod('rendu/lointain_donnees.js'),
+    u = gunzipSync(readFileSync(RELIEF)),
+    brut = u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength),
+    lj = new DataView(brut).getUint32(0, true),
+    entete = JSON.parse(new TextDecoder().decode(new Uint8Array(brut, 4, lj))),
+    base = Math.ceil((4 + lj) / 4) * 4,
+    TAB = { i8: Int8Array, u8: Uint8Array, i16: Int16Array, u16: Uint16Array, i32: Int32Array, u32: Uint32Array, f32: Float32Array },
+    tab = q => new TAB[q[2]](brut, base + q[0], q[1]),
+    pres = decode(entete.pres, tab),
+    loin = decode(entete.loin, tab);
+  J.lointain = { solEn: (x, y) => (dans(pres, x, y) ? lis(pres, x, y) : dans(loin, x, y) ? lis(loin, x, y) : undefined) };
 }
 await monde.init(J);
 reseau.init(J);

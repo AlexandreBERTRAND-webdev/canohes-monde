@@ -1,4 +1,5 @@
 // Suite de test_autopilote.mjs (option --divers) : promenade sans but, départs hors de la route, reprise en main, avion.
+import { couloirLibre, enVol } from '../jeu/src/vehicules/envol.js';
 const ecart = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 export async function essaie(E) {
@@ -44,6 +45,8 @@ export async function essaie(E) {
     await patiente(3000);
     S.z = J.monde.hauteurEn(x, y);
     if (!Number.isFinite(S.z)) S.z = 0;
+    // en montagne ou en ville, le jeu fait partir l'avion déjà en vol (vehicules/envol.js)
+    if (mode === 'avion' && J.lointain && !couloirLibre(J.monde, x, y, cap)) Object.assign(S, enVol(J.monde, x, y, cap, J.lointain.solEn), { v: 58 });
     arrivee = null;
   }
   const dit = (nom, M, plus) =>
