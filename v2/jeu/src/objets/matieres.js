@@ -180,27 +180,24 @@ function habille(m, tex, nuit, J, relief, lot) {
           vColor.rgb *= mix(vec3(1.0), getBatchingColor(getIndirectIndex(gl_DrawID)).rgb, color.a);
         #endif`,
       );
-    // entre la caméra et la voiture, rien : une haie se tasse dans le sol le temps qu'on la dépasse, un poteau ou un panneau du mobilier (objet entier) disparaît
+    // entre la caméra et la voiture, rien. Un poteau ou un panneau du mobilier (objet entier) disparaît. Une haie et les feuilles qui la garnissent s'aplatissent ensemble, le pied restant en place,
+    // le temps qu'on la dépasse ; un pilier de portail, un bout de muret, de même mais de tout près. Rien de ce qui est posé à plat (lignes des terrains) ne bouge. Distances comptées à plat.
     s.uniforms.uVoiture = VEGETAL.uVoiture;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uVoiture;').replace(
       '#include <project_vertex>',
       `#include <project_vertex>
-      vec3 versV = (viewMatrix * vec4(uVoiture, 1.)).xyz;
+      vec3 hautV = viewMatrix[1].xyz, versV = (viewMatrix * vec4(uVoiture, 1.)).xyz, aPlat = versV - hautV * dot(versV, hautV), ici = mvPosition.xyz - hautV * dot(mvPosition.xyz, hautV);
+      float dessus = dot(mvPosition.xyz - versV, hautV), long2 = dot(aPlat, aPlat);
+      bool haie = (mat.a > .82 && mat.a < .90) || (mat.a > .01 && mat.a < .03); // coeur de la haie, feuilles posées dessus
+      if (long2 > .25 && ${lot ? 'haie' : '(haie || dessus > -.4)'}) {
+        float loinV = distance(ici, aPlat * clamp(dot(ici, aPlat) / long2, 0., 1.)), tasse = 1. - (haie ? smoothstep(1.1, 2.6, loinV) : smoothstep(.7, 1., loinV));
+        if (tasse > 0.) { mvPosition.xyz -= hautV * max(dessus + 1.2, 0.) * tasse; gl_Position = projectionMatrix * mvPosition; }
+      }
       ${
         lot
-          ? `vec3 hautV = viewMatrix[1].xyz, pied = (modelViewMatrix * batchingMatrix * vec4(0., 0., 0., 1.)).xyz, aPlat = versV - hautV * dot(versV, hautV); pied -= hautV * dot(pied, hautV);
-      if (dot(aPlat, aPlat) > .25 && distance(pied, aPlat * clamp(dot(pied, aPlat) / dot(aPlat, aPlat), 0., 1.)) < 1.15) gl_Position = vec4(0., 0., 2., 1.);`
-          : `if (mat.a > .82 && mat.a < .90) {
-        float tasse = 1. - smoothstep(1.1, 2.8, distance(mvPosition.xyz, versV * clamp(dot(mvPosition.xyz, versV) / max(dot(versV, versV), 1e-4), 0., 1.)));
-        if (tasse > 0.) { mvPosition.xyz -= viewMatrix[1].xyz * 3.2 * tasse; gl_Position = projectionMatrix * mvPosition; }
-      } else { // pilier de portail, bout de muret : sa tête descend sous le sol ; rien de ce qui est posé à plat (lignes des terrains) ne bouge
-        vec3 hautV = viewMatrix[1].xyz, ici = mvPosition.xyz; float dessus = dot(ici - versV, hautV);
-        ici -= hautV * dot(ici, hautV); versV -= hautV * dot(versV, hautV);
-        if (dessus > -.4 && dot(versV, versV) > .25) {
-          float tasse = 1. - smoothstep(.7, 1., distance(ici, versV * clamp(dot(ici, versV) / dot(versV, versV), 0., 1.)));
-          if (tasse > 0.) { mvPosition.xyz -= hautV * (dessus + 1.2) * tasse; gl_Position = projectionMatrix * mvPosition; }
-        }
-      }`
+          ? `vec3 pied = (modelViewMatrix * batchingMatrix * vec4(0., 0., 0., 1.)).xyz; pied -= hautV * dot(pied, hautV);
+      if (long2 > .25 && distance(pied, aPlat * clamp(dot(pied, aPlat) / long2, 0., 1.)) < 1.15) gl_Position = vec4(0., 0., 2., 1.);`
+          : ''
       }`,
     );
     s.fragmentShader = s.fragmentShader

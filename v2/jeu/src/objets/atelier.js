@@ -56,7 +56,7 @@ export function geometrie(nom, niveau = 0) {
       C[i * 4 + j] = m[j] * ao;
     }
     C[i * 4 + 3] = m[3]; // 255 : la teinte de l'objet s'applique ici
-    M.set([m[4], m[5], m[6], m[7]], i * 4);
+    M.set([m[4], m[5], m[6], nom === 'feuilles_haie' ? 5 : m[7]], i * 4); // 5 : lisse, et suit la haie qui s'aplatit (matieres.js)
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(P, 3));
