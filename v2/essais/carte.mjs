@@ -227,12 +227,16 @@ async function temoin(ctx) {
 const R = [];
 let nav = null, dossier = null;
 const options = { viewport: { width: ec[0], height: ec[1] }, hasTouch: tactile, isMobile: tactile };
-if (A.includes('neuf')) {
-  dossier = mkdtempSync(join(tmpdir(), 'profil-'));
-  nav = await chromium.launchPersistentContext(dossier, { args, ...options });
-} else nav = await chromium.launch({ args });
-racineCdp = await Promise.resolve((nav.newBrowserCDPSession ? nav : nav.browser())?.newBrowserCDPSession()).catch(() => null);
+/** Un navigateur neuf par partie : 120 s après son ouverture, Chromium se fige 0,2 à 0,35 s à lui seul (vu sur une page vide), et ce trou tombait dans la dernière partie. */
+async function ouvre() {
+  if (A.includes('neuf')) {
+    dossier ||= mkdtempSync(join(tmpdir(), 'profil-'));
+    nav = await chromium.launchPersistentContext(dossier, { args, ...options });
+  } else nav = await chromium.launch({ args });
+  racineCdp = await Promise.resolve((nav.newBrowserCDPSession ? nav : nav.browser())?.newBrowserCDPSession()).catch(() => null);
+}
 for (const t of parties) {
+  await ouvre();
   const ctx = dossier ? nav : await nav.newContext(options);
   try {
     if (t === 'temoin') R.push(...(await temoin(ctx)));
@@ -240,8 +244,7 @@ for (const t of parties) {
   } catch (e) {
     console.log(t, 'ECHEC', e.message.split('\n')[0]);
   }
-  if (!dossier) await ctx.close();
+  await nav.close();
 }
-await nav.close();
 if (dossier) rmSync(dossier, { recursive: true, force: true });
 if (val('sortie')) writeFileSync(val('sortie'), JSON.stringify(R, null, 1));

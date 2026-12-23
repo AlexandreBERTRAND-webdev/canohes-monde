@@ -38,6 +38,7 @@ async function ouvre(ctx, parametres) {
   await p.goto(`${adresse}?${DEPART}&${parametres}`, { waitUntil: 'load', timeout: 120000 });
   await pret(p);
   await p.evaluate(() => window.__J.renderer.setPixelRatio(0.35));
+  await attend(p, () => !document.querySelector('#accueil.part'), 60000); // l'accueil s'efface en 0,4 s (bien plus sans carte graphique) : un bouton pressé avant ne reçoit rien
   return p;
 }
 /** Sans carte graphique le jeu tourne à quelques images par seconde : on fait avancer le pilote de n secondes sans dessiner. */
