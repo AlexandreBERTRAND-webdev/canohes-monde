@@ -1,0 +1,63 @@
+// Le bouton « Route » : un gros rond toujours à la même place dès qu'on conduit soi-même une voiture. Un toucher, et la voiture est reposée sur la route.
+// Le joueur roule où il veut (consigne d'alex du 23/12/2026) : le bouton ne s'anime que si la voiture est bloquée, jamais parce qu'elle est dans l'herbe.
+// Sa place est dans jeu.css (#b-route) : au-dessus des boutons pour tourner, ou en bas à gauche sur ordinateur.
+import { el, classe } from './dom.js';
+import { dessin } from './dessins.js';
+import { ouverte } from './fenetres.js';
+
+const BLOQUE = 1.5, // secondes à pousser l'accélérateur sans avancer
+  OUBLI = 5; // accélérateur lâché, voiture toujours arrêtée : au bout de ce temps, le bouton se calme
+let J,
+  B = null,
+  pousse = 0,
+  lache = 0,
+  dernier = -1e9;
+
+function revient() {
+  const t = performance.now();
+  if (t - dernier < 450) return; // double toucher d'un enfant
+  dernier = t;
+  pousse = lache = 0;
+  classe(B, 'bloque', false);
+  navigator.vibrate?.(8);
+  J.remetSurRoute?.();
+}
+
+export function creeBoutonRoute(jeu) {
+  J = jeu;
+  B = el(
+    'button',
+    { id: 'b-route', class: 'bouton', hidden: true, 'aria-label': 'Revenir sur la route' },
+    el('span', { class: 'disque', html: dessin('retourroute') }),
+    el('span', { class: 'mot' }, 'Route'),
+  );
+  // Dès que le doigt se pose : quand l'autre pouce tient déjà « Avance », le navigateur n'envoie jamais de « click » pour un second doigt.
+  B.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || !e.button) revient();
+  });
+  B.addEventListener('mousedown', e => e.preventDefault()); // le clavier reste à la conduite
+  B.addEventListener('click', e => {
+    if (e.detail) return; // déjà fait au pointerdown ; ici, la touche Entrée
+    revient();
+    if (!ouverte()) document.getElementById('gl').focus({ preventScroll: true });
+  });
+  return B;
+}
+
+/** Appelé à chaque image : montre ou cache le bouton, et dit s'il doit s'animer. */
+export function majBoutonRoute(dt) {
+  const S = J.joueur,
+    conduit = S.mode === 'voiture' && !J.auto.actif && !!J.remetSurRoute;
+  if (B.hidden === conduit) B.hidden = !conduit;
+  if (!conduit || J.fige || J.charge) {
+    pousse = lache = 0;
+    classe(B, 'bloque', false);
+    return;
+  }
+  const v = Math.abs(S.v),
+    gaz = J.entrees.gaz > 0.5;
+  pousse = gaz && v < 0.4 ? pousse + dt : v > 1.5 ? 0 : pousse;
+  lache = gaz ? 0 : lache + dt;
+  if (lache > OUBLI) pousse = 0;
+  classe(B, 'bloque', !!S.coince || !!S.propose || pousse >= BLOQUE);
+}

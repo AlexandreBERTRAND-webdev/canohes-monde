@@ -1,4 +1,5 @@
-// Parcours d'un enfant, de bout en bout, avec les vrais boutons : chargement, accueil, conduite automatique, « Où aller ? », avion, maison, départs directs.
+// Parcours d'un enfant, de bout en bout, avec les vrais boutons : chargement, accueil, conduite automatique, conduite libre et bouton « Route », « Où aller ? »,
+// avion, maison, départs directs.
 // node v2/essais/test_parcours.mjs <adresse du jeu> <dossier des captures>
 // À lancer avec le code des domaines Véhicules et Conduite (essai.yml, entrée « avec »). Aucun appel réseau : ?essai=1.
 import { createRequire } from 'node:module';
@@ -95,6 +96,7 @@ await etape('accueil', async () => {
   await p.waitForTimeout(1500);
   await image(p, 'parcours-auto');
   verifie('la voiture roule toute seule', e.actif && e.kmh > 5, JSON.stringify(e));
+  verifie('conduite automatique : pas de bouton Route', !(await p.isVisible('#b-route')));
   verifie('le pilote est annoncé', await p.isVisible('#pilote'), await p.innerText('#pilote .texte'));
   await p.click('#b-vite', { force: true });
   verifie('un toucher : Lièvre', await attend(p, () => window.__J.auto.actif && window.__J.auto.allure === 'lievre' && window.__J.auto.rapide));
@@ -110,6 +112,198 @@ await etape('accueil', async () => {
   await image(p, 'parcours-ralentit');
   await avance(p, 6);
   verifie('la croix rend le volant', await attend(p, () => !window.__J.auto.actif));
+});
+
+// 2 bis. l'enfant conduit : boutons, volant et inclinaison jusqu'au bout, l'herbe sans un reproche, un mur, et le bouton « Route »
+/** Le jeu avance de n secondes sans dessiner, tous modules compris. Rend ce qu'on a vu passer. */
+const roule = (p, n) =>
+  p.evaluate(async n => {
+    const J = window.__J,
+      S = J.joueur,
+      b = document.getElementById('b-route'),
+      x = S.x,
+      y = S.y,
+      vu = { bloque: null, vmax: 0, mots: '', dir: 0, tourne: 0 };
+    let cap = S.cap;
+    for (let k = 0; k < n * 20; k++) {
+      J.pas(0.05, performance.now());
+      if (b.classList.contains('bloque')) vu.bloque ??= k / 20;
+      vu.vmax = Math.max(vu.vmax, Math.round(Math.abs(S.v) * 3.6));
+      vu.tourne += Math.abs(Math.atan2(Math.sin(S.cap - cap), Math.cos(S.cap - cap)));
+      cap = S.cap;
+      if (k % 10 === 0) await new Promise(r => setTimeout(r, 0));
+    }
+    const A = J.ui.H.annonce;
+    if (!A.hidden) vu.mots = A.innerText;
+    return { ...vu, dir: J.entrees.dir, tourne: +vu.tourne.toFixed(2), fait: Math.round(Math.hypot(S.x - x, S.y - y)), plaque: J.ui.H.rue.textContent, anime: b.classList.contains('bloque'), visible: b.getBoundingClientRect().width > 0, coince: !!S.coince };
+  }, n);
+const surRoute = p => p.evaluate(() => !!window.__J.monde.routeEn(window.__J.joueur.x, window.__J.joueur.y, window.__J.joueur.z, 1));
+/** Pose la voiture : 'champ' = 70 m d'herbe devant elle, loin de toute route ; 'mur' = face à un mur, 9 m devant. */
+const place = (p, quoi) =>
+  p.evaluate(quoi => {
+    const J = window.__J,
+      M = J.monde,
+      S = J.joueur,
+      ok = (x, y) => M.blocEn(x, y) && !M.obstacleEn(x, y),
+      loin = (x, y) => ok(x, y) && !M.routeEn(x, y, undefined, 12) && Math.abs(M.solEn(x, y) - M.solEn(x + 2, y + 2)) < 0.25,
+      { x: x0, y: y0 } = J.depart;
+    for (let d = 20; d < 1400; d += 12)
+      for (let k = 0; k < 24; k++) {
+        const x = x0 + d * Math.cos(k * 0.262),
+          y = y0 + d * Math.sin(k * 0.262);
+        for (let j = 0; j < 8; j++) {
+          const cap = j * 0.785,
+            en = (av, lat) => [x + Math.cos(cap) * av - Math.sin(cap) * lat, y + Math.sin(cap) * av + Math.cos(cap) * lat],
+            tout = (a, b, f) => {
+              for (let q = a; q <= b; q += 1) if (![-1.5, 0, 1.5].every(l => f(...en(q, l)))) return false;
+              return true;
+            };
+          if (quoi === 'champ' ? !(M.natureEn(x, y) !== 13 && tout(-3, 70, loin)) : !(tout(-6, 9, ok) && [10, 11].every(q => [-3, -1.5, 0, 1.5, 3].every(l => M.obstacleEn(...en(q, l)))))) continue;
+          Object.assign(S, { x, y, cap, v: 0, z: M.hauteurEn(x, y) });
+          return { x: Math.round(x), y: Math.round(y), cap: +cap.toFixed(2) };
+        }
+      }
+    return null;
+  }, quoi);
+/** Un doigt posé, déplacé ou levé, comme le navigateur l'annonce. */
+const doigt = (p, type, x, y, id = 21) =>
+  p.evaluate(
+    ([type, x, y, id]) => {
+      const e = document.elementFromPoint(x, y) || document.getElementById('gl');
+      e.dispatchEvent(new PointerEvent('pointer' + type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: false }));
+    },
+    [type, x, y, id],
+  );
+const milieu = async (p, s) => {
+  const b = await p.locator(s).boundingBox();
+  return [b.x + b.width / 2, b.y + b.height / 2, b.width / 2];
+};
+
+await etape('commandes', async () => {
+  const dir = async () => (await roule(p, 0.05), p.evaluate(() => window.__J.entrees.dir)),
+    [gx, gy, gr] = await milieu(p, '#commandes .gauche'),
+    [dx, dy] = await milieu(p, '#commandes .droite');
+  await doigt(p, 'down', gx, gy, 21);
+  const l = [await dir()];
+  await doigt(p, 'down', dx, dy, 22);
+  l.push(await dir());
+  await doigt(p, 'up', dx, dy, 22);
+  l.push(await dir());
+  await doigt(p, 'move', dx, dy, 21);
+  l.push(await dir());
+  await doigt(p, 'up', dx, dy, 21);
+  l.push(await dir());
+  verifie('boutons : gauche, puis droite par-dessus, droite levée, doigt glissé, tout levé', String(l) === '1,-1,1,-1,0', l.join(' '));
+  await doigt(p, 'down', gx, gy + gr + 55, 23);
+  const a = await dir();
+  await doigt(p, 'move', gx, gy + gr * 0.5, 23);
+  const b = await dir();
+  await doigt(p, 'up', gx, gy, 23);
+  verifie('un pouce posé à côté puis glissé sur le bouton', a === 0 && b === 1 && (await dir()) === 0, `${a} puis ${b}`);
+  await p.keyboard.down('ArrowLeft');
+  const c = [await dir()];
+  await p.keyboard.down('ArrowRight');
+  c.push(await dir());
+  await p.keyboard.up('ArrowRight');
+  c.push(await dir());
+  await p.keyboard.up('ArrowLeft');
+  verifie('clavier : la dernière flèche gagne', String(c) === '1,-1,1', c.join(' '));
+
+  await p.evaluate(() => window.__J.commandes.regle('volant'));
+  await p.waitForTimeout(700);
+  const [vx, vy, vr] = await milieu(p, '#commandes .volant'),
+    sur = q => [vx + vr * 0.8 * Math.cos(q), vy + vr * 0.8 * Math.sin(q)];
+  await doigt(p, 'down', ...sur(-1.57));
+  for (let q = -1.57; q > -3.2; q -= 0.1) await doigt(p, 'move', ...sur(q));
+  const v = [await dir()];
+  await doigt(p, 'move', ...sur(-2.9)); // un petit retour doit déjà se sentir
+  v.push(await dir());
+  await doigt(p, 'up', ...sur(-2.9));
+  v.push(await dir());
+  await doigt(p, 'down', vx, vy);
+  await doigt(p, 'move', vx + vr * 0.62, vy);
+  v.push(await dir());
+  await doigt(p, 'up', vx + vr * 0.62, vy);
+  verifie('volant : à fond, retour immédiat, lâché, puis glissé depuis le milieu', v[0] === 1 && v[1] < 0.9 && v[1] > 0.5 && v[2] === 0 && v[3] === -1, v.map(q => q.toFixed(2)).join(' '));
+  await image(p, 'parcours-volant');
+
+  await p.evaluate(() => window.__J.commandes.regle('inclinaison'));
+  const penche = async g => {
+    await p.evaluate(g => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: g, gamma: g })), g);
+    return dir();
+  };
+  await penche(0);
+  const i = [await penche(1), await penche(20), await penche(-20)];
+  verifie('inclinaison : rien à plat, à fond à 20 degrés des deux côtés', i[0] === 0 && Math.abs(i[1]) === 1 && i[2] === -i[1], i.join(' '));
+  await penche(0);
+  await p.evaluate(() => window.__J.commandes.regle('boutons'));
+  await p.waitForTimeout(500);
+});
+
+await etape('rouler où on veut', async () => {
+  verifie('le bouton Route est là quand on conduit', await p.isVisible('#b-route'), (await p.innerText('#b-route')).trim());
+  await p.evaluate(() => window.__J.ui.silence());
+  const ou = await place(p, 'champ');
+  verifie('un champ est trouvé', !!ou, JSON.stringify(ou));
+  await p.keyboard.down('ArrowUp');
+  const r = await roule(p, 7);
+  verifie('en plein champ : elle roule, sans un mot ni un signe', r.vmax > 15 && r.fait > 15 && r.bloque === null && !/route|hors|revien|attention/i.test(r.mots) && r.visible, JSON.stringify(r));
+  verifie('elle est restée dans le champ', !(await surRoute(p)));
+  verifie('la plaque dit où l’on est, sans reproche', !!r.plaque && !/hors|route/i.test(r.plaque), r.plaque);
+  await p.keyboard.down('ArrowLeft');
+  const t = await roule(p, 3);
+  await p.keyboard.up('ArrowLeft');
+  verifie('elle tourne dans l’herbe', t.dir === 1 && t.tourne > 0.8, `${t.tourne} rad en 3 s`);
+  await image(p, 'parcours-champ');
+  await p.evaluate(() => window.__J.missions.lance('chat'));
+  await place(p, 'champ');
+  await roule(p, 8);
+  verifie('une mission continue hors des routes', (await p.evaluate(() => window.__J.missions.enCours()?.id)) === 'chat');
+  await p.evaluate(() => (window.__J.missions.arrete(), window.__J.ui.silence()));
+  await p.keyboard.up('ArrowUp');
+});
+
+for (const aide of [true, false])
+  await etape('mur, aide ' + aide, async () => {
+    const nom = aide ? 'avec l’aide' : 'sans l’aide';
+    if (!aide) {
+      await p.click('#b-pause', { force: true });
+      await p.locator('#f-pause .gros', { hasText: 'Réglages' }).first().click();
+      verifie('l’aide dit ce qu’elle fait', /ne te retient jamais/.test(await p.innerText('#f-reglages')));
+      await p.locator('#f-reglages [aria-label="Aide à la conduite"] [role=radio]', { hasText: 'Non' }).click();
+      for (const id of ['reglages', 'pause']) {
+        await p.keyboard.press('Escape');
+        await p.waitForFunction(i => !document.getElementById('f-' + i), id, { timeout: 20000 });
+      }
+    }
+    verifie(`${nom} : réglage pris`, (await p.evaluate(() => window.__J.options.aide)) === aide);
+    const ou = await place(p, 'mur'),
+      cdp = await ctx.newCDPSession(p),
+      [ax, ay] = await milieu(p, '#commandes .gaz'),
+      [bx, by] = await milieu(p, '#b-route .disque');
+    verifie(`${nom} : un mur est trouvé`, !!ou, JSON.stringify(ou));
+    await roule(p, 0.1); // la voiture est posée
+    const touche = (type, ...l) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: l.map(([x, y], id) => ({ x, y, id })) });
+    await touche('touchStart', [ax, ay]);
+    let r = null,
+      total = 0;
+    while (total < 20 && !r?.anime) (r = await roule(p, 0.5)), (total += 0.5);
+    verifie(`${nom} : bloquée contre le mur, le bouton s’anime`, r.anime, `au bout de ${total} s, ${JSON.stringify(r)}`);
+    if (!aide) await image(p, 'parcours-bloque');
+    // l'accélérateur reste tenu : c'est un second doigt qui touche « Route »
+    const avant = await p.evaluate(() => [window.__J.joueur.x, window.__J.joueur.y]);
+    await touche('touchStart', [ax, ay], [bx, by]);
+    const remise = await attend(p, () => !window.__J.fige && !document.getElementById('b-route').classList.contains('bloque'), 20000);
+    await p.waitForTimeout(700);
+    verifie(`${nom} : un toucher la remet sur la route`, remise && (await surRoute(p)), JSON.stringify(await p.evaluate(a => Math.round(Math.hypot(window.__J.joueur.x - a[0], window.__J.joueur.y - a[1])) + ' m plus loin', avant)));
+    const s = await roule(p, 2);
+    verifie(`${nom} : l’accélérateur toujours tenu, elle repart`, s.vmax > 5, JSON.stringify(s));
+    await touche('touchEnd');
+    await roule(p, 0.1);
+  });
+await p.evaluate(() => {
+  window.__J.options.aide = true;
+  localStorage.setItem('options', JSON.stringify({ ...JSON.parse(localStorage.getItem('options')), aide: true }));
 });
 
 // 3. « Où aller ? », puis une destination en automatique jusqu'à l'arrivée
@@ -173,6 +367,7 @@ await etape('avion', async () => {
   verifie('avion en un geste', await attend(p, () => window.__J.joueur.mode === 'avion'));
   await p.waitForTimeout(1500);
   await image(p, 'parcours-avion');
+  verifie('en avion : pas de bouton Route', !(await p.isVisible('#b-route')));
   await p.click('#b-auto', { force: true });
   verifie('l’avion vole tout seul', await attend(p, () => window.__J.auto.actif, 20000));
   await avance(p, 15);

@@ -88,7 +88,7 @@ export function ouvrePause(J) {
           gros('medaille', 'Mes trésors', () => ouvreTresors(J)),
           J.remetSurRoute &&
             J.joueur.mode === 'voiture' &&
-            gros('route', 'Sur la route', () => {
+            gros('retourroute', 'Sur la route', () => {
               reprise();
               J.remetSurRoute();
             }),
@@ -166,7 +166,12 @@ export function ouvreReglages(J) {
       el(
         'div',
         { class: 'zone' },
-        ligne('volant', 'Aide à la conduite', 'La voiture suit la route quand on lâche tout.', r('aide', OUINON, 'Aide à la conduite')),
+        ligne(
+          'volant',
+          'Aide à la conduite',
+          'La voiture suit la route quand tu lâches le volant, et ralentit avant les virages. Elle ne te retient jamais.',
+          r('aide', OUINON, 'Aide à la conduite'),
+        ),
         J.commandes &&
           ligne(
             'voiture',
@@ -271,6 +276,7 @@ export function ouvreAide(J) {
           'div',
           { class: 'conseils' },
           carte('volant', 'Conduire', t ? 'Les gros boutons en bas : tourner à gauche, avancer et freiner à droite.' : 'Les flèches du clavier.'),
+          carte('retourroute', 'Va où tu veux', 'Route, herbe, chemins. Coincé ? Touche Route.'),
           carte('tortue', 'Automatique', 'La voiture roule toute seule. Regarde le paysage !'),
           carte('fusee', 'Tortue, lièvre, fusée', 'Pendant que la voiture roule toute seule, touche les trois dessins pour changer d’allure.'),
           carte('etoile', 'Les étoiles', 'Une étoile dorée t’attend près de chaque lieu.'),
@@ -286,5 +292,7 @@ export function ouvreAide(J) {
       ),
     ],
   });
-  J.voix?.dit('Appuie sur Automatique, et la voiture roule toute seule.', { priorite: 3 });
+  J.voix?.dit('Va où tu veux. Si tu es coincé, touche le bouton Route. Et si tu appuies sur Automatique, la voiture roule toute seule.', {
+    priorite: 3,
+  });
 }
