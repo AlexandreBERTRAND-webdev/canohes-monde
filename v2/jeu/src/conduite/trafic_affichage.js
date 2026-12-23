@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { matiere, vehicule } from './formes.js';
 
+const TAILLE = { camionnette: 2.4, bus: 3.2, camion: 3.6, pompiers: 3.3, tracteur: 2.8, moto: 1.7 }; // hauteur des véhicules, en mètres
+
 export function creeAffichage(J, genres, places, vue) {
   const lots = new Map(),
     m = new THREE.Matrix4(),
@@ -54,6 +56,13 @@ export function creeAffichage(J, genres, places, vue) {
       proches.choisit(V);
       for (const v of V) {
         if (v.z === undefined || !vue.dans(v.x, v.y, v.z, v.long / 2 + 7)) {
+          proches.cache(v);
+          continue;
+        }
+        // rien entre l'oeil et la voiture du joueur : le camion qui attend derrière nous n'est pas dessiné, et revient une demi-seconde après
+        if (vue.gene?.(v, (TAILLE[v.genre.id] || 1.55) * (v.taille?.[1] || 1))) v.gene = 0.5;
+        else if (v.gene > 0) v.gene -= dt || 0;
+        if (v.gene > 0) {
           proches.cache(v);
           continue;
         }

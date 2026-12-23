@@ -122,6 +122,24 @@ export function creeModes(J, { V, C, A }) {
     return r ? surFile(r, cap) : null;
   }
   const placeRoute = (x, y, cap) => surPont(x, y, cap) || routeProche(M, x, y, cap, { libre });
+  /** Neuf mètres sans mur derrière la voiture : la place de la caméra. */
+  function recul(p) {
+    let plein = 0;
+    for (let d = 1.5; d < 9.5; d += 0.7) {
+      plein = M.obstacleEn(p.x - Math.cos(p.cap) * d, p.y - Math.sin(p.cap) * d, p.z) ? plein + 0.7 : 0;
+      if (plein >= 2.8) return false;
+    }
+    return true;
+  }
+  /** À l'arrivée quelque part, dos à une maison : on avance un peu dans la rue, pour que l'enfant voie sa voiture et la route. */
+  function bienVu(p) {
+    if (!p || recul(p)) return p;
+    for (let avance = 4; avance <= 24; avance += 4) {
+      const q = plusLoin(M, p, libre, avance);
+      if (q && Math.hypot(q.x - p.x, q.y - p.y) < avance + 6 && Math.cos(q.cap - p.cap) > 0 && recul(q)) return q;
+    }
+    return p;
+  }
 
   async function chargeAutour(x, y, ordre) {
     M.recale(x, y);
@@ -164,7 +182,7 @@ export function creeModes(J, { V, C, A }) {
         if (!(await chargeAutour(r.x, r.y, ordre))) return false;
         p = routeProche(M, r.x, r.y, cap, {}) || surPiste(r.x, r.y, cap);
       }
-      if (!J.auto.actif) poseVoiture(p || { x, y, z: M.hauteurEn(x, y), cap: cap ?? S.cap });
+      if (!J.auto.actif) poseVoiture(bienVu(p) || { x, y, z: M.hauteurEn(x, y), cap: cap ?? S.cap });
     }
     J.fige = false;
     J.vueNette?.();

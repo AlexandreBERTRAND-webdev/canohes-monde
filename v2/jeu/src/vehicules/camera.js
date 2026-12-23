@@ -174,6 +174,7 @@ function vibre(J, v) {
   J.camera.rotateY(k * 0.6 * Math.sin(E.t * 39 + 0.7));
 }
 
+const BAS = 0.28; // la voiture au plus 16 degrés sous le milieu de l'image
 function poursuite(J, S, f, dt) {
   const M = J.monde,
     v = Math.abs(S.v),
@@ -221,8 +222,11 @@ function poursuite(J, S, f, dt) {
   // le regard porte loin sur la route : l'horizon passe au-dessus de la voiture, elle occupe le tiers bas de l'image
   const l = 14 + v * 0.5,
     w = libre.a ? borne(1 - Math.abs(libre.a) * 1.5, 0, 1) : 1,
-    zRoute = E.z + borne(l * Math.tan(E.tangage), -3, 3) * 0.5, // en côte, on lève un peu les yeux
-    zVise = zRoute + H0 * 0.62 * (0.35 + 0.65 * w);
+    zRoute = E.z + borne(l * Math.tan(E.tangage), -3, 3) * 0.5; // en côte, on lève un peu les yeux
+  let zVise = zRoute + H0 * 0.62 * (0.35 + 0.65 * w);
+  // caméra rapprochée par un mur ou relevée par le relief : elle penche la tête, la voiture ne sort jamais par le bas de l'image
+  const versVoiture = Math.atan2(z - E.z - 0.7, d);
+  if (versVoiture - Math.atan2(z - zVise, d + l * w) > BAS) zVise = z - Math.tan(versVoiture - BAS) * (d + l * w);
   M.versScene(S.x + Math.cos(E.cap + E.regard * 0.6) * l * w, S.y + Math.sin(E.cap + E.regard * 0.6) * l * w, zVise, cible);
   J.camera.lookAt(cible);
   // l'horizon penche à peine dans les virages, du côté où l'on tourne
