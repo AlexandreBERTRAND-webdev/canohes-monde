@@ -41,8 +41,10 @@ for (const d of [...communes, ...lieux]) {
     continue;
   }
   await va(x, y);
-  // comme le jeu : une vraie route d'abord ; sinon le point prévu, s'il est sur une piste (route empierrée du Canigou)
-  const p = routeProche(M, x, y, cap, { libre: (a, b, c) => V.libreEn(a, b, c) }) || (M.routeEn(x, y, undefined, 3) && { x, y, z: M.hauteurEn(x, y), cap }),
+  // comme le jeu : une vraie route d'abord ; si elle est à plus de 150 m, le point prévu s'il est sur une piste (Canigou, abbaye Saint-Martin)
+  const route = routeProche(M, x, y, cap, { libre: (a, b, c) => V.libreEn(a, b, c) }),
+    loin = !route || Math.hypot(route.x - x, route.y - y) > 150,
+    p = (loin && M.routeEn(x, y, undefined, 3) && { x, y, z: M.hauteurEn(x, y), cap }) || route,
     ennuis = [];
   if (!p) ennuis.push('aucune route');
   else {
