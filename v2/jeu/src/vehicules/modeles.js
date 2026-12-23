@@ -215,6 +215,20 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
       r.geometrie.computeBoundingSphere();
       r.triangles = neuve.index.count / 3;
     }
+    for (const { G, couleur, enfants } of replis.get(id) || []) {
+      G.remove(...enfants);
+      const N = completGlb(id, couleur);
+      G.add(...N.children);
+      G.userData = N.userData;
+    }
+    replis.delete(id);
+  }
+  // véhicules complets fabriqués avant la lecture de leur fichier : id → [{ G, couleur, enfants }]
+  const replis = new Map();
+  function repli(id, couleur) {
+    const G = complet(id, couleur);
+    replis.set(id, [...(replis.get(id) || []), { G, couleur, enfants: [...G.children] }]);
+    return G;
   }
   const plaques = new Map();
   function geometriePlaques(id, L) {
@@ -443,9 +457,9 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     return G;
   }
   return {
-    fabrique: (id, { leger: l = false, couleur } = {}) => {
+    fabrique: (id, { leger: l = false, couleur, seul = false } = {}) => {
       if (!PLANS[id]) id = 'citadine';
-      return l ? leger(id, couleur, typeof l === 'string' ? l : undefined) : glb.has(id) ? completGlb(id, couleur) : complet(id, couleur);
+      return l ? leger(id, couleur, typeof l === 'string' ? l : undefined) : glb.has(id) ? completGlb(id, couleur) : (seul ? complet : repli)(id, couleur);
     },
     geometrieLegere,
     ids: Object.keys(PLANS),
@@ -459,7 +473,7 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
 
 // Modèles faits sous Blender : celui du joueur est attendu au démarrage, les autres arrivent ensuite sans rien bloquer.
 // Ordre d'arrivée : ce qui roule partout, puis l'avion (premier choix en vol), puis le reste.
-export const BLENDER = ['citadine', 'berline', 'camionnette', 'avion', 'bus', 'moto', 'police', 'pompiers', 'tracteur', 'canadair', 'helico', 'velo'];
+export const BLENDER = ['citadine', 'berline', 'camionnette', 'avion', 'bus', 'camion', 'moto', 'police', 'pompiers', 'tracteur', 'canadair', 'helico', 'velo'];
 const litFichier = async url => {
   const r = await fetch(url);
   if (!r.ok) throw new Error(url + ' : ' + r.status);
@@ -468,18 +482,29 @@ const litFichier = async url => {
 
 export async function init(J) {
   J.modeles = creeModeles(J.renderer, J.qualite.niveau, J.qualite.ombres);
-  const prend = async id => {
-    try {
-      await J.modeles.chargeGlb(id, await litFichier(`vehicules/${id}.glb`));
-      J.bus.emet('modele', { id });
-    } catch (e) {
-      console.warn('véhicule', id, ': version de secours', e.message);
-    }
-  };
-  const premier = BLENDER.includes(J.prm.get('vehicule')) ? J.prm.get('vehicule') : 'citadine';
-  await prend(premier);
+  const pris = new Map();
+  /** Lit un modèle, une seule fois ; le parc le demande dès qu'on choisit un véhicule, sans attendre son tour. */
+  const prend = (J.modeles.demande = id => {
+    if (!pris.has(id) && BLENDER.includes(id))
+      pris.set(
+        id,
+        litFichier(`vehicules/${id}.glb`)
+          .then(t => J.modeles.chargeGlb(id, t))
+          .then(() => J.bus.emet('modele', { id }))
+          .catch(e => console.warn('véhicule', id, ': version de secours', e.message)),
+      );
+    return pris.get(id);
+  });
+  const premier = J.prm.get('vehicule');
+  await prend(BLENDER.includes(premier) ? premier : 'citadine');
+  // les voitures qu'on voit partout pendant le chargement, le reste une fois le jeu affiché, un par un
+  const pret = new Promise(r => J.bus.ecoute('pret', r));
   (async () => {
-    for (const id of BLENDER) if (id !== premier) await prend(id);
+    for (const [i, id] of BLENDER.entries()) {
+      if (i === 3) await pret;
+      if (i >= 3) await new Promise(r => setTimeout(r, 300));
+      await prend(id);
+    }
   })();
 }
 

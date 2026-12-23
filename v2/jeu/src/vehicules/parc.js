@@ -45,10 +45,11 @@ export function creeParc(J) {
 
   /** Montre le véhicule demandé (construit au premier usage) et range les autres. */
   function montre(id, couleur) {
+    J.modeles.demande?.(id);
     const cle = id + (couleur || '');
     let G = faits.get(cle);
     if (!G) {
-      G = J.modeles.fabrique(id, { couleur });
+      G = J.modeles.fabrique(id, { couleur, seul: true }); // le parc remplace lui-même son modèle, voir plus haut
       G.visible = false;
       J.scene.add(G);
       faits.set(cle, G);
