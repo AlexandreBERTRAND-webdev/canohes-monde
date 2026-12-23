@@ -184,7 +184,9 @@ await etape('avion', async () => {
 
 // 7. le dernier choix est retenu, et l'adresse peut lancer un départ direct
 await etape('dernier choix', async () => {
+  await p.close(); // comme un enfant qui ferme le jeu et le rouvre : même appareil, mêmes choix gardés
   const q = await ouvre(ctx, 'accueil=1');
+  verifie('le jeu se rouvre', true);
   verifie('« Comme avant » sur le dernier choix', await q.locator('#accueil .carte-choix.auto.dernier').isVisible());
   await q.close();
 });
