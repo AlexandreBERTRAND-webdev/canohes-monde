@@ -85,17 +85,18 @@ export async function surPlace(J, d) {
   document.body.append(rideau);
   J.voix?.dit(d.nom, { priorite: 3 });
   await attends(60);
+  let parti = true; // faux : le lieu n'a pas pu être lu (pas d'Internet) ou un autre départ a pris la suite
   try {
-    await (J.teleporte ? J.teleporte(x, y, cap, { voile: false }) : teleporteSecours(J, x, y, cap));
+    parti = await (J.teleporte ? J.teleporte(x, y, cap, { voile: false }) : teleporteSecours(J, x, y, cap));
   } catch (e) {
     console.error('téléportation', e);
   }
   const t0 = performance.now();
-  while (performance.now() - t0 < 25000 && (!J.monde.pret(J.joueur.x, J.joueur.y) || performance.now() - t0 < 900)) await attends(80);
+  while (parti !== false && performance.now() - t0 < 25000 && (!J.monde.pret(J.joueur.x, J.joueur.y) || performance.now() - t0 < 900)) await attends(80);
   rideau.classList.add('part');
   setTimeout(() => rideau.remove(), 450);
   J.ui.commenceSiBesoin?.();
-  J.bus.emet('surplace', d);
+  if (parti !== false) J.bus.emet('surplace', d);
 }
 /** Tant que le domaine Véhicules n'a pas livré J.teleporte. */
 async function teleporteSecours(J, x, y, cap) {

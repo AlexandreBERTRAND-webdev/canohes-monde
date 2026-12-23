@@ -94,16 +94,16 @@ export function creeModes(J, { V, C, A }) {
     const q = M.routeEn(x, y, undefined, 4, w => w.niv === 0);
     return q ? surFile(q, cap) : null;
   };
-  /** Peut-on lire le lieu visé ? Sans connexion, on reste où l'on est au lieu d'attendre devant un rideau. */
+  /** Peut-on lire le lieu visé ? Sans connexion, on reste où l'on est au lieu d'attendre devant un rideau. `demande` : l'enfant vient de le demander, on lui répond à chaque fois. */
   let prevenu = -1e9;
-  async function joignable(x, y) {
+  async function joignable(x, y, demande) {
     const c = M.cle(x, y);
     if (!M.existe(c)) return true;
     try {
       await (await fetch(M.adresse(c) + 'l.bin', { signal: AbortSignal.timeout?.(12000) })).arrayBuffer();
       return true;
     } catch {
-      if (performance.now() - prevenu > 15000) J.ui?.annonce?.('Internet ne répond pas.', { icone: 'route', sous: 'On reste ici. Réessaie dans un petit moment.', voix: true, priorite: 2 });
+      if (demande || performance.now() - prevenu > 15000) J.ui?.annonce?.('Internet ne répond pas.', { icone: 'route', sous: 'On reste ici. Réessaie dans un petit moment.', duree: 5500, voix: true, priorite: 2 });
       prevenu = performance.now();
       return false;
     }
@@ -142,7 +142,7 @@ export function creeModes(J, { V, C, A }) {
     ({ x, y } = surCarte(x, y));
     J.fige = true;
     if (v) couvre(true);
-    if (!M.blocEn(x, y) && !(await joignable(x, y))) {
+    if (!M.blocEn(x, y) && !(await joignable(x, y, !v))) {
       if (ordre === numero) J.fige = false;
       if (v) couvre(false);
       return false;
