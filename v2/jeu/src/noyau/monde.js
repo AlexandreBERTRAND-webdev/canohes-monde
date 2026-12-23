@@ -93,7 +93,9 @@ export async function init(J) {
     if (!T) return;
     for (let k = 0, t0 = performance.now(); T.length === n && !b.mort; k++) { if (k > 12 && performance.now() - t0 > (b.leger ? 25000 : dist(b.cle, J.joueur.x, J.joueur.y) ? 12000 : 4000)) { if (b.leger) throw new Error('photo absente'); return; } await new Promise(f => setTimeout(f, 25)); }
   }
-  const peint = b => { b.matRelief = matRelief(b); const T = b.matRelief.userData.textures; return [T, T && T.length]; };   // la photo s'ajoutera à cette liste
+  // Les premiers blocs arrivent pendant que les modules se préparent : attendre que Nature ait déclaré sa matière du sol (au plus tard au premier tour de jeu)
+  let solDeclare; const sol = new Promise(f => { solDeclare = f; });
+  const peint = async b => { await sol; if (b.mort) return []; b.matRelief = matRelief(b); const T = b.matRelief.userData.textures; return [T, T && T.length]; };   // la photo s'ajoutera à cette liste
   async function charge(c, leger) {
     const table = leger ? legers : blocs, [ix, iy] = c.split('_').map(Number), b = { cle: c, ix, iy, x0: ix * C, y0: iy * C, leger, pret: false, visible: false, morceaux: [], cel: leger ? CEL_L : CEL, url: adresse(c), groupe: new THREE.Group(), demande: { encore: manque.has(c + leger) } };
     table.set(c, b); b.groupe.name = (leger ? 'léger ' : 'bloc ') + c;
@@ -101,7 +103,7 @@ export async function init(J) {
       const rep = await lit(b.url + (leger ? 'l.bin' : 'd.bin'), b.cel, b.demande); if (table.get(c) !== b) return;
       manque.delete(c + leger); b.meta = rep.entete; b.tampon = rep.tampon; b.tab = r => new TAB[r[2]](b.tampon, r[0], r[1]);
       const h = b.meta.ter.h; b.H = b.tab(h).slice(); if (b.meta.occ) b.occ = b.tab(b.meta.occ.d).slice(); if (b.meta.sol) b.natures = b.tab(b.meta.sol.d).slice();
-      if (!leger) indexeRoutes(b); b.donnees = true; b.temps = rep.temps; place(b); await attendPhoto(b, ...(photo || peint(b))); if (table.get(c) !== b) return; b.enFile = true; attente.push({ b, it: construit(b, rep) });
+      if (!leger) indexeRoutes(b); b.donnees = true; b.temps = rep.temps; place(b); await attendPhoto(b, ...(await (photo || peint(b)))); if (table.get(c) !== b) return; b.enFile = true; attente.push({ b, it: construit(b, rep) });
     } catch (e) { if (b.mort) return; console.warn('bloc', c, leger ? 'léger' : '', e.message); table.delete(c); b.mort = true; const m = manque.get(c + leger) || { n: 0 }; m.n++; m.t = performance.now() + 2000 * 2 ** Math.min(4, m.n); // 4, 8, 16 puis 32 s : ni boucle folle, ni longue absence une fois la connexion revenue
       manque.set(c + leger, m); }
   }
@@ -180,9 +182,9 @@ export async function init(J) {
     versScene: (x, y, z, c = new THREE.Vector3()) => c.set(x - F.x, z, -(y - F.y)), deScene: v => [v.x + F.x, -v.z + F.y, v.y],
     pret: (x, y) => { const b = blocs.get(cle(x, y)); return !existe(cle(x, y)) || !!(b && b.pret); }, enAttente: rayon => { if (rayon === undefined) return attente.length + arrivees.length + nbD + nbN;   // rayon : seulement ce qui se voit à cette distance
       const S = J.joueur, pres = b => dist(b.cle, S.x, S.y) < rayon; return attente.filter(q => !q.b.leger && pres(q.b)).length + arrivees.filter(q => pres(q.b)).length + [...blocs.values()].filter(b => (!b.enFile || b.pres === 'charge' || b.recu || (portePres(b) && !b.pres && !dist(b.cle, S.x, S.y))) && pres(b)).length; },
-    surBloc: f => constructeurs.push(f), surPres: f => constructeursPres.push(f), surDecharge: f => liberateurs.push(f), couche: (n, o) => couches.set(n, { ombre: true, recoit: true, ordre: 0, ...o }), relief: f => { matRelief = f; },
+    surBloc: f => constructeurs.push(f), surPres: f => constructeursPres.push(f), surDecharge: f => liberateurs.push(f), couche: (n, o) => couches.set(n, { ombre: true, recoit: true, ordre: 0, ...o }), relief: f => { matRelief = f; solDeclare(); },
     recale(x, y) { F.x = Math.round(x / 100) * 100; F.y = Math.round(y / 100) * 100; for (const b of blocs.values()) place(b); for (const b of legers.values()) place(b); J.bus.emet('origine', F); } };
-  J.monde.maj = (dt, t) => { const S = J.joueur; if (Math.hypot(S.x - F.x, S.y - F.y) > 900) J.monde.recale(S.x, S.y); if (t > prochain) { prochain = t + 250; planifie(); detailRelief(); } construitTranche(tranche()); };
+  J.monde.maj = (dt, t) => { solDeclare(); const S = J.joueur; if (Math.hypot(S.x - F.x, S.y - F.y) > 900) J.monde.recale(S.x, S.y); if (t > prochain) { prochain = t + 250; planifie(); detailRelief(); } construitTranche(tranche()); };
   // durée de construction par image : quelques millisecondes ; quand l'image est déjà lente, un dixième de sa durée ne se voit pas et le paysage arrive bien plus tôt
   const tranche = () => (J.charge ? 30 : Math.min(400, Math.max((J.qualite.tactile ? 3 : 5) * (Math.abs(J.joueur.v) > 35 && attente.length ? 2 : 1), (J.dtReel || 0) * 100)));   // à plus de 125 km/h, le bloc suivant passe avant
   // un triangle vide par couche déclarée : de quoi compiler derrière l'écran d'attente les matières qu'aucun bloc de départ ne porte (rail, péage, bordures...)
