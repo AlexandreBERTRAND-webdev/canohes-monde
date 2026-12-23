@@ -92,33 +92,33 @@ await p.evaluate(() => {
 const bilan = { vérifiées: 0, trouées: 0, exemples: [] };
 async function planches() {
   const R = await p.evaluate(() => {
-  const r = window.__J.renderer,
-    gl = r.getContext(),
-    vues = new Set(),
-    R = { vérifiées: 0, trouées: 0, tailles: [] };
-  window.__J.scene.traverse(o => { for (const m of [].concat(o.material || [])) if (m.map?.isDataTexture && !m.map.image.data) vues.add(m.map); });
-  const cadre = gl.createFramebuffer();
-  for (const t of vues) {
-    const g = r.properties.get(t).__webglTexture;
-    if (!g?.taille) continue;
-    const [w, h, n] = g.taille;
-    let manque = 0;
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, cadre);
-    for (const k of [0, n - 1]) {
-      const a = Math.max(1, w >> k), b = Math.max(1, h >> k), px = new Uint8Array(a * b * 4);
-      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, g, k);
-      gl.readPixels(0, 0, a, b, gl.RGBA, gl.UNSIGNED_BYTE, px);
-      for (let i = 3; i < px.length; i += 4) if (px[i] < 250) manque++;
+    const r = window.__J.renderer,
+      gl = r.getContext(),
+      vues = new Set(),
+      R = { vérifiées: 0, trouées: 0, tailles: [] };
+    window.__J.scene.traverse(o => { for (const m of [].concat(o.material || [])) if (m.map?.isDataTexture && !m.map.image.data) vues.add(m.map); });
+    const cadre = gl.createFramebuffer();
+    for (const t of vues) {
+      const g = r.properties.get(t).__webglTexture;
+      if (!g?.taille) continue;
+      const [w, h, n] = g.taille;
+      let manque = 0;
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, cadre);
+      for (const k of [0, n - 1]) {
+        const a = Math.max(1, w >> k), b = Math.max(1, h >> k), px = new Uint8Array(a * b * 4);
+        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, g, k);
+        gl.readPixels(0, 0, a, b, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        for (let i = 3; i < px.length; i += 4) if (px[i] < 250) manque++;
+      }
+      R.vérifiées++;
+      if (manque) R.trouées++;
+      R.tailles.push(`${w}x${h}${manque ? ' : ' + manque + ' pixels vides' : ''}`);
     }
-    R.vérifiées++;
-    if (manque) R.trouées++;
-    R.tailles.push(`${w}x${h}${manque ? ' : ' + manque + ' pixels vides' : ''}`);
-  }
-  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-  gl.deleteFramebuffer(cadre);
-  r.resetState();
-  return R;
-});
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.deleteFramebuffer(cadre);
+    r.resetState();
+    return R;
+  });
   bilan.vérifiées += R.vérifiées;
   bilan.trouées += R.trouées;
   bilan.exemples = [...new Set([...bilan.exemples, ...R.tailles])].slice(0, 12);
