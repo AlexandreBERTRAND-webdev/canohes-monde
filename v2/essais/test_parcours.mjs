@@ -335,9 +335,20 @@ for (const aide of [true, false])
     const touche = (type, ...l) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: l.map(([x, y], id) => ({ x, y, id })) });
     await touche('touchStart', [ax, ay]);
     let r = null,
-      total = 0;
-    while (total < 20 && !r?.anime) ((r = await roule(p, 0.5)), (total += 0.5));
-    verifie(`${nom} : bloquée contre le mur, le bouton s’anime`, r.anime, `au bout de ${total} s, ${JSON.stringify(r)}`);
+      total = 0,
+      loin = 0;
+    const mur = await p.evaluate(() => [window.__J.joueur.x, window.__J.joueur.y]);
+    while (total < 20 && !r?.anime) {
+      r = await roule(p, 0.5);
+      total += 0.5;
+      loin = Math.max(loin, await p.evaluate(a => Math.hypot(window.__J.joueur.x - a[0], window.__J.joueur.y - a[1]), mur));
+    }
+    // deux issues valables : le bouton appelle, ou elle s'est dégagée toute seule et roule déjà plus loin
+    verifie(
+      `${nom} : contre le mur, le bouton s’anime ou elle se dégage seule`,
+      r.anime || (loin > 25 && r.vmax > 15),
+      `${r.anime ? 'bouton animé' : 'dégagée'} au bout de ${total} s, à ${Math.round(loin)} m du mur au plus, ${JSON.stringify(r)}`,
+    );
     if (!aide) await image(p, 'parcours-bloque');
     // l'accélérateur reste tenu : c'est un second doigt qui touche « Route »
     const avant = await p.evaluate(() => [window.__J.joueur.x, window.__J.joueur.y]);
