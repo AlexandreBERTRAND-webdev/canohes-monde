@@ -491,6 +491,7 @@ export function creeVoiture(monde) {
     e.contact = 0;
     e.bloque = 0;
     e.enEau = 0;
+    e.appui = 0;
     e.glisse = 0;
     lisSurface();
     const n = Math.max(1, Math.round(dt / PAS)),
