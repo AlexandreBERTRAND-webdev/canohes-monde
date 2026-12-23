@@ -34,7 +34,7 @@ function cree(J) {
       void main() {
         float z = -${LOIN}. + fract(lieu.z + avance) * ${LOIN - 3}., l = longueur * lieu.w;
         vec3 p = vec3(lieu.xy, min(z + position.y * l, -2.));
-        p.xy += normalize(vec2(-lieu.y, lieu.x)) * position.x * (.006 + .00028 * -p.z);
+        p.xy += normalize(vec2(-lieu.y, lieu.x)) * position.x * (.008 + .0011 * -p.z); // un à deux pixels de large, de près comme de loin
         a = lieu.w * smoothstep(-${LOIN}., -55., z) * smoothstep(-3., -12., z) * (.25 + .75 * position.y);
         gl_Position = projectionMatrix * vec4(p, 1.);
       }`,
