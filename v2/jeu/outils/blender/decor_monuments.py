@@ -241,7 +241,7 @@ def _(m):
 
 # ---------------------------------------------------------------- la tour solaire de Targassonne
 
-@modele("tour_solaire", portee=12)
+@modele("tour_solaire", portee=0.05)
 def _(m):
     """Tour de béton d'une centaine de mètres : fût rectangulaire, tête élargie, grande bouche du récepteur sous le sommet (côté +X)."""
     b, ombre = beton(0xBDB8AE), M(0x3A3835, 0.95)

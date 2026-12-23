@@ -54,6 +54,7 @@ export class LotDessin extends THREE.BatchedMesh {
   }
   /** Garde les objets vus par la caméra et remplit la liste de dessin. Dans l'ombre : formes allégées, et rien de petit dans la carte lointaine. */
   trie(camera, g, ombre) {
+    if (!g.index) return void (this._multiDrawCount = 0); // aucune forme chargée : rien à dessiner encore
     M4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     FR.setFromProjectionMatrix(M4, camera.coordinateSystem, camera.reversedDepth);
     const p = this.matrixWorld.elements;

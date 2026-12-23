@@ -425,8 +425,8 @@ def allege(o, cible):
 
 # ---------------------------------------------------------------- export
 
-def ecrit(chemin, objets):
-    """objets : {nom: [maillage niveau 0, 1, 2]}. Fichier gzip : longueur du JSON (u32), JSON, puis tableaux.
+def ecrit(chemin, objets, complete=False):
+    """objets : {nom: [maillage niveau 0, 1, 2]}. complete : les objets absents de la liste sont repris du fichier existant. Fichier gzip : longueur du JSON (u32), JSON, puis tableaux.
     Par niveau : positions u16 dans la boîte [o, e], normales et occlusion i8 x 4, matière u8, triangles u16. Repère du jeu."""
     B, J = bytearray(), {}
 
@@ -436,6 +436,19 @@ def ecrit(chemin, objets):
         d = len(B)
         B.extend(a.tobytes())
         return [d, int(a.size)]
+    anciens, brut = {}, b""
+    if complete:
+        with gzip.open(chemin) as f:
+            brut = f.read()
+        fin = 4 + struct.unpack("<I", brut[:4])[0]
+        anciens, brut = json.loads(brut[4:fin]), brut[fin:]
+    for nom, o in anciens.items():
+        if nom in objets:
+            continue
+        for q in o["n"]:
+            for c, t in (("p", "<u2"), ("q", "i1"), ("k", "u1"), ("i", "<u2")):
+                q[c] = range_(np.frombuffer(brut, t, q[c][1], q[c][0]))
+        J[nom] = o
     for nom, L in objets.items():
         J[nom] = dict(m=L[0]["mats"], n=[])
         for o in L:

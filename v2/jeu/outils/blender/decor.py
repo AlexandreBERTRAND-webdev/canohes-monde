@@ -2,7 +2,7 @@
 Usage :
   node v2/jeu/outils/blender/decor_formes.mjs <tmp>/formes.json
   outils-blender/bin/python v2/jeu/outils/blender/decor.py <tmp>/formes.json [--noms a,b,c] [--planche image.png [niveau]] [--sans-export]
-Les formes déjà écrites en code (mobilier, jeux, pylônes...) sont reprises de formes.json et reçoivent occlusion et niveaux de détail ; les autres viennent de decor_modeles.py et decor_monuments.py."""
+Avec --noms, seuls ces objets sont refaits, les autres restent ceux du fichier. Les formes déjà écrites en code (mobilier, jeux, pylônes...) sont reprises de formes.json et reçoivent occlusion et niveaux de détail ; les autres viennent de decor_modeles.py et decor_monuments.py."""
 import json, os, sys, time
 import numpy as np
 
@@ -68,7 +68,7 @@ def main():
         print(f"{n:18s}", "triangles", [len(o["I"]) for o in R[n]], "sommets", [len(o["P"]) for o in R[n]], f"{time.time() - t:.1f} s", flush=True)
     if "--sans-export" not in A:
         os.makedirs(os.path.dirname(SORTIE), exist_ok=True)
-        O.ecrit(SORTIE, R)
+        O.ecrit(SORTIE, R, complete=bool(noms))
         print("écrit", os.path.getsize(SORTIE) // 1024, "ko,", sum(len(o["P"]) for L in R.values() for o in L), "sommets")
     if val("--planche"):
         i = A.index("--planche")

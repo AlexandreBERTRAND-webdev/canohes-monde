@@ -160,9 +160,9 @@ function commerce(t, [x, y, z, cap, l, h, g, nom, , , tendu]) {
   if (PLAQUES.has(k)) {
     const L = Math.min(l, 3.6),
       p = plaquePublique(nom, genreDe(g)[0], L, 0.42);
-    return t.plaque(p, ...en(0.05, 0), z, cap, { ep: 0.05 });
+    return t.plaque(p, ...en(0.05, 0), z, cap, { ep: 0.05, dos: false });
   }
-  t.plaque(bandeau(g, nom, large, h), ...en(0.06, 0), z, cap, { ep: 0.08 });
+  t.plaque(bandeau(g, nom, large, h), ...en(0.06, 0), z, cap, { ep: 0.08, dos: false });
   if (store && !tendu && l < 9) t.meubles.ajoute(F.store, ...en(0.04, 0), z - 0.02, cap, { e: [1, 1, large * 0.96], teinte: rvb(store) });
   else if (!tendu) for (const a of [-0.3, 0.3]) t.meubles.ajoute(F.rampe, ...en(0.06, a * large), z + h + 0.02, cap);
   if (['tobacco', 'newsagent'].includes(k) || /tabac/i.test(nom)) {
@@ -183,7 +183,7 @@ function entree(t, [g, x, y, z, cap]) {
   const c = Math.cos(cap),
     s = Math.sin(cap),
     en = (d, a) => [x + c * d - s * a, y + s * d + c * a];
-  if (g === 0) t.plaque(plaquePublique('Liberté Égalité Fraternité', '', 3.4, 0.3), ...en(0.06, 0), z + 3.95, cap, { ep: 0.04 });
+  if (g === 0) t.plaque(plaquePublique('Liberté Égalité Fraternité', '', 3.4, 0.3), ...en(0.06, 0), z + 3.95, cap, { ep: 0.04, dos: false });
   const L = g === 0 ? ['europe', 'france', 'catalogne'] : ['france'];
   L.forEach((nom, i) => {
     const a = (i - (L.length - 1) / 2) * 1.1;

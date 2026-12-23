@@ -311,7 +311,10 @@ export function tuiles(J) {
     }
     yield;
     t.mMurs = t.pose(t.meubles, M.meubles);
-    if (t.mMurs && t.meubles.morceaux.length) t.niveaux = new Niveaux(t.mMurs, t.meubles.morceaux);
+    t.niveaux = [
+      [t.mPlaques, t.plaques],
+      [t.mMurs, t.meubles],
+    ].flatMap(([m, tas]) => (m && tas.morceaux.length ? new Niveaux(m, tas.morceaux) : []));
     yield;
     t.mAjours = t.pose(t.clotures, M.clotures);
     if (t.mAjours) t.mAjours.renderOrder = 2;
@@ -340,7 +343,8 @@ export function tuiles(J) {
       t.mPlaques.castShadow = ombre && d < 30;
     }
     if (t.mMurs) t.mMurs.castShadow = ombre;
-    if (t.niveaux) t.niveaux.choisit(d > VU_DETAIL[q] ? 0 : carresProches(t, S, VU_DETAIL[q]));
+    const pres = d > VU_DETAIL[q] ? 0 : carresProches(t, S, VU_DETAIL[q]);
+    for (const n of t.niveaux) n.choisit(pres);
   }
   /** Carrés de la tuile à moins de r mètres du joueur, un bit chacun. */
   function carresProches(t, S, r) {

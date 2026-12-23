@@ -143,6 +143,7 @@ const COULEUR = `diffuseColor.rgb *= vColor.rgb;
     vec2 q, qx, qy;
     if (ab.y > .72) { q = vLoc.xz; qx = lx.xz; qy = ly.xz; }
     else { q = vec2(dot(vLoc.xz, tg), vLoc.y); qx = vec2(dot(lx.xz, tg), lx.y); qy = vec2(dot(ly.xz, tg), ly.y); }
+    if (g == 8 && ab.y <= .72) { q = q.yx; qx = qx.yx; qy = qy.yx; }   // planches debout sur les palissades et les portails
     gUv = q;
     diffuseColor.rgb *= matiere(g, q, qx, qy, 1.0 - smoothstep(18.0, 45.0, vViewPosition.z));
   }`;

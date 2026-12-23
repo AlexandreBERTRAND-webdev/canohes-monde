@@ -92,7 +92,7 @@ export function* clotures(t, sol, lots) {
     else if (genre === 5) droit(h, 0.05, teinte % 2 ? [176, 132, 84] : [150, 118, 84], 'bois', 'net');
     else {
       droit(0.6, 0.2, enduit, 'gratte', 'dalle');
-      M.morceau(xm, ym, () => haie(t, s, 0.3, h, 0.7, vert, lots), () => haieSimple(M, s, 0.3, h, 0.7, vert));
+      M.morceau(xm, ym, () => haie(t, s, 0.5, Math.max(h, 1.1), 0.5, vert, lots), () => haieSimple(M, s, 0.5, Math.max(h, 1.1), 0.5, vert)); // les feuilles restent au-dessus du muret
     }
     if (++n % 50 === 0) yield;
   }
