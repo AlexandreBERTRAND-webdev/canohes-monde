@@ -257,28 +257,29 @@ export const CATALOGUE = [
 
 export const fiche = id => CATALOGUE.find(f => f.id === id);
 
-// Nature du sol sous les roues (numéros du contrat) : adhérence, vitesse confortable en m/s, secousses (0 lisse .. 1 cahoteux).
-const S = (adh, v, rude, nom) => ({ adh, v, rude, nom });
+// Nature du sol sous les roues (numéros du contrat) : adhérence, secousses (0 lisse .. 1 cahoteux). Le terrain se sent (il glisse, il secoue, on accélère moins fort),
+// mais il ne limite jamais la vitesse : on roule où on veut (consigne d'alex du 23/12/2026). Seule l'eau ralentit (physique.js).
+const S = (adh, rude, nom) => ({ adh, rude, nom });
 export const SURFACES = {
-  route: S(1, 99, 0, 'route'),
-  chemin: S(0.78, 19, 0.35, 'chemin'),
-  eau: S(0.5, 3, 0, 'eau'),
-  0: S(0.72, 15, 0.45, 'herbe'),
-  1: S(0.66, 11, 0.8, 'garrigue'),
-  2: S(0.6, 11, 0.8, 'terre'),
-  3: S(0.62, 9, 0.7, 'vigne'),
-  4: S(0.66, 11, 0.6, 'verger'),
-  5: S(0.62, 9, 0.7, 'sous-bois'),
-  6: S(0.62, 9, 0.7, 'sous-bois'),
-  7: S(0.7, 8, 0.9, 'roche'),
-  8: S(0.52, 10, 0.3, 'sable'),
-  9: S(0.85, 19, 0.15, 'cour'),
-  10: S(0.98, 30, 0, 'bitume'),
-  11: S(0.68, 13, 0.5, 'herbe'),
-  12: S(0.7, 14, 0.45, 'herbe'),
-  13: S(0.5, 3, 0, 'eau'),
-  14: S(0.74, 17, 0.2, 'herbe'),
-  15: S(0.7, 11, 0.4, 'herbe'),
-  16: S(0.75, 17, 0.25, 'terre'),
-  17: S(0.6, 8, 0.9, 'ballast'),
+  route: S(1, 0, 'route'),
+  chemin: S(0.78, 0.35, 'chemin'),
+  eau: S(0.5, 0, 'eau'),
+  0: S(0.72, 0.45, 'herbe'),
+  1: S(0.66, 0.8, 'garrigue'),
+  2: S(0.6, 0.8, 'terre'),
+  3: S(0.62, 0.7, 'vigne'),
+  4: S(0.66, 0.6, 'verger'),
+  5: S(0.62, 0.7, 'sous-bois'),
+  6: S(0.62, 0.7, 'sous-bois'),
+  7: S(0.7, 0.9, 'roche'),
+  8: S(0.52, 0.3, 'sable'),
+  9: S(0.85, 0.15, 'cour'),
+  10: S(0.98, 0, 'bitume'),
+  11: S(0.68, 0.5, 'herbe'),
+  12: S(0.7, 0.45, 'herbe'),
+  13: S(0.5, 0, 'eau'),
+  14: S(0.74, 0.2, 'herbe'),
+  15: S(0.7, 0.4, 'herbe'),
+  16: S(0.75, 0.25, 'terre'),
+  17: S(0.6, 0.9, 'ballast'),
 };
