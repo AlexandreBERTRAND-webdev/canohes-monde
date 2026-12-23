@@ -5,6 +5,7 @@
 // Les façades sont composées dans le shader : couleur du bâtiment x matière (photo CC0) + travées dessinées (fenêtres, volets, portes) + reflet des vitres.
 // Codage de uv et sty : voir v2/generateur/batiments_maille.py. Textures : v2/jeu/outils/textures_batiments.py.
 import * as THREE from 'three';
+import { pixels, prepare as prepareImage } from '../noyau/images.js';
 import vertexPars from './batiments_vs.glsl';
 import fragmentPars from './batiments_fs.glsl';
 import { BAIES } from './batiments_formes.js';
@@ -15,17 +16,17 @@ const MENUISERIES = ['#f2f2ee', '#43484d', '#9a6b42', '#5a3b26', '#2f5d43', '#93
 // taille réelle (m) d'une image de matière : murs puis toits
 const TAILLES = [3, 3, 2, 2.2, 2.6, 2, 2.7, 1.9, 4.83, 2.7, 3, 3.2, 1.4, 2, 4, 2.4];
 
-/** Charge un atlas (cases de `cote` pixels) et le range en tableau de textures de `c` pixels, une couche par case : pas de bavure entre cases, mipmaps propres. */
-async function atlas(adresse, cote, colonnes, c, J) {
-  const im = await createImageBitmap(await (await fetch(adresse)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const lignes = im.height / cote, n = colonnes * lignes, D = new Uint8Array(c * c * 4 * n);
-  const toile = document.createElement('canvas'); toile.width = c * colonnes; toile.height = c * lignes;
-  const g = toile.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, toile.width, toile.height); im.close();
-  for (let k = 0; k < n; k++) {
-    const p = g.getImageData((k % colonnes) * c, Math.floor(k / colonnes) * c, c, c).data;
-    D.set(p, k * c * c * 4);
-  }
-  toile.width = toile.height = 1;
+/** Les planches du domaine : [fichier, côté d'une case en pixels, colonnes, côté voulu]. */
+const planches = q => { const cote = q > 1 ? 384 : q > 0 ? 256 : 192;                              // pixels par travée de 3 m
+  return [['matieres', 512, 4, q > 0 ? 512 : 256], q > 0 && ['matieres_n', 512, 4, q > 1 ? 512 : 256], ['travees_c', 384, 8, cote], ['travees_m', 384, 8, cote], ['travees_n', 384, 8, cote]]; };
+const lecture = ([nom, cote, colonnes, c]) => ['bati/' + nom + '.webp', { cote, colonnes, c, brut: true }];
+/** Lecture des planches, lancée dès l'ouverture de la page. */
+export const lisAvance = J => planches(J.qualite.niveau).forEach(p => p && prepareImage(...lecture(p)));
+
+/** Range une planche en tableau de textures, une couche par case : pas de bavure entre cases, mipmaps propres. */
+async function atlas(planche, J) {
+  if (!planche) return null;
+  const c = planche[3], { data: D, couches: n } = await pixels(...lecture(planche));
   const t = new THREE.DataArrayTexture(D, c, c, n);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true;
   t.anisotropy = Math.min([1, 4, 8, 16][J.qualite.niveau] || 4, J.renderer.capabilities.getMaxAnisotropy());
@@ -57,9 +58,7 @@ function materiau(U, q, genre) {
 
 /** Couleurs, matières et lumière communes aux quatre matériaux. */
 async function uniformes(J, q) {
-  const base = 'bati/', cote = q > 1 ? 384 : q > 0 ? 256 : 192;                                  // pixels par travée de 3 m
-  const [mat, matN, c, m, n] = await Promise.all([atlas(base + 'matieres.webp', 512, 4, q > 0 ? 512 : 256, J), q > 0 ? atlas(base + 'matieres_n.webp', 512, 4, q > 1 ? 512 : 256, J) : null,
-    atlas(base + 'travees_c.webp', 384, 8, cote, J), atlas(base + 'travees_m.webp', 384, 8, cote, J), atlas(base + 'travees_n.webp', 384, 8, cote, J)]);
+  const [mat, matN, c, m, n] = await Promise.all(planches(q).map(p => atlas(p, J)));
   const lin = h => { const k = new THREE.Color(h); return new THREE.Vector3(k.r, k.g, k.b); }, v = value => ({ value });
   return { tMat: v(mat), tMatN: v(matN), tTravC: v(c), tTravM: v(m), tTravN: v(n), uMenuiseries: v(MENUISERIES.map(lin)), uTailles: v(TAILLES), uTravees: v(TRAVEES.map(t => new THREE.Vector2(...t))),
     uBaies: v(BAIES.map(b => new THREE.Vector4(b[0], b[1], b[2], b[3]))), uOeil: v(new THREE.Vector3()), uNuit: v(0), uSoleilMonde: v(new THREE.Vector3(-.35, .75, .55).normalize()), uCielHaut: v(new THREE.Color(0x6fa3d6)), uCielBas: v(new THREE.Color(0xd9e6ee)) };

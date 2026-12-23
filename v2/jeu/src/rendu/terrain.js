@@ -1,6 +1,7 @@
 // Domaine Nature : matériau du relief. De près, textures de sol mélangées selon la nature (vigne, herbe, sable, roche...) ;
 // de loin et en avion, la photo aérienne corrigée prend le relais en fondu. Rien n'est jamais affiché par carrés de 2 m.
 import * as THREE from 'three';
+import { pixels, prepare as prepareImage } from '../noyau/images.js';
 
 const COTE = 2000,
   NB_COUCHES = 12,
@@ -52,22 +53,14 @@ const uni = (r, g, b) => {
   return partage(t);
 };
 
-/** Charge une image et rend ses pixels, réduits si besoin. */
-export async function pixels(url, echelle = 1) {
-  const im = await new THREE.ImageLoader().loadAsync(url),
-    c = document.createElement('canvas');
-  c.width = im.width * echelle;
-  c.height = im.height * echelle;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(im, 0, 0, c.width, c.height);
-  return g.getImageData(0, 0, c.width, c.height);
-}
+const SOLS = ['textures/nature/sols.jpg', 'textures/nature/sols_h.jpg'];
+/** Lecture des images des sols, lancée dès l'ouverture de la page. */
+export const lisAvance = () => SOLS.forEach(u => prepareImage(u));
 
 /** Tableau de textures des sols : couleur (moyenne ramenée à 0,25) et hauteur du grain dans l'alpha. */
 async function tableauSols(J) {
-  const [c, h] = await Promise.all([pixels('textures/nature/sols.jpg'), pixels('textures/nature/sols_h.jpg')]);
-  const d = new Uint8Array(c.data.buffer.slice(0));
+  const [c, h] = await Promise.all(SOLS.map(u => pixels(u))),
+    d = c.data;
   for (let i = 3; i < d.length; i += 4) d[i] = h.data[i - 3];
   const t = new THREE.DataArrayTexture(d, TAILLE, TAILLE, NB_COUCHES);
   t.colorSpace = THREE.SRGBColorSpace;

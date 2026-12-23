@@ -12,6 +12,28 @@
 <link rel="apple-touch-icon" href="icones/icone-180.png">
 <link rel="manifest" href="manifeste.webmanifest">
 <link rel="preload" href="polices/baloo2.woff2" as="font" type="font/woff2" crossorigin>
+<!-- ce que le jeu lit avant sa première image : tout part en même temps que le programme, au lieu d'attendre chacun son tour -->
+<link rel="preload" href="blocs.json" as="fetch" crossorigin>
+<link rel="preload" href="donnees/lointain.bin" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="donnees/lointain.webp" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="donnees/lointain_loin.webp" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="donnees/lointain_plaine.webp" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="ciel/cumulus.webp" as="image" crossorigin fetchpriority="low">
+<link rel="preload" href="donnees/lointain_detail.webp" as="image" crossorigin fetchpriority="low">
+<link rel="preload" href="textures/nature/sols.jpg" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="textures/nature/sols_h.jpg" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="textures/nature/feuilles.webp" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="textures/nature/feuilles_a.webp" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="nature/arbres.bin" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="textures/routes.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="bati/matieres.webp" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="bati/matieres_n.webp" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="bati/travees_c.webp" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="bati/travees_m.webp" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="bati/travees_n.webp" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="signes/pictos.webp" as="image" fetchpriority="low">
+<link rel="preload" href="decor/objets.bin" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="vehicules/citadine.glb" as="fetch" crossorigin fetchpriority="low">
 <link rel="stylesheet" href="__CSS__">
 </head>
 <body>

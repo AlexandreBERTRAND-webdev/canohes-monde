@@ -129,10 +129,11 @@ export function niveauDepart(prm, tactile) {
   if (tactile) return 1;
   try {
     const r = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), powerPreference: 'high-performance' }),
-      ms = essaie(r);
+      ms = essaie(r),
+      perdu = r.getContext().isContextLost(); // le temps d'une carte graphique qui vient d'être relancée ne veut rien dire
     r.dispose();
     r.forceContextLoss();
-    return ms > 90 ? 1 : ms < 4 && (navigator.hardwareConcurrency || 4) >= 8 ? 3 : 2;
+    return perdu ? 2 : ms > 90 ? 1 : ms < 4 && (navigator.hardwareConcurrency || 4) >= 8 ? 3 : 2;
   } catch {
     return 2;
   }

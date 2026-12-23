@@ -1,7 +1,7 @@
 // Domaine Nature : arbres du laser (modèles de près, imposteurs au loin), rangs de vigne, herbes, buissons et rochers semés autour du joueur.
 import * as THREE from 'three';
 import { Catalogue, PETITS, chargeArbres, maille } from './arbres_modeles.js';
-import { U, atlasFeuilles, materiauImposteur, materiauModeles, photographie } from './arbres_materiaux.js';
+import { U, atlasFeuilles, materiauImposteur, materiauModeles, photographie, prepareFeuilles } from './arbres_materiaux.js';
 import { LIMITES, phaseRang } from './terrain.js';
 import { SEMIS } from './semis.js';
 import { bilan } from './nature_bilan.js';
@@ -116,6 +116,8 @@ function lotOmbre(quads, mat, groupe, combien) {
 }
 
 let G = null; // état du module
+
+export const lisAvance = J => prepareFeuilles(J.qualite.niveau > 1);
 
 export async function init(J) {
   const niv = J.qualite.niveau,

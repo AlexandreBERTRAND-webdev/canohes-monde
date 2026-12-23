@@ -1,7 +1,7 @@
 // Matériaux de la végétation : modèles lus dans la texture de sommets (près), imposteurs (loin), atlas de feuillages, photographie des imposteurs au démarrage.
 // Modèles et imposteurs partagent la même lumière (LUMIERE) : rien ne change de ton quand un arbre passe de l'un à l'autre.
 import * as THREE from 'three';
-import { pixels } from './terrain.js';
+import { pixels, prepare as prepareImage } from '../noyau/images.js';
 import { COLONNES, LIGNES, maille } from './arbres_modeles.js';
 
 export const U = { uT: { value: 0 }, uOeil: { value: new THREE.Vector3() }, tModeles: { value: null } };
@@ -68,10 +68,14 @@ const retourne = (d, l, h) => {
   return r;
 };
 
+const FEUILLES = ['textures/nature/feuilles.webp', 'textures/nature/feuilles_a.webp'];
+/** Lecture des images de feuillage, lancée dès l'ouverture de la page. */
+export const prepareFeuilles = fin => FEUILLES.forEach(u => prepareImage(u, { echelle: fin ? 1 : 0.5 }));
+
 /** Atlas de feuillages (couleur et découpe). Rend la texture et la couleur moyenne, en lumière linéaire, de chaque case. */
 export async function atlasFeuilles(fin) {
-  const [c, a] = await Promise.all([pixels('textures/nature/feuilles.webp', fin ? 1 : 0.5), pixels('textures/nature/feuilles_a.webp', fin ? 1 : 0.5)]);
-  let d = new Uint8Array(c.data.buffer),
+  const [c, a] = await Promise.all(FEUILLES.map(u => pixels(u, { echelle: fin ? 1 : 0.5 })));
+  let d = c.data,
     l = c.width,
     h = c.height;
   for (let i = 0; i < d.length; i += 4) d[i + 3] = a.data[i];
