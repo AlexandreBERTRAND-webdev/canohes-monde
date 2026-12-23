@@ -369,7 +369,7 @@ for (const f of readdirSync(brut).filter(f => f.endsWith('.json'))) {
     { fiche } = E,
     buts = { ...BUTS, ...(fiche.buts || {}) },
     caisse = buts.dedans // habitacle à part : il ne mange pas les triangles de la carrosserie
-      ? colle(allege(maille(E.objets.caisse, n => !DEDANS.test(n)), buts.caisse - buts.dedans, 0.006), allege(maille(E.objets.caisse, n => DEDANS.test(n)), buts.dedans, 0.02))
+      ? colle(allege(maille(E.objets.caisse, n => !DEDANS.test(n)), buts.caisse - buts.dedans, 0.006), allege(maille(E.objets.caisse, n => DEDANS.test(n)), buts.dedans, 0.006))
       : allege(maille(E.objets.caisse), buts.caisse, 0.006),
     jeux = traits(caisse, fiche.joints || [], fiche.trait),
     roues = {};

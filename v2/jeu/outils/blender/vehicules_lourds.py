@@ -182,7 +182,7 @@ class Bus(Voiture):
     def construit(self):
         O, F = Voiture.construit(self)
         O["roue"] = roue(0.49, 0.3, 0.29, camion=True)
-        F["buts"] = {"caisse": 8450, "dedans": 1500, "roue": 560}
+        F["buts"] = {"caisse": 8420, "dedans": 1950, "roue": 560}
         joints_larges(F)
         return O, F
 
