@@ -15,7 +15,7 @@ export async function litGlb(tampon) {
     parts = new Map();
   g.scene.updateMatrixWorld(true);
   g.scene.traverse(o => {
-    if (o.isMesh) parts.set(o.userData.name || o.name, deplie(o, palette, (o.userData.name || o.name).startsWith('roue'))) /* le lecteur retire les « : » du nom affiché */;
+    if (o.isMesh) parts.set(o.userData.name || o.name, deplie(o, palette, /^(roue|helice)/.test(o.userData.name || o.name))) /* le lecteur retire les « : » du nom affiché */;
   });
   return { fiche, parts };
 }
@@ -104,7 +104,7 @@ function fond(L, roue) {
   return g;
 }
 
-/** Géométrie du trafic : couleur à trois canaux déjà assombrie par l'occlusion, « aspect » = (peinture ?, rugosité), comme trafic.bin. */
+/** Géométrie du trafic : couleur à trois canaux déjà assombrie par l'occlusion, « aspect » = (peinture ?, rugosité). */
 export function pourTrafic(g) {
   const n = g.attributes.position.count,
     c = g.attributes.color,
@@ -241,9 +241,29 @@ export function ombreContact(long, larg, x = 0) {
     });
     matContact.userData.partage = true;
   }
-  const o = new THREE.Mesh(new THREE.PlaneGeometry(long * 1.16, larg * 1.34).rotateX(-Math.PI / 2), matContact);
-  o.position.set(x, 0.015, 0);
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(long * 1.16, larg * 1.34).rotateX(-Math.PI / 2).translate(x, 0.015, 0), matContact);
   o.renderOrder = 2;
   o.name = 'ombre de contact';
   return o;
+}
+
+/** La même ombre sous un lot de véhicules instanciés (trafic, voitures garées) : elle partage les places du lot, un appel de dessin pour tous.
+ *  À brancher sur `materiau.onBeforeRender` ; geometrie.userData.ombre = [longueur, largeur, x]. */
+const sousLots = new WeakMap();
+export function ombreDeLot(renderer, scene, camera, geometrie, lot) {
+  const d = geometrie.userData.ombre;
+  if (!d || !lot.isInstancedMesh) return;
+  let o = sousLots.get(lot);
+  if (!o) {
+    const u = ombreContact(...d);
+    u.geometry.userData.partage = true;
+    o = new THREE.InstancedMesh(u.geometry, u.material, 1);
+    o.name = u.name;
+    o.renderOrder = 2;
+    o.frustumCulled = false;
+    lot.add(o);
+    sousLots.set(lot, o);
+  }
+  o.instanceMatrix = lot.instanceMatrix;
+  o.count = lot.count;
 }

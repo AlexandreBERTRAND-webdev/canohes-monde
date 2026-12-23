@@ -1,18 +1,18 @@
 // Transforme les modèles bruts de Blender en GLB compacts : allègement, occlusion ambiante par sommet, quatre niveaux de détail.
-// node outils/blender/vehicules_glb.mjs <dossier des bruts> <chemin de meshoptimizer> [id ...]   (meshoptimizer : licence MIT, outil seulement)
-// Un GLB contient : « caisse:<lot> » et « roue:<lot> » pour le joueur, « moyen », « tablette », « leger » pour le trafic. Attribut _MATIERE : (indice dans la palette, occlusion).
+// node outils/blender/vehicules_glb.mjs <dossier des bruts> [id ...]   (l'allègement est celui de meshoptimizer, livré avec three.js)
+// Un GLB contient : « caisse:<lot> », « roue:<lot> » et « helice:<lot> » pour le joueur, « moyen », « tablette », « leger » pour le trafic. Attribut _MATIERE : (indice dans la palette, occlusion).
 import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { MeshoptSimplifier as S } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { PALETTE, LOTS } from '../../src/vehicules/palette.js';
 
-const [brut, optimiseur, ...choix] = process.argv.slice(2);
-const { MeshoptSimplifier: S } = await import(pathToFileURL(join(optimiseur, 'meshopt_simplifier.js')).href);
+const [brut, ...choix] = process.argv.slice(2);
 await S.ready;
 const SORTIE = join(dirname(fileURLToPath(import.meta.url)), '../../public/vehicules');
 mkdirSync(SORTIE, { recursive: true });
 const NOMS = Object.keys(PALETTE);
-const BUTS = { caisse: 6900, roue: 900, moyen: 2600, tablette: 1400, leger: 800 };
+const BUTS = { caisse: 6900, roue: 900, helice: 500, moyen: 2600, tablette: 1400, leger: 800 };
 const DEDANS = /^(siege|interieur|peau|habit|cheveux|casquette|bleu|miroir)$/;
 
 // ── lecture ──
@@ -104,7 +104,7 @@ const colle = (A, B) => {
 
 // ── jeux entre panneaux : un trait noir de largeur constante, collé sur la tôle déjà allégée ──
 const JOINT = NOMS.indexOf('joint'),
-  TOLE = new Set(['peinture', 'toit', 'cadre', 'noirmat', 'bleu'].map(n => NOMS.indexOf(n)));
+  TOLE = new Set(['peinture', 'toit', 'cadre', 'noirmat', 'bleu', 'rouge', 'jaune', 'blanc', 'gris'].map(n => NOMS.indexOf(n)));
 /** Hauteur de la tôle au-dessus du point p, le long de la normale n (à 2 cm près) ; 0 si rien. */
 function hauteurTole(M, p, n) {
   let h = null;
@@ -129,7 +129,7 @@ function hauteurTole(M, p, n) {
   }
   return h ?? 0;
 }
-function traits(M, lignes, demi = 0.0036, saillie = 0.0013) {
+function traits(M, lignes, [demi, saillie] = [0.0036, 0.0013]) {
   const R = { pos: [], nor: [], coul: [], ind: [] },
     milieu = (a, b) => a.map((v, k) => (v + b[k]) / 2),
     pose = q => {
@@ -145,7 +145,7 @@ function traits(M, lignes, demi = 0.0036, saillie = 0.0013) {
         if (!b) return [a];
         const m = milieu(a, b),
           q = pose(m);
-        return Math.hypot(q[0] - m[0], q[1] - m[1], q[2] - m[2]) > 0.0006 ? [a, q] : [a];
+        return Math.hypot(q[0] - m[0], q[1] - m[1], q[2] - m[2]) > saillie * 0.46 ? [a, q] : [a];
       });
     const k = R.coul.length;
     P.forEach((p, i) => {
@@ -368,11 +368,14 @@ for (const f of readdirSync(brut).filter(f => f.endsWith('.json'))) {
     G = new Glb(),
     { fiche } = E,
     buts = { ...BUTS, ...(fiche.buts || {}) },
-    caisse = allege(maille(E.objets.caisse), buts.caisse, 0.006),
-    jeux = traits(caisse, fiche.joints || []),
+    caisse = buts.dedans // habitacle à part : il ne mange pas les triangles de la carrosserie
+      ? colle(allege(maille(E.objets.caisse, n => !DEDANS.test(n)), buts.caisse - buts.dedans, 0.006), allege(maille(E.objets.caisse, n => DEDANS.test(n)), buts.dedans, 0.02))
+      : allege(maille(E.objets.caisse), buts.caisse, 0.006),
+    jeux = traits(caisse, fiche.joints || [], fiche.trait),
     roues = {};
-  for (const nom in E.objets) if (nom !== 'caisse') roues[nom] = allege(maille(E.objets[nom]), buts.roue, 0.02, 0.2);
+  for (const nom in E.objets) if (nom !== 'caisse') roues[nom] = allege(maille(E.objets[nom]), buts[nom] ?? buts[nom.replace(/\d+$/, '')], 0.02, 0.2);
   delete fiche.joints;
+  delete fiche.trait;
   colle(caisse, jeux);
   // obstacles de l'occlusion : tout ce qui est opaque, plus le sol
   const opaque = M => garde(M, M.ind.filter((_, k) => lot(NOMS[M.coul[M.ind[k - (k % 3)]]]) !== 'verre')),
@@ -387,7 +390,7 @@ for (const f of readdirSync(brut).filter(f => f.endsWith('.json'))) {
     }
     colle(tout, c);
   }
-  colle(tout, { pos: [-9, 0, -9, 9, 0, -9, 9, 0, 9, -9, 0, 9], nor: [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], coul: [0, 0, 0, 0], ind: [0, 2, 1, 0, 3, 2] });
+  if (!fiche.vol) colle(tout, { pos: [-9, 0, -9, 9, 0, -9, 9, 0, 9, -9, 0, 9], nor: [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], coul: [0, 0, 0, 0], ind: [0, 2, 1, 0, 3, 2] });
   const B = arbre(triangles(tout));
   const compte = {};
   for (const l of LOTS) {
@@ -398,8 +401,8 @@ for (const f of readdirSync(brut).filter(f => f.endsWith('.json'))) {
   const seule = {};
   for (const nom in roues) {
     // la roue tourne : son occlusion ne garde que ce qui ne dépend pas de l'angle (moyenne de quatre positions)
-    const ao = new Float32Array(roues[nom].coul.length);
-    for (let k = 0; k < 4; k++) {
+    const ao = new Float32Array(roues[nom].coul.length).fill(nom.startsWith('helice') ? 1 : 0);
+    for (let k = 0; k < 4 && nom.startsWith('roue'); k++) {
       const c = Math.cos((k * Math.PI) / 2),
         s = Math.sin((k * Math.PI) / 2),
         t = v => [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]];
@@ -413,11 +416,11 @@ for (const f of readdirSync(brut).filter(f => f.endsWith('.json'))) {
     G.ajoute(nom + ':divers', roues[nom], ao);
     compte[nom] = roues[nom].ind.length / 3;
   }
-  // trafic : tout en une seule maille, sans l'intérieur ni les joints
-  const garder = n => !DEDANS.test(n) && n !== 'joint' && n !== 'etrier';
-  for (const niveau of ['moyen', 'tablette', 'leger']) {
+  // trafic : tout en une seule maille, sans les joints ni l'intérieur (sauf le conducteur d'un deux-roues)
+  const garder = n => (fiche.cavalier || !DEDANS.test(n)) && n !== 'joint' && n !== 'etrier';
+  for (const niveau of fiche.niveaux || ['moyen', 'tablette', 'leger']) {
     const M = maille(E.objets.caisse, garder),
-      R = Object.fromEntries(Object.keys(roues).map(n => [n, maille(E.objets[n], garder)])),
+      R = Object.fromEntries(Object.keys(roues).filter(n => n.startsWith('roue')).map(n => [n, maille(E.objets[n], garder)])),
       nr = { moyen: 150, tablette: 90, leger: 44 }[niveau],
       A = allege(M, buts[niveau] - fiche.roues.length * nr, 0.12, niveau === 'moyen' ? 0.3 : 0.15);
     for (const r of fiche.roues) {

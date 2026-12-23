@@ -32,10 +32,10 @@ const PIET = '${args.includes('--pietons') ? readFileSync(join(JEU, 'public/vehi
 // rangée de huit passants à différents moments du pas : --pietons, vues « pietons:angle:hauteur:zoom »
 window.passants = async (angle, haut, zoom) => { if (G) S.remove(G); G = new THREE.Group(); S.add(G); const src = fetch('data:application/octet-stream;base64,' + PIET).then(q => q.arrayBuffer()).then(litModeles), L = [creeLot(false, 8, true, src), creeLot(true, 8, true, src)]; await src; await new Promise(q => setTimeout(q, 50)); const n = [0, 0], c = h => new THREE.Color(h), H = [0xa8322a, 0x2f6f8f, 0xd9a93a, 0x4f7a52, 0xd8d2c4, 0x66527f, 0x2c3a4b, 0xc26a4e], B = [0x26344d, 0x7b2d3b, 0x857658, 0x3c3f44, 0x2e4a62, 0x1c2428, 0x55636f, 0x5d6b4a], C = [0x1a1310, 0x4a2f1c, 0x7a5a34, 0x9a9894, 0x2e1f16, 0x120e0c, 0x7a5a34, 0x2e1f16];
   for (let i = 0; i < 8; i++) { const j = i % 3 === 1 ? 1 : 0, e = i === 5 ? 0.68 : 0.95 + (i % 3) * 0.05; G.add(L[j].maille); L[j].pose(n[j]++, new THREE.Matrix4().compose(new THREE.Vector3((i % 2) * 0.7, 0, (i - 3.5) * 0.95), new THREE.Quaternion(), new THREE.Vector3(e, e, e)), { phase: i * 0.785, ampleur: i === 7 ? 0 : 1, peau: [0.05, 0.12, 0.6, 0.2, 0.02, 0.1, 0.85, 0.15][i], carrure: 0.95 + (i % 4) * 0.06, haut: c(H[i]), bas: c(B[i]), cheveux: c(C[i]), repos: i * 5.7, jupe: j === 1 }); }
-  L.forEach((l, k) => l.fin(n[k])); const a = angle * Math.PI / 180, D = 9.5 * zoom; cam.position.set(Math.cos(a) * D, 1.72 * haut, Math.sin(a) * D); cam.lookAt(0, 0.88, 0); r.render(S, cam); return { triangles: L.map(l => l.maille.geometry.index.count / 3), appels: r.info.render.calls }; };
-window.M = M; const GLB = ${JSON.stringify(Object.fromEntries(readdirSync(join(JEU, 'public/vehicules')).filter(f => f.endsWith('.glb') && !args.includes('--sansglb')).map(f => [f.slice(0, -4), readFileSync(join(JEU, 'public/vehicules', f)).toString('base64')])))};
+  L.forEach((l, k) => l.fin(n[k])); const a = angle * Math.PI / 180, D = 9.5 * zoom; cam.position.set(Math.cos(a) * D, 1.72 * haut, Math.sin(a) * D); cam.lookAt(0, 0.88, 0); r.render(S, cam); return { triangles: L.map(l => l.maille.children.map(o => o.geometry.index.count / 3)), appels: r.info.render.calls }; };
+window.M = M; const GLB = ${JSON.stringify(Object.fromEntries(readdirSync(join(JEU, 'public/vehicules')).filter(f => f.endsWith('.glb') && !args.includes('--sansglb') && (!vues.length || vues.some(v => v.split(':')[0] === f.slice(0, -4)))).map(f => [f.slice(0, -4), readFileSync(join(JEU, 'public/vehicules', f)).toString('base64')])))};
 const lire = async () => { for (const id in GLB) await M.chargeGlb(id, await (await fetch('data:application/octet-stream;base64,' + GLB[id])).arrayBuffer()); };
-lire().then(() => M.charge('data:application/octet-stream;base64,${readFileSync(join(JEU, 'public/vehicules/trafic.bin')).toString('base64')}')).then(() => { window.pret = true; });`;
+lire().then(() => { window.pret = true; });`;
 const js = await build({ stdin: { contents: code, resolveDir: JEU, loader: 'js' }, bundle: true, format: 'iife', write: false, target: 'es2022' }),
   page = join(dos, 'atelier.html');
 writeFileSync(
@@ -50,8 +50,8 @@ p.on('pageerror', e => console.log('erreur', e.message));
 p.on('console', m => {
   if (m.type() === 'error' || m.type() === 'warning') console.log(m.text().slice(0, 400));
 });
-await p.goto(pathToFileURL(page).href.replace('<', ''), { timeout: 150000 });
-await p.waitForFunction(() => window.pret, null, { timeout: 150000 });
+await p.goto(pathToFileURL(page).href.replace('<', ''), { timeout: 900000 });
+await p.waitForFunction(() => window.pret, null, { timeout: 900000 });
 const ids = vues.length ? vues : await p.evaluate(() => window.M.ids);
 for (const v of ids) {
   const [id, a = 38, h = 1.25, z = 1] = v.split(':'),
@@ -60,6 +60,7 @@ for (const v of ids) {
       [id, +a, +h, +z, leger, { stop: 1, phares: nuit ? 1 : 0, gauche: 1, gyro: 1, braque: 0.35, tourne: +a > 90 }, args.includes('--bord')],
     );
   await p.screenshot({
+    timeout: 900000,
     omitBackground: vignette,
     path: join(dos, vignette ? id + '.png' : args.includes('--bord') ? id + '_bord.png' : `${id}_${a}${leger ? '_' + leger : ''}${nuit ? '_nuit' : ''}.png`),
   });

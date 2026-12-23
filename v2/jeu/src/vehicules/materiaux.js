@@ -257,7 +257,7 @@ export const TEXTURES = {
   immat: () =>
     dessin(512, 128, (k, l, h) => {
       k.clearRect(0, 0, l, h);
-      k.fillStyle = '#17375e';
+      k.fillStyle = '#f7f5ef';
       police(k, 104, 800);
       k.fillText('F-CATA', l / 2, h / 2 + 4);
     }),

@@ -1,6 +1,8 @@
 """Silhouettes des piétons : corps sculptés par distances signées, allégés par Blender, écrits dans public/vehicules/pietons.bin.
 /home/alex/projets/canohes-v2-wt/outils-blender/bin/python vehicules_pietons.py [sortie.bin]
 Repère du jeu : x devant, y haut, z à droite, pieds à y = 0, 1,72 m. Chaque pièce porte une zone de couleur et un membre (lus par conduite/silhouettes.js).
+Quatre modèles : pantalon et jupe, chacun de près (environ 1 200 triangles) et de loin (environ 300).
+Les accessoires (sac à dos, casquette, sac à main, cheveux longs) sont dans tous les modèles ; le nuanceur replie sur un point ceux que la personne n'a pas.
 Fichier : entête « PIET », nombre de modèles, puis par modèle (sommets, indices), positions en 1/16000 m, normales, zones et membres, triangles."""
 import struct
 import sys
@@ -10,7 +12,7 @@ import bpy  # doit rester avant bmesh
 import bmesh
 import numpy as np
 
-PEAU, HAUT, BAS, CHEVEUX, CHAUSSURE, AVANT_BRAS, MOLLET = range(7)
+PEAU, HAUT, BAS, CHEVEUX, CHAUSSURE, AVANT_BRAS, MOLLET, SAC_A_DOS, CASQUETTE, SAC_A_MAIN, CHEVEUX_LONGS = range(11)
 TRONC, JAMBE_G, JAMBE_D, BRAS_G, BRAS_D, JUPE = range(6)
 MAILLE = 0.009
 
@@ -38,6 +40,17 @@ def oeuf(c, r):
         q = (p - c) / r
         k = long(q)
         return k * (k - 1) / np.maximum(long(q / r), 1e-6)
+
+    return d
+
+
+def boite(c, r, k):
+    """Boîte aux arêtes arrondies de rayon k."""
+    c, r = np.array(c, float), np.array(r, float) - k
+
+    def d(p):
+        q = np.abs(p - c) - r
+        return long(np.maximum(q, 0)) + np.minimum(q.max(-1), 0) - k
 
     return d
 
@@ -134,12 +147,17 @@ def allege(S, F, but):
 
 
 class Corps:
-    def __init__(self):
+    def __init__(self, k=1.0, filets=None):
+        """k : part des triangles gardée. filets : surfaces fines déjà calculées pour la version de près."""
+        self.k, self.filets, self.rang = k, filets if filets is not None else [], 0
         self.P, self.N, self.Z, self.M, self.T, self.n = [], [], [], [], [], 0
 
     def pose(self, D, bas, haut, but, zone, membre, double=False, cache=None):
         """Ajoute une pièce. double : aussi son reflet à gauche (membre - 1). cache : distance du volume qui la recouvre."""
-        P, T = allege(*filet(D, bas, haut), but)
+        if self.rang == len(self.filets):
+            self.filets.append(filet(D, bas, haut))
+        P, T = allege(*self.filets[self.rang], max(8, but * self.k))
+        self.rang += 1
         if cache is not None:
             T = T[(cache(P)[T] > -0.006).any(1)]
             garde = np.unique(T)
@@ -169,8 +187,9 @@ class Corps:
 
 
 # ── le modèle ──
-def corps(femme):
-    c = Corps()
+def corps(femme, k=1.0, filets=None):
+    c = Corps(k, filets)
+    loin = k < 0.5
     crane = oeuf((-0.012, 1.622, 0), (0.098, 0.1, 0.077))
     tete = ensemble(
         0.035,
@@ -187,8 +206,6 @@ def corps(femme):
         cheveux = ensemble(0.03, cheveux, oeuf((-0.066, 1.52, 0), (0.05, 0.13, 0.082)))
     c.pose(visage, (-0.13, 1.38, -0.1), (0.13, 1.74, 0.1), 210, PEAU, TRONC, cache=cheveux)
     c.pose(cheveux, (-0.16, 1.36, -0.12), (0.13, 1.76, 0.12), 130, CHEVEUX, TRONC, cache=tete)
-    c.pose(oeuf((0.079, 1.612, 0.031), (0.01, 0.0075, 0.011)), (0.06, 1.59, 0.01), (0.1, 1.63, 0.05), 10, CHAUSSURE, TRONC)
-    c.pose(oeuf((0.079, 1.612, -0.031), (0.01, 0.0075, 0.011)), (0.06, 1.59, -0.05), (0.1, 1.63, -0.01), 10, CHAUSSURE, TRONC)
 
     f = femme
     buste = colonne(
@@ -235,6 +252,27 @@ def corps(femme):
     z = 0.08 if femme else 0.095
     pied = coupe(ensemble(0.05, oeuf((-0.03, 0.045, z), (0.052, 0.05, 0.039)), oeuf((0.075, 0.03, z + 0.006), (0.098, 0.038, 0.046)), cone((-0.018, 0.05, z), (-0.014, 0.1, z), 0.04, 0.034 if femme else 0.044)), lambda p: -p[..., 1], 0.006)
     c.pose(pied, (-0.1, -0.01, 0.02), (0.19, 0.16, 0.17), 84, CHAUSSURE, JAMBE_D, True)
+
+    # ── accessoires ──
+    casquette = ensemble(0.014, coupe(oeuf((-0.014, 1.628, 0), (0.127, 0.121, 0.106)), lambda p: 1.655 + 0.12 * p[..., 0] - p[..., 1]), coupe(oeuf((0.1, 1.665, 0), (0.095, 0.02, 0.07)), lambda p: 0.06 - p[..., 0]))
+    c.pose(casquette, (-0.16, 1.6, -0.13), (0.22, 1.77, 0.13), 90, CASQUETTE, TRONC)
+    if femme:
+        z = ep + 0.05
+        sac = ensemble(0.01, boite((0.035, 0.63, z), (0.125, 0.09, 0.042), 0.03), cone((-0.045, 0.7, z), (0.03, 0.81, z), 0.009, 0.009), cone((0.115, 0.7, z), (0.04, 0.81, z), 0.009, 0.009))
+        c.pose(sac, (-0.11, 0.52, z - 0.06), (0.18, 0.84, z + 0.06), 84, SAC_A_MAIN, BRAS_D)
+    else:
+        longs = ensemble(0.03, oeuf((-0.07, 1.5, 0), (0.052, 0.145, 0.086)), oeuf((-0.03, 1.6, 0), (0.095, 0.1, 0.095)))
+        c.pose(coupe(longs, lambda p: p[..., 0] - 0.0 - 0.3 * (p[..., 1] - 1.6)), (-0.15, 1.33, -0.12), (0.09, 1.72, 0.12), 70, CHEVEUX_LONGS, TRONC, cache=cheveux)
+    sac = ensemble(0.03, boite((-0.178 + 0.012 * f, 1.2, 0), (0.075, 0.2, 0.135), 0.05), boite((-0.25 + 0.012 * f, 1.12, 0), (0.035, 0.09, 0.095), 0.03))
+    c.pose(sac, (-0.31, 0.96, -0.17), (-0.07, 1.44, 0.17), 70, SAC_A_DOS, TRONC, cache=haut)
+    if not loin:
+        z = 0.108 - 0.012 * f
+        bretelle = ensemble(0.01, cone((-0.09, 1.405, z), (0.02, 1.432, z), 0.017, 0.017), cone((0.02, 1.432, z), (0.09, 1.3, z), 0.017, 0.017), cone((0.09, 1.3, z), (0.075, 1.12, z + 0.02), 0.017, 0.015), cone((0.075, 1.12, z + 0.02), (-0.06, 1.05, z + 0.03), 0.013, 0.013))
+        c.pose(bretelle, (-0.13, 1.0, z - 0.04), (0.14, 1.47, z + 0.08), 60, SAC_A_DOS, TRONC, True, cache=lambda p: haut(p) + 0.004)
+    # de près, les yeux
+    if not loin:
+        for z in (0.031, -0.031):
+            c.pose(oeuf((0.079, 1.612, z), (0.01, 0.0075, 0.011)), (0.06, 1.59, z - 0.02), (0.1, 1.63, z + 0.02), 8, CHAUSSURE, TRONC)
     return c.ecris()
 
 
@@ -242,6 +280,7 @@ if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ici = Path(__file__).resolve().parent
     sortie = Path(sys.argv[1]) if len(sys.argv) > 1 else ici / "../../public/vehicules/pietons.bin"
-    blocs = [corps(0), corps(1)]
+    fins = [], []
+    blocs = [corps(f, k, fins[f]) for k in (0.68, 0.15) for f in (0, 1)]
     sortie.write_bytes(b"PIET" + struct.pack("<I", len(blocs)) + b"".join(blocs))
     print(sortie.resolve(), sortie.stat().st_size, "octets")
