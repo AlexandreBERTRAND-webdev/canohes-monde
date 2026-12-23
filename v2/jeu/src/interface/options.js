@@ -15,9 +15,18 @@ export const DEFAUTS = {
   joueurs: true,
 };
 
+const BORNES = { vmax: [20, 200], heure: [0, 24], qualite: [0, 3] };
+/** Un réglage gardé dans l'appareil peut être abîmé ou venir d'une ancienne version : celui-là ne compte pas. */
+function bon(cle, v) {
+  if (cle in BORNES) return Number.isFinite(v) && v >= BORNES[cle][0] && v <= BORNES[cle][1];
+  if (cle === 'commande') return ['boutons', 'volant', 'inclinaison'].includes(v);
+  return !(cle in DEFAUTS) || typeof v === typeof DEFAUTS[cle];
+}
+const lisGardes = () => Object.fromEntries(Object.entries(memoire.lis('options', {})).filter(([cle, v]) => bon(cle, v)));
+
 /** Lit les réglages mémorisés ; l'adresse l'emporte (&q= pour la qualité). Les autres domaines sont prévenus une fois le monde prêt. */
 export function charge(J) {
-  const gardes = memoire.lis('options', {}) || {};
+  const gardes = lisGardes();
   J.options = { ...DEFAUTS, ...J.options, ...gardes };
   if (J.prm.has('essai')) J.options = { ...DEFAUTS, ...J.options, voix: false };
   J.bus.ecoute('pret', () => {
@@ -34,7 +43,7 @@ function applique(J, cle, valeur) {
 /** Change un réglage, le garde dans l'appareil et prévient tout le monde. */
 export function regle(J, cle, valeur) {
   J.options[cle] = valeur;
-  const gardes = memoire.lis('options', {}) || {};
+  const gardes = lisGardes();
   memoire.ecris('options', { ...gardes, [cle]: valeur });
   applique(J, cle, valeur);
 }

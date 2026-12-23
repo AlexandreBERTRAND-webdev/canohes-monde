@@ -8,7 +8,7 @@ import * as plages from './plages.js';
 import * as exemplaires from './exemplaires.js';
 import { cadreLointain } from './lointain.js';
 import { chrono, essaie } from './chrono.js';
-import { conseil, surveille } from './perte.js';
+import { conseil, estNiveau, surveille } from './perte.js';
 import { matiere, vehicule } from '../conduite/formes.js';
 import { matieresTrain, rameDe } from '../conduite/wagons.js';
 
@@ -22,7 +22,7 @@ export const NIVEAUX = {
 };
 const SOLS = ['chaussee', 'trottoir', 'bordure', 'relief', 'marquage', 'details', 'rail', 'eau'],
   VOLUMES = ['murs', 'toits', 'ouvrage', 'mobilier', 'plein'];
-const D = { echelle: 1, portee: 1, vol: 1, poids: 1, exces: 0, essaiPoids: 20, stable: 0, liste: [], essai: 12, depuis: 0, taille: null, gpu: null, aise: 0, peine: 0, baisse: false, memoire: 0 };
+const D = { echelle: 1, portee: 1, vol: 1, poids: 1, exces: 0, essaiPoids: 20, stable: 0, liste: [], essai: 12, depuis: 0, monta: false, lentes: 0, taille: null, gpu: null, aise: 0, peine: 0, baisse: false, memoire: 0 };
 const LIMITE_MEMOIRE = [350e6, 450e6, 1200e6, 2000e6]; // géométries et textures, par niveau
 
 export function init(J) {
@@ -52,6 +52,7 @@ export function init(J) {
   ombres.regle(J);
   D.taille = () => taille(J);
   addEventListener('resize', D.taille);
+  addEventListener('orientationchange', () => setTimeout(D.taille, 400)); // certaines tablettes donnent d'abord l'ancienne taille
   taille(J);
 }
 
@@ -121,8 +122,9 @@ export function niveauDepart(prm, tactile) {
   } catch {
     /* pas de mémoire */
   }
-  const garde = choisi ?? conseil.lis();
+  const garde = estNiveau(choisi) ? choisi : conseil.lis();
   if (garde !== null) return garde;
+  if (navigator.deviceMemory <= 2) return 0; // petite mémoire : on commence léger, le jeu montera s'il est à l'aise
   if (tactile) return 1;
   try {
     const r = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), powerPreference: 'high-performance' }),
@@ -182,12 +184,13 @@ function adapte(J) {
   if (J.prm.has('essai') && !J.prm.has('dyn')) return; // captures : qualité fixe
   tientLeBudget(J);
   tientLaMemoire(J, dt || 0);
-  if (!dt || dt > 0.3 || document.hidden || J.pause) {
+  D.lentes = dt > 0.3 ? D.lentes + 1 : 0; // une image très longue est un accident (veille, chargement) ; cinq de suite, un appareil dépassé
+  if (!dt || (dt > 0.3 && D.lentes < 5) || document.hidden || J.pause) {
     D.liste.length = 0;
     return;
   }
   D.liste.push(dt);
-  if (D.liste.length < 45) return;
+  if (D.liste.length < 45 && (D.liste.length < 8 || D.liste.reduce((a, b) => a + b, 0) < 3)) return; // un appareil lent n'attend pas 45 images pour être soulagé
   const L = D.liste.sort((a, b) => a - b),
     med = L[L.length >> 1],
     but = J.qualite.niveau < 2 ? 1 / 30 : 1 / 50,
@@ -197,11 +200,14 @@ function adapte(J) {
   D.depuis += duree;
   J.mesure.gpu = gpu && gpu * 1000;
   if (med > but * 1.2) {
-    if (D.depuis < 25) D.essai = Math.min(180, D.essai * 2); // la remontée était de trop : on attendra plus longtemps avant de réessayer
+    if (D.monta && D.depuis < 25) D.essai = Math.min(180, D.essai * 2); // la remontée était de trop : on attendra plus longtemps avant de réessayer (plusieurs baisses de suite n'y changent rien)
+    D.monta = false;
     descend(J, med / but, gpu !== null && gpu < but * 0.6);
     D.depuis = 0;
   } else if (med < but * 1.05 && D.depuis > (gpu === null ? D.essai : 6) && (gpu === null || gpu < but * 0.6)) {
     if (monte(J)) {
+      if (D.monta) D.essai = Math.max(12, D.essai / 2); // la remontée d'avant a tenu
+      D.monta = true;
       D.depuis = 0;
       D.gpu?.oublie();
     }
@@ -213,7 +219,9 @@ function adapte(J) {
 function conseille(J, duree, retard, charge) {
   const n = J.qualite.niveau,
     plein = D.echelle === 1 && D.portee === 1;
-  D.aise = plein && charge !== null && charge < 0.35 && retard < 1.05 ? D.aise + duree : 0;
+  // sans mesure de la carte graphique (la plupart des tablettes), on remonte seulement jusqu'au niveau de départ habituel, après deux minutes très fluides
+  const aLaise = charge !== null ? charge < 0.35 && retard < 1.05 : retard < 0.75 && n < (J.qualite.tactile ? 1 : 2);
+  D.aise = plein && aLaise ? D.aise + (charge !== null ? duree : duree / 2) : 0;
   D.peine = D.echelle < 0.62 && D.portee < 0.55 && retard > 1.2 ? D.peine + duree : 0;
   if (D.aise > 60 && n < (J.qualite.tactile ? 2 : 3)) {
     conseil.ecris(n + 1);

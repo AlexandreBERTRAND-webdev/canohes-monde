@@ -1,21 +1,31 @@
 // Domaine Lointain et ciel : la carte graphique peut lâcher le jeu (tablette à court de mémoire, veille). On prévient avec un mot simple et on repart au même endroit, en plus léger.
-const CLE = 'niveauConseil';
+const CLE = 'niveauConseil',
+  PERTE = 'niveauPerdu'; // { n, t } : niveau à ne pas dépasser pendant trois jours, l'appareil manquait de mémoire
+const lisCle = cle => {
+  try {
+    return JSON.parse(localStorage.getItem(cle));
+  } catch {
+    return null;
+  }
+};
+const ecrisCle = (cle, v) => {
+  try {
+    localStorage.setItem(cle, JSON.stringify(v));
+  } catch {
+    /* mémoire refusée : on recommencera l'essai la prochaine fois */
+  }
+};
+export const estNiveau = v => Number.isInteger(v) && v >= 0 && v <= 3;
+const plafond = () => {
+  const p = lisCle(PERTE);
+  return estNiveau(p?.n) && Date.now() - p.t < 2.6e8 ? p.n : 3;
+};
 export const conseil = {
   lis() {
-    try {
-      const v = JSON.parse(localStorage.getItem(CLE));
-      return Number.isInteger(v) && v >= 0 && v <= 3 ? v : null;
-    } catch {
-      return null;
-    }
+    const v = lisCle(CLE);
+    return estNiveau(v) ? v : null;
   },
-  ecris(n) {
-    try {
-      localStorage.setItem(CLE, JSON.stringify(n));
-    } catch {
-      /* mémoire refusée : on recommencera l'essai la prochaine fois */
-    }
-  },
+  ecris: n => ecrisCle(CLE, Math.min(n, plafond())),
 };
 
 function panneau(texte) {
@@ -33,15 +43,27 @@ export function surveille(J, canvas) {
     e.preventDefault();
     J.pause = true;
     J.perdu = true;
-    const n = J.qualite.niveau;
-    if (n > 0) conseil.ecris(n - 1);
-    panneau('L’image revient tout de suite…');
+    const n = Math.max(0, J.qualite.niveau - 1),
+      suite = performance.now() < 180000 ? (parseInt(J.prm.get('reprise')) || 0) + 1 : 1, // pertes rapprochées
+      choix = lisCle('options');
+    ecrisCle(PERTE, { n, t: Date.now() });
+    conseil.ecris(n);
+    if (choix?.qualite > n) ecrisCle('options', { ...choix, qualite: n }); // sinon le jeu repartirait aussi lourd, et retomberait
     const S = J.joueur,
       u = new URL(location.href);
     u.searchParams.set('x', Math.round(S.x));
     u.searchParams.set('y', Math.round(S.y));
     u.searchParams.set('cap', (S.cap || 0).toFixed(2));
     u.searchParams.delete('q');
+    u.searchParams.set('reprise', suite);
+    if (suite > 1) u.searchParams.set('q', 0); // même si la mémoire de l'appareil est refusée, on repart au plus léger
+    if (suite > 3) {
+      // l'appareil n'y arrive pas : on ne recommence pas sans fin
+      panneau('Cette tablette est fatiguée. Ferme les autres applications, puis touche l’écran pour recommencer.');
+      addEventListener('pointerup', () => location.replace(u), { once: true });
+      return;
+    }
+    panneau('L’image revient tout de suite…');
     setTimeout(() => location.replace(u), 1200);
   });
 }

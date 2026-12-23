@@ -17,9 +17,12 @@ export async function init(J) {
 
   // ── travailleurs ──
   const nbT = Math.max(1, Math.min(J.qualite.tactile ? 2 : 3, (navigator.hardwareConcurrency || 4) - 1)), trav = [], promesses = new Map(); let suiv = 0, tour = 0;
-  for (let i = 0; i < nbT; i++) { const w = new Worker(__TRAVAILLEUR__); w.onmessage = ({ data }) => { const p = promesses.get(data.id); promesses.delete(data.id); data.erreur ? p.non(new Error(data.erreur)) : p.oui(data); }; trav.push(w); }
+  // un travailleur qui tombe (mémoire pleine, fichier du programme illisible) rend ses demandes en échec ; il est refait à la demande suivante, jamais en boucle
+  const travailleur = i => { if (trav[i]) return trav[i]; const w = (trav[i] = new Worker(__TRAVAILLEUR__)); w.onmessage = ({ data }) => { const p = promesses.get(data.id); if (!p) return; promesses.delete(data.id); data.erreur ? p.non(new Error(data.erreur)) : p.oui(data); };
+    w.onerror = e => { e.preventDefault?.(); w.terminate?.(); trav[i] = null; for (const [id, p] of [...promesses]) if (p.i === i) { promesses.delete(id); p.non(new Error('travailleur tombé')); } }; return w; };
+  for (let i = 0; i < nbT; i++) travailleur(i);
   // demande : objet qui retient le téléchargement en cours, pour pouvoir l'annuler
-  const lit = (url, cel, demande) => new Promise((oui, non) => { const id = ++suiv, w = trav[tour++ % nbT]; promesses.set(id, { oui, non }); demande.arrete = () => w.postMessage({ annule: id }); w.postMessage({ id, url: new URL(url, location.href).href, cel }); });
+  const lit = (url, cel, demande) => new Promise((oui, non) => { const id = ++suiv, i = tour++ % nbT, w = travailleur(i); promesses.set(id, { oui, non, i }); demande.arrete = () => w.postMessage({ annule: id }); w.postMessage({ id, url: new URL(url, location.href).href, cel, encore: demande.encore }); });
 
   // ── index partagés du relief : un tampon d'indices par niveau de détail ──
   const indices = new Map();
@@ -84,13 +87,14 @@ export async function init(J) {
         for (let ci = Math.floor(xa / CASE); ci <= Math.floor(xb / CASE); ci++) for (let cj = Math.floor(ya / CASE); cj <= Math.floor(yb / CASE); cj++) { const k = ci * 100000 + cj; let t = b.cases.get(k); if (!t) b.cases.set(k, t = []); t.push(r, i); } } }); }
 
   async function charge(c, leger) {
-    const table = leger ? legers : blocs, [ix, iy] = c.split('_').map(Number), b = { cle: c, ix, iy, x0: ix * C, y0: iy * C, leger, pret: false, visible: false, morceaux: [], cel: leger ? CEL_L : CEL, url: adresse(c), groupe: new THREE.Group(), demande: {} };
+    const table = leger ? legers : blocs, [ix, iy] = c.split('_').map(Number), b = { cle: c, ix, iy, x0: ix * C, y0: iy * C, leger, pret: false, visible: false, morceaux: [], cel: leger ? CEL_L : CEL, url: adresse(c), groupe: new THREE.Group(), demande: { encore: manque.has(c + leger) } };
     table.set(c, b); b.groupe.name = (leger ? 'léger ' : 'bloc ') + c;
     try { const rep = await lit(b.url + (leger ? 'l.bin' : 'd.bin'), b.cel, b.demande); if (table.get(c) !== b) return;
-      b.meta = rep.entete; b.tampon = rep.tampon; b.tab = r => new TAB[r[2]](b.tampon, r[0], r[1]);
+      manque.delete(c + leger); b.meta = rep.entete; b.tampon = rep.tampon; b.tab = r => new TAB[r[2]](b.tampon, r[0], r[1]);
       const h = b.meta.ter.h; b.H = b.tab(h).slice(); if (b.meta.occ) b.occ = b.tab(b.meta.occ.d).slice(); if (b.meta.sol) b.natures = b.tab(b.meta.sol.d).slice();
       if (!leger) indexeRoutes(b); b.donnees = true; b.temps = rep.temps; place(b); attente.push({ b, it: construit(b, rep) });
-    } catch (e) { if (b.mort) return; console.warn('bloc', c, leger ? 'léger' : '', e.message); table.delete(c); const m = manque.get(c + leger) || { n: 0 }; m.n++; m.t = performance.now() + 4000 * 2 ** Math.min(6, m.n); manque.set(c + leger, m); }
+    } catch (e) { if (b.mort) return; console.warn('bloc', c, leger ? 'léger' : '', e.message); table.delete(c); const m = manque.get(c + leger) || { n: 0 }; m.n++; m.t = performance.now() + 2000 * 2 ** Math.min(4, m.n); // 4, 8, 16 puis 32 s : ni boucle folle, ni longue absence une fois la connexion revenue
+      manque.set(c + leger, m); }
   }
   const place = b => { b.groupe.position.set(b.x0 - F.x, 0, -(b.y0 - F.y)); b.groupe.updateMatrixWorld(true); };
   function libere(o) { o.traverse(q => { if (q.geometry && !q.geometry.userData.partage) { if (q.geometry.index && [...indices.values()].includes(q.geometry.index)) q.geometry.index = null; q.geometry.dispose(); } if (q.isInstancedMesh || q.isBatchedMesh) q.dispose();
@@ -100,6 +104,8 @@ export async function init(J) {
   // distance d'un point au carré d'un bloc
   const dist = (c, x, y) => { const [i, j] = c.split('_').map(Number), dx = Math.max(i * C - x, 0, x - (i + 1) * C), dy = Math.max(j * C - y, 0, y - (j + 1) * C); return Math.hypot(dx, dy); };
   let nbD = 0, nbL = 0, nbN = 0;
+  // la connexion revient : on redemande tout de suite ce qui manquait
+  globalThis.addEventListener?.('online', () => { for (const m of manque.values()) m.t = 0; for (const b of blocs.values()) if (b.pres === 'raté') b.pres = null; });
   const PRES = [180, 240, 340, 480]; // distance au bloc (m) où n.bin est demandé, par niveau de qualité : un peu plus que la portée d'affichage des détails
   function planifie() {
     const S = J.joueur, R = J.qualite.rayon * (S.mode === 'avion' && S.hauteurSol > 400 ? 0.6 : 1), RL = J.qualite.rayonLeger, hx = Math.cos(S.cap), hy = Math.sin(S.cap), av = Math.min(1500, Math.abs(S.v) * 12), px = S.x + hx * av, py = S.y + hy * av, t = performance.now();
@@ -159,6 +165,7 @@ export async function init(J) {
 
   let prochain = 0;
   J.monde = { C, F, IDX, blocs, legers, racine, existe, adresse, cle, blocEn, solEn, hauteurEn, routeEn, obstacleEn, natureEn, communeEn, projette, planifie,
+    echecs: (x, y) => manque.get(cle(x, y) + false)?.n || 0, // essais ratés de suite pour le bloc de ce point
     versScene: (x, y, z, c = new THREE.Vector3()) => c.set(x - F.x, z, -(y - F.y)), deScene: v => [v.x + F.x, -v.z + F.y, v.y],
     pret: (x, y) => { const b = blocs.get(cle(x, y)); return !existe(cle(x, y)) || !!(b && b.pret); }, enAttente: rayon => { if (rayon === undefined) return attente.length + arrivees.length + nbD + nbN;   // rayon : seulement ce qui se voit à cette distance
       const S = J.joueur, pres = b => dist(b.cle, S.x, S.y) < rayon; return attente.filter(q => !q.b.leger && pres(q.b)).length + arrivees.filter(q => pres(q.b)).length + [...blocs.values()].filter(b => (!b.donnees || b.pres === 'charge' || b.recu || (portePres(b) && !b.pres && !dist(b.cle, S.x, S.y))) && pres(b)).length; },

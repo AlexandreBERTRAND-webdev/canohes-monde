@@ -79,13 +79,33 @@ export function creeModes(J, { V, C, A }) {
     }
     return mieux || { x, y };
   }
-  // Pas de route à portée (montagne, plage) : le réseau du domaine Conduite connaît la plus proche.
+  // Pas de route à portée (sommet, plage, pleine mer) : le réseau du domaine Conduite connaît la plus proche, même très loin, d'où l'on peut repartir.
   function routeDuReseau(x, y) {
     try {
-      const r = J.reseau && J.reseau.pret && J.reseau.plusProche(x, y);
+      const N = J.reseau,
+        r = N && N.pret && (N.plusProche(x, y, { boucle: true }) || N.plusProche(x, y, { rayon: 60000, boucle: true }));
       return r && Number.isFinite(r.x) ? { x: r.x, y: r.y } : null;
     } catch {
       return null;
+    }
+  }
+  /** Une piste de montagne sous le point : mieux que rien, et parfois le seul chemin (Canigou). */
+  const surPiste = (x, y, cap) => {
+    const q = M.routeEn(x, y, undefined, 4, w => w.niv === 0);
+    return q ? surFile(q, cap) : null;
+  };
+  /** Peut-on lire le lieu visé ? Sans connexion, on reste où l'on est au lieu d'attendre devant un rideau. */
+  let prevenu = -1e9;
+  async function joignable(x, y) {
+    const c = M.cle(x, y);
+    if (!M.existe(c)) return true;
+    try {
+      await (await fetch(M.adresse(c) + 'l.bin', { signal: AbortSignal.timeout?.(12000) })).arrayBuffer();
+      return true;
+    } catch {
+      if (performance.now() - prevenu > 15000) J.ui?.annonce?.('Internet ne répond pas.', { icone: 'route', sous: 'On reste ici. Réessaie dans un petit moment.', voix: true, priorite: 2 });
+      prevenu = performance.now();
+      return false;
     }
   }
 
@@ -107,7 +127,7 @@ export function creeModes(J, { V, C, A }) {
     M.recale(x, y);
     J.charge = true;
     const t0 = performance.now();
-    while (ordre === numero && performance.now() - t0 < 45000 && !M.pret(x, y)) {
+    while (ordre === numero && performance.now() - t0 < 45000 && !M.pret(x, y) && M.echecs(x, y) < 3) {
       if (J.pause) M.maj(0.016, performance.now());
       await attends(16);
     }
@@ -118,24 +138,30 @@ export function creeModes(J, { V, C, A }) {
   /** Va tout de suite ailleurs. En voiture : posé dans la bonne file de la route la plus proche. En avion : en vol au-dessus du lieu. Promesse tenue à l'arrivée. */
   async function teleporte(x, y, cap, { voile: v = true } = {}) {
     const ordre = ++numero;
-    J.bus.emet('teleport', { x, y });
+    J.bus.emet('teleport', { x, y }); // tout de suite : le pilote automatique qui nous appelle démarre juste après
     ({ x, y } = surCarte(x, y));
     J.fige = true;
     if (v) couvre(true);
+    if (!M.blocEn(x, y) && !(await joignable(x, y))) {
+      if (ordre === numero) J.fige = false;
+      if (v) couvre(false);
+      return false;
+    }
+    if (ordre !== numero) return false;
     Object.assign(S, { x, y, v: 0, cap: cap ?? S.cap, z: (J.lointain && J.lointain.solEn && J.lointain.solEn(x, y)) ?? S.z ?? 0 });
     if (!(await chargeAutour(x, y, ordre))) return false;
     if (S.mode === 'avion') {
       S.z = M.solEn(x, y);
       poseAvion({ x, y, cap: cap ?? S.cap, z: Math.max(M.solEn(x, y), 0) + (A.fiche.vol.type === 'helico' ? 90 : 220) });
     } else {
-      let p = placeRoute(x, y, cap);
-      if (!p) {
-        const r = routeDuReseau(x, y);
-        if (r) {
-          Object.assign(S, r);
-          if (!(await chargeAutour(r.x, r.y, ordre))) return false;
-          p = routeProche(M, r.x, r.y, cap, {});
-        }
+      let p = placeRoute(x, y, cap) || surPiste(x, y, cap);
+      // jamais posé dans l'eau ni sur un sommet : la route du réseau, sinon la dernière route suivie, sinon le départ
+      for (const ailleurs of [() => routeDuReseau(x, y), () => J.derniereRoute, () => J.depart]) {
+        const r = !p && M.blocEn(x, y) && ailleurs();
+        if (!r) continue;
+        Object.assign(S, { x: r.x, y: r.y });
+        if (!(await chargeAutour(r.x, r.y, ordre))) return false;
+        p = routeProche(M, r.x, r.y, cap, {}) || surPiste(r.x, r.y, cap);
       }
       if (!J.auto.actif) poseVoiture(p || { x, y, z: M.hauteurEn(x, y), cap: cap ?? S.cap });
     }
@@ -163,7 +189,8 @@ export function creeModes(J, { V, C, A }) {
     enCours = false;
     if (!p) {
       couvre(false);
-      return teleporte(S.x, S.y, S.cap);
+      const r = routeDuReseau(S.x, S.y) || J.derniereRoute || J.depart || S;
+      return teleporte(r.x, r.y, S.cap);
     }
     if (Math.hypot(p.x - S.x, p.y - S.y) > 80) J.bus.emet('teleport', { x: p.x, y: p.y });
     poseVoiture(p);
