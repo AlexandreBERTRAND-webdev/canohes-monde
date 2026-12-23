@@ -34,7 +34,7 @@ ${GLSL_BRUME}
 // une des trois bandes de la planche (voir outils/nuages.py), à la case de ce nuage ; on reste à l'écart des cases voisines
 vec3 bande(float b, float flou) {
   // vu d'en haut, un cumulus n'a pas de dessous plat : sous un axe qui monte avec le regard, on relit ses bourgeons à l'envers
-  float haut = smoothstep(.02, .28, vVers.y), axe = .13 + .20 * haut, y = vUv2.y > axe ? vUv2.y : axe + (axe - vUv2.y) * 1.25 / max(haut, .03);
+  float haut = smoothstep(.02, .28, vVers.y), axe = .13 + .20 * haut, y = vUv2.y > axe || haut < .1 ? vUv2.y : axe + (axe - vUv2.y) * 1.25 / haut;
   vec2 q = clamp(vec2(vForme.z > .5 ? 1. - vUv2.x : vUv2.x, y), .012, .988);
   return texture2D(tNuages, vec2((vForme.x + q.x) / 3., 1. - (b + (vForme.y + 1. - q.y) * .5) / 3.), flou).rgb;
 }
@@ -43,7 +43,8 @@ void main() {
   vec3 A = bande(0., -.5), B = bande(1., -.5), A2 = bande(0., 3.5);
   float haut = smoothstep(.02, .28, vVers.y), relief = (A.r + A.g + A.b - A2.r - A2.g - A2.b) * .333;
   float a = bande(2., -.5).r * vForme.w * bord.x * bord.y;
-  if (vUv2.y < .13 + .20 * haut) a *= smoothstep(.12, .5, haut);   // presque de profil : son dessous plat suffit
+  // vu d'en dessous, son vrai dessous ; il s'efface quand on monte à sa hauteur, puis laisse la place aux bourgeons relus à l'envers
+  if (vUv2.y < .13 + .20 * haut) a *= haut < .1 ? 1. - smoothstep(0., .1, haut) : smoothstep(.12, .5, haut);
   if (a < .004) discard;                                     // après les lectures : un pixel écarté fausse le niveau de détail de ses voisins
   vec3 l = vec3(dot(uLum, vR), dot(uLum, vH), dot(uLum, vVers)), k = l * l;
   float dir = k.x * (l.x > 0. ? A.r : A.g) + k.y * (l.y > 0. ? A.b : B.r) + k.z * (l.z > 0. ? B.b : B.g);

@@ -106,7 +106,7 @@ function* parBandes(r, t) {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, n, gl.RGBA, gl.UNSIGNED_BYTE, data, y * width * 4);
     r.state.unbindTexture();
     poids.image += n * width * 4;
-    yield plein() ? 'attend' : undefined;
+    yield 'attend'; // une bande par image
   }
   if (!lie()) return;
   if (t.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D);
