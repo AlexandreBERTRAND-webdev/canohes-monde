@@ -1,5 +1,7 @@
 // Sons du véhicule et du décor, fabriqués par le navigateur (WebAudio), aucun fichier. Volume doux, coupés par J.options.son, démarrés au premier geste.
 // J.son = { coupe(bool), volume(0..1), joue('choc' | 'tic' | 'bip' | 'klaxon') }.
+import { estEau } from './niveau_eau.js';
+
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v);
 let X = null,
   N = null,
@@ -41,6 +43,9 @@ export function init(J) {
     }
   };
   for (const n of ['pointerdown', 'keydown', 'touchend']) addEventListener(n, demarre, { passive: true });
+  J.bus.ecoute('plouf', ({ force }) => {
+    if (J.options.son !== false) plouf(force);
+  });
   J.bus.ecoute('choc', ({ force }) => {
     if (J.options.son !== false) choc(borne(force / 9, 0.12, 0.8));
   });
@@ -182,7 +187,16 @@ function cree() {
   const gsk = gain(0),
     fsk = filtre('bandpass', 1500, 4, gsk);
   souffle(fsk, 1.5);
+  // une voiture qu'on croise : souffle court, placé à gauche ou à droite
+  const pan = X.createStereoPanner ? X.createStereoPanner() : null;
+  pan?.connect(sortie);
+  const gx = gain(0, pan || sortie),
+    fx = filtre('bandpass', 620, 0.7, gx);
+  souffle(fx, 1.2);
   N = {
+    gx,
+    fx,
+    pan,
     gm,
     fm,
     m1,
@@ -212,7 +226,7 @@ function cree() {
     gg,
     gLfo,
     gsk,
-    continus: [gm, gr, gc, gv, gp, gh, gt, gk, gl, gg, gsk, gBat, gLfo],
+    continus: [gx, gm, gr, gc, gv, gp, gh, gt, gk, gl, gg, gsk, gBat, gLfo],
   };
 }
 
@@ -252,7 +266,13 @@ export function maj(J, dt) {
   va(N.gc.gain, mou ? 0.12 * borne(v / 12, 0, 1) : 0, 0.1);
   va(N.gv.gain, borne((v - 14) / 90, 0, 1) ** 1.4 * (vol ? 0.34 : 0.42) * dedans, 0.2);
   va(N.fv.frequency, 480 + v * 9, 0.2);
-  va(N.gsk.gain, route ? 0.1 * (S.glisse || 0) : 0, 0.04);
+  const frein = route && !mou && !J.auto.actif && v > 4 ? borne((S.decel || 0) - 5, 0, 4) / 4 : 0;
+  va(N.gsk.gain, route ? Math.max(0.1 * (S.glisse || 0), 0.045 * frein) : 0, 0.05);
+  croise(J, S, dt, v, vol);
+  if (route && S.rapport !== rapport) {
+    if (v > 3 && rapport && S.rapport !== 'R') N.gm.gain.setTargetAtTime(0.05, X.currentTime, 0.02); // petite coupure au passage de vitesse
+    rapport = S.rapport;
+  }
   if (S.tic) tic(1);
   decor(J, S, dt, v, vol);
   if (route && /bus|pompiers|camionnette/.test(S.vehicule) && S.rapport === 'R') {
@@ -305,6 +325,32 @@ function helice(S, f, v, vol, dedans) {
   va(N.pale.frequency, 6 + 11 * r, 0.4);
   va(N.gt.gain, h ? 0.012 * r : 0, 0.3);
   va(N.t1.frequency, 700 + 900 * r, 0.6);
+}
+
+// ── voitures croisées ──
+let tCroise = 0,
+  rapport = 0;
+function croise(J, S, dt, v, vol) {
+  tCroise -= dt;
+  if (tCroise > 0) return;
+  tCroise = 0.08;
+  let fort = 0,
+    cote = 0;
+  if (!vol && J.trafic?.proche)
+    for (const o of J.trafic.proche(S.x, S.y, 32)) {
+      const dx = o.x - S.x,
+        dy = o.y - S.y,
+        d = Math.hypot(dx, dy),
+        rel = Math.hypot((o.v || 0) * Math.cos(o.cap || 0) - v * Math.cos(S.cap), (o.v || 0) * Math.sin(o.cap || 0) - v * Math.sin(S.cap)),
+        k = borne(1 - d / 32, 0, 1) ** 2 * borne(rel / 26, 0, 1);
+      if (k > fort) {
+        fort = k;
+        cote = (dx * Math.sin(S.cap) - dy * Math.cos(S.cap)) / Math.max(3, d);
+      }
+    }
+  va(N.gx.gain, 0.32 * fort, 0.07);
+  va(N.fx.frequency, 420 + 700 * fort, 0.07);
+  if (N.pan) va(N.pan.pan, borne(cote, -0.8, 0.8), 0.07);
 }
 
 // ── klaxon, sirènes, sonnette ──
@@ -398,6 +444,25 @@ function choc(v) {
     gb.disconnect();
   }, 600);
 }
+// Entrée dans l'eau : souffle grave qui s'éclaircit.
+function plouf(v) {
+  if (!X || !N || coupe) return;
+  const t = X.currentTime,
+    g = gain(0),
+    f = filtre('lowpass', 300, 0.6, g),
+    s = X.createBufferSource();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.5 * v, t + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
+  f.frequency.setValueAtTime(260, t);
+  f.frequency.exponentialRampToValueAtTime(2600, t + 0.25);
+  f.frequency.exponentialRampToValueAtTime(700, t + 1);
+  s.buffer = bruit;
+  s.connect(f);
+  s.start(t, Math.random());
+  s.stop(t + 1.15);
+  setTimeout(() => g.disconnect(), 1400);
+}
 let tRoue = 0;
 function roueLibre(v) {
   const t = X.currentTime;
@@ -423,9 +488,11 @@ function ecouteLieu(J, S) {
     n = 0;
   for (let k = 0; k < 8; k++)
     for (const r of [35, 110]) {
-      const c = M.natureEn(S.x + Math.cos(k * 0.785) * r, S.y + Math.sin(k * 0.785) * r);
+      const x = S.x + Math.cos(k * 0.785) * r,
+        y = S.y + Math.sin(k * 0.785) * r,
+        c = M.natureEn(x, y);
       n++;
-      if (c === 13) eau += r < 50 ? 1.6 : 0.8;
+      if (estEau(M, x, y)) eau += r < 50 ? 1.6 : 0.8;
       if ((c >= 1 && c <= 6) || c === 12 || c === 15) vert++;
       if (c === 1 || c === 4 || c === 6) sec++;
     }

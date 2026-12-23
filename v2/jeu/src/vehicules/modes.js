@@ -131,6 +131,7 @@ export function creeModes(J, { V, C, A }) {
       p =
         (bloque && plusLoin(M, C.repere(), libre)) ||
         routeProche(M, S.x, S.y, S.cap, { libre }) ||
+        (J.derniereRoute && routeProche(M, J.derniereRoute.x, J.derniereRoute.y, J.derniereRoute.cap, { libre })) || // au large : là où il a quitté la route
         (J.depart && routeProche(M, J.depart.x, J.depart.y, J.depart.cap));
     enCours = false;
     if (!p) {

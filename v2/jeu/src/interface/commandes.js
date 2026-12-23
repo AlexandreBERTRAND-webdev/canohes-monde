@@ -52,7 +52,7 @@ const FORMES = {
 const NOMS = { gauche: 'Gauche', droite: 'Droite', gaz: 'Avance', frein: 'Freine', monte: 'Monte', descend: 'Descends', klaxon: 'Klaxon' };
 
 const STYLE = `
-#commandes { --t: clamp(78px, 15.5vmin, 122px); --b: calc(var(--bas, clamp(28px, 22dvh, 260px)) + env(safe-area-inset-bottom, 0px));
+#commandes { --t: clamp(78px, 15.5vmin, 122px); --petit: max(58px, calc(var(--t) * .8)); --rond: max(58px, calc(var(--t) * .66)); --b: calc(var(--bas, clamp(28px, 22dvh, 260px)) + env(safe-area-inset-bottom, 0px));
   --c: var(--cote, clamp(22px, 5vw, 90px));
   position: fixed; inset: 0; z-index: 9; pointer-events: none; display: none; user-select: none; -webkit-user-select: none;
   -webkit-touch-callout: none; }
@@ -73,13 +73,13 @@ const STYLE = `
 #commandes .gaz, #commandes .monte { right: calc(var(--c) + env(safe-area-inset-right, 0px)); bottom: calc(var(--b) + var(--t) * .28);
   width: calc(var(--t) * 1.16); height: calc(var(--t) * 1.16); }
 #commandes .frein { right: calc(var(--c) + var(--t) * 1.36 + env(safe-area-inset-right, 0px)); bottom: var(--b); }
-#commandes .klaxon { width: calc(var(--t) * .66); height: calc(var(--t) * .66);
+#commandes .klaxon { width: var(--rond); height: var(--rond);
   right: calc(var(--c) + var(--t) * 1.53 + env(safe-area-inset-right, 0px)); bottom: calc(var(--b) + var(--t) * 1.2); border-radius: 50%; }
 #commandes.vol .monte { bottom: calc(var(--b) + var(--t) * 1.18); width: var(--t); height: var(--t); }
 #commandes.vol .descend { right: calc(var(--c) + env(safe-area-inset-right, 0px)); bottom: var(--b); }
-#commandes.vol .gaz { width: calc(var(--t) * .8); height: calc(var(--t) * .8);
+#commandes.vol .gaz { width: var(--petit); height: var(--petit);
   right: calc(var(--c) + var(--t) * 1.24 + env(safe-area-inset-right, 0px)); bottom: calc(var(--b) + var(--t) * 1.1); }
-#commandes.vol .frein { width: calc(var(--t) * .8); height: calc(var(--t) * .8);
+#commandes.vol .frein { width: var(--petit); height: var(--petit);
   right: calc(var(--c) + var(--t) * 1.24 + env(safe-area-inset-right, 0px)); bottom: calc(var(--b) + var(--t) * .06); }
 #commandes.vol .klaxon { right: calc(var(--c) + var(--t) * 2.26 + env(safe-area-inset-right, 0px)); bottom: calc(var(--b) + var(--t) * .12); }
 #commandes .volant { left: calc(var(--c) - 6px + env(safe-area-inset-left, 0px)); bottom: calc(var(--b) - 8px);
@@ -90,8 +90,12 @@ const STYLE = `
   background: #f7c42d; color: #1d2b4f; font: 800 18px "Baloo 2", system-ui, sans-serif; pointer-events: auto; }
 #commandes .secours svg { width: 44px; height: 44px; }
 #commandes .secours[hidden] { display: none; }
-@media (max-height: 480px) { #commandes { --t: clamp(66px, 20vmin, 84px); } }
-@media (orientation: portrait) and (max-width: 560px) { #commandes { --t: clamp(66px, 19vw, 84px); --c: 14px; } }`;
+@media (max-height: 480px) { #commandes { --t: clamp(66px, 20vmin, 84px); }
+  /* téléphone couché : le klaxon laisse la place au panneau d'une commune au long nom */
+  #commandes .klaxon { right: calc(var(--c) + var(--t) * 1.36 + env(safe-area-inset-right, 0px)); } }
+/* téléphone tenu droit : en vol, quatre boutons à droite ; le klaxon passe au-dessus au lieu de toucher la flèche de droite */
+@media (orientation: portrait) and (max-width: 560px) { #commandes { --t: clamp(66px, 19vw, 84px); --c: 14px; }
+  #commandes.vol .klaxon { right: calc(var(--c) + var(--t) * 1.24 + env(safe-area-inset-right, 0px)); bottom: calc(var(--b) + var(--t) * 2.22); } }`;
 
 export function init(J) {
   J.commandes = {

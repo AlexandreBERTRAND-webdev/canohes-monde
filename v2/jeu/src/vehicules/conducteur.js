@@ -55,19 +55,19 @@ export function creeConducteur(monde, voiture) {
       w = borne(0.12 + sort * 0.9, 0, 0.95);
       if (!contre) w = Math.max(w, 0.65);
       if (aide.voulu) w = Math.max(w, 0.85);
-      if (dehors) w = Math.max(w, 0.86);
+      if (dehors) w = Math.max(w, contre ? 0.92 : 0.8);
       if (Math.sign(u) !== etat.sensInsiste) {
         etat.sensInsiste = Math.sign(u);
         etat.insiste = 0;
       }
       if (contre && sort > 0.2 && !aide.voulu) etat.insiste += dt;
     }
-    if (etat.insiste > 2.8) etat.libre = 0.8; // il insiste vraiment : il veut quitter la route ou faire demi-tour
+    if (etat.insiste > 3.8) etat.libre = 0.8; // il insiste vraiment : il veut quitter la route ou faire demi-tour
     if (etat.libre > 0) {
       etat.libre -= dt;
       w = Math.abs(u) > 0.06 ? 0 : Math.abs(aide.ecart) > 1.1 ? 0.3 : w;
     }
-    etat.poids += borne(w - etat.poids, -dt * 5, dt * (Math.abs(u) < 0.06 ? 2.6 : 7));
+    etat.poids += borne(w - etat.poids, -dt * 5, dt * (Math.abs(u) < 0.06 ? (dehors ? 6 : 2.6) : 7)); // dehors, on reprend la route dès qu'il lâche
     return u * (1 - etat.poids) + dg * etat.poids;
   }
   // Loin de toute route : on revient doucement vers la plus proche quand l'enfant lâche la direction.
@@ -254,7 +254,7 @@ export function creeConducteur(monde, voiture) {
       if (etat.libre > 0) etat.vAide = Math.min(11, e.v + 1);
       else if (a) etat.vAide = a.v;
       else if (!e.surRoute) etat.vAide = 10;
-      if (etat.insiste > 0.7) etat.vAide = Math.min(etat.vAide, Math.max(9, 22 - etat.insiste * 6));
+      if (etat.insiste > 0.7) etat.vAide = Math.min(etat.vAide, Math.max(7.5, 22 - etat.insiste * 5));
       if (++etat.n % 4 === 0) {
         const s = murDevant(e, F);
         etat.mur = s ? Math.sqrt(4 + 2 * 5 * Math.max(0, s - 2.5)) : 99;

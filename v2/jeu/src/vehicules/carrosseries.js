@@ -1325,7 +1325,7 @@ export const ROUTIERS = {
   velo,
 };
 export const COULEURS = {
-  citadine: 0xc8161f,
+  citadine: 0xa81219,
   berline: 0x24476e,
   police: 0xf4f5f6,
   camionnette: 0xf3f3f0,
