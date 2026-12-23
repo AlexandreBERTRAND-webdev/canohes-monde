@@ -238,7 +238,10 @@ export function maj(J, dt, t) {
     loinbati.maj(J);
     if (G.U) majMasque(J);
   }
-  if (!G.U) return;
+}
+
+/** Tout se place par rapport à l'origine flottante, à chaque image : pendant une téléportation elle bouge alors que le jeu est en pause. */
+function repere(J) {
   const U = G.U,
     F = J.monde.F,
     [p, l] = G.zones,
@@ -259,6 +262,7 @@ export function maj(J, dt, t) {
 /** Juste avant le rendu, une fois la caméra placée. */
 export function cadreLointain(J, cam) {
   if (!G.U) return;
+  repere(J);
   G.U.uOeil.value.set(cam.position.x, cam.position.y, -cam.position.z);
   // en rase-mottes au bord des blocs ou plus loin, la mer du lointain passe juste sous l'avion : le plan proche s'avance, sinon elle serait coupée
   const F = J.monde.F,
