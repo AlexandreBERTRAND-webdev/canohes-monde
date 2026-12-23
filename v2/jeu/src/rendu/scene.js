@@ -10,6 +10,7 @@ import { cadreLointain } from './lointain.js';
 import { chrono, essaie } from './chrono.js';
 import { conseil, estNiveau, surveille } from './perte.js';
 import { matiere, vehicule } from '../conduite/formes.js';
+import { prepareVent } from '../conduite/vent.js';
 import { matieresTrain, rameDe } from '../conduite/wagons.js';
 
 // Réglages par niveau : 0 petite tablette, 1 tablette, 2 ordinateur, 3 ordinateur puissant
@@ -424,6 +425,7 @@ export async function chauffe(J, marque) {
   const patience = ms => new Promise(f => setTimeout(f, ms)),
     modeles = J.monde.echantillons(),
     vehicules = figurants(J);
+  prepareVent(J);
   J.scene.add(modeles, vehicules);
   await Promise.race([Promise.all([compile(J, J.scene), compile(J, J.sceneLoin, J.sceneLoin), post.compile(J)]), patience(12000)]);
   // chaque shader est terminé ici, même celui d'un objet encore hors du cadre : sinon le jeu se fige quand on tourne la tête

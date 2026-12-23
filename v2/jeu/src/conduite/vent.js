@@ -53,6 +53,9 @@ function cree(J) {
   J.scene.add(filets);
 }
 
+/** Crée les filets, invisibles, pendant l'écran d'attente : leur shader est compilé avec les autres, pas au moment où la voiture prend de la vitesse. */
+export const prepareVent = J => filets || calme || cree(J);
+
 /** À chaque image, après la caméra (depuis hud.js). */
 export function majVent(J, dt) {
   const S = J.joueur,
