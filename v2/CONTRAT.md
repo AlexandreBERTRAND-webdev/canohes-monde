@@ -104,3 +104,10 @@ JSON de `l.bin` : `{ v:2, bloc, ter:{ n:101, pas:20, h, z0, dz }, tuiles:{ "0_0"
 - `J.monde.vise = [[x, y], ...]` : points du trajet à charger d'avance (pilote automatique). `J.monde.indexRelief(cel, pas)` : partagé avec le lointain. `J.trafic.feu(x, y, cap, t)` : état d'un feu tricolore, commun au trafic, au pilote et au décor.
 - Assemblage : `SANS_COMPTE=1` donne la version d'essai à partager (ni compte, ni limite de 5 minutes, ni mesure d'audience).
 - Un bloc peut n'avoir aucune route (montagne, mer) : tout module du générateur doit le supporter.
+- Couche `bordure` (Routes, bordures de trottoir affichées de près). `meta.escaliers` = `[{p, nom, a, b}]` : rues interdites aux voitures. `meta.peages` = `[x, y, angle, largeur, z, voies, profondeur, [sens par voie]]`. Dans `chaussee`, le bleu de la couleur donne le type de bord (0 enrobé, 0,5 terre, 1 caniveau).
+- Bâtiments : `meta.bati.lots`, `bati.objets`, `bati.tuiles` (version lointaine par lots, objets de façade, baies modelées de près), format en tête de `batiments.py`.
+- Les tableaux d'une tuile (position, couleur, uv) sont vidés une fois envoyés à la carte graphique : on ne les lit que dans un constructeur `surBloc`. `bloc.meta.tuiles` n'existe plus. `J.etapes` et `J.monde.enAttente(rayon)` disent où en est la préparation.
+- En mer, `natureEn` peut répondre 8 (sable) : tester aussi `solEn(x, y) < -0.4`.
+
+## Vitesse du pilote automatique (alex, 23/12/2026)
+Mots d'alex : « l'option pour aller vite, je veux que ça aille encore plus vite des fois, rouler peut-être à 200 km/h par exemple, ou 300 km/h, et je parle du mode automatique ». Trois allures : Tortue (vitesse autorisée), Lièvre (pointes à 200 km/h), Fusée (300 km/h et plus sur route dégagée).
