@@ -349,6 +349,31 @@ export function compile(J, objet, scene = J.scene) {
   return p;
 }
 
+/**
+ * Une ombre de chaque sorte : à une ou deux faces, découpée dans une image ou pleine, seule ou en lot, avec ou sans normales. Le shader d'ombre dépend de tout cela,
+ * et les blocs de départ n'ont pas de tout. Sur le calque lointain seulement : ces objets n'entrent que dans les cartes d'ombre.
+ */
+function ombresTypes(J) {
+  const G = new THREE.Group();
+  if (!J.qualite.ombres) return G;
+  const map = new THREE.DataTexture(new Uint8Array(4).fill(255), 1, 1),
+    plan = new THREE.PlaneGeometry(0.1, 0.1),
+    nu = new THREE.BufferGeometry().setAttribute('position', plan.attributes.position).setIndex(plan.index);
+  map.needsUpdate = true;
+  for (const side of [THREE.FrontSide, THREE.DoubleSide])
+    for (const [g, o] of [[plan, {}], [plan, { map, alphaTest: 0.5 }], [nu, {}]]) {
+      const m = new THREE.MeshBasicMaterial({ ...o, side });
+      for (let k = 0; k < 3; k++) {
+        const p = k ? new THREE.InstancedMesh(g, m, 1) : new THREE.Mesh(g, m);
+        if (k === 2) p.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3).fill(1), 3);
+        p.castShadow = true;
+        p.layers.set(plages.CALQUE_LOIN);
+        G.add(p);
+      }
+    }
+  return G;
+}
+
 /** Un véhicule de chaque sorte, en lot et en modèle complet, et un wagon : ils n'arrivent qu'en pleine partie, leurs shaders doivent déjà être là. */
 function figurants(J) {
   const G = new THREE.Group(),
@@ -368,19 +393,6 @@ function figurants(J) {
         G.add(o);
       }
     };
-  // ombres des matières à deux faces ou découpées dans une image (parasols, voiles, grillages) : aucun bloc de départ n'en porte forcément
-  if (J.qualite.ombres) {
-    const map = new THREE.DataTexture(new Uint8Array(4).fill(255), 1, 1);
-    map.needsUpdate = true;
-    for (const o of [{ side: THREE.DoubleSide }, { map, alphaTest: 0.5 }, { map, alphaTest: 0.5, side: THREE.DoubleSide }]) {
-      const m = new THREE.MeshBasicMaterial(o),
-        g = new THREE.PlaneGeometry(0.1, 0.1);
-      for (const p of [new THREE.Mesh(g, m), new THREE.InstancedMesh(g, m, 1)]) {
-        p.castShadow = true;
-        G.add(p);
-      }
-    }
-  }
   essaie(() => lot(vehicule('moto'), matiere()));
   essaie(() => {
     const o = new THREE.Mesh(rameDe('TER')[0], matieresTrain());
@@ -419,10 +431,15 @@ export async function chauffe(J, marque) {
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, un);
       return performance.now() - t;
     };
+  const types = ombresTypes(J),
+    calques = J.soleil.shadow.camera.layers.mask;
+  J.scene.add(types); // après la compilation : leurs matières ne servent pas à l'image
+  J.soleil.shadow.camera.layers.enable(plages.CALQUE_LOIN);
   const range = plages.montreTout(J.scene);
   image();
   range();
-  J.scene.remove(modeles, vehicules);
+  J.soleil.shadow.camera.layers.mask = calques;
+  J.scene.remove(modeles, vehicules, types);
   for (const o of modeles.children) o.geometry.dispose();
   marque('première image');
   if (J.prm.has('essai')) return;

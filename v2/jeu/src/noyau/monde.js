@@ -1,7 +1,7 @@
 // Monde ouvert : blocs de 2 km chargés autour du joueur (détail près, version légère au loin), hauteur du sol, routes, obstacles, origine flottante.
 import * as THREE from 'three';
 import { decoupe, ombreLoin } from '../rendu/plages.js';
-import { envoie } from './envoi.js';
+import { envoie, nouvelleImage } from './envoi.js';
 export const C = 2000;
 const TAB = { i8: Int8Array, u8: Uint8Array, i16: Int16Array, u16: Uint16Array, i32: Int32Array, u32: Uint32Array, f32: Float32Array };
 const VIDE = new Uint8Array(0);
@@ -122,7 +122,7 @@ export async function init(J) {
   /** Points du trajet, resserrés : entre deux points donnés par le pilote (jusqu'à 600 m), aucun bloc ne doit être oublié. Troisième valeur : rang, du plus proche au plus lointain. */
   function trajet(S, V) { const T = []; let a = [S.x, S.y]; V.forEach((v, k) => { for (let i = 1; i <= 4; i++) T.push([a[0] + ((v[0] - a[0]) * i) / 4, a[1] + ((v[1] - a[1]) * i) / 4, k - 1 + i / 4]); a = v; }); return T; }
   // construction étalée : quelques millisecondes par image
-  function construitTranche(ms) { const fin = performance.now() + ms;
+  function construitTranche(ms) { const fin = performance.now() + ms; nouvelleImage(J);
     while (arrivees.length && performance.now() < fin) { const q = arrivees[0]; let fini = true; try { const r = q.b.mort || !q.o.parent ? { done: true } : q.it.next(); if (r.value === 'attend') break; fini = r.done; } catch (e) { console.error('envoi', q.o.name, e); } if (fini) { q.montre(); arrivees.shift(); } }
     attente.sort((a, b) => (a.b.leger - b.b.leger) || rang(a.b) - rang(b.b));
     while (attente.length && performance.now() < fin) { const q = attente[0]; if (q.b.mort) { attente.shift(); continue; }

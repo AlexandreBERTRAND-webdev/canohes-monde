@@ -205,9 +205,10 @@ function regle(J, niveau) {
   J.nature.uLim.value.set(...LIMITES[niveau], P.simple);
   G.vu.x = 1e9;
   // bords de feuilles lissés par l'image à 4 échantillons ; dessiné droit à l'écran, ce lissage rendrait la page visible à travers
+  const lisse = (J.qualite.finitions ?? niveau) > 1;
   for (const m of [M.fin, M.simple, M.vigne, M.rang, M.gazon, M.herbe, M.brousse])
-    if (m.alphaToCoverage !== niveau > 1) {
-      m.alphaToCoverage = niveau > 1;
+    if (m.alphaToCoverage !== lisse) {
+      m.alphaToCoverage = lisse;
       m.needsUpdate = true;
     }
   f(M.fin, 0, 1, P.fin, P.fin * 0.35);
