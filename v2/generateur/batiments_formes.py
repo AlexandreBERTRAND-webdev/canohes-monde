@@ -382,18 +382,48 @@ def _pans(m, Q):
     return res
 
 
+_SQUELETTES = {}                                                 # le même contour revient plusieurs fois
+
+
+def squelette(c, delai=3):
+    """Squelette droit d'un contour (n, 2) : (sommets, arêtes) en indices. CGAL peut tourner sans fin sur un contour tordu (Céret, bloc 339_3077) et ne rend
+    alors jamais la main à Python : le calcul part dans un processus fils, que le système arrête au bout de `delai` secondes."""
+    import os
+    import pickle
+    import signal
+    import compas_cgal.straight_skeleton_2 as sk
+    cle = np.asarray(c).tobytes()
+    if cle not in _SQUELETTES:
+        lit, ecrit = os.pipe()
+        fils = os.fork()
+        if not fils:
+            try:
+                signal.signal(signal.SIGALRM, signal.SIG_DFL)
+                signal.alarm(delai)
+                V, ids, E, _ = sk.interior_straight_skeleton([(x, y, 0.0) for x, y in c], as_graph=False)
+                idm = {int(i): k for k, i in enumerate(np.asarray(ids).ravel())}
+                with os.fdopen(ecrit, "wb") as f:
+                    pickle.dump((np.asarray(V, float)[:, :2], [(idm[int(a)], idm[int(b)]) for a, b in np.asarray(E)]), f)
+            finally:
+                os._exit(0)
+        os.close(ecrit)
+        with os.fdopen(lit, "rb") as f:
+            d = f.read()
+        _SQUELETTES[cle] = pickle.loads(d) if os.waitpid(fils, 0)[1] == 0 and d else None
+    if _SQUELETTES[cle] is None:
+        raise ValueError("squelette introuvable")
+    return _SQUELETTES[cle]
+
+
 def pans_squelette(m, Q0, Q):
     """Faces du squelette droit (CGAL) ; repli : croupes sur le rectangle englobant, puis toit plat."""
-    import compas_cgal.straight_skeleton_2 as sk
     from shapely.ops import polygonize
     ze, s = m.aretes
     try:
         q = orient(Q, 1.0)
         c = np.asarray(q.exterior.coords)[:-1, :2]
-        V, ids, E, T = sk.interior_straight_skeleton([(x, y, 0.0) for x, y in c], as_graph=False)
-        V = np.asarray(V, float)[:, :2]
-        idm = {int(i): k for k, i in enumerate(np.asarray(ids).ravel())}
-        lignes = shapely.linestrings([[V[idm[int(a)]], V[idm[int(b)]]] for a, b in np.asarray(E)])
+        V, E = squelette(c)
+        lignes = shapely.linestrings([[V[a], V[b]] for a, b in E])
         faces = [f for f in polygonize(list(lignes)) if q.contains(f.representative_point())]
         c0, t0, n0, _ = aretes(Q0)
         res = []
