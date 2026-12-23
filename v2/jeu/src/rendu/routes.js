@@ -92,8 +92,8 @@ const LIGNES = `
   float traces(float x, float c) { float d = abs(abs(x - c) - .8); return exp(-d * d * 12.); }
   vec2 hach2(vec2 p) { return vec2(hach(p + 3.7), hach(p.yx * 1.31 + 41.3)); }
   #define PEINTURE vec3(.90, .895, .865)
-  // peinture qui a vécu : grain du gravier qui réapparaît, zones plus passées
-  float usure(vec2 p, float loinP) { return mix(clamp(.70 + .30 * smoothstep(.22, .62, gris(GRAVE, p * 1.1) * .5 + bruit(p * 1.3) * .30), 0., 1.), .88, loinP) - .10 * smoothstep(.55, .8, bruit(p * .23 + 3.)); }
+  // peinture qui a vécu : grain du gravier qui réapparaît, zones plus passées ; le grain est lu par l'appelant, hors de toute condition
+  float usure(vec2 p, float loinP, float grain) { return mix(clamp(.70 + .30 * smoothstep(.22, .62, grain * .5 + bruit(p * 1.3) * .30), 0., 1.), .88, loinP) - .10 * smoothstep(.55, .8, bruit(p * .23 + 3.)); }
   float fonte = 0., fonteT = .2;`;
 
 // Tout ce qui se répète le long d'une rue est tiré au sort par tronçon de quelques mètres (abscisse) et par rue (teinte de l'enrobé, propre à chacune) :
@@ -116,7 +116,7 @@ const CORPS_CHAUSSEE = `
     float ax = max(fwidth(x), .004), as = max(fwidth(s), .004), ae = max(fwidth(eb), .004), rue = floor(t * 255. + .5), age = clamp(t, 0., 1.);
     // enrobé : grain du gravier, grandes nuances, traces de roulement claires et polies, filet sombre d'huile au milieu de la voie
     vec3 neuf = vec3(.300, .286, .264), vieux = vec3(.548, .518, .470);
-    float gr = (gris(GRAVE, p * 1.1) - 1.) * (1. - min(1., loinP * 2.2)), grain = 1. + (gris(ENROBE, p * .37) - 1.) * .30 * (1. - min(1., loinP * 1.9)) + gr * .85 + .16 * smoothstep(.28, .5, gr);
+    float gravier = gris(GRAVE, p * 1.1), gr = (gravier - 1.) * (1. - min(1., loinP * 2.2)), grain = 1. + (gris(ENROBE, p * .37) - 1.) * .30 * (1. - min(1., loinP * 1.9)) + gr * .85 + .16 * smoothstep(.28, .5, gr);
     float ton = age + (tache - .5) * .30; bosse = (1. + gr) * .0035; rugosite = .92 - .10 * tache;
     if (!coeur) {
       float centre = axe > 3.5 && axe < 4.5 ? demi * .5 : demi > 2.3 && axe < 4. ? demi * .5 : 0., tr = axe < 5. ? traces(abs(x), centre) : 0., hu = axe < 5. ? exp(-pow((abs(x) - centre) / .28, 2.)) : 0.;
@@ -171,12 +171,12 @@ const CORPS_CHAUSSEE = `
       else if (rive > 4.5) { float g = axe > 5.5 ? demi - 1. : demi - .25, d = axe > 5.5 ? bau : -demi + .25;
         if (rive < 6.5) pe = max(pe, trait(x, g, .18, ax)); if (rive < 5.5 || rive > 6.5) pe = max(pe, trait(x, d, .18, ax) * T2); }
     }
-    if (pe > 0.) { teinte = mix(teinte, PEINTURE, pe * usure(p, loinP)); rugosite = mix(rugosite, .62, pe); bosse = mix(bosse, .0012 + bosse * .3, pe); }
+    if (pe > 0.) { teinte = mix(teinte, PEINTURE, pe * usure(p, loinP, gravier)); rugosite = mix(rugosite, .62, pe); bosse = mix(bosse, .0012 + bosse * .3, pe); }
   }`;
 
 const CORPS_MARQUAGE = `
-  vec2 p = vMonde.xz; float loinP = clamp(length(vViewPosition) / 90., 0., 1.);
-  teinte = mix(vec3(.42, .41, .395), PEINTURE * vColor.r / .93, usure(p, loinP)); rugosite = .62; bosse = gris(GRAVE, p * 1.1) * .001;`;
+  vec2 p = vMonde.xz; float loinP = clamp(length(vViewPosition) / 90., 0., 1.), gravier = gris(GRAVE, p * 1.1);
+  teinte = mix(vec3(.42, .41, .395), PEINTURE * vColor.r / .93, usure(p, loinP, gravier)); rugosite = .62; bosse = gravier * .001;`;
 
 // ── trottoirs, bordures, murs, ouvrages : un style par matière ──
 // Sur un trottoir, vPlan = (distance au bord de la chaussée, abscisse le long du bord) : joints, dalles et raccords suivent la rue.

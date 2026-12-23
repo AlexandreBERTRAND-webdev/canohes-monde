@@ -43,8 +43,13 @@ export function majCameraRapide(J, dt) {
     P = A.actif && A.voiture?.P,
     F = P && P.fil,
     M = J.monde;
+  // sous terre maintenant, dans moins d'une seconde, ou encore là où elle vole : elle redescend derrière la voiture au lieu de traverser le talus ou le pont
+  const couvert = u => {
+    const c = point(F, P.s + u);
+    return !!M.routeEn(c.x, c.y, S.z, 0.3, r => r.niv < 0);
+  };
   const libre = performance.now() - E.touche > 2500,
-    tunnel = S.z < M.solEn(S.x, S.y) - 2.2,
+    tunnel = S.z < M.solEn(S.x, S.y) - 2.2 || (F && (couvert(0) || couvert(P.v * 0.5) || couvert(P.v) || couvert(-10))),
     utile = F && S.mode === 'voiture' && J.vue?.nom === 'poursuite' && libre && !tunnel;
   const but = utile ? douce(P.mixte) * douce(borne((P.v - 9) / 16, 0, 1)) : 0;
   E.part += borne(but - E.part, -dt / 0.8, dt / 1.6);
