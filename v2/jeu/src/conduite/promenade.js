@@ -168,6 +168,20 @@ export function creePromenade(reseau) {
         return { ...it, etape: q };
       }
     }
+    return auHasard(depart, hasard);
+  }
+  // Aucune belle étape joignable (petite vallée, version d'essai) : un tour dans les environs, au plus loin d'abord
+  function auHasard(depart, hasard) {
+    for (let essai = 0; essai < 24; essai++) {
+      const d = essai < 12 ? 1500 + hasard() * 4500 : 400 + hasard() * 1500,
+        a = hasard() * 2 * Math.PI,
+        b = reseau.plusProche(depart.x + Math.cos(a) * d, depart.y + Math.sin(a) * d, { rayon: 900, filtre: e => !noyau[e] && R.nat[e] !== 5 && R.L[e] > 15 }),
+        it = b && reseau.itineraire(depart, { ...b, nom: 'les environs' }, { poids, demiTour: 400 });
+      if (it && it.longueur > (essai < 12 ? 800 : 250)) {
+        souvient(it.arcs);
+        return { ...it, etape: { nom: 'les environs', x: b.x, y: b.y, genre: '', vu: 0 } };
+      }
+    }
     return null;
   }
   return { suite, etapes, noyau };
