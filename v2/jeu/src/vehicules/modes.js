@@ -125,6 +125,7 @@ export function creeModes(J, { V, C, A }) {
 
   async function chargeAutour(x, y, ordre) {
     M.recale(x, y);
+    M.redemande(x, y);
     J.charge = true;
     const t0 = performance.now();
     while (ordre === numero && performance.now() - t0 < 45000 && !M.pret(x, y) && M.echecs(x, y) < 3) {

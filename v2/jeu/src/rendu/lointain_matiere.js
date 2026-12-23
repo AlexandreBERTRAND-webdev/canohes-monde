@@ -36,7 +36,7 @@ const VS_POS = /* glsl */ `
   // sous les blocs chargés, le relief grossier s'enfonce : il ne dépasse jamais de leurs crêtes
   h -= texture2D(tMasque, (p - uMasque.xy) * uMasque.z + uMasque.w).r * 90.;
   vec2 q = p - uOeil.xz;
-  h -= dot(q, q) / (2. * uTerre);
+  h -= dot(q, q) / (2. * uTerre) + position.z * 4.; // z = 1 : bas de la jupe
   vec3 transformed = vec3(p.x, h, -p.y);
 `;
 

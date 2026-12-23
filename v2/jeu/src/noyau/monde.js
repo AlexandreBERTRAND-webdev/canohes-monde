@@ -179,6 +179,7 @@ export async function init(J) {
   let prochain = 0;
   J.monde = { C, F, IDX, blocs, legers, racine, existe, adresse, cle, blocEn, solEn, hauteurEn, routeEn, obstacleEn, natureEn, communeEn, projette, planifie,
     echecs: (x, y) => manque.get(cle(x, y) + false)?.n || 0, // essais ratés de suite pour le bloc de ce point
+    redemande: (x, y) => { const m = manque.get(cle(x, y) + false); if (m) m.n = m.t = 0; }, // on y va exprès : les échecs d'avant ne comptent plus, le bloc est redemandé tout de suite
     versScene: (x, y, z, c = new THREE.Vector3()) => c.set(x - F.x, z, -(y - F.y)), deScene: v => [v.x + F.x, -v.z + F.y, v.y],
     pret: (x, y) => { const b = blocs.get(cle(x, y)); return !existe(cle(x, y)) || !!(b && b.pret); }, enAttente: rayon => { if (rayon === undefined) return attente.length + arrivees.length + nbD + nbN;   // rayon : seulement ce qui se voit à cette distance
       const S = J.joueur, pres = b => dist(b.cle, S.x, S.y) < rayon; return attente.filter(q => !q.b.leger && pres(q.b)).length + arrivees.filter(q => pres(q.b)).length + [...blocs.values()].filter(b => (!b.enFile || b.pres === 'charge' || b.recu || (portePres(b) && !b.pres && !dist(b.cle, S.x, S.y))) && pres(b)).length; },

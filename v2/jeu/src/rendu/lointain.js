@@ -1,6 +1,6 @@
 // Domaine Lointain et ciel : relief de tout le département et de ses voisins jusqu'à l'horizon (J.sceneLoin), mer au large, raccord avec les blocs.
 // Données : donnees/lointain.bin (deux grilles, 100 m et 500 m) et ses images. Maillage à niveaux de détail continus (CDLOD) : un seul appel de
-// dessin, les sommets glissent d'un niveau à l'autre, donc ni fente ni saut. J.lointain.solEn(x, y) donne l'altitude partout (undefined hors carte).
+// dessin, les sommets glissent d'un niveau à l'autre, donc pas de saut. J.lointain.solEn(x, y) donne l'altitude partout (undefined hors carte).
 import * as THREE from 'three';
 import { litConteneur } from './conteneur.js';
 import { dans, decode, lis, texDetail, texHauteur, texImage, texNormale } from './lointain_donnees.js';
@@ -22,7 +22,8 @@ const G = { U: null, geo: null, zones: null, masque: null, fond: null, noeuds: 0
 function carreauUnite() {
   const g = new THREE.InstancedBufferGeometry(),
     n = CASES + 1,
-    P = new Float32Array(n * n * 3),
+    tour = 4 * CASES,
+    P = new Float32Array((n * n + tour) * 3),
     I = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) P.set([i / CASES, j / CASES, 0], (j * n + i) * 3);
   for (let j = 0; j < CASES; j++)
@@ -30,6 +31,17 @@ function carreauUnite() {
       const a = j * n + i;
       I.push(a, a + 1, a + n + 1, a, a + n + 1, a + n);
     }
+  // jupe : le bord répété quelques mètres plus bas (z = 1). Entre un gros carreau de mer et un voisin plus fin, la courbure de la Terre ouvre des fentes d'un pixel, couleur du ciel
+  const bord = k => [k, CASES + k * n, n * n - 1 - k, (CASES - k) * n]; // sud, est, nord, ouest, en tournant
+  for (let k = 0; k < tour; k++) {
+    const c = Math.floor(k / CASES),
+      a = bord(k % CASES)[c],
+      b = bord((k % CASES) + 1)[c],
+      ta = n * n + k,
+      tb = n * n + ((k + 1) % tour);
+    P.set([P[a * 3], P[a * 3 + 1], 1], ta * 3);
+    I.push(ta, tb, b, ta, b, a);
+  }
   g.setAttribute('position', new THREE.BufferAttribute(P, 3));
   g.setIndex(I);
   g.setAttribute('carreau', new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage));
@@ -42,7 +54,7 @@ const cadre = new THREE.Frustum(),
   boite = new THREE.Box3();
 
 const plats = new Map();
-/** Vrai si le carreau n'est que de la mer : il reste gros, sans fente possible puisque tout est à zéro. */
+/** Vrai si le carreau n'est que de la mer : il reste gros ; la jupe des carreaux cache les fentes avec un voisin plus fin. */
 function enMer(x, y, cote) {
   const k = x + '/' + y + '/' + cote;
   if (plats.has(k)) return plats.get(k);

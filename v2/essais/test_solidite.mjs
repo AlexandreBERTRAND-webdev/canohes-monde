@@ -150,6 +150,27 @@ if (veut('stockage')) {
 }
 
 // ── 2. réseau ──
+async function lieuRepare() {
+  const ctx = await contexte(),
+    p = await ouvre(ctx, CANOHES + '&essai=1&q=0');
+  await attend(p, () => window.__J.reseau.pret, 60000);
+  const va = () =>
+    p.evaluate(async ([x, y]) => {
+      const J = window.__J,
+        t0 = performance.now();
+      const rend = await J.teleporte(x, y);
+      const S = J.joueur;
+      return { rend, s: Math.round((performance.now() - t0) / 1000), bloc: !!J.monde.blocEn(S.x, S.y), route: !!J.monde.routeEn(S.x, S.y, S.z, 1), echecs: J.monde.echecs(x, y), x: Math.round(S.x), y: Math.round(S.y) };
+    }, [621000, 6155000]);
+  regles = [[/310_3077\/d\.bin/, 'absent']];
+  const a = await va();
+  regles = [];
+  const b = await va();
+  verifie('lieu raté plusieurs fois, puis réparé : « Y être » pose sur la route', !a.bloc && b.bloc && b.route, { rate: a, repare: b });
+  verifie('   aucune erreur', !p.erreurs.length, p.erreurs);
+  await ctx.close();
+}
+if (choix.includes('reprise')) await etape('lieu raté puis réparé', lieuRepare); // seul, pour aller vite
 if (veut('reseau')) {
   await etape('le programme ne vient pas', async () => {
     regles = [[/\/jeu-\w+\.js/, 'refuse']];
@@ -194,6 +215,8 @@ if (veut('reseau')) {
     await image(p, 'solidite-sans-decor');
     await ctx.close();
   });
+  // le bloc d'un village rate plusieurs fois, puis la connexion revient : l'enfant touche de nouveau « Y être », il faut attendre le bloc et poser la voiture sur la route
+  await etape('lieu raté puis réparé', lieuRepare);
   for (const [mot, regle, patience] of [['absent (404)', 'absent', 45], ['coupé en route', 'coupe', 45], ['muet après la moitié', 'muet', 70]]) // prettier-ignore
     await etape('d.bin ' + mot, async () => {
       const ctx = await contexte(),
