@@ -101,6 +101,9 @@ def complet(journaux, artefacts, sortie, blocs):
             print(f"  {k} : moyenne {sum(L) / len(L):.2f} Mo, médiane {L[len(L) // 2]:.2f}, le plus lourd {L[-1]:.2f}")
     if bons:
         print("  sites :", ", ".join(f"{p / 1e6:.0f} Mo" for p in poids), "" if max(poids) < PLAFOND else "TROP LOURD")
+    vides = [b for b in sorted(bons) if sum(F[b][2].get("triangles", {}).values()) < 3000]
+    if vides:
+        print(f"  à regarder, {len(vides)} blocs presque vides (pleine mer, ou données absentes) :", " ".join(vides))
     for g in gros:
         print("ARTEFACT TROP GROS :", g)
     if mauvais:

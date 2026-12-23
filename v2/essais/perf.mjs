@@ -50,7 +50,7 @@ async function ralentit(amont, mbits) {
 
 /** Installé dans la page avant le jeu : chronomètre les images, les blocs et le temps passé dans chaque image. */
 function espion({ cpu, glisse }) {
-  const P = (window.__perf = { images: [], js: [], blocs: {}, pic: { triangles: 0, appels: 0 }, trop: 0, shaders: [], longues: [], debut: 0, trajet: { ou: '', entrees: [], sans: 0, attend: 0, v: [], prets: new Map() } }), raf = window.requestAnimationFrame.bind(window);
+  const P = (window.__perf = { images: [], js: [], blocs: {}, pic: { triangles: 0, appels: 0 }, trop: 0, shaders: [], longues: [], rafales: [], debut: 0, trajet: { ou: '', entrees: [], sans: 0, attend: 0, v: [], prets: new Map() } }), raf = window.requestAnimationFrame.bind(window);
   if (cpu) {
     for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[n] = () => {};
     const ext = WebGL2RenderingContext.prototype.getExtension;
@@ -92,7 +92,7 @@ function espion({ cpu, glisse }) {
     S.v = glisse;
   };
   // Shaders nés en pleine partie : chacun peut figer l'image. On note lesquels, la durée de l'image, et en quoi ils diffèrent du plus proche déjà connu.
-  const connus = new Map(), vu = { g: 0, t: 0, p: 0, blocs: [] }, signe = n => (n > 0 ? '+' : '') + n;
+  const parties = new WeakSet(), connus = new Map(), vu = { g: 0, t: 0, p: 0, blocs: [] }, signe = n => (n > 0 ? '+' : '') + n;
   function nouveautes(ms) {
     const L = window.__J?.renderer.info.programs || [], neufs = L.filter(q => !connus.has(q.cacheKey)), premier = !connus.size;
     for (const q of neufs) {
@@ -138,6 +138,19 @@ function espion({ cpu, glisse }) {
       if (b - a > 50) {
         const i = window.__J.renderer.info;
         P.longues.push(`${(b - a).toFixed(0)} ms (t=${((b - P.debut) / 1000).toFixed(1)} s, géométries ${signe(i.memory.geometries - vu.g)}, textures ${signe(i.memory.textures - vu.t)}, shaders ${signe(i.programs.length - vu.p)}${vu.blocs.length ? ', arrivée ' + vu.blocs.join(' ') : ''})`);
+      }
+      // d'où viennent les géométries envoyées d'un coup : on relève souvent celles qui sont déjà parties, et on nomme les nouvelles quand il y en a beaucoup
+      const rafale = window.__J.renderer.info.memory.geometries - vu.g > 40;
+      if (rafale || P.images.length % 40 === 1) {
+        const noms = {};
+        for (const s of [window.__J.scene, window.__J.sceneLoin]) s.traverse(o => {
+          const g = o.geometry;
+          if (!g?._listeners?.dispose || parties.has(g)) return;
+          parties.add(g);
+          const n = (o.name || o.parent?.name || o.type) + ' < ' + (o.parent?.name || o.parent?.type);
+          noms[n] = (noms[n] || 0) + 1;
+        });
+        if (rafale) P.rafales.push(`t=${((b - P.debut) / 1000).toFixed(1)} s : ` + Object.entries(noms).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([n, k]) => `${n} x${k}`).join(', '));
       }
       vu.blocs.length = 0;
       ({ geometries: vu.g, textures: vu.t } = window.__J.renderer.info.memory);
@@ -222,7 +235,7 @@ const r = await p.evaluate(() => {
   const P = window.__perf, J = window.__J, tri = v => [...v].sort((a, c) => a - c), I = tri(P.images), S = tri(P.js), R = J.renderer.info.memory;
   const part = (v, k) => (v.length ? Math.round(v[Math.min(v.length - 1, (v.length * k) | 0)] * 10) / 10 : null);
   return {
-    couches: (P.pire || []).map(([n, c]) => ({ n, d: P.domaine(n), ...c })), trajet: { ...P.trajet, prets: 0 }, etapes: J.etapes || null, shaders: P.shaders, longues: P.longues,
+    couches: (P.pire || []).map(([n, c]) => ({ n, d: P.domaine(n), ...c })), trajet: { ...P.trajet, prets: 0 }, etapes: J.etapes || null, shaders: P.shaders, longues: P.longues, rafales: P.rafales,
     pretA: P.blocs,
     mesures: {
       images: I.length, 'images par seconde (médiane)': I.length ? Math.round(10000 / part(I, 0.5)) / 10 : null,
@@ -244,6 +257,7 @@ if (allure || glisse) {
 }
 if (debit) console.log(`réseau : ${debit} Mbit/s, ${(reseau.octets / 1e6).toFixed(1)} Mo reçus, ${reseau.annules} téléchargements annulés`);
 if (r.longues.length) console.log('images longues : ' + r.longues.slice(0, 16).join(' | '));
+if (r.rafales?.length) console.log('géométries envoyées d’un coup :\n  ' + r.rafales.slice(0, 6).join('\n  '));
 if (r.shaders.length) console.log(`shaders compilés en pleine partie (${r.shaders.length}) :\n  ` + r.shaders.slice(0, 24).join('\n  '));
 if (r.etapes) console.log('étapes du démarrage (ms) : ' + r.etapes.map(([n, t]) => `${n} ${t}`).join(' | '));
 tableau(r.couches);

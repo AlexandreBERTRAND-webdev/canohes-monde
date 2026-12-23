@@ -28,7 +28,7 @@ let tour = 0,
 
 /** Crée ou refait les cascades pour le niveau de qualité courant. */
 export function regle(J) {
-  const niveau = J.qualite.ombres ? J.qualite.niveau : 0,
+  const niveau = J.qualite.ombres ? (J.qualite.finitions ?? J.qualite.niveau) : 0,
     plan = CASCADES[niveau];
   while (L.length < 2) {
     const s = L.length ? new THREE.DirectionalLight(0xffffff, 0) : J.soleil;
