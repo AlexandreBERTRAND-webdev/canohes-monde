@@ -3,6 +3,11 @@
 import { phaseRang, teinteSol } from './terrain.js';
 
 const pose = (G, T, x, y, z, cap, h, l, t, ligne) => T.push(x - G.ancre.x, z, -(y - G.ancre.y), cap, h, l, t, ligne);
+/** Herbe : le cap (au hasard) et la pente du sol dans un seul nombre, 256 valeurs chacun. La touffe se couche sur le talus au lieu d'y laisser un pied coupé net. */
+const capPente = (m, x, y, a) => {
+  const o = d => Math.max(0, Math.min(255, Math.round(128 + d * 64)));
+  return ((a * 256) | 0) + 256 * o((m.solEn(x + 0.6, y) - m.solEn(x - 0.6, y)) / 1.2) + 65536 * o((m.solEn(x, y - 0.6) - m.solEn(x, y + 0.6)) / 1.2);
+};
 const choix = (L, a) => L[Math.min(L.length - 1, (a * L.length) | 0)];
 const rvb = c => c.reduce((s, v, k) => s + Math.max(0, Math.min(255, Math.round(v * 127.5))) * 256 ** k, 0);
 
@@ -104,7 +109,7 @@ function gazon(J, c, T, al, G) {
     const sol = teinteSol(b, x, y, nat),
       h = w[2] * (0.65 + 0.7 * t) * (r && !r.urb && r.e < 2.5 ? 1.25 : 1),
       estVert = v < w[1];
-    pose(G, c.t, x, y, m.solEn(x, y) - 0.02, t * 44, h, 0.34 + 1.3 * h + 0.2 * al(), accorde(G, sol, estVert ? 22 : 24, 0.72, 0.95 + 0.35 * al()), choix(estVert ? vert : sec, al()));
+    pose(G, c.t, x, y, m.solEn(x, y) - 0.02, capPente(m, x, y, (t * 7) % 1), h, 0.34 + 1.3 * h + 0.2 * al(), accorde(G, sol, estVert ? 22 : 24, 0.72, 0.95 + 0.35 * al()), choix(estVert ? vert : sec, al()));
   }
 }
 /** Touffes hautes, épis et fleurs, plus denses par plaques et sur les bas-côtés de campagne. */
@@ -135,7 +140,7 @@ function herbe(J, c, T, al, G) {
     if (d > dens || m.obstacleEn(x, y)) continue;
     const vert = v < w[1],
       sol = teinteSol(b, x, y, nat);
-    pose(G, c.t, x, y, m.solEn(x, y) - 0.03, t * 44, h, h * (0.9 + 0.7 * al()), accorde(G, sol, vert ? 21 : 23, 0.5, 0.95 + 0.4 * al()), choix(G.petits[vert ? 'verte' : 'epis'].lignes, al()));
+    pose(G, c.t, x, y, m.solEn(x, y) - 0.03, capPente(m, x, y, (t * 7) % 1), h, h * (0.9 + 0.7 * al()), accorde(G, sol, vert ? 21 : 23, 0.5, 0.95 + 0.4 * al()), choix(G.petits[vert ? 'verte' : 'epis'].lignes, al()));
   }
 }
 

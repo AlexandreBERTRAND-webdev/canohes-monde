@@ -4,6 +4,49 @@
 import * as THREE from 'three';
 import { matiere, vehicule } from './formes.js';
 
+const HAUT = { bus: 3.1, camion: 3.4, pompiers: 3.2, camionnette: 2.4, tracteur: 2.9 };
+/**
+ * Véhicules qui bouchent la vue : la caméra est dedans, ou ils sont collés entre elle et la voiture du joueur (camion arrêté juste derrière lui).
+ * On ne les dessine pas, comme dans les jeux de conduite : l'enfant voit toujours sa voiture.
+ */
+function creeGene(J) {
+  const S = J.joueur;
+  let O = null;
+  return {
+    cadre() {
+      O = J.camera && S.mode === 'voiture' && /poursuite|aile/.test(J.vue?.nom || '') ? J.monde.deScene(J.camera.position) : null;
+      if (O && Math.hypot(O[0] - S.x, O[1] - S.y) > 40) O = null;
+    },
+    gene(v) {
+      if (!O || Math.abs(v.x - O[0]) + Math.abs(v.y - O[1]) > 30) return false;
+      const c = Math.cos(v.cap),
+        s = Math.sin(v.cap),
+        P = [O[0] - v.x, O[1] - v.y],
+        D = [S.x - O[0], S.y - O[1]],
+        // trajet du regard, de la caméra au milieu de la voiture, dans le repère du véhicule : traverse-t-il sa boîte ?
+        o = [P[0] * c + P[1] * s, P[1] * c - P[0] * s, O[2] - v.z],
+        d = [D[0] * c + D[1] * s, D[1] * c - D[0] * s, S.z + 0.7 - O[2]],
+        h = (HAUT[v.genre.id] || 1.5) * (v.taille?.[1] || 1),
+        lo = [-v.long / 2 - 0.5, -v.larg / 2 - 0.4, -1],
+        hi = [v.long / 2 + 0.5, v.larg / 2 + 0.4, h + 0.35];
+      let a = 0,
+        b = 0.85;
+      for (let i = 0; i < 3; i++) {
+        if (Math.abs(d[i]) < 1e-6) {
+          if (o[i] < lo[i] || o[i] > hi[i]) return false;
+          continue;
+        }
+        const u = (lo[i] - o[i]) / d[i],
+          w = (hi[i] - o[i]) / d[i];
+        a = Math.max(a, Math.min(u, w));
+        b = Math.min(b, Math.max(u, w));
+        if (a > b) return false;
+      }
+      return true;
+    },
+  };
+}
+
 export function creeAffichage(J, genres, places, vue) {
   const lots = new Map(),
     m = new THREE.Matrix4(),
@@ -45,15 +88,17 @@ export function creeAffichage(J, genres, places, vue) {
     lots.set(cle, o);
     return o;
   }
-  const proches = creeProches(J, vue),
+  const vueLibre = creeGene(J),
+    proches = creeProches(J, vue),
     halos = creeHalos(J, vue);
   return {
     maj(V, dt) {
       for (const o of lots.values()) o.count = 0;
       halos.debut();
+      vueLibre.cadre();
       proches.choisit(V);
       for (const v of V) {
-        if (v.z === undefined || !vue.dans(v.x, v.y, v.z, v.long / 2 + 7)) {
+        if (v.z === undefined || !vue.dans(v.x, v.y, v.z, v.long / 2 + 7) || vueLibre.gene(v)) {
           proches.cache(v);
           continue;
         }
