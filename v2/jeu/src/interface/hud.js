@@ -400,7 +400,7 @@ export function annonce(texte, o = {}) {
 /** Range tout de suite le panneau affiché et ceux qui attendent. */
 export function silence() {
   attente.length = 0;
-  if (enVue) retire();
+  if (enVue) retire(suivante); // un mot arrivé pendant que l'ancien s'en va est montré juste après
 }
 
 // ── clavier : chiffres dans l'ordre des boutons, puis l'allure, la vue et la maison ; M pour la carte, P ou Échap pour la pause ──
