@@ -292,12 +292,13 @@ function corrigeTeinte(r, g, b) {
   c[0] = Math.min(c[0], c[1] * 1.16);
   return [c[0] * 1.04, c[1] * 1.03, c[2] * 0.96].map(v => Math.min(0.9, Math.max(0.004, v)));
 }
-/** Photo réduite à 16 m par pixel, gardée en mémoire pour les herbes. */
-function gardeTeintes(b, im) {
+/** Photo réduite à 16 m par pixel, gardée en mémoire pour les herbes. renversee : première ligne au sud. */
+function gardeTeintes(b, im, renversee) {
   const c = document.createElement('canvas');
   c.width = c.height = N_TEINTES;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high';
+  if (renversee) g.setTransform(1, 0, 0, -1, 0, N_TEINTES);
   g.drawImage(im, 0, 0, N_TEINTES, N_TEINTES);
   b.teintes = g.getImageData(0, 0, N_TEINTES, N_TEINTES).data;
 }
@@ -313,33 +314,45 @@ export function teinteSol(b, x, y, nature) {
   return dir.map((v, i) => v * (1 - p) + f[i] * k * p);
 }
 
-function chargePhoto(b, cote, u, mat, attente, fini) {
-  const im = new Image();
-  im.crossOrigin = 'anonymous';
-  im.onload = async () => {
-    if (b.mort) return;
-    fini?.(im);
-    let src = im;
-    if (cote < 1024) {
-      try {
-        src = await createImageBitmap(im, { resizeWidth: cote, resizeHeight: cote, resizeQuality: 'high', imageOrientation: 'flipY' });
-      } catch {
-        src = im;
-      }
+/** Photo du bloc, lue, réduite et retournée hors du fil principal : son arrivée ne fait pas sauter d'image. Rend [image, renversée]. */
+async function litPhoto(url, cote) {
+  const rep = await fetch(url);
+  if (!rep.ok) throw new Error('photo ' + rep.status);
+  const blob = await rep.blob();
+  try {
+    return [await createImageBitmap(blob, { resizeWidth: cote, resizeHeight: cote, resizeQuality: 'high', imageOrientation: 'flipY' }), true];
+  } catch {
+    // navigateur ancien, sans ces options : décodage ordinaire
+    const lien = URL.createObjectURL(blob);
+    try {
+      return [await new THREE.ImageLoader().loadAsync(lien), false];
+    } finally {
+      URL.revokeObjectURL(lien);
     }
-    const t = new THREE.Texture(src);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.flipY = src === im;
-    t.anisotropy = 4;
-    t.needsUpdate = true;
-    if (b.mort) return t.dispose();
-    mat.userData.textures.push(t);
-    u.tPhoto.value = t;
-  };
-  im.onerror = () => {
+  }
+}
+async function chargePhoto(b, cote, u, mat, attente, fini) {
+  let im, renversee;
+  try {
+    [im, renversee] = await litPhoto(b.url + 'p.jpg', cote);
+  } catch {
     if (!b.mort && attente < 3) setTimeout(() => chargePhoto(b, cote, u, mat, attente + 1, fini), 3000 * (attente + 1));
+    return;
+  }
+  if (b.mort) return im.close?.();
+  fini?.(im, renversee);
+  const t = new THREE.Texture(im);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.flipY = !renversee;
+  t.anisotropy = 4;
+  t.userData.octets = cote * cote * 4 * 1.33;
+  t.onUpdate = () => {
+    im.close?.(); // une fois sur la carte graphique, l'image décodée ne sert plus
+    t.onUpdate = null;
   };
-  im.src = b.url + 'p.jpg';
+  t.needsUpdate = true;
+  mat.userData.textures.push(t);
+  u.tPhoto.value = t;
 }
 
 /** Par niveau de qualité : début et fin du fondu vers la photo, distance où les rangs dessinés remplacent les rangs plantés. */
@@ -394,7 +407,7 @@ export async function init(J) {
       m.userData.bois = !!bois;
       if (bois) m.userData.textures.push(bois);
     }
-    chargePhoto(b, b.leger ? (riche ? 512 : 256) : 1024, u, m, 0, b.leger ? null : im => (gardeTeintes(b, im), J.bus.emet('photo', b)));
+    chargePhoto(b, b.leger ? (riche ? 512 : 256) : 1024, u, m, 0, b.leger ? null : (im, renversee) => (gardeTeintes(b, im, renversee), J.bus.emet('photo', b)));
     m.customProgramCacheKey = () => (b.leger ? 'relief-leger' : 'relief-detail') + riche + !!m.userData.bois;
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u);
