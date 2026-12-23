@@ -271,6 +271,7 @@ const ECRANS = {
       await clique(p, '#b-ou');
       await clique(p, '#f-destinations [data-t=chateaux]');
       await clique(p, '.lieu');
+      await p.waitForSelector('#f-fiche', { timeout: 15000 });
     },
   },
   maison: { va: async p => dansPause(p, 'Maison') },

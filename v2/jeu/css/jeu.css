@@ -2080,24 +2080,28 @@ body:not(.en-jeu) #commandes {
     top: calc(var(--hh) + var(--mini) + 20px);
     width: calc(100% - 2 * (var(--btn) + var(--hg) + 30px));
   }
+  /* debout : conduire et voler en grand, puis les trois allures du pilote sur une rangée */
   .choix-depart {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(6, 1fr);
   }
+  .carte-choix {
+    grid-column: span 2;
+    order: 1;
+  }
+  .carte-choix.conduis,
   .carte-choix.vol {
-    grid-column: 1 / -1; /* la cinquième image, couchée sur toute la largeur */
-    flex-direction: row;
+    grid-column: span 3;
+    order: 0;
   }
-  .vol .carte-image {
-    flex: 0 0 44%;
-    border-radius: 23px 0 0 23px;
-    border-bottom: 0;
-    border-right: 4px solid var(--trait);
+  .auto .carte-mot,
+  .vite .carte-mot,
+  .fusee .carte-mot {
+    font-size: clamp(15.5px, 3.3vw, 26px);
   }
-  .vol .carte-image svg {
-    height: 100%;
-  }
-  .vol .carte-mot {
-    border-radius: 0 23px 23px 0;
+  .auto .carte-mot small,
+  .vite .carte-mot small,
+  .fusee .carte-mot small {
+    font-size: clamp(12.5px, 2.1vw, 16px);
   }
   #accueil .vehicules {
     display: flex;
@@ -2356,26 +2360,6 @@ body:not(.en-jeu) #commandes {
     border-radius: 0 0 17px 17px;
     padding: 7px 6px;
   }
-  .vol .carte-image {
-    border-radius: 17px 0 0 17px;
-  }
-  .vol .carte-mot {
-    border-radius: 0 17px 17px 0;
-  }
-  .crans {
-    height: 56px;
-    padding: 0 2px;
-    gap: 0;
-  }
-  .cran {
-    width: 40px;
-    height: 44px;
-  }
-  .cran svg,
-  .cran.ici svg {
-    width: 30px;
-    height: 30px;
-  }
   .marque {
     flex: 1;
     min-width: 0;
@@ -2455,6 +2439,59 @@ body:not(.en-jeu) #commandes {
     font-size: 29px;
   }
 }
+/* petits écrans : les trois dessins de l'allure se serrent, pour laisser le nom de la destination entier */
+@media (orientation: portrait) and (max-width: 700px), (orientation: landscape) and (max-height: 520px) {
+  .crans {
+    height: 56px;
+    padding: 0 2px;
+    gap: 0;
+  }
+  .cran {
+    width: 40px;
+    height: 44px;
+  }
+  .cran svg,
+  .cran.ici svg {
+    width: 30px;
+    height: 30px;
+  }
+  #pilote {
+    gap: 6px;
+    padding-left: 11px;
+  }
+  #pilote b {
+    font-size: 15px;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}
+/* petite fenêtre couchée (640 px) : plaque, annonces, altitude et onglets se partagent la largeur */
+@media (orientation: landscape) and (max-width: 700px) {
+  #fil {
+    width: 340px;
+  }
+  #plaque {
+    max-width: 132px;
+  }
+  #altitude {
+    top: calc(100% + 6px);
+    right: 0;
+  }
+  .onglets {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .onglets button {
+    flex-direction: column;
+    gap: 0;
+    padding: 2px;
+    font-size: 12.5px;
+  }
+  #accueil .vehicule {
+    font-size: 11.5px;
+  }
+}
 /* sur téléphone, le trajet en cours descend au milieu en bas : le haut de la route reste dégagé */
 @media (orientation: portrait) and (max-width: 520px), (orientation: landscape) and (max-height: 520px) {
   #pilote,
@@ -2474,11 +2511,11 @@ body:not(.en-jeu) #commandes {
   #mission,
   #secours {
     bottom: max(5px, env(safe-area-inset-bottom));
-    max-width: 330px;
+    max-width: 340px;
   }
   #pilote b,
   #mission b {
-    font-size: 15px;
+    font-size: 14.5px;
     white-space: normal;
     display: -webkit-box;
     -webkit-line-clamp: 2;
