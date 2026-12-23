@@ -57,7 +57,7 @@ const texturesDe = m => [...Object.values(m), ...(m.userData.textures || [])].fi
 /** Une photo arrivée dans une balise image serait décodée sur le fil principal au moment de l'envoi (jusqu'à 200 ms) : on la fait décoder à part, puis on l'oublie. */
 function* decodeAPart(t) {
   const im = t.image;
-  if (!(im instanceof HTMLImageElement) || !/^http/.test(im.src)) return;
+  if (!(im instanceof HTMLImageElement) || !/^(http|blob)/.test(im.src)) return;
   let fini = false,
     tard = false;
   const pose = bit => {

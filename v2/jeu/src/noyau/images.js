@@ -39,6 +39,21 @@ export function prepare(url, o = {}) {
   p.catch(() => {}); // l'erreur sera vue par celui qui attend l'image
   promises.set(url, p);
 }
+/** Image prête à dessiner, lue comme nos autres fichiers (redemandée si la connexion se coupe), ce qu'une balise seule ne sait pas faire. */
+export async function balise(url) {
+  const rep = await fetch(url);
+  if (!rep.ok) throw new Error(url + ' : HTTP ' + rep.status);
+  const im = new Image();
+  im.src = URL.createObjectURL(await rep.blob());
+  await im.decode();
+  return im;
+}
+/** Change l'image d'une texture déjà donnée aux matériaux, même d'une autre taille. */
+export function remplit(t, image) {
+  t.dispose();
+  t.image = image;
+  t.needsUpdate = true;
+}
 /** Pixels d'une image : { data, width, height, couches }. Ne sert qu'une fois : le tableau appartient à celui qui le demande. */
 export function pixels(url, o = {}) {
   const p = promises.get(url) || demande(url, o);

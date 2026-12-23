@@ -7,6 +7,7 @@ import { maison, metsMaison } from './donnees.js';
 import { fiche } from './destinations.js';
 import { ouvreTresors } from './collection.js';
 import { regle } from './options.js';
+import { balise } from '../noyau/images.js';
 
 // ── véhicules : les images viennent du domaine Véhicules (SVG, adresse d'image) ou d'un dessin de secours ──
 const REPLI = [
@@ -19,7 +20,22 @@ export function imageDe(v) {
   const e = el('span', { class: 'vehicule-image' }),
     dessine = () => (e.innerHTML = imageVehicule(v.mode));
   if (v.repli) dessine();
-  else e.append(el('img', { src: v.image || `vehicules/${v.id}.webp`, alt: '', on: { error: dessine } }));
+  else {
+    const src = v.image || `vehicules/${v.id}.webp`;
+    let redemandee = false;
+    const im = el('img', {
+      src,
+      alt: '',
+      on: {
+        error: () => {
+          if (redemandee) return dessine();
+          redemandee = true;
+          balise(src).then(b => (im.src = b.src), dessine); // connexion coupée au mauvais moment
+        },
+      },
+    });
+    e.append(im);
+  }
   return e;
 }
 export function rangeeVehicules(J, mode, courant, action) {

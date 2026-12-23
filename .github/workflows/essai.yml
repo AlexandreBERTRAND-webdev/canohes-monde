@@ -8,7 +8,7 @@ on:
         default: ""
       url: { description: "Adresse du jeu en ligne à tester à la place", default: "" }
       vues:
-        description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs), ou « controle [formats] [écrans] » (v2/essais/chevauchements.mjs), ou « comptes », ou « parcours », ou « libre [tablette ordinateur] » (v2/essais/test_libre_navigateur.mjs), ou « solidite [stockage reseau image arrivees appareil longue] » (v2/essais/test_solidite.mjs), ou « villages [--exige-tout] », ou « memoire [minutes] [q=N] » (v2/essais/memoire.mjs), ou « yetre Village_a Village_b »"
+        description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs), ou « controle [formats] [écrans] » (v2/essais/chevauchements.mjs), ou « comptes », ou « parcours », ou « libre [tablette ordinateur] » (v2/essais/test_libre_navigateur.mjs), ou « solidite [stockage reseau coupures image arrivees appareil longue] » (v2/essais/test_solidite.mjs), ou « villages [--exige-tout] », ou « memoire [minutes] [q=N] » (v2/essais/memoire.mjs), ou « yetre Village_a Village_b »"
         default: "temoins"
       avec:
         description: "Branches d'autres domaines à réunir le temps de l'essai, séparées par des espaces (rien n'est poussé)"

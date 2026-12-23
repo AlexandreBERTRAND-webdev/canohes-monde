@@ -1,7 +1,7 @@
 // Domaine Lointain et ciel : lecture du relief et des images du lointain (écrits par v2/departement/lointain.py), mise en textures.
 import * as THREE from 'three';
 import { aPart } from '../noyau/a_part.js';
-import { image } from '../noyau/images.js';
+import { balise, image } from '../noyau/images.js';
 
 /** Défait la prédiction du relief écrite par departement/lointain.py. */
 export function decode(z, tab) {
@@ -147,7 +147,7 @@ export async function texDetail(J, nom) {
   let t;
   try {
     if (!nom) throw new Error('détail absent');
-    t = new THREE.Texture(await new THREE.ImageLoader().loadAsync('donnees/' + nom));
+    t = new THREE.Texture(await balise('donnees/' + nom));
   } catch {
     t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
   }

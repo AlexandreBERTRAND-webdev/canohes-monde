@@ -17,7 +17,11 @@ let lecture = null;
 const modeles = () =>
   (lecture ||= fetch('vehicules/pietons.bin')
     .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
-    .then(litModeles));
+    .then(litModeles)
+    .catch(e => {
+      lecture = null; // les prochains piétons redemanderont
+      throw e;
+    }));
 
 /** Fichier pietons.bin → quatre géométries : pantalon et jupe de près, puis de loin. */
 export function litModeles(tampon) {

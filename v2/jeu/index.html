@@ -17,14 +17,14 @@
 <link rel="preload" href="donnees/lointain.bin" as="fetch" crossorigin fetchpriority="low">
 <link rel="preload" href="donnees/lointain.webp" as="fetch" crossorigin fetchpriority="low">
 <link rel="preload" href="donnees/lointain_loin.webp" as="fetch" crossorigin fetchpriority="low">
-<link rel="preload" href="ciel/cumulus.webp" as="image" crossorigin fetchpriority="low">
-<link rel="preload" href="donnees/lointain_detail.webp" as="image" crossorigin fetchpriority="low">
+<link rel="preload" href="ciel/cumulus.webp" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="donnees/lointain_detail.webp" as="fetch" crossorigin fetchpriority="low">
 <link rel="preload" href="textures/nature/sols.jpg" as="fetch" crossorigin fetchpriority="low">
 <link rel="preload" href="textures/nature/sols_h.jpg" as="fetch" crossorigin fetchpriority="low">
 <link rel="preload" href="textures/nature/feuilles.webp" as="fetch" crossorigin fetchpriority="low">
 <link rel="preload" href="textures/nature/feuilles_a.webp" as="fetch" crossorigin fetchpriority="low">
 <link rel="preload" href="nature/arbres.bin" as="fetch" crossorigin fetchpriority="low">
-<link rel="preload" href="textures/routes.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="textures/routes.jpg" as="fetch" crossorigin fetchpriority="low">
 <link rel="preload" href="bati/matieres.webp" as="fetch" crossorigin fetchpriority="low">
 <link rel="preload" href="bati/travees_c.webp" as="fetch" crossorigin fetchpriority="low">
 <link rel="preload" href="bati/travees_m.webp" as="fetch" crossorigin fetchpriority="low">
@@ -131,8 +131,23 @@
     if (window.__J || window.__erreur) return;
     etape.textContent = window.__erreur = mots;
   };
+  // Une coupure pendant que le programme ou la mise en page arrive : on redemande avant d'embêter l'enfant.
+  let essaisJeu = 0,
+    essaisStyle = 0;
+  const redemandeJeu = () => {
+    if (++essaisJeu > 3) return panne('Internet ne répond pas. Vérifie la connexion, puis touche « Réessayer ».');
+    etape.textContent = 'Internet hésite, on redemande…';
+    setTimeout(() => import('./__JEU__?r=' + essaisJeu).catch(() => window.__J || redemandeJeu()), 1500 * essaisJeu);
+  };
+  const redemandeStyle = lien => {
+    if (++essaisStyle > 4) return;
+    const l = lien.cloneNode();
+    l.href = lien.href.split('?')[0] + '?r=' + essaisStyle;
+    setTimeout(() => lien.replaceWith(l), 1000 * essaisStyle);
+  };
   addEventListener('error', e => {
-    if (e.target.tagName === 'SCRIPT') panne('Internet ne répond pas. Vérifie la connexion, puis touche « Réessayer ».');
+    if (e.target.tagName === 'SCRIPT') window.__J || redemandeJeu();
+    else if (e.target.rel === 'stylesheet') redemandeStyle(e.target);
     else if (e.target === window) panne('Ce navigateur est trop ancien pour le jeu. Mets-le à jour, ou essaie sur un autre appareil.');
   }, true);
 

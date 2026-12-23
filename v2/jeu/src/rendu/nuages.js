@@ -2,6 +2,7 @@
 // le relief du nuage suit le soleil. Un seul appel de dessin par scène. Les nuages proches sont dans la scène proche (devant la terre vue d'avion), les autres au loin.
 import * as THREE from 'three';
 import { GLSL_BRUME, brume } from './brume.js';
+import { balise } from '../noyau/images.js';
 
 const NB = [0, 14, 30, 42],
   COTE = 64000,
@@ -58,7 +59,7 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-const lit = url => new Promise((oui, non) => new THREE.TextureLoader().load(url, oui, undefined, non));
+const lit = async url => Object.assign(new THREE.Texture(await balise(url)), { needsUpdate: true });
 
 export async function init(J) {
   let t;

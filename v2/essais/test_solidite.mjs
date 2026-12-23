@@ -1,4 +1,4 @@
-// Ce qui ferait planter ou figer une vraie partie : node v2/essais/test_solidite.mjs <adresse du jeu> <dossier des captures> [stockage reseau image arrivees appareil longue]
+// Ce qui ferait planter ou figer une vraie partie : node v2/essais/test_solidite.mjs <adresse du jeu> <dossier des captures> [stockage reseau coupures image arrivees appareil longue]
 // Sans nom de partie : toutes. Le jeu passe par un petit relais local qui sait perdre, couper ou ralentir un fichier. Rien ne sort vers Internet.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -17,10 +17,17 @@ const verifie = (nom, ok, detail = '') => {
 };
 
 // ── relais : regles = [[expression, 'absent' | 'coupe' | 'muet' | 'refuse'], ...], la première qui convient s'applique ──
-let regles = [];
+let regles = [],
+  coupeUneFois = null; // expression : ces fichiers sont coupés au milieu à leur première demande, et seulement à celle-là
+const dejaCoupes = new Set();
 const demandes = []; // [adresse, heure]
 const relais = createServer(async (q, r) => {
-  const regle = regles.find(([e]) => e.test(q.url))?.[1];
+  let regle = regles.find(([e]) => e.test(q.url))?.[1];
+  const chemin = q.url.split('?')[0];
+  if (!regle && coupeUneFois?.test(chemin) && !dejaCoupes.has(chemin)) {
+    dejaCoupes.add(chemin);
+    regle = 'coupe';
+  }
   demandes.push([q.url, Date.now()]);
   if (regle === 'refuse') return q.socket.destroy();
   if (regle === 'absent') return r.writeHead(404, { 'cache-control': 'no-store' }).end();
@@ -150,6 +157,63 @@ if (veut('stockage')) {
 }
 
 // ── 2. réseau ──
+if (veut('coupures')) {
+  /** Ce qu'un enfant voit et utilise : façades, sols, routes, arbres, meubles de rue, réseau du pilote, villages, véhicules, piétons. */
+  const complet = p =>
+    p.evaluate(() => {
+      const J = window.__J,
+        U = J.uniformesBati || {},
+        grand = t => !!t && t.image.width > 1;
+      return {
+        pannes: [...J.pannes.keys()].length,
+        facades: ['tMat', 'tTravC', 'tTravM', 'tTravN'].filter(k => !grand(U[k]?.value)),
+        sols: grand(J.nature?.sols),
+        roche: grand(J.nature?.roche),
+        arbres: !!J.nature?.photo,
+        meubles: !!J.objets?.lots,
+        lointain: !!J.lointain?.zones,
+        reseau: !!J.reseau?.pret,
+        lieux: J.lieux?.length || 0,
+        communes: /Canohès/.test(document.body.innerText),
+        style: getComputedStyle(document.documentElement).getPropertyValue('--encre') !== '',
+        police: [...document.fonts].some(f => /Baloo/.test(f.family) && f.status === 'loaded'),
+      };
+    });
+  const manque = e => [...(e.pannes ? ['modules en panne'] : []), ...e.facades, ...['sols', 'roche', 'arbres', 'meubles', 'lointain', 'reseau'].filter(k => !e[k]), ...(e.lieux < 40 ? ['lieux'] : []), ...['communes', 'style', 'police'].filter(k => !e[k])];
+  await etape('chaque fichier coupé une fois', async () => {
+    dejaCoupes.clear();
+    coupeUneFois = /\.(bin|webp|jpg|png|json|glb|woff2|js|css)(\?|$)/;
+    const ctx = await contexte(),
+      t0 = Date.now(),
+      p = await ouvre(ctx, CANOHES + '&essai=1&q=1&mode=conduis');
+    await attend(p, () => window.__J.reseau?.pret, 60000);
+    await attends(15000); // véhicules et piétons arrivent une fois le jeu affiché
+    const e = await complet(p),
+      m = manque(e);
+    verifie('chaque fichier coupé une fois : rien ne manque', (await etat(p)).pret && !m.length && !p.erreurs.length, { s: p.duree, coupes: dejaCoupes.size, manque: m, lieux: e.lieux, erreurs: p.erreurs });
+    const seuls = [...dejaCoupes].filter(u => demandes.filter(([v, t]) => t >= t0 && v.split('?')[0] === u).length < 2);
+    verifie('   chaque fichier coupé a été redemandé', !seuls.length, seuls.slice(0, 12));
+    await image(p, 'solidite-coupures');
+    coupeUneFois = null;
+    await ctx.close();
+  });
+  await etape('façades, sols et routes longtemps hors d’atteinte', async () => {
+    const e0 = /bati\/|sols|textures\/routes/;
+    regles = [[e0, 'refuse']];
+    const ctx = await contexte(),
+      p = await ouvre(ctx, CANOHES + '&essai=1&q=1&mode=conduis');
+    let e = await complet(p);
+    verifie('images absentes : on joue avec des couleurs simples', (await etat(p)).pret && !e.pannes && !p.erreurs.length, { s: p.duree, facades: e.facades, sols: e.sols, erreurs: p.erreurs });
+    await image(p, 'solidite-couleurs-simples');
+    regles = [];
+    const ok = await attend(p, () => ['tMat', 'tTravC', 'tTravM', 'tTravN'].every(k => window.__J.uniformesBati[k].value.image.width > 1) && window.__J.nature.sols.image.width > 1, 90000);
+    await attends(4000);
+    e = await complet(p);
+    verifie('   connexion revenue : façades et sols arrivent en pleine partie', ok && !p.erreurs.length, { manque: manque(e), erreurs: p.erreurs });
+    await image(p, 'solidite-couleurs-revenues');
+    await ctx.close();
+  });
+}
 async function lieuRepare() {
   const ctx = await contexte(),
     p = await ouvre(ctx, CANOHES + '&essai=1&q=0');

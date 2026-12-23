@@ -27,7 +27,9 @@ export async function chargeSignes() {
   await Promise.all(
     polices
       .map(async ([f, o]) => {
-        const p = new FontFace('Overpass', `url(signes/${f})`, o);
+        const r = await fetch('signes/' + f);
+        if (!r.ok) throw new Error(f + ' ' + r.status);
+        const p = new FontFace('Overpass', await r.arrayBuffer(), o);
         document.fonts.add(await p.load());
       })
       .concat(

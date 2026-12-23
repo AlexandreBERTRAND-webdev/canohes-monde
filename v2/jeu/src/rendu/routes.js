@@ -3,6 +3,8 @@
 // elles restent nettes de près, ne scintillent pas de loin et ne coûtent aucun triangle.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { balise, remplit } from '../noyau/images.js';
+import { sansFaute } from '../noyau/fichiers.js';
 import { init as passages } from './passages.js';
 import { MATIERES_NATURE, TEINTES_NATURE } from './terrain.js';
 
@@ -20,10 +22,12 @@ const MATIERE = `
 
 /** Charge l'image des matières (512 px chacune, empilées) dans une texture en couches, avec mipmaps. */
 async function chargeMatieres(J) {
-  const im = new Image(); im.src = 'textures/routes.jpg'; await im.decode();
-  const n = J.qualite.niveau > 0 ? 512 : 256, c = document.createElement('canvas'); c.width = n; c.height = n * NB_MATIERES;
-  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, n, n * NB_MATIERES);
-  const t = new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, n, n * NB_MATIERES).data.buffer), n, n, NB_MATIERES);
+  const n = J.qualite.niveau > 0 ? 512 : 256;
+  const lis = async () => { const im = await balise('textures/routes.jpg'), c = document.createElement('canvas'); c.width = n; c.height = n * NB_MATIERES;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, n, n * NB_MATIERES); URL.revokeObjectURL(im.src);
+    return { data: new Uint8Array(g.getImageData(0, 0, n, n * NB_MATIERES).data.buffer), width: n, height: n, depth: NB_MATIERES }; };
+  const q = await sansFaute('routes', lis, { data: new Uint8Array([128, 128, 128, 255]), width: 1, height: 1, depth: 1 }, p => remplit(t, p));   // sans l'image : un enrobé uni, avec ses lignes
+  const t = new THREE.DataArrayTexture(q.data, q.width, q.height, q.depth);
   Object.assign(t, { format: THREE.RGBAFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, needsUpdate: true });
   t.anisotropy = Math.min(J.renderer.capabilities.getMaxAnisotropy(), J.qualite.tactile ? 4 : 8); t.userData = { partage: true };
   return t;
@@ -256,7 +260,7 @@ const CORPS_RAIL = `
 // ── gares de péage : pièces de public/ouvrages/peage.glb (outils/blender/peage.py), réunies en un seul maillage par gare ──
 const PAS_AUVENT = 5.6, PROF_AUVENT = 13, H_AUVENT = 5.5, PRES_PEAGE = 220;
 let pieces = null;
-const chargePeage = () => pieces ||= new GLTFLoader().loadAsync('ouvrages/peage.glb').then(g => { const P = {};
+const chargePeage = () => pieces ||= fetch('ouvrages/peage.glb').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(d => new GLTFLoader().parseAsync(d, '')).then(g => { const P = {};
   g.scene.traverse(o => { if (o.isMesh) P[o.name] = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; }); return P; }).catch(e => { console.warn('péage', e.message); pieces = null; return null; });
 
 /** Liste [pièce, x (sens T), y (à gauche), z, demi-tour, échelle x, échelle y] d'une gare : L de large, nb voies, sens de chaque voie. */

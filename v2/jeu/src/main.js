@@ -1,5 +1,6 @@
 // Démarrage et boucle du jeu. Chaque module exporte init(J) et, si besoin, maj(J, dt, t). Voir v2/CONTRAT.md.
 import { bus } from './noyau/bus.js';
+import { lisSur } from './noyau/fichiers.js';
 import * as scene from './rendu/scene.js';
 import * as monde from './noyau/monde.js';
 import * as ciel from './rendu/ciel.js';
@@ -63,6 +64,15 @@ const J = (window.__J = {
   },
 });
 
+/** Police de l'interface : le navigateur ne redemande pas une police ratée. */
+document.fonts?.load('700 16px "Baloo 2"').catch(async () => {
+  try {
+    document.fonts.add(await new FontFace('Baloo 2', await (await fetch('polices/baloo2.woff2')).arrayBuffer(), { weight: '400 800' }).load());
+  } catch {
+    /* celle de l'appareil */
+  }
+});
+
 const marque = nom => J.etapes.push([nom, Math.round(performance.now())]);
 const souffle = (ms = 0) => new Promise(f => setTimeout(f, ms));
 const etape = (t, p) => {
@@ -94,20 +104,15 @@ const initie = async liste => {
       note(m, e);
     }
 };
-/** Pendant le chargement, une coupure de quelques secondes ne doit pas tout faire échouer : nos propres fichiers sont redemandés trois fois. */
+/** Une coupure ne doit rien faire perdre : nos propres fichiers sont lus en entier et redemandés (noyau/fichiers.js). En pleine partie, la photo d'un bloc a déjà ses propres essais (terrain.js). */
 const lisFichier = window.fetch.bind(window);
-window.fetch = async (adresse, options) => {
-  const redemande = J.charge && !options && typeof adresse === 'string' && !/^\w+:/.test(adresse);
-  for (let k = 0; ; k++) {
-    try {
-      const r = await lisFichier(adresse, options);
-      if (!redemande || k > 2 || r.status < 500) return r;
-    } catch (e) {
-      if (!redemande || k > 2) throw e;
-    }
-    await souffle(1000 * 2 ** k);
-  }
-};
+window.fetch = (adresse, options) =>
+  options || typeof adresse !== 'string' || /^\w+:/.test(adresse) || (!J.charge && adresse.endsWith('p.jpg'))
+    ? lisFichier(adresse, options)
+    : lisSur(lisFichier, adresse, k => {
+        const e = k > 1 && document.getElementById('etape');
+        if (e) e.textContent = 'Internet hésite, on redemande…';
+      });
 /** Ce qu'on dit au grand qui lira l'écran. */
 const motsDe = e =>
   /webgl/i.test(e.message)

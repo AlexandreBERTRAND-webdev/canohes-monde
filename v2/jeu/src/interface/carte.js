@@ -6,6 +6,7 @@ import { ouvre } from './fenetres.js';
 import { fiche } from './destinations.js';
 import { surCarte } from './missions.js';
 import * as collection from './collection.js';
+import { balise } from '../noyau/images.js';
 
 const ENCRE = '#1d2b4f',
   SANG = '#d5232f',
@@ -698,11 +699,12 @@ export function init(jeu) {
     yield* dessineBloc(b);
   });
   J.monde.surDecharge(b => TUILES.delete(b.cle));
-  const im = new Image();
-  im.onload = () => {
-    relief = fondLesBords(im);
-  };
-  im.src = 'donnees/carte.webp';
+  balise('donnees/carte.webp')
+    .then(im => {
+      relief = fondLesBords(im);
+      URL.revokeObjectURL(im.src);
+    })
+    .catch(e => console.warn('fond de carte', e.message)); // la carte garde ses routes et ses rivières
   collection.init(J);
 }
 export function maj(jeu, dt, t) {

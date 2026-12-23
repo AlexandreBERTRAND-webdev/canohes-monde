@@ -1,7 +1,8 @@
 // Domaine Nature : matériau du relief. De près, textures de sol mélangées selon la nature (vigne, herbe, sable, roche...) ;
 // de loin et en avion, la photo aérienne corrigée prend le relais en fondu. Rien n'est jamais affiché par carrés de 2 m.
 import * as THREE from 'three';
-import { image, pixels, prepare as prepareImage } from '../noyau/images.js';
+import { image, pixels, prepare as prepareImage, remplit } from '../noyau/images.js';
+import { sansFaute } from '../noyau/fichiers.js';
 
 const COTE = 2000,
   NB_COUCHES = 12,
@@ -65,10 +66,26 @@ export const lisAvance = () => SOLS.forEach(u => prepareImage(u));
 
 /** Tableau de textures des sols : couleur (moyenne ramenée à 0,25) et hauteur du grain dans l'alpha. */
 async function tableauSols(J) {
-  const [c, h] = await Promise.all(SOLS.map(u => pixels(u))),
-    d = c.data;
-  for (let i = 3; i < d.length; i += 4) d[i] = h.data[i - 3];
-  const t = new THREE.DataArrayTexture(d, TAILLE, TAILLE, NB_COUCHES);
+  const lis = async () => {
+    const [c, h] = await Promise.all(SOLS.map(u => pixels(u))),
+      d = c.data;
+    for (let i = 3; i < d.length; i += 4) d[i] = h.data[i - 3];
+    // la couche de roche seule, pour les rochers posés au sol
+    const o = ROCHE * TAILLE * TAILLE * 4,
+      r = new Uint8Array(d.buffer.slice(o, o + TAILLE * TAILLE * 4));
+    for (let i = 3; i < r.length; i += 4) r[i] = 255;
+    return [
+      { data: d, width: TAILLE, height: TAILLE, depth: NB_COUCHES },
+      { data: r, width: TAILLE, height: TAILLE },
+    ];
+  };
+  // sans les images : la couleur moyenne de chaque sol, sans grain
+  const uniS = [
+    { data: new Uint8Array([137, 137, 137, 128]), width: 1, height: 1, depth: 1 },
+    { data: new Uint8Array([137, 137, 137, 255]), width: 1, height: 1 },
+  ];
+  const [s, k] = await sansFaute('sols', lis, uniS, ([a, b]) => (remplit(t, a), remplit(tr, b)));
+  const t = new THREE.DataArrayTexture(s.data, s.width, s.height, s.depth);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.generateMipmaps = true;
@@ -76,11 +93,7 @@ async function tableauSols(J) {
   t.magFilter = THREE.LinearFilter;
   t.anisotropy = J.qualite.niveau > 1 ? 8 : 4;
   t.needsUpdate = true;
-  // la couche de roche seule, pour les rochers posés au sol
-  const o = ROCHE * TAILLE * TAILLE * 4,
-    r = new Uint8Array(d.buffer.slice(o, o + TAILLE * TAILLE * 4));
-  for (let i = 3; i < r.length; i += 4) r[i] = 255;
-  const tr = new THREE.DataTexture(r, TAILLE, TAILLE);
+  const tr = new THREE.DataTexture(k.data, k.width, k.height);
   tr.colorSpace = THREE.SRGBColorSpace;
   tr.wrapS = tr.wrapT = THREE.RepeatWrapping;
   tr.generateMipmaps = true;
@@ -346,7 +359,7 @@ async function chargePhoto(b, cote, u, mat, attente, fini) {
   try {
     [im, renversee, teintes] = await litPhoto(b.url + 'p.jpg', cote, !!fini);
   } catch {
-    if (!b.mort && attente < 3) setTimeout(() => chargePhoto(b, cote, u, mat, attente + 1, fini), 3000 * (attente + 1));
+    if (!b.mort && attente < 9) setTimeout(() => chargePhoto(b, cote, u, mat, attente + 1, fini), 3000 * Math.min(5, attente + 1)); // la photo revient quand la connexion revient
     return;
   }
   if (b.mort) return im.close?.();

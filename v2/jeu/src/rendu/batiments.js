@@ -5,7 +5,8 @@
 // Les façades sont composées dans le shader : couleur du bâtiment x matière (photo CC0) + travées dessinées (fenêtres, volets, portes) + reflet des vitres.
 // Codage de uv et sty : voir v2/generateur/batiments_maille.py. Textures : v2/jeu/outils/textures_batiments.py.
 import * as THREE from 'three';
-import { pixels, prepare as prepareImage } from '../noyau/images.js';
+import { pixels, prepare as prepareImage, remplit } from '../noyau/images.js';
+import { sansFaute } from '../noyau/fichiers.js';
 import vertexPars from './batiments_vs.glsl';
 import fragmentPars from './batiments_fs.glsl';
 import { BAIES } from './batiments_formes.js';
@@ -23,14 +24,19 @@ const lecture = ([nom, cote, colonnes, c]) => ['bati/' + nom + '.webp', { cote, 
 /** Lecture des planches, lancée dès l'ouverture de la page. */
 export const lisAvance = J => planches(J.qualite.niveau).forEach(p => p && prepareImage(...lecture(p)));
 
+/** Sans la planche : un mur uni de la bonne couleur, sans fenêtre, plutôt que pas de matériau du tout. */
+const SECOURS = { matieres: [128, 128, 128, 255], matieres_n: [128, 128, 255, 255], travees_c: [255, 255, 255, 255], travees_m: [255, 0, 0, 255], travees_n: [128, 128, 0, 255] };
+
 /** Range une planche en tableau de textures, une couche par case : pas de bavure entre cases, mipmaps propres. */
 async function atlas(planche, J) {
   if (!planche) return null;
-  const c = planche[3], { data: D, couches: n } = await pixels(...lecture(planche));
-  const t = new THREE.DataArrayTexture(D, c, c, n);
+  const c = planche[3], allege = () => { t.source.data.data = null; t.onUpdate = null; };                                    // la copie en mémoire vive ne sert plus une fois envoyée à la carte
+  const { data, width = c, couches } = await sansFaute(planche[0], () => pixels(...lecture(planche)).then(p => ({ data: p.data, couches: p.couches })), { data: new Uint8Array(SECOURS[planche[0]]), width: 1, couches: 1 },
+    p => { t.onUpdate = allege; remplit(t, { data: p.data, width: c, height: c, depth: p.couches }); });
+  const t = new THREE.DataArrayTexture(data, width, width, couches);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true;
   t.anisotropy = Math.min([1, 4, 8, 16][J.qualite.niveau] || 4, J.renderer.capabilities.getMaxAnisotropy());
-  t.userData.partage = true; t.onUpdate = () => { t.source.data.data = null; t.onUpdate = null; };                          // la copie en mémoire vive ne sert plus une fois envoyée à la carte
+  t.userData.partage = true; t.onUpdate = allege;
   t.needsUpdate = true;
   return t;
 }
