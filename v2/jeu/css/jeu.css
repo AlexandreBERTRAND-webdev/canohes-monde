@@ -1841,9 +1841,18 @@ body:not(.en-jeu) #commandes {
     gap: 5px;
   }
   .eb10 {
-    font-size: 18px;
-    padding: 5px 14px 3px;
+    font-size: 16px;
+    padding: 3px 12px 1px;
     border-width: 4px;
+  }
+  .nouvelle {
+    margin-top: 3px;
+    padding: 1px 11px 0 6px;
+    font-size: 13px;
+  }
+  .nouvelle svg {
+    width: 18px;
+    height: 18px;
   }
   #annonce {
     padding: 5px 14px 5px 8px;
@@ -2568,8 +2577,8 @@ body:not(.en-jeu) #commandes {
     gap: 5px;
   }
   .au-volant.doigts #b-route {
-    left: calc(var(--c) + var(--roue) + 4px + env(safe-area-inset-left, 0px));
-    bottom: calc(var(--b) + var(--t) + 26px);
+    left: calc(var(--c) + var(--roue) + 6px + env(safe-area-inset-left, 0px));
+    bottom: calc(var(--b) + var(--t) + 28px);
   }
   .doigts #plaque {
     max-width: calc(var(--c) + var(--t) * 1.7 - 44px - var(--hg));
@@ -2611,6 +2620,63 @@ body:not(.en-jeu) #commandes {
     left: 88px;
     right: 12px;
     width: auto;
+  }
+}
+/* petits écrans : une rue et une commune aux noms très longs tiennent sur la plaque, sans le numéro ni le commerce d'à côté */
+@media (orientation: portrait) and (max-width: 520px), (orientation: landscape) and (max-height: 520px) {
+  #plaque.longue #numero,
+  #plaque.longue #passage {
+    display: none;
+  }
+  #plaque.longue #rue {
+    font-size: 13px;
+  }
+  #plaque.longue #ville {
+    font-size: 12px;
+  }
+}
+/* téléphone couché dont le navigateur garde ses barres : 340 px de haut, chaque ligne compte */
+@media (orientation: landscape) and (max-height: 360px) {
+  :root {
+    --mini: 82px;
+  }
+  #fil {
+    top: calc(var(--hh) + var(--btn) + 38px);
+  }
+  #annonce {
+    padding-block: 2px;
+  }
+  #annonce .image {
+    width: 55px;
+    height: 36px;
+  }
+  .eb10 {
+    font-size: 14px;
+    padding: 3px 9px 1px;
+    border-width: 3px;
+  }
+  #plaque #numero {
+    display: none;
+  }
+  #plaque #rue,
+  #plaque.longue #rue {
+    font-size: 12.5px;
+    line-height: 1.1;
+  }
+  #plaque.longue #rue:not([hidden]) ~ #ville,
+  .au-volant #rue:not([hidden]) ~ #ville {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 820px) {
+  .onglets {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .onglets button {
+    flex-direction: column;
+    gap: 0;
+    padding: 2px;
+    font-size: 13px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

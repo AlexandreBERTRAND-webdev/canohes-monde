@@ -116,8 +116,10 @@ await etape('accueil', async () => {
   await p.click('#pilote .stop', { force: true });
   await p.waitForTimeout(500);
   await image(p, 'parcours-ralentit');
-  await avance(p, 6);
-  verifie('la croix rend le volant', await attend(p, () => !window.__J.auto.actif));
+  // lancé en Fusée, le pilote ralentit en douceur avant de lâcher : quelques secondes de jeu, au plus 40
+  let fin = await avance(p, 6);
+  for (let n = 0; fin.actif && n < 7; n++) fin = await avance(p, 5);
+  verifie('la croix rend le volant', await attend(p, () => !window.__J.auto.actif), JSON.stringify(fin));
 });
 
 // 2 bis. l'enfant conduit : boutons, volant et inclinaison jusqu'au bout, l'herbe sans un reproche, un mur, et le bouton « Route »

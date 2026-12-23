@@ -75,7 +75,7 @@ function mesure({ enJeu, minimum }) {
   const blocs = enJeu
     ? [
         ...document.querySelectorAll(
-          '#mini, #plaque, #boutons .bouton, #cadran, #limite, #altitude, #pilote, #b-route, #commune, #annonce, #credit span, #commandes button, #commandes [role=button], #commandes .bouton, #commandes .temoin',
+          '#mini, #plaque, #boutons .bouton, #cadran, #limite, #altitude, #pilote, #b-route, #commune, #annonce, #credit span, #commandes button, #commandes .volant, #commandes [role=button], #commandes .bouton, #commandes .temoin',
         ),
       ]
     : [...racine.querySelectorAll('button, input, a, h1, h2, p, .choix, .reglage-texte, #accueil footer')];
@@ -90,11 +90,23 @@ function mesure({ enJeu, minimum }) {
     (a.id === 'cadran' && /limite|altitude/.test(b.id)) ||
     (b.id === 'cadran' && /limite|altitude/.test(a.id)) ||
     (a.closest('#credit') && b.closest('#credit'));
+  // le volant est rond : on mesure jusqu'à la couronne, pas jusqu'au coin de son carré
+  const jusqua = (r, c) => {
+    const x = (c.left + c.right) / 2,
+      y = (c.top + c.bottom) / 2;
+    return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)) - c.w / 2;
+  };
+  const rond = e => e.matches('.volant');
   for (let i = 0; i < boites.length; i++)
     for (let k = i + 1; k < boites.length; k++) {
       const { e: a, r: p } = boites[i],
         { e: b, r: q } = boites[k];
       if (permis(a, b)) continue;
+      if (rond(a) || rond(b)) {
+        const d = rond(a) ? jusqua(q, p) : jusqua(p, q);
+        if (d < -2) defauts.push(`chevauchement de ${Math.round(-d)} px : ${nomme(a)} / ${nomme(b)}`);
+        continue;
+      }
       const l = Math.min(p.right, q.right) - Math.max(p.left, q.left),
         h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
       if (l > 2 && h > 2) defauts.push(`chevauchement ${Math.round(l)}x${Math.round(h)} : ${nomme(a)} / ${nomme(b)}`);
@@ -126,7 +138,8 @@ function mesure({ enJeu, minimum }) {
       if (!e.closest('#commandes')) continue;
       const h = Math.max(route.r.left - r.right, r.left - route.r.right),
         v = Math.max(route.r.top - r.bottom, r.top - route.r.bottom);
-      if (Math.max(h, v) < 20) defauts.push(`à ${Math.round(Math.max(h, v))} px du bouton « Route » : ${nomme(e)}`);
+      const d = rond(e) ? jusqua(route.r, r) : Math.max(h, v);
+      if (d < 20) defauts.push(`à ${Math.round(d)} px du bouton « Route » : ${nomme(e)}`);
     }
   // 6. le centre de l'écran reste à la route
   if (enJeu) {
@@ -346,6 +359,8 @@ for (const nom of formats) {
       if (await p.evaluate(poseTemoins)) alertes.add('boutons de conduite témoins (le domaine Véhicules n’a pas livré les siens)');
       await E.va(p);
       await p.waitForTimeout(E.enJeu ? 1200 : 350);
+      // la fenêtre qui vient de s'ouvrir doit être peinte avant la photo : le monde occupe le processeur
+      await p.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 60)))));
       await p.screenshot({ path: join(dossier, `${nom}-${id}.png`), timeout: 90000 });
       const d = await p.evaluate(mesure, { enJeu: !!E.enJeu, minimum: 56 });
       total += d.length;

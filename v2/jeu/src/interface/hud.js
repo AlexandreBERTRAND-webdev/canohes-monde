@@ -257,7 +257,7 @@ function textesRue() {
 /** Loin des routes, la plaque dit où l'on se promène : on a le droit d'y être. Clé : nature du sol (v2/CONTRAT.md) ; les cours, places et jardins s'y confondent. */
 const SOLS = {
   0: 'Dans l’herbe',
-  1: 'Dans la garrigue',
+  1: 'Dans la nature',
   2: 'Dans les champs',
   3: 'Dans les vignes',
   4: 'Dans le verger',
@@ -299,6 +299,8 @@ function majRue() {
   }
   if (H.rue.hidden === !!q.nom) H.rue.hidden = !q.nom;
   ecris(H.rue, q.nom || '');
+  // trop de texte pour un petit écran : jeu.css resserre la plaque
+  H.rue.parentNode.classList.toggle('longue', (num + (q.nom || '') + H.ville.textContent).length > 40);
 }
 function majCommune() {
   const S = J.joueur,
