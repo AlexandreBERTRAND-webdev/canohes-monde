@@ -5,6 +5,7 @@ import { SURFACES } from './catalogue.js';
 import { creeSolLisse } from './sol_lisse.js';
 import { niveauEau, estEau } from './niveau_eau.js';
 import { creeMurs } from './murs.js';
+import { creeBasCote } from './bas_cote.js';
 
 export const PAS = 1 / 120;
 const G = 9.81,
@@ -59,6 +60,7 @@ export function creeVoiture(monde) {
     vCible: 0,
   };
   const profil = creeSolLisse(monde),
+    basCote = creeBasCote(monde),
     murs = creeMurs(monde),
     sain = { x: 0, y: 0, cap: 0 }, // dernière place sûre, hors des murs
     tient = { x: 0, y: 0, cap: 0 }; // dernière place où elle tient, contre un mur ou non
@@ -130,7 +132,11 @@ export function creeVoiture(monde) {
     for (let i = 0; i < 4; i++) {
       const a = i < 2 ? av : -ar,
         b = i & 1 ? -d : d; // 0 avant gauche, 1 avant droite, 2 arrière gauche, 3 arrière droite
-      const h = profil.corrige(e, a, monde.hauteurEn(e.x + c * a - s * b, e.y + s * a + c * b, e.z));
+      const x = e.x + c * a - s * b,
+        y = e.y + s * a + c * b,
+        dessus = guide ? undefined : basCote(x, y, e.z), // trottoir ou accotement dessiné au-dessus du relief
+        brut = dessus === undefined || monde.routeEn(x, y, e.z, 0) ? undefined : dessus,
+        h = brut === undefined ? profil.corrige(e, a, monde.hauteurEn(x, y, e.z)) : Math.max(brut, profil.corrige(e, a, brut));
       const bas = e.surface0 === null ? h : Math.max(h, e.surface0 - 0.5 + 0.05 * Math.sin(n * 0.018 + i * 1.3)); // dans l'eau, la voiture flotte un instant
       const q = bas - L[i],
         m = vif + (guide ? 0 : Math.max(0, Math.abs(q) - 0.3) * 0.15); // longue montée raide : la roue rattrape le sol au lieu de s'y enfoncer
