@@ -249,7 +249,7 @@ function majCadran() {
     vol = S.mode === 'avion',
     rapide = !!(J.auto.actif && J.auto.rapide),
     but = Math.max(pleinCadran(vol, rapide), Math.min(k * 1.05, vol ? 900 : 500)); // après un passage en Tortue, le cadran suit la vitesse qui retombe
-  H.plein = H.plein ? H.plein + (but - H.plein) * 0.12 : but;
+  H.plein = Math.max(k * 1.03, H.plein ? H.plein + (but - H.plein) * 0.12 : but); // jamais plein à ras bord
   ecris(H.kmh, String(k));
   const p = Math.min(100, (k / H.plein) * 100).toFixed(1);
   if (H.p !== p) {
