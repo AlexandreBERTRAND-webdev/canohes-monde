@@ -66,9 +66,22 @@ const FRAG_COULEUR = /* glsl */ `
   // vagues : grandes au large, petites près du bord et sur les plans d'eau
   float force = typ == 0 ? mix(.35, 1., smoothstep(2., 50., bord)) : typ == 1 ? .45 : typ == 2 ? .6 : typ == 3 ? .22 : .5;
   vec4 a = texture2D(tOndes, p / 40. + uT * vec2(.011, .006)), b = texture2D(tOndes, p.yx / 12.5 - uT * vec2(.017, .023)), c = texture2D(tOndes, p / 4. + uT * vec2(-.05, .04));
-  float pres = 1. - smoothstep(20., 160., d);
+  float pres = 1. - smoothstep(20., 160., d), loin = smoothstep(150., 800., d), vent = .5;
+  if (typ == 0) {                                             // mer : trames croisées et risées de vent, pour que rien ne se répète en quadrillage vu d'avion (périodes entières sur 400 m)
+    vec2 rp = vec2(.6 * p.x - .8 * p.y, .8 * p.x + .6 * p.y); b = texture2D(tOndes, rp / 16. - uT * vec2(.013, .018)).yxzw;
+    vent = texture2D(tOndes, p.yx / 400. + uT * .0006).z * .6 + texture2D(tOndes, rp / 80. - uT * .001).z * .4;
+    a.xyz = mix(a.xyz, vec3(.5, .5, .4), loin * .75); force *= .55 + .9 * vent;
+  }
   vec2 g = (a.xy - .5) * 1.1 * (typ == 3 ? 0. : 1.) + (b.yx - .5) * .8 * (1. - .6 * smoothstep(200., 900., d)) + (c.xy - .5) * .7 * pres;
   vec3 n = normalize(vec3(g.x * force, 1., g.y * force)), v = normalize(cameraPosition - vMonde);
+  // rouleaux : la phase suit la distance au rivage, chaque vague avance vers la plage et se cabre dans les derniers mètres
+  #ifndef LARGE
+  float rouleau = 0., creux = 0., q0 = 0.;
+  if (typ == 0) {
+    q0 = texture2D(tOndes, p / 50. + uT * .002).z * .7 + texture2D(tOndes, p.yx / 400.).z * 1.6; rouleau = fract(bord / 13. + uT * .075 + q0);
+    creux = smoothstep(.70, .985, rouleau) * smoothstep(40., 14., bord) * smoothstep(1., 5., bord) * (1. - smoothstep(250., 700., d));
+  }
+  #endif
   gNormEau = n;
   // couleurs de l'eau selon la profondeur, en lumière linéaire
   vec3 peu = vec3(.17, .47, .43), fond = vec3(.012, .085, .15); float voile = 1. - exp(-prof * .95), a0 = clamp(prof * 1.6, 0., 1.);
@@ -77,25 +90,31 @@ const FRAG_COULEUR = /* glsl */ `
   else if (typ == 3) { peu = vec3(.30, .78, .84); fond = vec3(.07, .47, .62); voile = .5 + .5 * smoothstep(0., 2.2, bord); a0 = 1.; }
   else if (typ == 4) { peu = vec3(.13, .15, .085); fond = vec3(.036, .060, .036); voile = .35 + .5 * lit2.z; a0 = .30 + .58 * smoothstep(0., .8, bord); }
   vec3 eau = mix(peu, fond, voile);
-  if (typ == 0) eau += vec3(.0, .05, .045) * (a.z - .4) * (1. - voile * .6);
+  if (typ == 0) eau = (eau + vec3(.0, .05, .045) * (a.z - .4) * (1. - voile * .6)) * (.80 + .42 * vent);
   if (typ == 3) { float r = texture2D(tOndes, p / 2.5 + uT * .06).z * texture2D(tOndes, p.yx / 3.125 - uT * .05).z; eau *= .82 + 1.1 * smoothstep(.22, .5, r); }   // réseau de lumière au fond du bassin
-  float f = .02 + .98 * pow(1. - max(dot(n, v), .0), 5.); f = min(f, typ == 3 ? .35 : .72);
+  float f = .02 + .98 * pow(1. - max(dot(n, v), .0), 5.); f = min(f, typ == 3 ? .35 : typ == 0 ? mix(.50, .62, loin) : .72);
   vec3 r = reflect(-v, n), ciel = mix(uHoriz, uHaut, pow(clamp(r.y, 0., 1.), .55));
+  // une mer ridée ne renvoie jamais l'horizon blanc : la face visible de chaque ride regarde plus haut dans le ciel
+  if (typ == 0) ciel = mix(uHoriz * mix(vec3(.70, .84, .96), vec3(.88, .94, .99), loin), uHaut, pow(clamp(r.y * .8 + .10 + (a.z - .5) * .16, 0., 1.), .50));
   // entre deux berges, le regard rasant ne renvoie pas le ciel mais la rive : arbres, murs, herbes hautes
   if (douce) { float jour = dot(uHoriz, vec3(.3, .59, .11)); ciel = mix(vec3(.115, .125, .070) * jour * (.7 + .6 * lit2.z), ciel * vec3(.94, .98, .93), smoothstep(.04, .42, r.y + (c.x - .5) * .25)); }
-  gEau = vec4(ciel, f);
   // écume : ourlet au bord, et vagues qui viennent mourir sur la plage
   float e = 0.;
   if (typ == 0) {
-    float q = texture2D(tOndes, p / 25. + uT * .004).z, tr = c.a * .5 + b.a * .5;
-    float vague = fract(bord / 11. + uT * .085 + q * .9); e = smoothstep(.80, .97, vague) * smoothstep(26., 6., bord) * smoothstep(.35, .62, tr);
-    e = max(e, smoothstep(2.6 + 1.6 * sin(uT * .5 + q * 12.), .4, bord) * smoothstep(.28, .55, tr));
-    #ifdef LARGE
-    e = 0.;
+    #ifndef LARGE
+    float dent = c.a * .5 + b.a * .5, fil = texture2D(tOndes, p / 8. + uT * .006).z * .55 + texture2D(tOndes, p.yx / 4. - uT * .009).z * .45, large = smoothstep(34., 9., bord) * smoothstep(.30, .52, texture2D(tOndes, p / 80. - uT * .003).z);
+    // front de la vague : crête blanche et nette côté plage, dentelle qui s'étire et se déchire derrière elle
+    float crete = smoothstep(.0, .012, rouleau) * (1. - smoothstep(.02, .085, rouleau)), traine = (1. - smoothstep(.05, .62, rouleau)) * smoothstep(.36 + .42 * rouleau, .60 + .42 * rouleau, fil);
+    e = max(crete * smoothstep(.22, .46, dent), traine * .85) * large;
+    // dernière lame : elle monte et redescend sur le sable, bordée d'un fil d'écume
+    float lame = 1.6 + 1.3 * sin(uT * .45 + q0 * 9.); e = max(e, (1. - smoothstep(.25, .9, abs(bord - lame))) * smoothstep(.30, .52, fil) * .9);
+    e = max(e, smoothstep(lame, lame * .35, bord) * smoothstep(.46, .66, fil) * .55);
+    eau = mix(eau, vec3(.05, .27, .27), creux * .55) * (1. - .30 * creux * creux); f *= 1. - .7 * creux;                    // face de la vague : plus sombre et plus verte juste avant la crête
     #endif
     e = max(e, smoothstep(.80, .92, a.z * .6 + b.z * .5) * .35 * smoothstep(30., 60., bord) * (1. - smoothstep(300., 1200., d)));
   } else if (typ == 1) e = smoothstep(.9, .15, bord + (a.z - .5) * .8) * smoothstep(.35, .6, c.a) * .4;   // fine mousse au bord des étangs
   else if (typ == 2) e = smoothstep(.60, .78, c.z * .5 + b.z * .5) * .45 * smoothstep(.45, .12, prof) * smoothstep(0., .1, prof);   // petits remous sur les hauts-fonds
+  gEau = vec4(ciel, f);
   diffuseColor.rgb = mix(eau, vec3(.86, .9, .9), e);
   diffuseColor.a = clamp(max(max(a0, f * smoothstep(0., .12, prof)), e), 0., 1.) * smoothstep(-.001, .03, prof + (typ > 2 ? 1. : 0.));
   gEau.a *= 1. - e;

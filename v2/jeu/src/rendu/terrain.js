@@ -139,6 +139,15 @@ void rangs(inout vec3 c, int k, vec2 q, vec2 p, vec2 dx, vec2 dy, float d) {
     c *= 1. - .16 * net * smoothstep(.2, .9, b) * (1. - smoothstep(uLim.z * .5, uLim.z, d)); }
   else if (k == 2) { c *= 1. + (b - .5) * .3 * net; gHaut += (b - .5) * .7 * net; }
 }
+// sable : creux et bosses des pas, plaques plus claires ou plus grises, bande mouillée et laisse de mer au ras de l'eau
+void plage(inout vec3 c, float part, vec2 p, vec4 bruit, vec4 gros) {
+  float pas = texture(tSols, vec3(p / 3.125, 6.)).a * .55 + texture(tSols, vec3(p.yx / 8., 2.)).a * .45, large = texture(tSols, vec3(p / 40., 9.)).g / .52;
+  vec3 s = c * (.80 + .40 * pas) * mix(vec3(.93, .95, 1.), vec3(1.07, 1.03, .95), clamp(large * 1.6 - 1.1, 0., 1.)) * (.80 + .20 * gros.g / .52);
+  float h = vLoc.z + (bruit.a - .5) * .30 + (gros.a - .5) * .25, laisse = smoothstep(.10, .0, abs(h - .62)) * smoothstep(.50, .72, texture(tSols, vec3(p / 2., 3.)).a);
+  s = mix(s, vec3(.17, .13, .085), laisse * .40 * step(vLoc.z, 1.5));
+  s *= mix(vec3(1.), vec3(.50, .49, .49), smoothstep(.44, .20, h));
+  c = mix(c, s, part); gHaut = mix(gHaut, gHaut * .6 + pas * .6, part); gRelief = mix(gRelief, 1.2, part);
+}
 vec3 solProche(vec2 p, float d, vec3 floue, vec3 dxp, vec3 dyp) {
   vec2 dx = dxp.xy, dy = dyp.xy;
   vec4 bruit = texture(tSols, vec3(p / 25., 9.)), gros = texture(tSols, vec3(p.yx / 100., 1.));
@@ -149,12 +158,13 @@ vec3 solProche(vec2 p, float d, vec3 floue, vec3 dxp, vec3 dyp) {
   if (n.w == n.x) { w.x += w.w; w.w = 0.; } else if (n.w == n.y) { w.y += w.w; w.w = 0.; } else if (n.w == n.z) { w.z += w.w; w.w = 0.; }
   if (n.z == n.x) { w.x += w.z; w.z = 0.; } else if (n.z == n.y) { w.y += w.z; w.z = 0.; }
   if (n.y == n.x) { w.x += w.y; w.y = 0.; }
-  vec3 C = vec3(0.); float S = 0., H = 0., R = 0.;
+  vec3 C = vec3(0.); float S = 0., H = 0., R = 0., P = 0.;
   for (int j = 0; j < 4; j++) if (w[j] > .03) {
     vec4 t = sol(n[j], p, dx, dy, floue); float k = pow(w[j], 1.5) * (.25 + t.a * 1.5); gHaut = t.a; rangs(t.rgb, n[j], q, p, dx, dy, d);
-    C += t.rgb * k; H += gHaut * k; R += uMat[n[j]].w * k; S += k; }
-  gHaut = H / S; gRelief = R / S;
-  return C / S * (.86 + .28 * gros.g / .52);
+    C += t.rgb * k; H += gHaut * k; R += uMat[n[j]].w * k; S += k; if (n[j] == 8) P += k; }
+  gHaut = H / S; gRelief = R / S; C *= (.86 + .28 * gros.g / .52) / S;
+  if (P > 0.) plage(C, P / S, p, bruit, gros);
+  return C;
 }
 `;
 
@@ -292,12 +302,13 @@ function corrigeTeinte(r, g, b) {
   c[0] = Math.min(c[0], c[1] * 1.16);
   return [c[0] * 1.04, c[1] * 1.03, c[2] * 0.96].map(v => Math.min(0.9, Math.max(0.004, v)));
 }
-/** Photo réduite à 16 m par pixel, gardée en mémoire pour les herbes. */
-function gardeTeintes(b, im) {
+/** Photo réduite à 16 m par pixel, gardée en mémoire pour les herbes. renversee : première ligne au sud. */
+function gardeTeintes(b, im, renversee) {
   const c = document.createElement('canvas');
   c.width = c.height = N_TEINTES;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high';
+  if (renversee) g.setTransform(1, 0, 0, -1, 0, N_TEINTES);
   g.drawImage(im, 0, 0, N_TEINTES, N_TEINTES);
   b.teintes = g.getImageData(0, 0, N_TEINTES, N_TEINTES).data;
 }
@@ -313,33 +324,45 @@ export function teinteSol(b, x, y, nature) {
   return dir.map((v, i) => v * (1 - p) + f[i] * k * p);
 }
 
-function chargePhoto(b, cote, u, mat, attente, fini) {
-  const im = new Image();
-  im.crossOrigin = 'anonymous';
-  im.onload = async () => {
-    if (b.mort) return;
-    fini?.(im);
-    let src = im;
-    if (cote < 1024) {
-      try {
-        src = await createImageBitmap(im, { resizeWidth: cote, resizeHeight: cote, resizeQuality: 'high', imageOrientation: 'flipY' });
-      } catch {
-        src = im;
-      }
+/** Photo du bloc, lue, réduite et retournée hors du fil principal : son arrivée ne fait pas sauter d'image. Rend [image, renversée]. */
+async function litPhoto(url, cote) {
+  const rep = await fetch(url);
+  if (!rep.ok) throw new Error('photo ' + rep.status);
+  const blob = await rep.blob();
+  try {
+    return [await createImageBitmap(blob, { resizeWidth: cote, resizeHeight: cote, resizeQuality: 'high', imageOrientation: 'flipY' }), true];
+  } catch {
+    // navigateur ancien, sans ces options : décodage ordinaire
+    const lien = URL.createObjectURL(blob);
+    try {
+      return [await new THREE.ImageLoader().loadAsync(lien), false];
+    } finally {
+      URL.revokeObjectURL(lien);
     }
-    const t = new THREE.Texture(src);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.flipY = src === im;
-    t.anisotropy = 4;
-    t.needsUpdate = true;
-    if (b.mort) return t.dispose();
-    mat.userData.textures.push(t);
-    u.tPhoto.value = t;
-  };
-  im.onerror = () => {
+  }
+}
+async function chargePhoto(b, cote, u, mat, attente, fini) {
+  let im, renversee;
+  try {
+    [im, renversee] = await litPhoto(b.url + 'p.jpg', cote);
+  } catch {
     if (!b.mort && attente < 3) setTimeout(() => chargePhoto(b, cote, u, mat, attente + 1, fini), 3000 * (attente + 1));
+    return;
+  }
+  if (b.mort) return im.close?.();
+  fini?.(im, renversee);
+  const t = new THREE.Texture(im);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.flipY = !renversee;
+  t.anisotropy = 4;
+  t.userData.octets = cote * cote * 4 * 1.33;
+  t.onUpdate = () => {
+    im.close?.(); // une fois sur la carte graphique, l'image décodée ne sert plus
+    t.onUpdate = null;
   };
-  im.src = b.url + 'p.jpg';
+  t.needsUpdate = true;
+  mat.userData.textures.push(t);
+  u.tPhoto.value = t;
 }
 
 /** Par niveau de qualité : début et fin du fondu vers la photo, distance où les rangs dessinés remplacent les rangs plantés. */
@@ -394,7 +417,7 @@ export async function init(J) {
       m.userData.bois = !!bois;
       if (bois) m.userData.textures.push(bois);
     }
-    chargePhoto(b, b.leger ? (riche ? 512 : 256) : 1024, u, m, 0, b.leger ? null : im => (gardeTeintes(b, im), J.bus.emet('photo', b)));
+    chargePhoto(b, b.leger ? (riche ? 512 : 256) : 1024, u, m, 0, b.leger ? null : (im, renversee) => (gardeTeintes(b, im, renversee), J.bus.emet('photo', b)));
     m.customProgramCacheKey = () => (b.leger ? 'relief-leger' : 'relief-detail') + riche + !!m.userData.bois;
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u);

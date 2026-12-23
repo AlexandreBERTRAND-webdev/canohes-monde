@@ -212,6 +212,8 @@ def programme(b, n, face):
         if b.epoque == "ancien":
             return ("FVB", True) if face == "cote" and n <= 4 else ("PFV" if face == "rue" and b.graine % 2 else "FVB", False)
         return ("PETITE", True) if face == "cote" and n <= 4 else ("IMM" if b.loggias else "BAIE", True)
+    if b.type == "annexe" and face != "rue" and n <= 2:           # garage ou remise : une petite fenêtre par travée plutôt qu'un grand mur nu, et un seul rectangle
+        return "PETITE", False
     if b.type in ("montagne_ancien", "contemporain", "grange", "grange_plaine") and face == "cote":
         return b.fenetre if b.type == "contemporain" else "PIERRE", True
     return None
@@ -289,7 +291,7 @@ def rez(b, n, w, face):
                 t = ["GARAGE"] * min(n, 2) + ["AVEUGLE"] * max(0, n - 2)
             else:
                 t[n // 2] = "PORTE_M" if ty == "annexe" else "PORTE_A"
-        elif w.s1 - w.s0 > 3.2 and (face == "jardin" or r.random() < 0.6):       # jamais de grand mur nu : petites fenêtres, parfois une porte
+        elif w.s1 - w.s0 > 3.2 and (face == "jardin" or r.random() < 0.9):       # jamais de grand mur nu : petites fenêtres, parfois une porte
             for k in range(int(r.integers(2)) if n > 1 else 0, n, 2):
                 t[k] = "PETITE"
             if n > 2 and ty == "annexe" and r.random() < 0.4:

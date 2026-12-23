@@ -214,7 +214,8 @@ def bordure(M, b, m, P, d, egout):
                     if b.toit in ("canal", "mecanique"):
                         col = b.coltoit * 0.8
                 if plat and b.toit in ("canal", "mecanique"):
-                    batiments_vie.rang(b, a, u, L, za, pente(pl))
+                    haut = float(pl[0] * n[k][0] + pl[1] * n[k][1]) < -0.02       # bord haut d'un toit à une pente : le toit descend vers l'intérieur, des tuiles d'égout y pointeraient vers le ciel
+                    batiments_vie.rang(b, a, u, L, za, 0.0 if haut else pente(pl), haut)
                 bout = "ONDE" if ga else "UNI"                   # bouts de tuiles visibles le long de l'égout des toits canal
                 M.quad("details", [*a, za - bas], [*e, ze - bas], [*e, ze], [*a, za], (0, 0), (L, 0), (L, bas), (0, bas), col, T[bout] + 32 * MUR["enduit"])
                 if bas == 0.14:

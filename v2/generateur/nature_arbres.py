@@ -179,7 +179,9 @@ def dans_l_eau(ctx, x, y, h):
 
 def ecarte_des_routes(ctx, x, y):
     """Le laser voit la cime, parfois au-dessus de la chaussée : le tronc est ramené sur le bas-côté, à un mètre du bord."""
-    route = plaque(routes(ctx, 1.0, 0), 0.5)
+    vo = getattr(ctx, "voirie", None)                                                  # la chaussée dessinée est souvent plus large que celle de la BD TOPO
+    dessinee = [vo.contour0.buffer(0.9, quad_segs=2)] if vo is not None and not vo.contour0.is_empty else []
+    route = plaque(routes(ctx, 1.0, 0) + dessinee, 0.5)
     if not route.any():
         return x, y
     d, i = ndi.distance_transform_edt(route, return_indices=True)
