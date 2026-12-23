@@ -15,7 +15,8 @@ const RACINE = 102400,
 const PORTEES = [8000, 11000, 18000, 32000]; // distance de la maille la plus fine, par niveau de qualité
 const PERIODE = 46800; // multiple commun des périodes du grain et du détail, en m
 const NEIGE = 1500; // altitude de la neige si l'option est choisie
-const G = { U: null, geo: null, zones: null, masque: null, noeuds: 0, suivant: 0, vu: '' };
+const FOND = 1.2; // m sous la mer : l'eau y est déjà opaque
+const G = { U: null, geo: null, zones: null, masque: null, fond: null, noeuds: 0, suivant: 0, vu: '' };
 
 // ── maillage ──
 function carreauUnite() {
@@ -123,6 +124,7 @@ function majMasque(J) {
   const vu = [...la].sort().join();
   if (vu === G.vu) return;
   G.vu = vu;
+  poseFond(J, la);
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       const x = x0 + i,
@@ -131,6 +133,37 @@ function majMasque(J) {
       t.image.data[j * n + i] = plein ? 255 : 0;
     }
   t.needsUpdate = true;
+}
+
+/**
+ * Vu du large, le bord du dernier bloc laisserait voir par la tranche, sous la nappe d'eau, son fond marin sombre : une bande noire de deux kilomètres.
+ * Sous chaque bloc de côte, un carré qui ne peint rien cache ce fond ; on voit alors la mer du lointain, la même. Il déborde d'un kilomètre : un regard rasant
+ * ne passe pas dessous. Le fond caché n'est plus calculé non plus.
+ */
+function creeFond(J) {
+  const g = new THREE.PlaneGeometry(COTE_BLOC * 2, COTE_BLOC * 2).rotateX(-Math.PI / 2),
+    o = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, fog: false }), 200);
+  o.name = 'fond';
+  o.count = 0;
+  o.frustumCulled = false;
+  o.renderOrder = -10;
+  o.userData = { x: 0, y: 0 };
+  J.scene.add(o);
+  return o;
+}
+function poseFond(J, cles) {
+  const o = G.fond,
+    M = J.monde,
+    m = new THREE.Matrix4();
+  o.count = 0;
+  Object.assign(o.userData, { x: M.F.x, y: M.F.y });
+  for (const c of cles) {
+    const b = M.blocs.get(c)?.meta || M.legers.get(c)?.meta;
+    if (!(b?.ter?.z0 < -FOND) || o.count >= 200) continue;
+    const [i, j] = c.split('_').map(Number);
+    o.setMatrixAt(o.count++, m.makeTranslation((i + 0.5) * COTE_BLOC - M.F.x, -FOND, M.F.y - (j + 0.5) * COTE_BLOC));
+  }
+  o.instanceMatrix.needsUpdate = true;
 }
 
 // ── mise en place ──
@@ -190,6 +223,7 @@ export async function init(J) {
   m.name = 'lointain';
   m.frustumCulled = false;
   J.sceneLoin.add(m);
+  G.fond = creeFond(J);
   const neige = () => {
     G.U.uNeige.value = J.options.neige ? NEIGE : 1e5;
   };
@@ -209,6 +243,7 @@ export function maj(J, dt, t) {
     F = J.monde.F,
     [p, l] = G.zones,
     M = G.masque;
+  G.fond.position.set(G.fond.userData.x - F.x, 0, F.y - G.fond.userData.y);
   U.uZ1.value.x = p.x0 - F.x;
   U.uZ1.value.y = p.y0 - F.y;
   U.uZ2.value.x = l.x0 - F.x;
@@ -225,5 +260,15 @@ export function maj(J, dt, t) {
 export function cadreLointain(J, cam) {
   if (!G.U) return;
   G.U.uOeil.value.set(cam.position.x, cam.position.y, -cam.position.z);
+  // en rase-mottes au bord des blocs ou plus loin, la mer du lointain passe juste sous l'avion : le plan proche s'avance, sinon elle serait coupée
+  const F = J.monde.F,
+    x = cam.position.x + F.x,
+    y = F.y - cam.position.z,
+    mini = J.renderer.capabilities.reversedDepthBuffer ? 1 : 10,
+    pres = couvert(x - 200, y - 200, 400) ? 60 : Math.min(60, Math.max(mini, (cam.position.y - Math.max(0, J.lointain.solEn(x, y) || 0)) * 0.5));
+  if (cam.near !== pres) {
+    cam.near = pres;
+    cam.updateProjectionMatrix();
+  }
   choisit(J, cam);
 }
