@@ -483,8 +483,10 @@ function touche(v, [px, py]) {
     c = communeEn(x, y);
   if (!c) return;
   if (v.k < 0.045 * v.d) return fiche(J, versCommune(c));
+  const loin = Math.hypot(x - c.x, y - c.y) > 600; // dans la nature autour du village : on propose aussi le village
   fiche(J, {
     ...versCommune(c),
+    village: loin ? versCommune(c) : null,
     id: 'point',
     nom: 'Ici, à ' + c.n,
     x: Math.round(x),
@@ -536,6 +538,25 @@ function fondLesBords(im) {
   return cv;
 }
 
+/** Version d'essai : un voile gris sur ce qui n'est pas encore construit. Rien quand tout le département est là. */
+function pasEncore(k, X, Y) {
+  const blocs = Object.keys(J.monde.IDX.blocs);
+  if (blocs.length > 1100) return;
+  k.save();
+  k.beginPath();
+  k.rect(0, 0, k.canvas.width, k.canvas.height);
+  for (const b of blocs) {
+    const [i, j] = b.split('_').map(Number);
+    const x = Math.round(X(i * 2000)), // bords arrondis au pixel : pas de trait entre deux blocs voisins
+      y = Math.round(Y((j + 1) * 2000));
+    k.rect(x, y, Math.round(X((i + 1) * 2000)) - x, Math.round(Y(j * 2000)) - y);
+  }
+  k.clip('evenodd');
+  k.fillStyle = 'rgba(214,214,208,.72)';
+  k.fillRect(0, 0, k.canvas.width, k.canvas.height);
+  k.restore();
+}
+
 function peintCarte(k, v) {
   const X = x => (x - v.cx) * v.k + v.w / 2,
     Y = y => -(y - v.cy) * v.k + v.h / 2,
@@ -574,6 +595,7 @@ function peintCarte(k, v) {
     k.lineWidth = 3 * d;
     k.stroke();
   }
+  pasEncore(k, X, Y);
   for (const q of v.autres) trace(k, q.points, X, Y, q.moi ? SANG : J.comptes.couleur(q.pseudo), 2.6 * d, 0.85);
   const moi = memoire.lis('parcours', []);
   let l = [];
