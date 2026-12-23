@@ -7,7 +7,8 @@ import { niveauEau, estEau } from './niveau_eau.js';
 import { creeMurs } from './murs.js';
 
 export const PAS = 1 / 120;
-const G = 9.81;
+const G = 9.81,
+  GUE = 0.7; // m d'eau : au-delà la voiture flotte
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v);
 const versZero = (v, d) => (Math.abs(v) <= d ? 0 : v - Math.sign(v) * d);
 
@@ -41,6 +42,7 @@ export function creeVoiture(monde) {
     glisse: 0,
     enLair: false,
     enEau: 0,
+    fond: 0, // hauteur d'eau sous la voiture
     surface0: null,
     contact: 0,
     choc: 0,
@@ -77,6 +79,7 @@ export function creeVoiture(monde) {
       vRoulDyn: 0,
       enLair: false,
       enEau: 0,
+      fond: 0,
       surface0: null,
       contact: 0,
       choc: 0,
@@ -146,7 +149,7 @@ export function creeVoiture(monde) {
     const s = e.surface,
       vmax = Math.min((cmd.vmax || 90) / 3.6, F.vmax / 3.6),
       vSol = F.toutTerrain ? Math.max(s.v, 14) : s.v;
-    let cible = Math.min(vmax, e.enEau > 0 ? 3 : vSol);
+    let cible = Math.min(vmax, e.enEau > 0 ? (e.fond > GUE ? 3 : 8) : vSol); // dans l'eau peu profonde, on passe à gué
     if (aide && aide.v < cible) cible = Math.max(0, aide.v);
     e.vCible = cible;
     e.frein += (cmd.frein - e.frein) * Math.min(1, dt * (cmd.frein > e.frein ? 9 : 16)); // pédale de frein progressive
@@ -154,7 +157,7 @@ export function creeVoiture(monde) {
       adh = F.frein * s.adh;
     let a = 0,
       retient = 0; // a : pousse ; retient : freine sans jamais inverser
-    const pente = -G * Math.sin(e.tangSol),
+    const pente = e.enLair ? 0 : -G * Math.sin(e.tangSol),
       grimpe = v => borne((Math.min(cible, 4) - v) / 1.5, 0, 1); // talus, fossé, montagne : on monte partout, au pas s'il le faut
     if (cmd.gaz > 0.02) {
       if (e.v < -0.2) retient += Math.max(adh, 3 + Math.max(0, -pente)) * cmd.gaz;
@@ -297,8 +300,10 @@ export function creeVoiture(monde) {
       f = -Math.sign(vt) * Math.min(Math.abs(vt), 0.1 * j); // frottement : presque rien en rasant, davantage si on appuie
     const wx = c * e.v - s * e.vy + nx * j - ny * f,
       wy = s * e.v + c * e.vy + ny * j + nx * f;
+    const v0 = Math.abs(e.v);
     e.v = c * wx + s * wy;
     e.vy = -s * wx + c * wy;
+    if (v0 > 0.5) e.vz *= Math.min(1, Math.abs(e.v) / v0); // arrêtée en pleine montée, elle ne s'envole pas
     if (!libre) e.r = borne(e.r + (bras * j) / Iz, -2.2, 2.2);
     if (-vn > 0.8) e.choc = Math.max(e.choc, -vn);
   }
@@ -397,8 +402,11 @@ export function creeVoiture(monde) {
     const eau = !e.route && estEau(monde, e.x, e.y);
     if (eau) {
       e.enEau += dt;
-      e.v -= e.v * Math.min(1, dt * 2.6);
-      if (e.surface0 === null || n % 30 === 0) e.surface0 = niveauEau(monde, e.x, e.y);
+      if (e.surface0 === null || n % 12 === 0) {
+        e.surface0 = niveauEau(monde, e.x, e.y);
+        e.fond = e.surface0 === null ? 0 : e.surface0 - monde.solEn(e.x, e.y);
+      }
+      e.v -= e.v * Math.min(1, dt * (e.fond > GUE ? 1.4 : e.fond > 0.1 ? 0.35 : 0));
     } else {
       e.enEau = Math.max(0, e.enEau - dt * 2);
       e.surface0 = null;
