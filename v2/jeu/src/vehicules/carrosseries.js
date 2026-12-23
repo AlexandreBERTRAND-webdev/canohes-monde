@@ -1318,6 +1318,7 @@ export const ROUTIERS = {
   berline: o => voiture({ ...BERLINE, ...o }),
   police: o => voiture({ ...POLICE, ...o }),
   camionnette,
+  camion: camionnette, // le temps de lire camion.glb : ce porteur n'existe que dans le trafic
   bus,
   pompiers,
   tracteur,
@@ -1329,6 +1330,7 @@ export const COULEURS = {
   berline: 0x24476e,
   police: 0xf4f5f6,
   camionnette: 0xf3f3f0,
+  camion: 0xe8eaeb,
   bus: 0xf6c21c,
   pompiers: 0xc21a1c,
   tracteur: 0x2f7d3a,

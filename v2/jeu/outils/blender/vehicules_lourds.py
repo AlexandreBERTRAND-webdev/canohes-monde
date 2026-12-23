@@ -225,14 +225,17 @@ class Pompiers(Voiture):
         M = self.M
         M.peint(lambda V: V[:, 2] - 0.8, "blanc", ["peinture"])
         bande(M, lambda V: np.where(V[:, 0] < 3.3, V[:, 2], V[:, 2] - (V[:, 0] - 3.3)), 0.965, 1.075, "jaune", ["peinture"])
-        # calandre noire, bouclier
+        self.calandre()
+        z = M.peint(face([(0, 0.5), (0.6, 0.5), (0.56, 0.66), (0, 0.66)], 1, 0.03, 3.3), "noirmat", ["blanc"])
+        M.enfonce(z, 0.04, "noirmat")
+
+    def calandre(self):
+        M = self.M
         z = M.peint(face([(0, 0.9), (0.68, 0.9), (0.76, 1.0), (0.7, 1.28), (0, 1.3)], 1, 0.05, 3.3), "noirmat", ["peinture"])
         M.enfonce(z, 0.04, "noirmat")
         for zz in (0.96, 1.03, 1.1, 1.17, 1.24):
             l = 0.68 - abs(zz - 1.05) * 0.3
             tube(M, "chrome" if zz == 1.1 else "noir", [(M.bout(y, zz, 1) + 0.03, y, zz) for y in np.linspace(-l, l, 9)], 0.014, 5)
-        z = M.peint(face([(0, 0.5), (0.6, 0.5), (0.56, 0.66), (0, 0.66)], 1, 0.03, 3.3), "noirmat", ["blanc"])
-        M.enfonce(z, 0.04, "noirmat")
 
     def eclairage(self):
         M, S, pv = self.M, self.peau, self.PV_AV
@@ -363,6 +366,106 @@ class Pompiers(Voiture):
         O, F = Voiture.construit(self)
         O["roue"] = roue(0.5, 0.32, 0.3, camion=True)
         F["buts"] = {"caisse": 8500, "roue": 640}
+        joints_larges(F)
+        return O, F
+
+
+class Camion(Pompiers):
+    """Porteur de livraison à caisse blanche, pour le trafic. Même face avant que le fourgon incendie, cabine courte."""
+
+    essieux = (1.95, -2.75)
+    vitre_cote = [(3.28, 1.4), (2.08, 1.38), (2.08, 2.26), (3.05, 2.26)]
+
+    def __init__(self):
+        Pompiers.__init__(self)
+        X = [1.42, 1.56, 1.75, 1.95, 2.25, 2.55, 2.85, 3.05, 3.26]
+        self.rangs = [rang(1.34, r["av"][0], r["av"][1], [r["W"][0]] * 8 + [r["W"][0] * 0.975], X, (8.0, 3.2), (1.34, 3.745)) for r in self.rangs]
+        self.faite = [(1.55, 2.785), (1.9, 2.795), (2.3, 2.795), (2.7, 2.785)]
+
+    def vitrage(self):
+        M = self.M
+        self.zc = cote(self.vitre_cote, 0.08, 0.7)
+        self.zp = angle([(-0.1, 1.4), (1.05, 1.4), (1.16, 1.5), (1.13, 2.2), (1.04, 2.3), (-0.1, 2.33)], 1, self.PV_AV, 0.07)
+        for f in (self.zc, self.zp):
+            M.peint(lambda V, f=f: f(V) - 0.032, "cadre", ["peinture"])
+            M.enfonce(M.peint(f, "verre"), 0.008, "cadre")
+
+    def bas_de_caisse(self):
+        self.M.peint(lambda V: V[:, 2] - 0.62, "noirmat", ["peinture"])
+        self.calandre()
+
+    def joints(self):
+        M = self.M
+        trace_joint(M, cote([(3.32, 1.2), (3.3, 1.42), (3.1, 2.36), (1.98, 2.36), (1.98, 1.19), (2.3, 1.1), (2.5, 0.98), (2.62, 0.78), (2.64, 0.66), (2.8, 0.66), (2.85, 0.9)], 0.05, 0.7), SUR)
+        trace_joint(M, face([(0, 1.335), (0.98, 1.335), (0.98, 0.89), (0, 0.89)], 1, 0.03, 3.3), SUR)
+
+    def roues_et_passages(self):
+        M = self.M
+        Voiture.roues_et_passages(self)
+        C = Maille()
+        coque(C, "blanc", [(1.2, 2.3, 0, 0, 0), (1.2, 2.3, 1.2, 1.26, 1.26, 22, 22), (1.17, 2.3, 1.245, 1.3, 1.3, 24, 24), (-4.4, 2.3, 1.245, 1.3, 1.3, 24, 24), (-4.43, 2.3, 1.2, 1.26, 1.26, 22, 22), (-4.43, 2.3, 0, 0, 0)], 160, 0.12)
+        bande(C, lambda V: V[:, 2] - 0.09 * V[:, 0], 1.3, 1.62, "peinture", ["blanc"])
+        C.peint(lambda V: V[:, 2] - 1.08, "gris")
+        trace_joint(C, lambda V: np.maximum(np.maximum(V[:, 0] + 4.3, np.abs(V[:, 1]) - 1.12), np.maximum(1.12 - V[:, 2], V[:, 2] - 3.5)), ["blanc", "peinture"])
+        trace_joint(C, lambda V: np.maximum(np.maximum(V[:, 0] + 4.3, V[:, 1]), np.maximum(1.12 - V[:, 2], V[:, 2] - 3.5)), ["blanc", "peinture"])
+        M.fusionne(C)
+        M.joints += C.joints
+        for s in (1, -1):
+            for y in (0.3, 0.8):  # crémones des portes arrière
+                tube(M, "acier", [(-4.45, s * y, 1.1), (-4.45, s * y, 2.3), (-4.45, s * y, 3.5)], 0.014, 5)
+            garde_boue(M, "noirmat", -2.75, 0.5, 0.58, s * 0.8, s * 1.22, 0.25, 2.9, 12)
+
+    def dessous(self):
+        M = self.M
+        for s in (1, -1):
+            boite(M, "noirmat", (6.6, 0.09, 0.24), (-1.1, s * 0.42, 0.84), biseau=0.01, seg=1)
+        boite(M, "noirmat", (2.0, 1.7, 0.3), (2.5, 0, 0.6), biseau=0.03, seg=1)
+        cylindre(M, "gris", 0.1, 0.1, 1.7, (-2.75, 0, 0.5), (math.pi / 2, 0, 0), 10)
+        cylindre(M, "acier", 0.27, 0.27, 1.1, (0.55, 0.88, 0.68), (0, math.pi / 2, 0), 18)  # réservoir
+        boite(M, "noir", (0.7, 0.4, 0.46), (0.5, -0.92, 0.7), biseau=0.03, seg=1)
+
+    def accessoires(self):
+        M = self.M
+        souple(M, "noirmat", (0.3, 2.36, 0.28), (3.68, 0, 0.5), forme=lambda a, b, c: (a - 0.55 * b * b, b, c), niveau=2, coupes=2)
+        souple(M, "peinture", (1.5, 2.0, 0.75), (2.05, 0, 2.95), forme=lambda a, b, c: (a, b * (1 - 0.06 * max(0, c)), c * (1 - 0.42 * max(0, a)) - 0.3 * max(0, a)), niveau=2)  # déflecteur
+        for s in (1, -1):
+            for z in (0.62, 0.86):  # barres latérales
+                boite(M, "acier", (2.0, 0.03, 0.09), (-0.9, s * 1.17, z), biseau=0.008, seg=1)
+            tube(M, "noir", [(3.3, s * 1.12, 2.36), (3.5, s * 1.32, 2.38), (3.53, s * 1.36, 2.24)], 0.02, 6)
+            souple(M, "noir", (0.13, 0.25, 0.52), (3.53, s * 1.37, 1.98), (0, 0, s * 0.12), lambda a, b, c: (a * (1 - 0.2 * abs(c)) + 0.12 * (1 - abs(b)), b, c))
+            boite(M, "miroir", (0.008, 0.2, 0.44), (3.465, s * 1.363, 1.98), (0, 0, s * 0.12), 0.003, 1)
+            boite(M, "noir", (0.2, 0.03, 0.045), (2.16, s * 1.23, 1.27), biseau=0.012, seg=1)
+            tube(M, "noir", [(1.86, s * 1.2, 1.36), (1.86, s * 1.255, 1.42), (1.86, s * 1.255, 2.0), (1.86, s * 1.19, 2.08)], 0.014, 6)
+            for x in (0.6, -1.7, -4.2):
+                boite(M, "lueurcligD" if s > 0 else "lueurcligG", (0.09, 0.014, 0.04), (x, s * 1.25, 1.03), biseau=0.005, seg=1)
+            # feux arrière
+            boite(M, "noir", (0.05, 0.42, 0.15), (-4.4, s * 0.92, 0.84), biseau=0.015, seg=1)
+            for y, n in ((1.05, "lueurcligD" if s > 0 else "lueurcligG"), (0.92, "lueurstop"), (0.79, "lueurrecul")):
+                boite(M, n, (0.02, 0.11, 0.1), (-4.43, s * y, 0.84), biseau=0.01, seg=1)
+        boite(M, "noirmat", (0.08, 2.2, 0.12), (-4.3, 0, 0.5), biseau=0.015, seg=1)
+        for y in (-0.6, 0.6):
+            boite(M, "noirmat", (0.06, 0.08, 0.4), (-4.28, y, 0.72), biseau=0, seg=1)
+        for y0, y1 in ((0.02, 0.8), (-0.76, 0.02)):
+            tube(M, "noirmat", [(3.745 - 0.07 * abs(y0 + (y1 - y0) * t) ** 2 - 0.07 * t, y0 + (y1 - y0) * t, 1.4 + 0.36 * t) for t in np.linspace(0, 1, 6)], 0.011, 5)
+        self.plaques = [plaque(M, 3.84, 0.52, 1), plaque(M, -4.44, 0.62, -1)]
+
+    def interieur(self):
+        M = self.M
+        M.fusionne(doublure(self.rangs, self.faite, carrosserie, [self.zc, self.zp], 0.08))
+        boite(M, "interieur", (1.9, 2.2, 0.05), (2.5, 0, 0.98), biseau=0)
+        souple(M, "interieur", (0.5, 2.1, 0.36), (3.36, 0, 1.24), forme=lambda a, b, c: (a, b, c * (1 - 0.35 * max(0, a))))
+        volant(M, 3.02, -0.62, 1.6, 0.22, 0.75)
+        for y in (-0.62, 0.62):
+            siege(M, 2.44, y, 1.2, 0.5, 0.68, 0.14)
+        conducteur(M, 2.46, -0.62, 1.2, (3.02, -0.62, 1.6), "bleu", None)
+
+    def plus(self):
+        pass
+
+    def construit(self):
+        O, F = Voiture.construit(self)
+        O["roue"] = roue(0.5, 0.32, 0.3, camion=True)
+        F["buts"] = {"caisse": 6800, "roue": 560}
         joints_larges(F)
         return O, F
 
