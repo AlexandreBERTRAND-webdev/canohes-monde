@@ -187,7 +187,7 @@ async function uniformes(J, pres, loin, entete) {
   const [i1, i2, i3, det, n1, n2] = await Promise.all([
     texImage(J, pres.image, max),
     texImage(J, loin.image, Math.min(max, 2048)),
-    p && J.qualite.niveau > 0 && texImage(J, p.image, max).catch(() => null),
+    p && J.qualite.niveau > 0 && texImage(J, p.image, max, p.image === PLAINE && plaine).catch(() => null),
     texDetail(J, entete.detail),
     texNormale(pres),
     texNormale(loin),
@@ -214,6 +214,12 @@ async function uniformes(J, pres, loin, entete) {
     uNeige: v(1e5),
     ...uniformesEau(J),
   };
+}
+
+const PLAINE = 'lointain_plaine.webp';
+let plaine = null; // photo fine de la plaine, demandée dès l'ouverture de la page (les petits appareils s'en passent)
+export function lisAvance(J) {
+  if (J.qualite.niveau > 0) plaine = fetch('donnees/' + PLAINE).catch(() => null);
 }
 
 export async function init(J) {

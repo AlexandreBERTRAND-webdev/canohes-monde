@@ -119,8 +119,8 @@ export async function texNormale({ nx, ny, H, R, pas }) {
 }
 
 /** Image du sol, réduite sur tablette. Décodée hors du fil principal (l'écran d'attente reste vivant), puis oubliée une fois sur la carte graphique. */
-export async function texImage(J, nom, max) {
-  const blob = await (await fetch('donnees/' + nom)).blob(),
+export async function texImage(J, nom, max, avance) {
+  const blob = await ((await avance) || (await fetch('donnees/' + nom))).blob(),
     lien = URL.createObjectURL(blob),
     im = await new THREE.ImageLoader().loadAsync(lien);
   let src = im;
