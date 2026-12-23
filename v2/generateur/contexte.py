@@ -82,8 +82,12 @@ class Ctx:
         assert self.mns.shape == (2 * (COTE + 2 * m),) * 2, self.mns.shape
         self.mnt[~np.isfinite(self.mnt) | (self.mnt < -50)] = 0.0
         self.mns[~np.isfinite(self.mns) | (self.mns < -50)] = 0.0
+        self.mnh = np.clip(self.mns - np.repeat(np.repeat(self.mnt, 2, 0), 2, 1), 0, None)  # hauteur du sursol, 0,5 m (relief d'origine : un tablier n'est pas un arbre)
+        import relief_ponts
+        n, pire = relief_ponts.corrige(self)
+        if n:
+            journal(f"relief remis sous {n} ponts, jusqu'à {pire:.1f} m plus bas")
         self.mnt_s = ndi.gaussian_filter(self.mnt, 1.5)
-        self.mnh = np.clip(self.mns - np.repeat(np.repeat(self.mnt, 2, 0), 2, 1), 0, None)  # hauteur du sursol, 0,5 m
         p = os.path.join(self.D, "v_photo.npy")
         self.photo = np.load(p) if os.path.exists(p) else np.full((COTE + 2 * m, COTE + 2 * m, 3), 128, np.uint8)  # 1 m, marge comprise
         xs = np.arange(N) * PAS

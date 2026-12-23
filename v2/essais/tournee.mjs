@@ -1,7 +1,8 @@
 // La tournée du département : node v2/essais/tournee.mjs <url> <dossier> <liste.json> [part/parts]
 // liste : [{ nom, genre: 'village' | 'lieu' | 'point', x, y, cap?, d? }]. Village et lieu passent par le chemin du joueur (« Où aller ? », recherche, « Y être ») ;
 // un point est rejoint directement. Deux images par endroit : <cle>_1.jpg derrière la voiture, <cle>_2.jpg de haut (80 m par défaut, d = recul), et une ligne de mesures dans <dossier>/mesures_<part>.jsonl.
-// Une image déjà faite n'est pas refaite. PLAYWRIGHT=/chemin/gpu.cjs pour une vraie carte graphique ; Q=0..3 niveau de qualité ; TACTILE=1 tablette.
+// Une image déjà faite n'est pas refaite. PLAYWRIGHT=/chemin/gpu.cjs pour une vraie carte graphique ; Q=0..3 niveau de qualité ; TACTILE=1 tablette ;
+// BLOCS=<dossier> : les blocs présents dans ce dossier (ix_iy/d.bin...) remplacent ceux du site, pour voir un changement du générateur avant un calcul complet.
 import { createRequire } from 'node:module';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,6 +20,11 @@ let p, ctx, faits = 0, alertes = [];
 async function ouvre() {
   await ctx?.close();
   ctx = await nav.newContext({ viewport: { width: 1280, height: 720 }, hasTouch: tactile, isMobile: tactile });
+  if (process.env.BLOCS)
+    await ctx.route(/\/\d+_\d+\/(d|n|l)\.bin/, r => {
+      const f = join(process.env.BLOCS, ...new URL(r.request().url()).pathname.split('/').slice(-2));
+      return existsSync(f) ? r.fulfill({ body: readFileSync(f), contentType: 'application/octet-stream', headers: { 'access-control-allow-origin': '*' } }) : r.continue();
+    });
   p = await ctx.newPage();
   p.on('pageerror', e => alertes.push('page: ' + e.message.slice(0, 200)));
   p.on('console', m => (m.type() === 'error' || m.type() === 'warning') && alertes.push(m.text().slice(0, 200)));

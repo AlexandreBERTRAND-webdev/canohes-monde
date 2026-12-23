@@ -29,6 +29,7 @@ ECART = 0.6                                                     # écart maximal
 RAIDE = (0.22, 0.34)                                            # pente au-delà de laquelle une rue, un chemin s'adoucit
 FORCE_RAIDE = (12.0, 3.0)                                       # fermeté de cet adoucissement
 MARCHES = 1.3                                                   # terrassement (m) au-delà duquel une rue trop raide est un escalier, pas une route
+LIBRE = {True: 4.4, False: 3.0}                                 # hauteur libre (m) gardée sous un pont : rue ou route, chemin et piste
 SEPARE = 0.8                                                    # largeur gardée entre deux chaussées de sens contraires, en m
 # longueur de lissage du profil en long et du tracé en plan, selon l'importance (autoroute ... chemin)
 LISSE_Z = {1: 30.0, 2: 26.0, 3: 22.0, 4: 18.0, 5: 13.0, 6: 9.0}
@@ -571,6 +572,44 @@ class Reseau:
         ok = np.abs(z - droit) < 1.6 + 0.03 * v.S[-1]
         return np.where(ok, z, droit), np.where(ok, 0.8, 0.02)
 
+    def _passages(self, t, w):
+        """Points d'une route qui passe sous une autre : (points, voie du dessus, segment, position, hauteur libre voulue). Sous un pont, le relief IGN est tendu
+        d'une culée à l'autre, donc bien plus haut que la vraie route du dessous : on ne s'y fie plus, et _profil creuse jusqu'à la hauteur libre."""
+        hauts = [v for v in self.voies if len(v.S) > 1]
+        if not hauts:
+            return None
+        lignes = [LineString(v.P) for v in hauts]
+        arbre = shapely.STRtree(lignes)
+        i, dessus, u, h = [], [], [], []
+        for b in self.voies:
+            if b.n == RAIL or len(b.S) < 2:
+                continue
+            ln = LineString(b.P)
+            for k in arbre.query(ln):
+                v = hauts[k]
+                if v.niv <= b.niv or v is b:
+                    continue
+                X = shapely.get_coordinates(ln.intersection(lignes[k]))
+                bouts = np.array([self.P[q[0]] for q in (v.idx, v.idx[::-1]) if q[0] in (b.idx[0], b.idx[-1])]).reshape(-1, 2)
+                X = np.array([x for x in X if not len(bouts) or np.hypot(*(bouts - x).T).min() > 12]).reshape(-1, 2)   # la suite du pont lui-même ne compte pas
+                if not len(X):
+                    continue
+                s = shapely.line_locate_point(lignes[k], shapely.points(b.P))
+                d = shapely.distance(lignes[k], shapely.points(b.P))
+                pres = np.min([np.hypot(*(b.P - x).T) for x in X], axis=0) < 40
+                m = (d < v.hw.max() + 1.5) & pres
+                if len(bouts):
+                    m &= np.min([np.hypot(*(b.P - x).T) for x in bouts], axis=0) > 12
+                if not m.any():
+                    continue
+                seg = np.clip(np.searchsorted(v.S, s[m], side="right") - 1, 0, len(v.S) - 2)
+                i.append(b.idx[m]); u.append(np.clip((s[m] - v.S[seg]) / np.maximum(v.S[seg + 1] - v.S[seg], 1e-6), 0, 1))
+                dessus.append(np.column_stack([v.idx[seg], v.idx[seg + 1]])); h.append(np.full(int(m.sum()), LIBRE[b.n < 5]))
+                bas = (d < v.hw.max() + 5) & pres
+                zh = np.interp(s, v.S, t[v.idx])
+                w[b.idx[bas & (zh - t[b.idx] < LIBRE[b.n < 5])]] = 0.02
+        return (np.concatenate(i), np.concatenate(dessus), np.concatenate(u), np.concatenate(h)) if i else None
+
     def _versant(self):
         """Pente du terrain autour de chaque point : en montagne, le profil suit le relief de plus près."""
         c, r = self.ctx, 12.0
@@ -581,6 +620,8 @@ class Reseau:
         """Profil en long : moindres carrés robustes, une altitude par noeud, courbure faible, carrefours plans."""
         t, w = self._cibles()
         self.cible = t
+        sous = self._passages(t, w)
+        serre = np.zeros(len(sous[0]), bool) if sous else None
         L = self._par_point(lambda v: LISSE_Z[v.imp], 12.0) / (1 + 2.0 * np.clip(self._versant() - 0.15, 0, 0.5))
         B = self._courbure(self.P, L)
         BB = (B.T @ B).tocsc()
@@ -599,6 +640,13 @@ class Reseau:
             if tour:                                            # rue trop raide (mur ou marche dans le relevé) : la pente s'étale
                 p = G @ self.Z; m = ferme * (np.abs(p) > raide)
                 A = A + G.T @ sp.diags(m) @ G; b = b + G.T @ (m * np.sign(p) * raide)
+            if sous:                                            # pont trop bas : c'est la route du dessous qui descend
+                i, d, u, h = sous
+                z = self.Z[d[:, 0]] * (1 - u) + self.Z[d[:, 1]] * u - h
+                serre |= self.Z[i] > z
+                f, zf = np.zeros(self.M), np.full(self.M, np.inf)
+                np.maximum.at(f, i[serre], 12.0); np.minimum.at(zf, i[serre], z[serre])
+                A = A + sp.diags(f); b = b + f * np.where(f > 0, zf, 0)
             self.Z = spsolve(A.tocsc(), b)
             if tour in (0, 2):
                 C = self._cessions()

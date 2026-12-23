@@ -1,12 +1,20 @@
 // Passages souterrains : node v2/essais/tunnels.mjs <url> <dossier des images> <liste.json>   (liste : [[bloc, nom, x0, y0, z0, cap0, longueur], ...], voir controle_monde.mjs)
 // La voiture entre, gaz à fond ; une image à l'entrée, une au milieu, et l'on note si elle ressort. PLAYWRIGHT=/chemin/gpu.cjs pour une vraie carte graphique.
+// BLOCS=<dossier> : blocs refaits qui remplacent ceux du site (voir tournee.mjs).
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || '/home/alex/projets/customs-toolbox-transport/node_modules/playwright');
 const [url, dossier, liste] = process.argv.slice(2);
 mkdirSync(dossier, { recursive: true });
 const nav = await chromium.launch({ args: ['--ignore-gpu-blocklist'] });
-const p = await (await nav.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+const ctx = await nav.newContext({ viewport: { width: 1280, height: 720 } });
+if (process.env.BLOCS)
+  await ctx.route(/\/\d+_\d+\/(d|n|l)\.bin/, r => {
+    const f = join(process.env.BLOCS, ...new URL(r.request().url()).pathname.split('/').slice(-2));
+    return existsSync(f) ? r.fulfill({ body: readFileSync(f), contentType: 'application/octet-stream', headers: { 'access-control-allow-origin': '*' } }) : r.continue();
+  });
+const p = await ctx.newPage();
 p.on('pageerror', e => console.log('page: ' + e.message.slice(0, 200)));
 await p.goto(`${url}?essai=1&q=2`, { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => window.__pret, null, { timeout: 240000 });
