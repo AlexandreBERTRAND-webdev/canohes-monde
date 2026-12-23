@@ -16,7 +16,7 @@ const PORTEES = [8000, 11000, 18000, 32000]; // distance de la maille la plus fi
 const PERIODE = 46800; // multiple commun des périodes du grain et du détail, en m
 const NEIGE = 1500; // altitude de la neige si l'option est choisie
 const FOND = 1.2; // m sous la mer : l'eau y est déjà opaque
-const G = { U: null, geo: null, zones: null, masque: null, fond: null, noeuds: 0, suivant: 0, vu: '' };
+const G = { U: null, geo: null, zones: null, masque: null, fond: null, noeuds: 0, suivant: 0, raccord: 0, vu: '' };
 
 // ── maillage ──
 function carreauUnite() {
@@ -236,12 +236,16 @@ export function maj(J, dt, t) {
   if (t > G.suivant) {
     G.suivant = t + 200;
     loinbati.maj(J);
-    if (G.U) majMasque(J);
   }
 }
 
-/** Tout se place par rapport à l'origine flottante, à chaque image : pendant une téléportation elle bouge alors que le jeu est en pause. */
+/** Raccord et origine flottante, à chaque image : pendant une téléportation, des blocs arrivent et l'origine bouge alors que le jeu est en pause. */
 function repere(J) {
+  const t = performance.now();
+  if (t > G.raccord) {
+    G.raccord = t + 200;
+    majMasque(J);
+  }
   const U = G.U,
     F = J.monde.F,
     [p, l] = G.zones,

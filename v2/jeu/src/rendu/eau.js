@@ -84,17 +84,19 @@ Mer mer(vec2 p, vec3 v, float d, float prof, float bord, float lac) {
 const FRAG_ENTETE = /* glsl */ `
 uniform vec3 uHoriz;
 varying vec3 vEau; varying vec3 vMonde;
-vec3 gNormEau, gEclat; vec4 gEau; float gLuit;                // normale dans le monde, éclat du soleil ; reflet (couleur, part) ; part du brillant ordinaire
+vec3 gNormEau, gEclat; vec4 gEau; float gLuit, gOmbre;        // normale dans le monde, éclat du soleil ; reflet (couleur, part) ; part du brillant ordinaire, des ombres portées
 `;
+const OMBRE = 'if ( receiveShadow ) directLight.color *= ombreSoleil();'; // dans brume.js
 const FRAG_COULEUR = /* glsl */ `
 {
   vec2 p = vMonde.xz + uDec; float d = length(vViewPosition), prof = vEau.r * 8., bord = vEau.g * 60., e = 0., f, a0 = clamp(prof * 1.6, 0., 1.); int typ = int(vEau.b * 8. + .5);
-  vec3 v = normalize(cameraPosition - vMonde), eau, ciel; gEclat = vec3(0.); gLuit = 1.;
+  vec3 v = normalize(cameraPosition - vMonde), eau, ciel; gEclat = vec3(0.); gLuit = gOmbre = 1.;
   if (typ < 2) {
     // mer et étangs : même eau que le lointain. Près du bord, même pente du fond pour les blocs détaillés et légers
     if (typ == 0) prof = mix(min(prof, .12 + bord * .045), prof, smoothstep(45., 60., bord));
     Mer m = mer(p, v, d, prof, bord, float(typ)); vec4 a = m.a, b = m.b, c = m.c;
     eau = m.eau; f = m.f; ciel = m.ciel; e = m.mousse; gNormEau = m.n; gEclat = m.soleil; gLuit = 0.;
+    gOmbre = 1. - smoothstep(120., 350., d);                  // seuls les blocs détaillés reçoivent les ombres : elles s'effacent avant leur bord
     if (typ == 1) e = smoothstep(.9, .15, bord + (a.z - .5) * .8) * smoothstep(.35, .6, c.a) * .4;       // fine mousse au bord des étangs
     else if (bord < 59.) {
       // rouleaux : la phase suit la distance au rivage, chaque vague avance vers la plage et se cabre dans les derniers mètres
@@ -159,6 +161,7 @@ function creeMateriauEau(J) {
       .replace('#include <common>', '#include <common>\n' + FRAG_ENTETE)
       .replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>\n' + GLSL_MER) // après les fonctions de brume
       .replace('#include <map_fragment>', FRAG_COULEUR)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(OMBRE, 'if ( receiveShadow && gOmbre > 0. ) directLight.color *= mix( 1., ombreSoleil(), gOmbre );'))
       .replace('#include <specularmap_fragment>', 'float specularStrength = gLuit;')
       .replace(
         '#include <normal_fragment_begin>',
