@@ -9,7 +9,8 @@ from scipy import ndimage as ndi
 from shapely.geometry import LineString, Point, Polygon
 from contexte import boite, quads
 from relief import COURT, epaisseur, triangle
-from routes_maille import REV, _terre, delaunay, leve, pose
+import routes_marquage
+from routes_maille import REV, _murets, _terre, delaunay, leve, pose, segments, teinte_enrobe
 
 MAT = dict(pierre=9, metal=10, beton=11, moellon=12, peinture=13, vitre=14, lampe=15, ilot=16, ballast=17)
 GRIS = np.array([0.5, 0.5, 0.5])
@@ -97,7 +98,7 @@ def _pont(ctx, v, dessous):
     k = stations(v, 8.0)
     grand = L > 22 or v.n == 2 or v.imp <= 2
     deb = 0.75 if v.n < 5 else 0.3                              # débord : trottoir de service ou corniche
-    hw = v.hw[k]
+    hw = v.hw[k]; bords = []
     for sg in (-1, 1):
         ouvert = _voisins_ouverts(ctx, v, k, sg)
         o = np.where(ouvert, 0.05, deb)
@@ -105,6 +106,10 @@ def _pont(ctx, v, dessous):
         met(ctx, profil(v, k, P), BETON, "beton")
         for a, b in suites(~ouvert, v.S[k]):
             _garde_corps(ctx, v, k[a:b + 1], sg, deb, grand)
+            q = k[a:b + 1]                                      # il arrête la voiture, sauf au-dessus d'une autre route (les obstacles n'ont pas d'altitude)
+            bords.append(LineString(v.P[q] + v.N[q] * (sg * (v.hw[q] + deb - 0.1))[:, None]).buffer(0.5, cap_style="flat").difference(dessous))
+    if bords:
+        ctx.occ |= ctx.plateau(bords)
     met(ctx, profil(v, k, [(-(hw + deb - 0.12), -ep), (hw + deb - 0.12, -ep)]), BETON * 0.9, "beton")
     _culees(ctx, v, ep, deb)
     _piles(ctx, v, ep, dessous)
@@ -402,6 +407,10 @@ def prepare(ctx):
         toits = [i for i, (b, _) in enumerate(bat) if b.intersects(zone) and shapely.force_2d(b).intersection(axes).length > 4]
         ctx.peages.append((zone, shapely.union_all([shapely.force_2d(bat[i][0]) for i in toits]) if toits else None))
         bat[:] = [b for i, b in enumerate(bat) if i not in set(toits)]
+    # esplanade : tout ce qui n'est pas route y est de l'enrobé, sans accotement ni ligne de rive
+    vo = ctx.voirie; vo.esplanade = shapely.union_all([z for z, _ in ctx.peages] or [shapely.Polygon()]); shapely.prepare(vo.esplanade)
+    if ctx.peages:
+        vo.accotements = vo.accotements.difference(vo.esplanade.buffer(0.3))
 
 
 def peages(ctx):
@@ -441,40 +450,33 @@ def _peage(ctx, zone, toit):
     nb = max(2, int(L // 5.6)); pas = L / nb                    # une voie de 3,6 m et un îlot de 2 m
     ang = math.atan2(T[1], T[0])
     z0 = float(vo.haut[0].z([c], 12.0, ctx.z1(*c))[0])
-    pose_ = lambda u, s, h, dim, col, sty: met(ctx, boite([*(a + N * u + T * s), z0 + h], dim, ang), col, sty)
     # plateforme d'enrobé d'un seul tenant
     plate = zone.difference(vo.E0.buffer(-0.05))
     Tr = delaunay(shapely.segmentize(plate, 10.0))
     if len(Tr):
-        d = np.zeros((len(Tr), 3, 2))
-        pose(ctx, "chaussee", leve(Tr, lambda q: vo.haut[0].z(q, 60.0, z0) - 0.006), d, [0.35, 1.0, 0.0], 0)
-    pose_(L / 2, 0, 6.15, [prof, L + 3.0, 0.75], [0.94, 0.94, 0.95], "peinture")
-    pose_(L / 2, 0, 5.72, [prof + 0.3, L + 3.3, 0.14], [0.12, 0.30, 0.58], "peinture")
-    occ = []
-    for i in range(nb + 1):
-        u = i * pas
-        pose_(u, 0, 0.12, [17.0, 1.9, 0.26], [0.9, 0.9, 0.9], "ilot")
-        pose_(u, 0, 2.95, [0.4, 0.4, 5.6], [0.72, 0.73, 0.75], "metal")
-        if i < nb:
-            pose_(u, 1.2, 1.35, [2.6, 1.5, 2.2], [0.93, 0.93, 0.91], "peinture")
-            pose_(u, 1.2, 1.75, [2.3, 1.54, 0.95], [0.12, 0.18, 0.22], "vitre")
-            pose_(u, 1.2, 2.52, [2.9, 1.8, 0.14], [0.12, 0.30, 0.58], "peinture")
-            pose_(u + pas / 2, -prof / 2 - 0.12, 5.3, [0.12, 0.95, 0.75], [0.08, 0.08, 0.08], "peinture")
-            pose_(u + pas / 2, -prof / 2 - 0.2, 5.3, [0.05, 0.5, 0.5], [0.15, 0.95, 0.35], "lampe")                 # flèche verte
-            pose_(u + 0.98, 3.4, 0.65, [0.3, 0.3, 1.1], [0.95, 0.75, 0.1], "peinture")
-            met(ctx, _barriere_levee(a + N * (u + 1.05) + T * 3.4, N, z0 + 1.1), [0.92, 0.25, 0.2], "peinture")
-        occ.append(LineString([a + N * u - T * 8.0, a + N * u + T * 8.0]).buffer(0.95, cap_style="flat"))
+        fz = lambda q: vo.haut[0].z(q, 60.0, z0) - 0.006
+        pose(ctx, "chaussee", leve(Tr, fz), np.zeros((len(Tr), 3, 2)), [teinte_enrobe(v_[0]), 1.0, 0.0], 0)
+        ctx.peint_sol(plate, 10)
+        S = segments(plate, 10.0); S = S[~shapely.contains_xy(vo.E0.buffer(0.1), *S.mean(1).T)]
+        if len(S):                                              # rive de l'esplanade
+            h = fz(S.reshape(-1, 2)).reshape(-1, 2); _murets(ctx, "bordure", S, h - 0.4, h, REV["bordure"], [0.42] * 3)
+    # l'auvent, les îlots, les cabines et les barrières sont des modèles posés par le jeu (public/ouvrages/peage.glb, rendu/routes.js)
+    sens = [_sens_voie(v_, a + N * (i + 0.5) * pas, T, pas) for i in range(nb)]
+    occ = [LineString([a + N * (i * pas) - T * 8.6, a + N * (i * pas) + T * 8.6]).buffer(0.8, cap_style="flat") for i in range(nb + 1)]
     ctx.occ |= ctx.plateau(occ)
-    ctx.meta.setdefault("peages", []).append([round(float(c[0]), 1), round(float(c[1]), 1), round(ang, 3), round(L, 1)])
+    # lignes de guidage devant chaque îlot, des deux côtés
+    routes_marquage._pose(ctx, [routes_marquage._rect(a + N * (i * pas), T * sg, N, 9.2, 32.0, -0.1, 0.1) for i in range(1, nb) for sg in (1, -1)], lambda q: vo.haut[0].z(q, 60.0, z0))
+    m = (a + b) / 2
+    ctx.meta.setdefault("peages", []).append([round(float(m[0]), 2), round(float(m[1]), 2), round(ang, 4), round(L, 2), round(z0, 2), nb, round(prof, 1), sens])
     return 1
 
 
-def _barriere_levee(p, n, z):
-    """Lisse de barrière presque verticale : la voie est ouverte."""
-    q = np.array([n[0] * 0.2, n[1] * 0.2, 0.98]) * 3.2
-    a = np.array([[*p, z]]); b = a + q
-    e = np.array([[-n[1], n[0], 0]]) * 0.05; f = np.array([[0, 0, 0.0]]) + np.array([[n[0], n[1], 0]]) * 0.05
-    return np.concatenate([quads(a - e, a + e, b + e, b - e), quads(a - f, a + f, b + f, b - f)])
+def _sens_voie(voies, p, T, pas):
+    """Sens de passage d'une voie de péage : celui de la route la plus proche de son milieu (1 vers T, -1 à l'opposé)."""
+    d = [v.P[k] for v in voies for k in [int(np.argmin(((v.P - p) ** 2).sum(1)))]]
+    k = int(np.argmin([((q - p) ** 2).sum() for q in d])); v = voies[k]
+    t = v.T[int(np.argmin(((v.P - p) ** 2).sum(1)))] * (v.sens or 1)
+    return 1 if t @ T >= 0 else -1
 
 
 def construire(ctx):

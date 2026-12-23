@@ -26,7 +26,9 @@ OUVERT = ("Libre", "A péage", "Restreint aux ayants droit")
 SENS = {"Sens direct": 1, "Sens inverse": -1}
 H = 2.5                                                         # pas des points, en m
 ECART = 0.6                                                     # écart maximal au tracé BD TOPO, en m
-RAIDE = (0.24, 0.34)                                            # pente au-delà de laquelle une rue, un chemin s'adoucit
+RAIDE = (0.22, 0.34)                                            # pente au-delà de laquelle une rue, un chemin s'adoucit
+FORCE_RAIDE = (12.0, 3.0)                                       # fermeté de cet adoucissement
+MARCHES = 1.3                                                   # terrassement (m) au-delà duquel une rue trop raide est un escalier, pas une route
 SEPARE = 0.8                                                    # largeur gardée entre deux chaussées de sens contraires, en m
 # longueur de lissage du profil en long et du tracé en plan, selon l'importance (autoroute ... chemin)
 LISSE_Z = {1: 30.0, 2: 26.0, 3: 22.0, 4: 18.0, 5: 13.0, 6: 9.0}
@@ -56,14 +58,20 @@ class Voie:
         self.num = p.get("cpx_numero") or ""
         self.nom = p.get("nom_voie_ban_gauche") or p.get("nom_voie_ban_droite") or p.get("nom_collaboratif_gauche") or ""
         self.vit = int(p.get("vitesse_moyenne_vl") or 30)
+        self.esc = False                                        # rue en escalier : hors du réseau roulable
         self.l = self._largeur(p)
         bouts = [(round((q[0] + ctx.XO) * 10), round((q[1] + ctx.YO) * 10)) for q in (brut[0], brut[-1])]
         self.bouts = bouts                                      # clés des noeuds (décimètre, Lambert-93)
         self.a, self.b = (f"{round(q[0] + ctx.XO)},{round(q[1] + ctx.YO)}" for q in (brut[0], brut[-1]))
-        mil = brut[len(brut) // 2]
-        self.cle = (0 if self.n == 4 else 1, self.imp if self.n < 6 else 9, -self.l, *min(bouts), *max(bouts), len(brut), round((mil[0] + ctx.XO) * 10), round((mil[1] + ctx.YO) * 10))
+        self.mil = brut[len(brut) // 2]
+        self._cle(ctx)
         self.idx = None                                         # indices de ses points, de a vers b
         self.file = self.rang = -1
+
+    def _cle(self, ctx):
+        """Clé de priorité, identique dans tous les blocs : giratoires, puis importance, puis largeur."""
+        bouts, brut, mil = self.bouts, self.brut, self.mil
+        self.cle = (0 if self.n == 4 else 1, self.imp if self.n < 6 else 9, -self.l, *min(bouts), *max(bouts), len(brut), round((mil[0] + ctx.XO) * 10), round((mil[1] + ctx.YO) * 10))
 
     def _largeur(self, p):
         w = float(p.get("largeur_de_chaussee") or 0)
@@ -75,8 +83,11 @@ class Voie:
             return max(w, 3.5 * min(3, max(self.vo, 1)) + 3.0 + 1.0)
         if self.sens and self.vo >= 2:
             return max(w, 3.3 * self.vo)
+        dep = self.num[:1] in ("D", "N") and self.num and not self.urb and self.n == 0      # départementale de campagne
         if self.sens or self.vo == 1:
-            return max(w, 3.6 if self.sens else 3.2)
+            return max(w, 4.0 if dep else 3.6 if self.sens else 3.2)
+        if dep:                                                 # la BD TOPO arrondit souvent à 4 m une route où deux voitures se croisent
+            return max(w, 5.6 if self.imp <= 3 else 5.2)
         return max(w or 4.5, 3.6)
 
 
@@ -134,6 +145,48 @@ def lit(ctx):
     return voies
 
 
+def _connus(ctx, ln, Q):
+    """Points Q (n, 2) d'une ligne que tous les blocs traversés connaissent : le même calcul donne la même réponse des deux côtés d'un bord."""
+    O = np.array([ctx.XO, ctx.YO]); C = ctx.COTE
+    blocs = np.unique(np.floor((shapely.get_coordinates(shapely.segmentize(ln, 20.0)) + O) / C), axis=0) * C - O
+    return np.all([((Q >= b - 130) & (Q <= b + C + 130)).all(1) for b in blocs], 0)
+
+
+def _sol_en_travers(ctx, Q):
+    """Hauteurs du sol le long d'une rue : sur l'axe, et médiane sur 3 m de large. Un muret, un fossé ou un tracé décalé ne trompe pas les deux."""
+    t = np.gradient(Q, axis=0); n = np.column_stack([-t[:, 1], t[:, 0]]) / (np.hypot(*t.T)[:, None] + 1e-9)
+    z = [ctx.zsol(Q + n * e) for e in (0.0, -1.5, -0.75, 0.75, 1.5)]
+    return [ndi.median_filter(q, 3, mode="nearest") for q in (z[0], np.median(z, 0))]
+
+
+def _trop_raide(s, z):
+    """Vrai si la rue monte franchement d'un bout à l'autre (une bosse est un pont ou un talus que la rue traverse), avec une pente que l'on
+    ne ramène pas à 25 % sans terrassement de plus de MARCHES mètres."""
+    if np.ptp(z) < 2.0 or np.abs(np.diff(z)).sum() > 1.8 * abs(z[-1] - z[0]):
+        return False
+    k = min(3, len(z) - 1); local = np.abs(z[k:] - z[:-k]) / np.maximum(s[k:] - s[:-k], 1.0)
+    return local.max() > 0.33 and ((np.abs(z[:, None] - z[None]) - 0.25 * np.abs(s[:, None] - s[None])) / 2).max() > MARCHES
+
+
+def escaliers(ctx, voies):
+    """Rues qu'aucune voiture ne monte : pour rester sous 25 %, il faudrait creuser ou remblayer de plus de MARCHES mètres. Elles deviennent des
+    escaliers (classe PISTE, drapeau `esc`), hors du réseau roulable."""
+    for v in voies:
+        if v.n != 0 or v.niv != 0 or v.imp < 5 or v.num[:1] in ("D", "N") and v.num:
+            continue
+        ln = LineString(v.brut[:, :2]); L = ln.length
+        if not 6 < L < 260:
+            continue
+        s = np.arange(0.0, L + 0.01, 1.5); Q = shapely.get_coordinates(shapely.line_interpolate_point(ln, s))
+        ok = _connus(ctx, ln, Q)
+        if ok.sum() >= 4 and all(_trop_raide(s[ok], z[ok]) for z in _sol_en_travers(ctx, Q)):
+            v.esc, v.n, v.imp = True, PISTE, 6
+            v.l = 2.4; v._cle(ctx)
+    voies.sort(key=lambda v: v.cle)
+    for r, v in enumerate(voies):
+        v.rang = r
+
+
 def elargit(ctx, voies):
     """Largeur réelle des rues de ville. La BD TOPO donne souvent 4 m par défaut à une rue à double sens ; le cadastre dit combien il y a vraiment
     entre les propriétés. On élargit jusqu'à 5,8 m à double sens (deux voitures se croisent) et 5,7 m à sens unique (une voie et des places de parking),
@@ -141,7 +194,7 @@ def elargit(ctx, voies):
     parc = [g for g, _ in ctx.couche("cadastre")]
     if not parc:
         return
-    arbre = shapely.STRtree(parc); O = np.array([ctx.XO, ctx.YO]); C = ctx.COTE
+    arbre = shapely.STRtree(parc)
     for v in voies:
         if v.n != 0 or v.niv != 0 or not v.urb or v.vo > 2 or v.l >= 5.7 or (v.sens and v.vo == 2):
             continue
@@ -149,8 +202,7 @@ def elargit(ctx, voies):
         if L < 12:
             continue
         Q = shapely.get_coordinates(shapely.line_interpolate_point(ln, np.arange(3.0, L - 2.9, 4.0)))
-        blocs = np.unique(np.floor((shapely.get_coordinates(shapely.segmentize(ln, 20.0)) + O) / C), axis=0) * C - O
-        ok = np.all([((Q >= b - 130) & (Q <= b + C + 130)).all(1) for b in blocs], 0)
+        ok = _connus(ctx, ln, Q)
         if ok.sum() < 3:
             continue
         i, d = arbre.query_nearest(shapely.points(Q[ok]), max_distance=14.0, return_distance=True, all_matches=False)
@@ -272,6 +324,7 @@ class Reseau:
             self.noeuds, self.files, self.suites, self.idx_noeud, self.M = {}, [], [], {}, 0
             self.P0 = np.zeros((0, 2)); self.zbd = np.zeros(0); self.giratoires = []
             return
+        escaliers(ctx, self.voies)
         elargit(ctx, self.voies)
         self.noeuds, self.files = noeuds_et_files(self.voies)
         self._points()
@@ -525,7 +578,8 @@ class Reseau:
         self.Z = t.copy()
         C = None
         g0, g1 = (np.concatenate([q(v.idx) for v in self.voies]) for q in (lambda i: i[:-1], lambda i: i[1:]))
-        ds = np.concatenate([np.diff(v.S) for v in self.voies]); raide = np.concatenate([np.full(len(v.S) - 1, RAIDE[v.n >= 5]) for v in self.voies]) * ds
+        ds = np.concatenate([np.diff(v.S) for v in self.voies]); raide = np.concatenate([np.full(len(v.S) - 1, 9.0 if v.esc else RAIDE[v.n >= 5]) for v in self.voies]) * ds
+        ferme = np.concatenate([np.full(len(v.S) - 1, FORCE_RAIDE[v.n >= 5]) for v in self.voies])
         k = np.arange(len(g0)); G = sp.csr_matrix((np.r_[-np.ones(len(k)), np.ones(len(k))], (np.r_[k, k], np.r_[g0, g1])), shape=(len(k), self.M))
         for tour in range(5):
             r = self.Z - t if tour else np.zeros(self.M)
@@ -534,7 +588,7 @@ class Reseau:
             if C is not None:
                 A = A + C.T @ C; b = b + C.T @ self.Cb
             if tour:                                            # rue trop raide (mur ou marche dans le relevé) : la pente s'étale
-                p = G @ self.Z; m = 3.0 * (np.abs(p) > raide)
+                p = G @ self.Z; m = ferme * (np.abs(p) > raide)
                 A = A + G.T @ sp.diags(m) @ G; b = b + G.T @ (m * np.sign(p) * raide)
             self.Z = spsolve(A.tocsc(), b)
             if tour in (0, 2):
@@ -656,4 +710,4 @@ class Reseau:
             m = 1 - x * x * (3 - 2 * x)                         # le dévers du carrefour s'efface en 12 m
             v.dv = val[pr] * m + v.dv * (1 - m)
         for v in self.voies:
-            v.dv = np.clip(v.dv, -0.16, 0.16)
+            v.dv = np.clip(v.dv, -0.3, 0.3)                      # autant que la plus forte pente d'une route croisée

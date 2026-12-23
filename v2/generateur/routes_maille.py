@@ -1,10 +1,11 @@
 """Maillage de la voirie : bandes, raccords, trottoirs, bordures, îlots, accotements. Coupe exacte au bord du bloc.
 
 Attributs de la couche `chaussee` (lus par v2/jeu/src/rendu/routes.js)
-- uv = (latéral en m, positif à gauche ; abscisse modulo 52 m, période commune à tous les traits français) ;
-- col = (teinte de l'enrobé, demi-largeur / 20, traces de roulement) ;
+- uv = (latéral en m, positif à gauche ; abscisse modulo 416 m, multiple de la période de tous les traits français) ; dans un carrefour
+  (demi-largeur 20) : (distance au bord de la chaussée, 0) ;
+- col = (teinte de l'enrobé, demi-largeur / 20, bord : 0 rien, 0,5 terre et gravillons, 1 caniveau) ;
 - sty = marquage et revêtement, voir `routes_marquage`.
-Attributs de la couche `trottoir` : uv = (distance au bord de la chaussée, hauteur ou longueur), sty = REV[...]."""
+Attributs des couches `trottoir` (dessus) et `bordure` (petites faces, cachées au loin) : uv = (distance au bord de la chaussée, abscisse le long du bord), sty = REV[...]."""
 import math
 import numpy as np
 import shapely
@@ -12,9 +13,10 @@ from shapely.geometry import LineString, Point, Polygon
 from contexte import quads
 import routes_marquage as mq
 
-PERIODE = 52.0
-REV = dict(bordure=0, trottoir=1, paves=2, herbe=3, gravier=4, terre=5, beton=6, bord=7, accotement=8, pierre=9)
+PERIODE = 416.0                                                 # répétition des traits et des réparations de chaussée, en m
+REV = dict(bordure=0, trottoir=1, paves=2, herbe=3, gravier=4, terre=5, beton=6, bord=7, accotement=8, pierre=9, dalles=18)
 H_TROTTOIR = 0.14
+FIN = 1.3                                                       # longueur de la pente qui termine un trottoir
 
 
 # ---------------------------------------------------------------- coupe au bord
@@ -103,6 +105,14 @@ class Contour:
             r = t[inv.ravel()]
         return r
 
+    def repere(self, q):
+        """Pour chaque point : origine, direction et abscisse de départ du segment de contour le plus proche."""
+        if not hasattr(self, "L"):
+            c = shapely.get_coordinates(self.arbre.geometries).reshape(-1, 2, 2)
+            lg = np.hypot(*(c[:, 1] - c[:, 0]).T); self.L = (c[:, 0], (c[:, 1] - c[:, 0]) / (lg[:, None] + 1e-9), np.r_[0, np.cumsum(lg)[:-1]])
+        k = self.arbre.nearest(shapely.points(np.asarray(q, float).reshape(-1, 2)))
+        return [a[k] for a in self.L]
+
 
 # ---------------------------------------------------------------- chaussée
 
@@ -120,6 +130,9 @@ def bandes(ctx):
             dedans = vo.voies and (v.P[a:b + 1].min(0) < ctx.COTE + 12).all() and (v.P[a:b + 1].max(0) > -12).all()
             if not dedans:
                 continue
+            if v.esc:
+                escalier(ctx, v, a, b)
+                continue
             k, sty = mq.plan_bande(ctx, v, a, b)
             _bande(ctx, v, k, sty)
 
@@ -129,9 +142,7 @@ def _bande(ctx, v, k, sty):
     G = np.column_stack([P + N * hw[:, None], Z + hw * dv]); D = np.column_stack([P - N * hw[:, None], Z - hw * dv])
     s0 = np.floor(S[:-1] / PERIODE) * PERIODE
     t = teinte_enrobe(v)
-    E = ctx.voirie.E[v.niv]; shapely.prepare(E)                 # un bord n'est sali que s'il est vraiment au bord de la chaussée
-    libre = lambda sg: 1.0 - shapely.contains_xy(E, *(P + N * (sg * (hw + 0.35))[:, None]).T)
-    sale = {1: libre(1), -1: libre(-1)}
+    sale = {sg: _genre_bord(ctx, v.niv, P + N * (sg * (hw + 0.35))[:, None]) for sg in (1, -1)}
     sg_ = -1.0 if v.sens < 0 else 1.0                           # latéral positif à gauche dans le sens de la circulation
     def attr(sg, i, base):
         return np.column_stack([sg_ * sg * hw[i], S[i] - base])
@@ -142,11 +153,76 @@ def _bande(ctx, v, k, sty):
     pose(ctx, "chaussee", quads(D[:-1], D[1:], G[1:], G[:-1]), uv, col, np.r_[sty, sty])
 
 
+def escalier(ctx, v, a, b, h=0.16):
+    """Rue en escalier : marches de 16 cm sur toute la largeur, limons de pierre et main courante. Les parties douces deviennent des pas d'âne."""
+    from routes_ouvrages import GALVA, _poteaux, met, profil
+    S = v.S[a:b + 1]
+    if S[-1] - S[0] < 0.5:
+        return
+    s = np.r_[np.arange(S[0], S[-1], 0.08), S[-1]]
+    lin = lambda f: np.interp(s, v.S, f)
+    z = lin(v.Z); n = np.round((z - z[0]) / h).astype(int)
+    c = np.r_[0, np.flatnonzero(np.diff(n)) + 1, len(s) - 1]     # débuts de marche
+    P, N = np.column_stack([lin(v.P[:, 0]), lin(v.P[:, 1])]), np.column_stack([lin(v.N[:, 0]), lin(v.N[:, 1])])
+    G, D = P + N * lin(v.hw)[:, None], P - N * lin(v.hw)[:, None]
+    zm = z[0] + n * h
+    i, j = c[:-1], c[1:]
+    en = lambda q, k, zz: np.column_stack([q[k], zz])
+    sol = quads(en(D, i, zm[i]), en(D, j, zm[i]), en(G, j, zm[i]), en(G, i, zm[i]))
+    k = c[1:-1]; bas, haut = zm[k - 1], zm[k]
+    face = quads(en(D, k, bas), en(G, k, bas), en(G, k, haut), en(D, k, haut))
+    for tri, gris in ((sol, 0.5), (face, 0.36)):
+        if len(tri):
+            u = np.zeros((len(tri), 3, 2)); u[:, :, 0] = 2.0
+            pose(ctx, "trottoir", tri, u, [gris] * 3, REV["beton"])
+    m = np.unique(np.r_[a, v.st[(v.st > a) & (v.st < b)], b])
+    for sg in (-1, 1):
+        x = lambda e: sg * (v.hw[m] + e)
+        met(ctx, profil(v, m, [(x(0.0), -0.35), (x(0.0), 0.2), (x(0.24), 0.2), (x(0.24), -0.5)]), [0.5, 0.48, 0.44], "pierre")
+    raide = np.abs(np.gradient(v.Z[a:b + 1], S)).max() > 0.2 if b - a > 1 else False
+    if raide:
+        x = v.hw[m] + 0.12
+        for e, z0, z1 in ((0.025, 0.98, 1.03),):
+            met(ctx, profil(v, m, [(x - e, z0), (x - e, z1), (x + e, z1), (x + e, z0), (x - e, z0)]), GALVA * 0.5, "metal")
+        met(ctx, _poteaux(v, np.arange(S[0] + 0.3, S[-1], 1.9), 1, 0.12, 0.1, 1.0, 0.045), GALVA * 0.5, "metal")
+
+
+def _genre_bord(ctx, niv, Q):
+    """Ce que touche la chaussée aux points Q, pris juste dehors : 0 encore de la chaussée, 1 trottoir ou rue pavée (caniveau), 0,5 terre."""
+    vo = ctx.voirie; E = vo.E[niv]; shapely.prepare(E)
+    r = np.where(shapely.contains_xy(E, *Q.T), 0.0, 0.5)
+    if niv == 0:
+        for g in (vo.trottoirs, vo.bords):
+            shapely.prepare(g); r[(r > 0) & shapely.contains_xy(g, *Q.T)] = 1.0
+        r[shapely.contains_xy(vo.esplanade, *Q.T)] = 0.0         # esplanade de péage : l'enrobé continue
+    return r
+
+
+def _bord_raccord(ctx, niv, T):
+    """Distance au bord de la chaussée dans les triangles d'un carrefour, exacte le long du bord : le caniveau y suit l'arrondi. Renvoie (n, 3) et le genre (n,)."""
+    vo = ctx.voirie; bord = vo.contour if niv == 0 else Contour(vo.E[niv])
+    sur = bord(T.reshape(-1, 2)).reshape(-1, 3) < 0.12
+    d, genre = np.full((len(T), 3), 9.0), np.zeros(len(T))
+    A, B = T, np.roll(T, -1, 1); lg = np.hypot(*(B - A).transpose(2, 0, 1))
+    arete = sur & np.roll(sur, -1, 1)
+    arete[arete] = bord((A[arete] + B[arete]) / 2) < 0.12
+    k = np.flatnonzero(arete.any(1))
+    if len(k):                                                  # une arête sur le bord : distance à sa droite
+        j = np.where(arete[k], lg[k], -1).argmax(1); a = A[k, j]; t = (B[k, j] - a) / (lg[k, j][:, None] + 1e-9)
+        w = T[k] - a[:, None]; d[k] = np.abs(t[:, None, 0] * w[:, :, 1] - t[:, None, 1] * w[:, :, 0])
+        genre[k] = _genre_bord(ctx, niv, (a + B[k, j]) / 2 + np.column_stack([t[:, 1], -t[:, 0]]) * 0.3)
+    k = np.flatnonzero(~arete.any(1) & (sur.sum(1) == 1))
+    if len(k):                                                  # un seul sommet sur le bord : distance à ce sommet
+        p = T[k, sur[k].argmax(1)]; d[k] = np.hypot(*(T[k] - p[:, None]).transpose(2, 0, 1))
+        u = p - T[k].mean(1); genre[k] = _genre_bord(ctx, niv, p + u / (np.hypot(*u.T)[:, None] + 1e-9) * 0.3)
+    return d, genre
+
+
 def raccords(ctx):
     """Carrefours, débouchés et congés."""
     vo = ctx.voirie
     for niv, R in vo.R.items():
-        T = delaunay(R.buffer(0.03, join_style="mitre", mitre_limit=2.0))    # 3 cm sous les bandes voisines : aucun jour aux jonctions
+        T = delaunay(R.simplify(0.02).buffer(0.035, join_style="mitre", mitre_limit=2.0))    # 3 cm sous les bandes voisines : aucun jour aux jonctions
         if not len(T):
             continue
         t3 = leve(T, lambda q: vo.haut[niv].z(q, 9.0, 0.0))
@@ -157,8 +233,9 @@ def raccords(ctx):
         voies = vo.haut[niv].voies
         te = np.array([teinte_enrobe(voies[k]) if k >= 0 else 0.5 for k in qui])
         st = np.array([mq.revetement(voies[k]) if k >= 0 else 0 for k in qui])
-        col = np.repeat(np.column_stack([te, np.ones(len(T)), np.zeros(len(T))])[:, None], 3, 1)
-        pose(ctx, "chaussee", t3, np.zeros((len(T), 3, 2)), col, st)
+        d, genre = _bord_raccord(ctx, niv, T)
+        col = np.repeat(np.column_stack([te, np.ones(len(T)), genre])[:, None], 3, 1)
+        pose(ctx, "chaussee", t3, np.dstack([d, np.zeros_like(d)]), col, st)
 
 
 # ---------------------------------------------------------------- trottoirs, bords, îlots, accotements
@@ -211,30 +288,69 @@ def _terre(c):
     return np.clip(c, 0, 0.8)
 
 
+def _contre_bati(ctx, L, marge=0.45):
+    """Segments collés à un bâtiment sur toute leur longueur : ce qui est derrière ne se voit pas."""
+    if not hasattr(ctx, "_arbre_bati"):
+        b = [shapely.force_2d(g) for g, _ in ctx.couche("batiment")]; ctx._arbre_bati = shapely.STRtree(b) if b else None
+    r = np.ones(len(L), bool)
+    for f in (0.08, 0.5, 0.92):
+        k = np.flatnonzero(r)
+        if ctx._arbre_bati is None or not len(k):
+            return np.zeros(len(L), bool)
+        i, _ = ctx._arbre_bati.query(shapely.points(L[k, 0] * (1 - f) + L[k, 1] * f), predicate="dwithin", distance=marge)
+        m = np.zeros(len(k), bool); m[i] = True; r[k[~m]] = False
+    return r
+
+
 def _teintes(ctx, M):
     """Couleur de la photo aérienne en chaque point (n, 2) : (n, 3, 3) après duplication pour deux triangles par point."""
     c = _terre(np.array([ctx.teinte(min(max(x, 0), ctx.COTE - 1), min(max(y, 0), ctx.COTE - 1), 3) for x, y in M]).reshape(-1, 3))
     return np.repeat(np.concatenate([c, c])[:, None], 3, 1)
 
 
-def _plateforme(ctx, poly, dz, sty_haut, pente=0.02, jupe=True, fondu=0.0):
+def _uv_dessus(vo, T, d):
+    """(distance au bord, abscisse le long du bord) des sommets de triangles plans, dans le repère du bord le plus proche de leur centre."""
+    o, t, s0 = vo.contour.repere(T.mean(1))
+    s = s0[:, None] + ((T - o[:, None]) * t[:, None]).sum(2)
+    return np.dstack([d, s - np.floor(s[:, :1] / 240.0) * 240.0])
+
+
+def _decoupes(ctx, poly, fins):
+    """Morceaux d'un trottoir aux endroits où il s'abaisse : bateaux des passages piétons, bouts en pente."""
+    zones = list(mq.boites_bateaux(ctx) or ())
+    if fins:
+        pente = shapely.union_all([LineString(f).buffer(FIN, cap_style="flat") for f in fins])
+        zones = [shapely.union_all([z, pente]) if i == len(zones) - 1 else z for i, z in enumerate(zones)] or [pente]
+    zones = [z for z in zones if z.intersects(poly)]
+    pieces, dedans = [], None
+    for z in zones:
+        pieces.append(poly.intersection(z) if dedans is None else poly.intersection(z).difference(dedans)); dedans = z
+    return pieces + [poly.difference(dedans)] if zones else [poly]
+
+
+def _plateforme(ctx, poly, dz, sty_haut, pente=0.02, jupe=True, fondu=0.0, fins=()):
     """Trottoir ou îlot : face de bordure côté chaussée, dessus en légère pente (la pierre de bordure est dessinée par le jeu
-    d'après la distance à la chaussée), jupe jusqu'au terrain ailleurs. `fondu` : largeur sur laquelle le dessus rejoint le terrain."""
+    d'après la distance à la chaussée), raccord au terrain ailleurs. `fondu` : largeur sur laquelle le dessus rejoint le terrain ;
+    `fins` : bouts en travers, où le trottoir descend jusqu'à la rue ; `sty_haut` : un style, ou une fonction des centres de triangles."""
     vo = ctx.voirie
     if poly.is_empty:
         return
     zr = lambda q: vo.haut[0].z(q, 7.0, 0.0)
-    dz_ = lambda q: dz * mq.abaisse(ctx, q)
+    bouts = shapely.STRtree([LineString(f) for f in fins]) if fins else None
+
+    def dz_(q):
+        r = mq.abaisse(ctx, q)
+        if bouts is not None and len(q):
+            (i, _), e = bouts.query_nearest(shapely.points(q), max_distance=FIN, return_distance=True, all_matches=False)
+            r[i] = np.minimum(r[i], 0.1 + 0.9 * e / FIN)
+        return dz * r
     dist = vo.contour
 
     def dessus(q):
         z = zr(q) + dz_(q) + pente * np.minimum(dist(q), 3.0)
         return z if not fondu else z + (_sol_bas(ctx, q, 0.04) - z) * np.clip((dist(q) - 0.3) / fondu, 0, 1)
 
-    bateaux = mq.boites_bateaux(ctx)
-    pieces = [poly]
-    if bateaux is not None and bateaux[1].intersects(poly):     # découpe aux bateaux des passages piétons
-        pieces = [poly.intersection(bateaux[0]), poly.intersection(bateaux[1]).difference(bateaux[0]), poly.difference(bateaux[1])]
+    pieces = _decoupes(ctx, poly, fins)
     for g in pieces:
         T = delaunay(g)
         if len(T):
@@ -242,7 +358,7 @@ def _plateforme(ctx, poly, dz, sty_haut, pente=0.02, jupe=True, fondu=0.0):
             plat = d.max(1) < 0.1                               # triangle dont les trois sommets touchent la bordure
             if plat.any():
                 d[plat] = dist(T[plat].mean(1))[:, None]
-            pose(ctx, "trottoir", leve(T, dessus), np.dstack([d, np.zeros_like(d)]), [0.5, 0.5, 0.5], sty_haut)
+            pose(ctx, "trottoir", leve(T, dessus), _uv_dessus(vo, T, d), [0.5, 0.5, 0.5], sty_haut(T.mean(1)) if callable(sty_haut) else sty_haut)
     L = np.concatenate([segments(g, 14.0) for g in pieces])
     if len(pieces) > 1:                                         # les coupes intérieures ne font pas de mur
         L = L[Contour(poly)(L.mean(1)) < 0.02]
@@ -250,32 +366,73 @@ def _plateforme(ctx, poly, dz, sty_haut, pente=0.02, jupe=True, fondu=0.0):
     A, B = L[face], L[~face]
     if len(A):
         q = A.reshape(-1, 2); z = zr(q)
-        _murets(ctx, "trottoir", A, (z - 0.03).reshape(-1, 2), (z + dz_(q)).reshape(-1, 2), REV["bordure"], [0.42, 0.42, 0.42])
+        _murets(ctx, "bordure", A, (z - 0.03).reshape(-1, 2), (z + dz_(q)).reshape(-1, 2), REV["bordure"], [0.42, 0.42, 0.42])
     if len(B) and jupe:
-        q = B.reshape(-1, 2); z = dessus(q)
-        bas = np.minimum(_sol_bas(ctx, q), z - 0.02)
-        m, d = B.mean(1), B[:, 1] - B[:, 0]; n = np.column_stack([d[:, 1], -d[:, 0]]) / (np.hypot(*d.T)[:, None] + 1e-9)
-        rue = shapely.contains_xy(vo.bords, *(m + n * 0.08).T) if not vo.bords.is_empty else np.zeros(len(B), bool)      # face au ras de la rue : en pierre
-        fait = talus(ctx, B, z.reshape(-1, 2), 0.6) if not fondu else np.zeros(len(B), bool)
-        grand = (z - bas).reshape(-1, 2).max(1) > 1.0
-        for k, sty, col in ((rue & ~fait, REV["bordure"], [0.42] * 3), (~rue & ~fait & ~grand, REV["beton"], [0.46, 0.45, 0.43]), (~rue & ~fait & grand, REV["pierre"], [0.5, 0.47, 0.42])):
-            if k.any():
-                _murets(ctx, "trottoir", B[k], bas.reshape(-1, 2)[k], z.reshape(-1, 2)[k], sty, col or _teintes(ctx, m[k]))
+        _derriere(ctx, B[~_contre_bati(ctx, B)], dessus, fondu)
+
+
+def _derriere(ctx, B, dessus, fondu):
+    """Bord arrière d'un trottoir : petite face de pierre sur une rue pavée, talus d'herbe vers un terrain libre, mur ailleurs, garde-corps au-dessus d'un vide."""
+    if not len(B):
+        return
+    vo = ctx.voirie; q = B.reshape(-1, 2); z = dessus(q).reshape(-1, 2)
+    bas = np.minimum(_sol_bas(ctx, q).reshape(-1, 2), z - 0.02)
+    m, d = B.mean(1), B[:, 1] - B[:, 0]; n = np.column_stack([d[:, 1], -d[:, 0]]) / (np.hypot(*d.T)[:, None] + 1e-9)
+    rue = shapely.contains_xy(vo.bords, *(m + n * 0.08).T) if not vo.bords.is_empty else np.zeros(len(B), bool)      # face au ras de la rue : en pierre
+    fait = talus(ctx, B, z, 0.05, pas=(0.8, 1.6, 3.2, 5.0)) if not fondu else np.zeros(len(B), bool)
+    fait &= ~rue
+    vide = (z - bas).max(1); grand = vide > 1.0
+    for k, sty, col in ((rue, REV["bordure"], [0.42] * 3), (~rue & ~fait & ~grand, REV["beton"], [0.46, 0.45, 0.43]), (~rue & ~fait & grand, REV["pierre"], [0.5, 0.47, 0.42])):
+        if k.any():
+            _murets(ctx, "bordure", B[k], bas[k], z[k], sty, col)
+    k = ~rue & ~fait & (vide > 1.2)
+    if k.any():
+        parapet(ctx, B[k], z[k])
+
+
+def parapet(ctx, L, z, haut=0.62, ep=0.28):
+    """Muret de pierre au bord du vide (segments L, vide à droite) : il se voit, et il arrête la voiture."""
+    d = L[:, 1] - L[:, 0]; lg = np.hypot(*d.T); k = lg > 0.3; L, z, d, lg = L[k], z[k], d[k], lg[k]
+    if not len(L):
+        return
+    n = np.column_stack([d[:, 1], -d[:, 0]]) / lg[:, None]
+    p = lambda i, e, h: np.column_stack([L[:, i] + n * e, z[:, i] + h])
+    for (e0, h0), (e1, h1) in (((-ep, -0.1), (-ep, haut)), ((-ep, haut), (0.02, haut)), ((0.02, haut), (0.02, -0.4))):
+        pose(ctx, "ouvrage", quads(p(0, e0, h0), p(1, e0, h0), p(1, e1, h1), p(0, e1, h1)), np.zeros((2 * len(L), 3, 2)), [0.5, 0.48, 0.44], REV["pierre"])
+    ctx.occ |= ctx.plateau([LineString(q).buffer(0.5, cap_style="flat") for q in L + n[:, None] * 0.2])
+
+
+def _coeur_de_ville(ctx):
+    """Autour des mairies et des églises, les trottoirs sont dallés. Renvoie une fonction des centres de triangles vers un style."""
+    c = [np.array(shapely.force_2d(g).centroid.coords[0]) for g, p in ctx.couche("zone_d_activite_ou_d_interet", commun=True) if p.get("nature") in ("Mairie", "Hôtel de ville")]
+    P = np.array(c).reshape(-1, 2)
+
+    def style(M):
+        pres = (np.hypot(*(M[:, None] - P[None]).transpose(2, 0, 1)) < 140).any(1) if len(P) else np.zeros(len(M), bool)
+        return np.where(pres, REV["dalles"], REV["trottoir"])
+    return style
 
 
 def trottoirs(ctx):
     vo = ctx.voirie
-    _plateforme(ctx, vo.trottoirs, H_TROTTOIR, REV["trottoir"])
-    # restes étroits le long des murs : au niveau de la rue, en béton ou en enrobé
+    vo.centre = _coeur_de_ville(ctx)
+    _plateforme(ctx, vo.trottoirs, H_TROTTOIR, vo.centre, fins=vo.fins)
+    # ruelles et restes étroits le long des murs : au niveau de la rue, pavés au coeur du village
     if not vo.bords.is_empty:
         T = delaunay(vo.bords)
         zr = lambda q: vo.haut[0].z(q, 7.0, 0.0)
         d = vo.contour(T.reshape(-1, 2)).reshape(-1, 3)
-        pose(ctx, "trottoir", leve(T, lambda q: zr(q) - 0.008), np.dstack([d, np.zeros_like(d)]), [0.5, 0.5, 0.5], REV["bord"])
+        pose(ctx, "trottoir", leve(T, lambda q: zr(q) - 0.008), _uv_dessus(vo, T, d), [0.5, 0.5, 0.5], np.where(vo.centre(T.mean(1)) == REV["dalles"], REV["paves"], REV["bord"]))
         L = segments(vo.bords, 12.0); L = L[~_sur(L, vo.contour)]
+        L = L[~_contre_bati(ctx, L) & ~_sur(L, Contour(vo.trottoirs), 0.05)]
         if len(L):
-            z = zr(L.reshape(-1, 2)) - 0.008
-            _murets(ctx, "trottoir", L, np.minimum(_sol_bas(ctx, L.reshape(-1, 2)), z - 0.02).reshape(-1, 2), z.reshape(-1, 2), REV["beton"], [0.45] * 3)
+            q = L.reshape(-1, 2); z = (zr(q) - 0.008).reshape(-1, 2); bas = np.minimum(_sol_bas(ctx, q).reshape(-1, 2), z - 0.02)
+            fait = talus(ctx, L, z, 0.05, pas=(0.8, 1.6, 3.2, 5.0)); vide = (z - bas).max(1)
+            if (~fait).any():
+                _murets(ctx, "bordure", L[~fait], bas[~fait], z[~fait], REV["beton"], [0.45] * 3)
+            k = ~fait & (vide > 1.2)
+            if k.any():
+                parapet(ctx, L[k], z[k])
 
 
 def ilots(ctx):
@@ -334,12 +491,16 @@ def _jupes(ctx):
     garni = shapely.union_all([vo.trottoirs, vo.bords, vo.accotements] + [vo.E[k] for k in vo.E if k > 0] + [q["poly"] for q in vo.ilots])
     shapely.prepare(garni)
     L = L[~shapely.contains_xy(garni, *(m + n * 0.12).T) & (((m > -5) & (m < ctx.COTE + 5)).all(1))]
+    L = L[~_contre_bati(ctx, L)]
     if len(L):
         q = L.reshape(-1, 2); z = (vo.haut[0].z(q, 6.0, 0.0) - 0.004).reshape(-1, 2); bas = np.minimum(_sol_bas(ctx, q).reshape(-1, 2), z - 0.12)
-        fait = talus(ctx, L[:, ::-1], z[:, ::-1], 0.6); grand = (z - bas).max(1) > 1.0
+        fait = talus(ctx, L[:, ::-1], z[:, ::-1], 0.05, pas=(0.8, 1.6, 3.2, 5.0)); vide = (z - bas).max(1); grand = vide > 1.0
         for k, sty in ((~fait & ~grand, REV["bord"]), (~fait & grand, REV["pierre"])):
             if k.any():
-                _murets(ctx, "trottoir", L[k], bas[k], z[k], sty, [0.45] * 3)
+                _murets(ctx, "bordure", L[k], bas[k], z[k], sty, [0.45] * 3)
+        k = ~fait & (vide > 1.4)
+        if k.any():
+            parapet(ctx, L[k][:, ::-1], z[k][:, ::-1], ep=0.05)
 
 
 def accotements(ctx):
@@ -367,11 +528,13 @@ def accotements(ctx):
     mur, haut = (vide > 0.04) & ~fait, vide > 0.9
     for m, sty, c in ((mur & ~haut, REV["accotement"], None), (mur & haut, REV["pierre"], [0.5, 0.47, 0.42])):
         if m.any():
-            _murets(ctx, "trottoir", L[m], np.minimum(sol[m] - 0.5, z[m] - 0.02), z[m], sty, c or _teintes(ctx, L[m].mean(1)))
-    vo.vides = L[haut], z[haut], vide[haut]
+            _murets(ctx, "bordure", L[m], np.minimum(sol[m] - 0.5, z[m] - 0.02), z[m], sty, c or _teintes(ctx, L[m].mean(1)))
+    k = mur & (vide > 1.4)
+    if k.any():
+        parapet(ctx, L[k], z[k])
 
 
-def talus(ctx, L, z, mini=0.35, plus_loin=7.0):
+def talus(ctx, L, z, mini=0.35, plus_loin=7.0, pas=(1.6, 3.2, 5.0)):
     """Pentes d'herbe ou de roche entre le bord de la plateforme (segments L, extérieur à droite, hauteurs z) et le terrain, en remblai comme en déblai :
     elles cachent les marches de la grille de 5 m. Renvoie les segments traités ; les autres gardent un petit mur."""
     vo = ctx.voirie
@@ -383,7 +546,7 @@ def talus(ctx, L, z, mini=0.35, plus_loin=7.0):
     if not hasattr(vo, "_occupe"):
         vo._occupe = shapely.union_all([vo.E0, vo.trottoirs, vo.bords, vo.plateforme] + [i["poly"] for i in vo.ilots]); vo._pres = Contour(vo._occupe); shapely.prepare(vo._occupe)
     bout, zb, fini = np.zeros(len(u)), zu.copy(), np.zeros(len(u), bool)
-    for off in (1.6, 3.2, 5.0, plus_loin):
+    for off in (*pas, plus_loin):
         p = u + nu * off
         libre = ~shapely.contains_xy(vo._occupe, *p.T) & (vo._pres(p) > min(1.2, off * 0.7))
         zt = ctx.z(np.clip(p, 0, ctx.COTE)); m = libre & ~fini
@@ -413,7 +576,11 @@ def talus(ctx, L, z, mini=0.35, plus_loin=7.0):
     tri = quads(haut[s[:, 0]], bas[s[:, 0]], bas[s[:, 1]], haut[s[:, 1]])
     c = _teintes(ctx, np.clip((bas[s[:, 0], :2] + bas[s[:, 1], :2]) / 2, 0, ctx.COTE - 1))
     uv = np.zeros((len(tri), 3, 2)); uv[:, :, 0] = np.where(np.abs(tri[:, :, 2] - np.concatenate([haut[s[:, 0], 2]] * 2)[:, None]) < 0.02, 1.3, 3.5)
-    pose(ctx, "trottoir", tri, uv, c, np.where(np.r_[pente, pente] > 1.35, REV["pierre"], REV["accotement"]))
+    petit = bout[s].max(1) < 1.0; petit = np.r_[petit, petit]    # simple raccord d'herbe : disparaît au loin avec les bordures
+    sty = np.where(np.r_[pente, pente] > 1.35, REV["pierre"], REV["accotement"])
+    for couche, k in (("bordure", petit), ("trottoir", ~petit)):
+        if k.any():
+            pose(ctx, couche, tri[k], uv[k], c[k], sty[k])
     return fait
 
 
@@ -423,8 +590,11 @@ def exporte(ctx):
     """Routes du JSON : axe coupé au bord du bloc, hauteur exacte de la surface, dévers en millièmes."""
     vo, C = ctx.voirie, ctx.COTE
     res = []
+    ctx.meta["escaliers"] = []                                  # rues en escalier : ni voiture, ni pilote automatique
     for v in vo.voies:
         if v.n > 5:
+            if v.esc and ctx.dedans(*v.P[len(v.P) // 2]):
+                ctx.meta["escaliers"].append(dict(p=np.round(np.column_stack([v.P, v.Z])[v.st], 2).ravel().tolist(), nom=v.nom, a=v.a, b=v.b))
             continue
         Q = np.column_stack([v.P, v.Z, v.dv, v.S])[v.st]
         for m in _coupe_ligne(Q, C):

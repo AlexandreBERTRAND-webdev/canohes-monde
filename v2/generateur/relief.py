@@ -76,6 +76,8 @@ def aplanit(ctx):
         Z[ii] += (zz - Z[ii]) * (1 - t * t * (3 - 2 * t))
         k = touche[i]
         np.minimum.at(haut, i[k], z[k] - 0.62)
+    if not vo.esplanade.is_empty and 0 in vo.haut:              # esplanade de péage : le terrain suit la route la plus proche
+        k = _mailles_touchees(ctx, [vo.esplanade]).ravel(); haut[k] = np.minimum(haut[k], vo.haut[0].z(pts[k], 60.0, 1e9) - JEU); Z[k] = np.where(haut[k] < 1e8, haut[k], Z[k])
     Z = np.minimum(_talus_unis(ctx, Z), haut)
     Z = np.minimum(Z, _sous_tabliers(ctx, pts))
     ctx.Z = _verifie(ctx, Z.reshape(ctx.N, ctx.N))
