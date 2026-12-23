@@ -18,6 +18,8 @@ const FORMATS = {
   petit: [360, 640, true],
   moyen: [640, 960, true], // petite tablette debout : la pause passait sous le compteur
   moyencouche: [640, 480, true],
+  tablettebasse: [1280, 640, true], // tablette Android, barres du navigateur affichées
+  telephonebas: [800, 340, true],
   ordinateur: [1440, 900, false],
   grand: [1920, 1080, false],
 };
@@ -73,7 +75,7 @@ function mesure({ enJeu, minimum }) {
   const blocs = enJeu
     ? [
         ...document.querySelectorAll(
-          '#mini, #plaque, #boutons .bouton, #cadran, #limite, #altitude, #pilote, #secours, #commune, #annonce, #credit span, #commandes button, #commandes [role=button], #commandes .bouton, #commandes .temoin',
+          '#mini, #plaque, #boutons .bouton, #cadran, #limite, #altitude, #pilote, #b-route, #commune, #annonce, #credit span, #commandes button, #commandes .volant, #commandes [role=button], #commandes .bouton, #commandes .temoin',
         ),
       ]
     : [...racine.querySelectorAll('button, input, a, h1, h2, p, .choix, .reglage-texte, #accueil footer')];
@@ -88,11 +90,23 @@ function mesure({ enJeu, minimum }) {
     (a.id === 'cadran' && /limite|altitude/.test(b.id)) ||
     (b.id === 'cadran' && /limite|altitude/.test(a.id)) ||
     (a.closest('#credit') && b.closest('#credit'));
+  // le volant est rond : on mesure jusqu'à la couronne, pas jusqu'au coin de son carré
+  const jusqua = (r, c) => {
+    const x = (c.left + c.right) / 2,
+      y = (c.top + c.bottom) / 2;
+    return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)) - c.w / 2;
+  };
+  const rond = e => e.matches('.volant');
   for (let i = 0; i < boites.length; i++)
     for (let k = i + 1; k < boites.length; k++) {
       const { e: a, r: p } = boites[i],
         { e: b, r: q } = boites[k];
       if (permis(a, b)) continue;
+      if (rond(a) || rond(b)) {
+        const d = rond(a) ? jusqua(q, p) : jusqua(p, q);
+        if (d < -2) defauts.push(`chevauchement de ${Math.round(-d)} px : ${nomme(a)} / ${nomme(b)}`);
+        continue;
+      }
       const l = Math.min(p.right, q.right) - Math.max(p.left, q.left),
         h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
       if (l > 2 && h > 2) defauts.push(`chevauchement ${Math.round(l)}x${Math.round(h)} : ${nomme(a)} / ${nomme(b)}`);
@@ -117,6 +131,16 @@ function mesure({ enJeu, minimum }) {
   // 5. défilement horizontal non voulu
   for (const e of [racine, ...racine.querySelectorAll('.zone, .fenetre, main')])
     if (e.scrollWidth > e.clientWidth + 2) defauts.push(`défilement horizontal : ${nomme(e)} ${e.scrollWidth} > ${e.clientWidth}`);
+  // 7. le bouton « Route » : un pouce qui vise un bouton de conduite ne doit pas le toucher
+  const route = enJeu && boites.find(q => q.e.id === 'b-route');
+  if (route)
+    for (const { e, r } of boites) {
+      if (!e.closest('#commandes')) continue;
+      const h = Math.max(route.r.left - r.right, r.left - route.r.right),
+        v = Math.max(route.r.top - r.bottom, r.top - route.r.bottom);
+      const d = rond(e) ? jusqua(route.r, r) : Math.max(h, v);
+      if (d < 20) defauts.push(`à ${Math.round(d)} px du bouton « Route » : ${nomme(e)}`);
+    }
   // 6. le centre de l'écran reste à la route
   if (enJeu) {
     const cx = [L * 0.3, L * 0.7],
@@ -153,6 +177,26 @@ function poseTemoins() {
   b('klaxon', 'right:calc(var(--cote) + var(--t) * 1.53);bottom:calc(var(--bas) + var(--t) * 1.2)', 0.66);
   document.body.append(c);
   return true;
+}
+
+/** Les plus longs textes du jeu sur la plaque de rue, et le bouton « Route » dans l'état demandé. '' : tout remettre comme avant. */
+function plaqueChargee(etat) {
+  const J = window.__J,
+    H = J.ui.H,
+    A = (J.__avant ||= { rueEn: J.reseau.rueEn, lieuProche: J.objets.lieuProche, ville: H.ville.textContent });
+  J.reseau.rueEn = etat ? () => ({ nom: 'Avenue du Maréchal de Lattre de Tassigny', num: 'D 612', nat: 0, lim: 50 }) : A.rueEn;
+  J.objets.lieuProche = etat ? () => ({ nom: 'Boulangerie du Soleil', type: 'commerce', couleur: '#d5232f', x: 0, y: 0 }) : A.lieuProche;
+  H.ville.textContent = etat ? 'Villefranche-de-Conflent' : A.ville;
+  delete J.joueur.coince;
+  if (etat === 'bloque' || etat === 'volant')
+    Object.defineProperty(J.joueur, 'coince', { get: () => true, set() {}, configurable: true, enumerable: true });
+  J.commandes.regle(etat === 'volant' ? 'volant' : 'boutons');
+  J.ui.silence();
+  if (etat === 'calme')
+    setTimeout(
+      () => J.ui.annonce('Va où tu veux !', { icone: 'retourroute', sous: 'Route, herbe, chemins. Coincé ? Touche Route.', duree: 60000 }),
+      300,
+    );
 }
 
 // ── écrans, ouverts par les vrais boutons ──
@@ -208,21 +252,10 @@ const ECRANS = {
       ),
     apres: p => p.evaluate(() => window.__J.ui.silence()),
   },
-  // le jeu cache lui-même ce bouton dès que la voiture est sur la route : on le tient affiché le temps de la photo
-  secours: {
-    enJeu: true,
-    va: p =>
-      p.evaluate(() => {
-        const b = window.__J.ui.H.secours;
-        b.hidden = false;
-        Object.defineProperty(b, 'hidden', { get: () => false, set() {}, configurable: true });
-      }),
-    apres: p =>
-      p.evaluate(() => {
-        delete window.__J.ui.H.secours.hidden;
-        window.__J.ui.H.secours.hidden = true;
-      }),
-  },
+  // le bouton « Route » : au calme à côté de la plaque la plus chargée et du premier conseil, puis animé (voiture bloquée), puis avec le volant
+  route: { enJeu: true, va: p => p.evaluate(plaqueChargee, 'calme') },
+  routebloque: { enJeu: true, va: p => p.evaluate(plaqueChargee, 'bloque') },
+  routevolant: { enJeu: true, va: p => p.evaluate(plaqueChargee, 'volant'), apres: p => p.evaluate(plaqueChargee, '') },
   avion: {
     enJeu: true,
     va: async p =>
@@ -326,6 +359,8 @@ for (const nom of formats) {
       if (await p.evaluate(poseTemoins)) alertes.add('boutons de conduite témoins (le domaine Véhicules n’a pas livré les siens)');
       await E.va(p);
       await p.waitForTimeout(E.enJeu ? 1200 : 350);
+      // la fenêtre qui vient de s'ouvrir doit être peinte avant la photo : le monde occupe le processeur
+      await p.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 60)))));
       await p.screenshot({ path: join(dossier, `${nom}-${id}.png`), timeout: 90000 });
       const d = await p.evaluate(mesure, { enJeu: !!E.enJeu, minimum: 56 });
       total += d.length;

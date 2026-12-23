@@ -9,6 +9,7 @@ import { fiche, ouvreDestinations } from './destinations.js';
 import { ouvrePause } from './reglages.js';
 import { ouvreCarte } from './carte.js';
 import { ouverte } from './fenetres.js';
+import { creeBoutonRoute, majBoutonRoute } from './bouton_route.js';
 import { majCameraRapide } from '../conduite/camera_rapide.js';
 import { majVent } from '../conduite/vent.js';
 import { ALLURES, NOMS, allureDe, suivante as allureSuivante } from '../conduite/allures.js';
@@ -17,7 +18,8 @@ let J,
   H = {},
   prochain = 0,
   prochainLent = 0,
-  horsRoute = 0,
+  solVu = '', // plaque hors des routes : le dernier sol lu, et ce qui est écrit
+  solDit = '',
   choisie = 'tortue'; // la dernière allure choisie : le bouton « Automatique » repart avec elle
 const nomDe = d => (!d ? '' : typeof d === 'string' ? d : d.nom || '');
 
@@ -101,11 +103,10 @@ function construit() {
     'div',
     { id: 'fil' },
     (H.pilote = etatPilote()),
-    (H.secours = secours()),
     (H.commune = el('div', { id: 'commune', hidden: true })),
     (H.annonce = el('div', { id: 'annonce', role: 'status', 'aria-live': 'polite', hidden: true })),
   );
-  J.ui.cadre = el('div', { id: 'interface', hidden: true }, mini, plaque, boutons, compteur, H.fil, credit());
+  J.ui.cadre = el('div', { id: 'interface', hidden: true }, mini, plaque, boutons, compteur, H.fil, (H.route = creeBoutonRoute(J)), credit());
   document.body.append(J.ui.cadre);
   H.mini = mini;
   H.arc = compteur.querySelector('#arc');
@@ -197,33 +198,6 @@ function changePilote({ actif, raison, allure } = {}) {
   if (!actif && raison === 'joueur' && J.ui.enJeu) annonce('À toi de conduire !', { icone: 'volant', duree: 2600 });
 }
 
-// ── voiture perdue dans un champ ou bloquée ──
-const secours = () =>
-  el(
-    'button',
-    {
-      id: 'secours',
-      hidden: true,
-      on: {
-        click: () => {
-          J.remetSurRoute?.();
-          horsRoute = 0;
-          H.secours.hidden = true;
-        },
-      },
-    },
-    el('span', { html: dessin('route') }),
-    'Retour sur la route',
-  );
-function majSecours(dt) {
-  const S = J.joueur,
-    q = S.mode === 'voiture' && !J.auto.actif && J.monde.routeEn(S.x, S.y, S.z, 3),
-    perdu = S.mode === 'voiture' && !J.auto.actif && !!J.remetSurRoute && (S.coince || !q || (Math.abs(S.v) < 0.4 && J.entrees.gaz > 0.5));
-  horsRoute = perdu ? horsRoute + dt : 0;
-  const montre = horsRoute > 6;
-  if (H.secours.hidden === montre) H.secours.hidden = !montre;
-}
-
 function changeMode() {
   const vers = J.joueur.mode === 'avion' ? 'voiture' : 'avion';
   if (J.auto.actif) J.auto.arrete?.({ net: true });
@@ -278,7 +252,30 @@ function textesRue() {
   const q = J.reseau?.rueEn?.(S.x, S.y, S.cap, S.z);
   if (q) return { ...q, nom: q.peage ? 'Péage' : nomDeRue(q), num: q.peage || q.nat === 3 ? '' : q.num };
   const r = J.monde.routeEn(S.x, S.y, S.z, 6)?.r; // voie de service ou parking, absente du réseau : seuls les blocs la connaissent
-  return r ? { nom: nomPropre(r.nom), num: r.num || '', nat: r.n } : { nom: 'Hors de la route' };
+  return r ? { nom: nomPropre(r.nom), num: r.num || '', nat: r.n } : { nom: nomDuSol(S) };
+}
+/** Loin des routes, la plaque dit où l'on se promène : on a le droit d'y être. Clé : nature du sol (v2/CONTRAT.md) ; les cours, places et jardins s'y confondent. */
+const SOLS = {
+  0: 'Dans l’herbe',
+  1: 'Dans la nature',
+  2: 'Dans les champs',
+  3: 'Dans les vignes',
+  4: 'Dans le verger',
+  5: 'Dans la forêt',
+  6: 'Dans la forêt',
+  7: 'Dans les rochers',
+  8: 'Sur le sable',
+  11: 'Dans l’herbe',
+  12: 'Dans la prairie',
+  13: 'Dans l’eau',
+  14: 'Sur le terrain de sport',
+  17: 'Près des rails',
+};
+function nomDuSol(S) {
+  const nom = J.monde.solEn(S.x, S.y) < -0.4 ? 'Dans l’eau' : SOLS[J.monde.natureEn(S.x, S.y)] || 'En balade';
+  if (nom === solVu || !solDit) solDit = nom; // lu deux fois de suite : une tache de terre dans un pré ne fait pas clignoter la plaque
+  solVu = nom;
+  return solDit;
 }
 const GENRES = { 2: 'Autoroute', 3: 'Bretelle', 4: 'Rond-point', 5: 'Chemin' };
 function nomDeRue(q) {
@@ -302,6 +299,8 @@ function majRue() {
   }
   if (H.rue.hidden === !!q.nom) H.rue.hidden = !q.nom;
   ecris(H.rue, q.nom || '');
+  // trop de texte pour un petit écran : jeu.css resserre la plaque
+  H.rue.parentNode.classList.toggle('longue', (num + (q.nom || '') + H.ville.textContent).length > 40);
 }
 function majCommune() {
   const S = J.joueur,
@@ -455,16 +454,16 @@ export function commence() {
 export function maj(jeu, dt, t) {
   majCameraRapide(J, dt); // ici parce que l'affichage passe après la caméra du véhicule
   majVent(J, dt);
-  if (!J.ui.enJeu || t < prochain) return;
+  if (!J.ui.enJeu) return;
+  majBoutonRoute(dt);
+  if (t < prochain) return;
   prochain = t + (J.qualite.tactile ? 120 : 80);
   majCadran();
   majPilote();
   majMode();
   if (t < prochainLent) return;
-  const pas = Math.min(1, (t - prochainLent + 400) / 1000);
   prochainLent = t + 400;
   majRue();
   majCommune();
   majPassage();
-  majSecours(pas);
 }

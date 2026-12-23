@@ -39,14 +39,25 @@ export async function pars(choix, allure = PILOTE[choix]) {
   if (allure) {
     await attends(250);
     J.ui.pilote(allure);
-  } else if (choix === 'conduis')
+  } else if (choix === 'conduis') {
     J.ui.annonce('À toi de conduire !', {
       icone: 'volant',
       sous: J.qualite.tactile ? 'Les gros boutons sont en bas.' : 'Avec les flèches du clavier.',
       voix: true,
       priorite: 2,
     });
-  else
+    const vues = memoire.lis('aideRoute', 0); // les premières fois seulement
+    if (vues < 3) {
+      memoire.ecris('aideRoute', vues + 1);
+      J.ui.annonce('Va où tu veux !', {
+        icone: 'retourroute',
+        sous: 'Route, herbe, chemins. Coincé ? Touche Route.',
+        duree: 5600,
+        voix: 'Va où tu veux : sur la route, dans l’herbe, sur les chemins. Si tu es coincé, touche le bouton Route.',
+        priorite: 2,
+      });
+    }
+  } else
     J.ui.annonce('On vole !', {
       icone: 'avion',
       sous: J.qualite.tactile ? 'Monte et descends avec les boutons du bas.' : 'E pour monter, C pour descendre.',

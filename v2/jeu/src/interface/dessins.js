@@ -111,6 +111,15 @@ export const DESSINS = {
       p('M24 11v5M24 21v6M24 32v6', 'none', 'stroke="#fff"') +
       p('M5 24h6M9 20l4 4-4 4M43 24h-6M39 20l-4 4 4 4', 'none'),
   ),
+  // bouton « Route » : la route, et une flèche qui y ramène
+  retourroute: svg(
+    p('M18 44L25 5h9l10 39z', '#8d97a8') +
+      p('M29.6 10v5M30 21v6M30.600 33v7', 'none', 'stroke="#fff"') +
+      p('M6 41C3 27 9 19 21 19', 'none', 'stroke="#fff" stroke-width="10"') +
+      p('M17 9l12 10-12 10z', '#fff', 'stroke="#fff" stroke-width="7"') +
+      p('M6 41C3 27 9 19 21 19', 'none', 'stroke="#d5232f" stroke-width="5.5"') +
+      p('M18 10.500L28.500 19 18 27.500z', '#d5232f', 'stroke="#d5232f" stroke-width="2"'),
+  ),
   aide: svg(c(24, 24, 19, '#fff') + p('M18 19c0-8 13-8 13 0 0 5-6 5-6 10', 'none', 'stroke-width="4"') + c(25, 36, 1.5, ENCRE)),
   volant: svg(c(24, 24, 18, '#fff') + c(24, 24, 11, '#bfe8f7') + p('M13 23c7-3 15-3 22 0M24 28v7', 'none', 'stroke-width="5"') + c(24, 25, 4, ENCRE)),
   vitesse: svg(
