@@ -67,9 +67,14 @@ jobs:
           if b == ["essai"]: b = json.load(open("v2/essais/temoins.json"))["blocs"]
           if b == ["tout"]: b = sorted(json.load(open("dept/zones.json"))["blocs"])
           open("demandes.txt", "w").write(" ".join(b))
+          restes = {}
           for r in os.environ["PRECEDENT"].split():
               subprocess.run(["gh", "run", "download", r, "-R", os.environ["REPO"], "-p", "journaux-*", "-D", f"j/{r}"], check=True, stdout=sys.stderr)
-          if os.path.isdir("j"): b = subprocess.run([sys.executable, "v2/generateur/verifie.py", "--reste", "j", *b], check=True, capture_output=True, text=True).stdout.split()
+              L = subprocess.run(["gh", "api", f"repos/{os.environ['REPO']}/actions/runs/{r}/artifacts?per_page=100", "--paginate", "-q", ".artifacts[] | select(.expired | not) | [.name, .size_in_bytes] | @tsv"], check=True, capture_output=True, text=True).stdout
+              restes[r] = {l.split("\t")[0]: int(l.split("\t")[1]) for l in L.splitlines()}
+          if restes:
+              json.dump(restes, open("artefacts.json", "w"))
+              b = subprocess.run([sys.executable, "v2/generateur/verifie.py", "--reste", "j", "artefacts.json", *b], check=True, capture_output=True, text=True).stdout.split()
           print(len(b), "blocs à calculer", file=sys.stderr)
           n = max(1, min(int(os.environ["N"]), len(b)))
           print("paquets=" + json.dumps([" ".join(b[k::n]) for k in range(n)] if b else []))

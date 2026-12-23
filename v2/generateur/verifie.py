@@ -1,6 +1,6 @@
 """Contrôle des blocs calculés.
 verifie.py <dossier d'un bloc> <fiche.json> [secondes]       relit d.bin, n.bin, l.bin et p.jpg d'un bloc et écrit sa fiche (appelé par lot.sh)
-verifie.py --reste <journaux> <blocs...>                     liste les blocs demandés qui n'ont pas encore de fiche correcte
+verifie.py --reste <journaux> <artefacts.json> <blocs...>    liste les blocs demandés à refaire : sans fiche correcte, ou dont l'artefact a disparu
 verifie.py --complet <journaux> <artefacts.json> <sortie.json> <blocs...>
     journaux : <numéro du calcul>/<journaux-X>/<bloc>.json, du plus ancien calcul au plus récent ; artefacts.json : {calcul: {nom: octets}}.
     Dit ce qui manque, où prendre chaque bloc, le poids total et une répartition en 6 sites. Code de sortie 1 s'il manque un bloc."""
@@ -71,6 +71,11 @@ def lis_fiches(journaux):
     return res
 
 
+def reste(journaux, artefacts, blocs):
+    F, A = lis_fiches(journaux), json.load(open(artefacts))
+    return [b for b in blocs if b not in F or F[b][2]["defauts"] or F[b][1] not in A.get(F[b][0], {})]
+
+
 def complet(journaux, artefacts, sortie, blocs):
     F, A = lis_fiches(journaux), json.load(open(artefacts))
     bons, mauvais = {}, {}
@@ -117,8 +122,7 @@ def complet(journaux, artefacts, sortie, blocs):
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[0] == "--reste":
-        F = lis_fiches(a[1])
-        print(" ".join(b for b in a[2:] if b not in F or F[b][2]["defauts"]))
+        print(" ".join(reste(a[1], a[2], a[3:])))
     elif a[0] == "--complet":
         sys.exit(0 if complet(a[1], a[2], a[3], a[4:]) else 1)
     else:
