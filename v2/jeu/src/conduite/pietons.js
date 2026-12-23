@@ -175,7 +175,7 @@ export function creePietons(J, hasard, vue, traversees) {
   function dessine() {
     const n = [0, 0];
     for (const o of L) {
-      if (!vue.dans(o.x, o.y, o.z, 4)) continue; // 3 300 triangles chacun : seulement ceux qu'on voit (4 m de marge pour les ombres)
+      if (!vue.dans(o.x, o.y, o.z, 4)) continue; // quelques milliers de triangles de près, version allégée au loin : seulement ceux qu'on voit (4 m de marge pour les ombres)
       const k = o.jupe ? 1 : 0;
       J.monde.versScene(o.x, o.y, o.z + Math.abs(Math.cos(o.phase)) * 0.025 * o.ampleur, p);
       m.compose(p, tourne.setFromAxisAngle(vertical, o.cap), ech.setScalar(o.taille));
