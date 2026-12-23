@@ -132,7 +132,7 @@ async function partie(pilote, aide) {
         [
           `  ${t.toFixed(0)} s  ${e.x.toFixed(1)},${e.y.toFixed(1)} z ${e.z.toFixed(1)} cap ${e.cap.toFixed(2)} ${(e.v * 3.6).toFixed(0)} km/h ${e.surface.nom}`,
           ` contact ${e.contact.toFixed(1)} bloque ${e.bloque.toFixed(1)} vAide ${(E2.vAide * 3.6).toFixed(0)}`,
-          ` poids ${E2.poids.toFixed(2)} libre ${E2.libre.toFixed(1)} insiste ${E2.insiste.toFixed(1)} ${E2.demi ? 'demi-tour' : ''} ${E2.degage > 0 ? 'dégage' : ''}`,
+          ` poids ${E2.poids.toFixed(2)} ${E2.demi ? 'demi-tour' : ''} ${E2.degage > 0 ? 'dégage' : ''}`,
           ` essais ${E2.essais || 0}/${E2.tours || 0} ${E2.aide ? 'lat ' + E2.aide.lat.toFixed(1) + ' écart ' + E2.aide.ecart.toFixed(2) + ' bout ' + E2.aide.bout.toFixed(0) + ' l ' + E2.aide.l : 'sans guide'}`,
         ].join(''),
       );
@@ -147,7 +147,7 @@ async function partie(pilote, aide) {
           [
             `  sortie à ${t.toFixed(1)} s  ${e.x.toFixed(0)},${e.y.toFixed(0)}  ${(e.v * 3.6).toFixed(0)} km/h`,
             `, conseil ${(C.etat.vAide * 3.6).toFixed(0)}, poids ${C.etat.poids.toFixed(2)}`,
-            `, libre ${C.etat.libre.toFixed(1)}, dir ${cmd.dir.toFixed(2)}`,
+            `, dir ${cmd.dir.toFixed(2)}`,
           ].join(''),
         );
     }

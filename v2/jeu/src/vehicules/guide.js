@@ -393,6 +393,7 @@ export function creeGuide(monde) {
       lat: q.lat,
       ecart,
       v,
+      vVirage: vitesse(q.i, L, 3.9, 3.1, false), // virages seulement : ni fin de route, ni rappel vers l'axe
       l: L.l[Math.floor(q.i)] || L.route.l,
       i: q.i,
       ligne: L,
@@ -413,7 +414,7 @@ export function creeGuide(monde) {
     return n ? t / n : 0;
   }
   // Vitesse conseillée : virages (accélération latérale confortable) et bout de route, avec la distance pour ralentir.
-  function vitesse(i0, L, ay = 3.9, frein = 3.1) {
+  function vitesse(i0, L, ay = 3.9, frein = 3.1, bout = true) {
     let v = 99;
     const a = Math.max(1, Math.floor(i0));
     for (let i = a; i < L.n - 1; i++) {
@@ -423,7 +424,7 @@ export function creeGuide(monde) {
         w = Math.sqrt(Math.max(7, ay / k) + 2 * frein * s);
       if (w < v) v = w;
     }
-    if (L.fini) v = Math.min(v, Math.sqrt(2 * frein * Math.max(0, (L.n - 1 - i0) * PASL - 4)));
+    if (bout && L.fini) v = Math.min(v, Math.sqrt(2 * frein * Math.max(0, (L.n - 1 - i0) * PASL - 4)));
     return v;
   }
   // Clignotant : somme des changements de cap sur les prochaines secondes, si c'est un vrai changement de rue.

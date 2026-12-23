@@ -6,7 +6,7 @@ const borne = (v, a, b) => (v < a ? a : v > b ? b : v);
 export function creeConducteur(monde, voiture) {
   const guide = creeGuide(monde),
     cmd = { gaz: 0, frein: 0, dir: 0, main: 0, vmax: 90, recule: false };
-  const etat = { poids: 0, insiste: 0, libre: 0, cligno: 0, aide: null, degage: 0, coince: false, tarrete: 0, vAide: 99, sensDegage: 0 };
+  const etat = { poids: 0, mains: 0, suit: false, braque: 0, propose: false, cligno: 0, aide: null, degage: 0, coince: false, tarrete: 0, vAide: 99, sensDegage: 0 };
 
   // Un mur tout proche dans la trajectoire : on lève le pied avant de le toucher.
   function murDevant(e, F) {
@@ -25,79 +25,22 @@ export function creeConducteur(monde, voiture) {
     return 0;
   }
 
-  // Mélange de la direction de l'enfant et de celle du guide.
+  // Le volant est à l'enfant, partout et toujours : dès qu'il y touche, l'aide ne tourne plus rien (consigne d'alex du 23/12/2026).
+  // Mains lâchées : si la voiture est bien dans l'axe de sa route, elle se met à la suivre, et continue tant qu'il ne retouche pas au volant.
   function direction(dt, e, u, aide) {
-    if (!aide) {
-      etat.poids = Math.max(0, etat.poids - dt * 4);
-      etat.insiste = 0;
-      etat.libre = Math.max(0, etat.libre - dt);
-      return retour(dt, e, u);
+    if (Math.abs(u) >= 0.06) {
+      etat.poids = 0;
+      etat.suit = false;
+      etat.mains = 0.4;
+      return u;
     }
-    const kmax = voiture.courbureMax(),
-      dg = borne(aide.courbure / kmax, -1, 1),
-      v = Math.max(4, e.v),
-      l = aide.l / 2;
-    // où sera la voiture dans 0,8 s si on obéit à l'enfant ?
-    const T = 0.8,
-      lat = aide.lat + v * Math.sin(aide.ecart) * T + 0.5 * (u * kmax - courbeLigne(aide)) * v * v * T * T;
-    const dec = decalageAxe(aide),
-      bordG = l - 0.95 + dec,
-      bordD = -(l - 0.95) + dec; // bords de la chaussée vus depuis la ligne de voie
-    const sort = lat > bordG ? lat - bordG : lat < bordD ? bordD - lat : 0;
-    const dehors = Math.abs(aide.lat - dec) > l + 0.4; // déjà dans l'herbe : on y revient doucement
-    let w;
-    if (Math.abs(u) < 0.06) {
-      w = 1;
-      etat.insiste = 0;
-      etat.sensInsiste = 0;
-    } else {
-      const contre = (u - dg) * u > 0; // l'enfant tourne plus que la route ne le demande
-      w = borne(0.12 + sort * 0.9, 0, 0.95);
-      if (!contre) w = Math.max(w, 0.65);
-      if (aide.voulu) w = Math.max(w, 0.85);
-      if (dehors) w = Math.max(w, contre ? 0.92 : 0.8);
-      if (Math.sign(u) !== etat.sensInsiste) {
-        etat.sensInsiste = Math.sign(u);
-        etat.insiste = 0;
-      }
-      if (contre && sort > 0.2 && !aide.voulu) etat.insiste += dt;
-    }
-    if (etat.insiste > 3.8) etat.libre = 0.8; // il insiste vraiment : il veut quitter la route ou faire demi-tour
-    if (etat.libre > 0) {
-      etat.libre -= dt;
-      w = Math.abs(u) > 0.06 ? 0 : Math.abs(aide.ecart) > 1.1 ? 0.3 : w;
-    }
-    etat.poids += borne(w - etat.poids, -dt * 5, dt * (Math.abs(u) < 0.06 ? (dehors ? 6 : 2.6) : 7)); // dehors, on reprend la route dès qu'il lâche
-    return u * (1 - etat.poids) + dg * etat.poids;
+    etat.mains = Math.max(0, (etat.mains || 0) - dt);
+    const dehors = aide ? Math.abs(aide.lat - decalageAxe(aide)) - aide.l / 2 : 9,
+      ecart = aide ? Math.abs(aide.ecart) : 9;
+    etat.suit = etat.suit ? dehors < 2.5 && ecart < 1.4 : !etat.mains && e.surRoute && dehors < 0 && ecart < 0.4;
+    etat.poids = etat.suit ? Math.min(1, etat.poids + dt * 2.6) : 0;
+    return etat.suit ? borne(aide.courbure / voiture.courbureMax(), -1, 1) * etat.poids : u;
   }
-  // Loin de toute route : on revient doucement vers la plus proche quand l'enfant lâche la direction.
-  function retour(dt, e, u) {
-    if (etat.vRetour === 0) return u;
-    etat.cherche = (etat.cherche || 0) - dt;
-    if (etat.cherche <= 0) {
-      etat.cherche = 0.5;
-      etat.but = null;
-      for (let r = 6; r <= 120 && !etat.but; r += 9)
-        for (let k = 0; k < 12; k++) {
-          const x = e.x + r * Math.cos(k * 0.5236),
-            y = e.y + r * Math.sin(k * 0.5236),
-            q = monde.routeEn(x, y, undefined, 9, w => w.n < 5 && w.niv === 0);
-          if (q) {
-            etat.but = q;
-            break;
-          }
-        }
-    }
-    if (!etat.but || e.v < 1) return u;
-    const b = etat.but,
-      c = b.cap + (Math.cos(b.cap - e.cap) < 0 ? Math.PI : 0),
-      x = b.x + Math.cos(c) * 7,
-      y = b.y + Math.sin(c) * 7,
-      d = Math.atan2(y - e.y, x - e.x) - e.cap; // on vise un peu plus loin sur la route
-    const vers = borne(Math.atan2(Math.sin(d), Math.cos(d)) * 1.6, -1, 1);
-    return Math.abs(u) < 0.06 ? vers : u * 0.35 + vers * 0.65;
-  }
-  const courbeLigne = a => a.ligne.K[Math.min(a.ligne.n - 1, Math.floor(a.i) + 2)] || 0;
   function decalageAxe(a) {
     const L = a.ligne,
       i = Math.min(L.n - 2, Math.floor(a.i)),
@@ -164,11 +107,11 @@ export function creeConducteur(monde, voiture) {
     return note(-1) < note(1) - 0.3 ? -1 : 1;
   }
 
-  // Impasse : manoeuvre de demi-tour toute seule (avance en braquant, recule en contre-braquant, jusqu'à repartir dans l'autre sens).
+  // Impasse fermée par un mur : manoeuvre de demi-tour toute seule (avance en braquant, recule en contre-braquant, jusqu'à repartir dans l'autre sens).
   function demiTour(dt, e, F, aide, entrees) {
     const d = etat.demi;
     if (!d) {
-      if (aide && aide.bout < 7 && e.v < 1.6 && entrees.gaz > 0.3 && !etat.epuise) {
+      if (aide && aide.bout < 7 && e.v < 1.6 && e.contact > 0.2 && entrees.gaz > 0.3 && !etat.epuise) {
         etat.attente = (etat.attente || 0) + dt;
         if (etat.attente > 0.5)
           etat.demi = { vers: e.cap + Math.PI, cote: coteLibre(e), phase: 1, t: 0, tout: 0, x: e.x, y: e.y, z: e.z, vu: 0, cap: e.cap };
@@ -217,7 +160,7 @@ export function creeConducteur(monde, voiture) {
     return true;
   }
 
-  // Dans un champ derrière un mur ou une haie : il bute, recule, rebute. Au bout de 4 s de lutte en tout, on le repose sur la route.
+  // Dans un champ derrière un mur ou une haie : il bute, recule, rebute. Au bout de 4 s de lutte en tout, le bouton de retour se signale ; lui seul décide.
   function galere(dt, e, entrees) {
     if (e.surRoute || entrees.gaz <= 0.3) etat.lutte = 0;
     else if (e.contact > 0.4 || Math.abs(e.v) < 1.2) etat.lutte = (etat.lutte || 0) + dt;
@@ -248,13 +191,13 @@ export function creeConducteur(monde, voiture) {
       a = guide.maj(dt, e, envie);
       etat.aide = a;
     } else guide.oublie();
-    etat.vRetour = actif && !e.surRoute ? 1 : 0;
     if (!auto) cmd.dir = direction(dt, e, cmd.dir, actif ? a : null);
     if (actif) {
-      if (etat.libre > 0) etat.vAide = Math.min(11, e.v + 1);
-      else if (a) etat.vAide = a.v;
-      else if (!e.surRoute) etat.vAide = 10;
-      if (etat.insiste > 0.7) etat.vAide = Math.min(etat.vAide, Math.max(7.5, 22 - etat.insiste * 5));
+      // Sur sa route : on ralentit avant un virage. Il tourne fort à grande vitesse : on lève le pied, pour que la voiture tourne vraiment. Hors de la route : rien.
+      const tenu = Math.abs(entrees.dir) >= 0.06;
+      if (a && (e.surRoute || etat.suit)) etat.vAide = tenu ? a.vVirage : Math.max(a.v, Math.min(a.vVirage, 4)); // au bout d'une route, on continue doucement dans l'herbe
+      etat.braque = Math.abs(entrees.dir) > 0.6 ? (etat.braque || 0) + dt : 0;
+      if (etat.braque > 0.3 && e.v > 11) etat.vAide = Math.min(etat.vAide, Math.max(11, e.v - 1.2));
       if (++etat.n % 4 === 0) {
         const s = murDevant(e, F);
         etat.mur = s ? Math.sqrt(4 + 2 * 5 * Math.max(0, s - 2.5)) : 99;
@@ -270,7 +213,7 @@ export function creeConducteur(monde, voiture) {
         etat.epuise = false;
       }
     }
-    if (actif && galere(dt, e, entrees)) etat.epuise = true;
+    etat.propose = !auto && galere(dt, e, entrees);
     etat.coince = e.bloque > 3 || !!etat.epuise;
     // clignotant : virage annoncé par le guide, ou volant bien tourné à petite vitesse
     const c = a && a.tourne ? a.tourne : Math.abs(entrees.dir) > 0.5 && Math.abs(e.v) < 12 && Math.abs(e.v) > 0.5 ? Math.sign(entrees.dir) : 0;
@@ -284,8 +227,10 @@ export function creeConducteur(monde, voiture) {
     guide.oublie();
     Object.assign(etat, {
       poids: 0,
-      insiste: 0,
-      libre: 0,
+      mains: 0,
+      suit: false,
+      braque: 0,
+      propose: false,
       degage: 0,
       coule: 0,
       essais: 0,
