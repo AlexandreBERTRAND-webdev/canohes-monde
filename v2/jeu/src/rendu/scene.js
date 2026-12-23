@@ -235,19 +235,25 @@ function conseille(J, duree, retard, charge) {
   }
 }
 
-/** Mémoire de la carte graphique : au-delà de la limite on charge moins loin. Comptée toutes les cinq secondes. */
+/** Mémoire de la carte graphique : au-delà de la limite on charge moins loin. Comptée toutes les cinq secondes, une centaine d'objets par image. */
 function tientLaMemoire(J, dt) {
   D.memoire += dt;
-  if (D.memoire < 5) return;
-  D.memoire = 0;
-  J.mesure.memoire = pese(J);
+  if (!D.pesee) {
+    if (D.memoire < 5) return;
+    D.memoire = 0;
+    D.pesee = pese(J);
+  }
+  const r = D.pesee.next();
+  if (!r.done) return;
+  D.pesee = null;
+  J.mesure.memoire = r.value;
   if (J.mesure.memoire > LIMITE_MEMOIRE[J.qualite.niveau] && D.poids > 0.5) {
     D.poids = Math.max(0.5, D.poids * 0.85);
     D.essaiPoids = Math.min(300, D.essaiPoids * 2);
     portees(J);
   }
 }
-export function pese(J) {
+function* pese(J) {
   const vus = new Set();
   let n = 0;
   const texture = t => {
@@ -266,8 +272,13 @@ export function pese(J) {
       for (const t of [...Object.values(m), ...(m.userData.textures || [])]) texture(t);
     }
   };
-  J.scene.traverse(vois);
-  J.sceneLoin.traverse(vois);
+  const pile = [J.scene, J.sceneLoin];
+  for (let k = 1; pile.length; k++) {
+    const o = pile.pop();
+    vois(o);
+    pile.push(...o.children);
+    if (k % 120 === 0) yield;
+  }
   for (const u of Object.values(J.uniformesBati || {})) texture(u.value);
   const s = J.renderer.getDrawingBufferSize(new THREE.Vector2()),
     ombre = J.soleil.shadow.mapSize.x ** 2 * 4 * (J.cascades || 0);
