@@ -1,6 +1,6 @@
 // Changer de mode ou de véhicule, se téléporter, revenir sur la route. Expose les fonctions du contrat sur J.
 import { CATALOGUE, fiche } from './catalogue.js';
-import { routeProche, plusLoin, surFile } from './placement.js';
+import { routeProche, routeVoisine, plusLoin, surFile } from './placement.js';
 import { couloirLibre, enVol } from './envol.js';
 
 const attends = ms => new Promise(r => setTimeout(r, ms));
@@ -37,6 +37,19 @@ export function creeModes(J, { V, C, A }) {
       d.opacity = 0;
       setTimeout(() => (d.transition = 'opacity .22s ease'), 800);
     }, 140);
+  }
+
+  /** Plus court encore : l'écran est couvert le temps d'une image, et la vue revient aussitôt. */
+  function eclair() {
+    voile ||= creeVoile();
+    const d = voile.style;
+    d.transition = 'none';
+    d.opacity = 1;
+    setTimeout(() => {
+      d.transition = 'opacity .16s ease-out';
+      d.opacity = 0;
+      setTimeout(() => (d.transition = 'opacity .22s ease'), 200);
+    }, 40);
   }
 
   // ── poser le joueur ──
@@ -172,31 +185,29 @@ export function creeModes(J, { V, C, A }) {
     return true;
   }
 
-  /** La voiture est reposée sur la route, un peu plus loin si elle était coincée. */
+  /** « Retour sur la route » : la voiture est reposée tout de suite sur la route la plus proche, un peu plus loin si elle était coincée. Un éclair, et on repart. */
   let enCours = false;
   async function remetSurRoute() {
     if (S.mode !== 'voiture' || enCours || J.fige) return false;
-    enCours = true;
     if (J.auto.actif) J.auto.arrete?.();
-    await couvre(true);
-    const e = V.etat,
-      bloque = C.etat.coince || e.bloque > 1.5,
+    const e = { x: S.x, y: S.y, z: S.z ?? V.etat.z, cap: S.cap },
+      coince = C.etat.coince || !!C.etat.manoeuvre || V.etat.bloque > 1,
+      R = J.derniereRoute,
       p =
-        (bloque && plusLoin(M, V.etat, libre)) ||
-        routeProche(M, S.x, S.y, S.cap, { libre }) ||
-        (J.derniereRoute && routeProche(M, J.derniereRoute.x, J.derniereRoute.y, J.derniereRoute.cap, { libre })) || // au large : là où il a quitté la route
-        (J.depart && routeProche(M, J.depart.x, J.depart.y, J.depart.cap));
-    enCours = false;
+        (coince && routeVoisine(M, e, { libre, avance: 14, rayon: 25 })) ||
+        routeVoisine(M, e, { libre }) ||
+        (R && M.blocEn(R.x, R.y) && routeVoisine(M, { ...R, z: R.z ?? e.z }, { libre })); // au large : là où il a quitté la route
     if (!p) {
-      couvre(false);
-      const r = routeDuReseau(S.x, S.y) || J.derniereRoute || J.depart || S;
+      const r = routeDuReseau(S.x, S.y) || R || J.depart || S;
       return teleporte(r.x, r.y, S.cap);
     }
+    enCours = true;
+    eclair();
     if (Math.hypot(p.x - S.x, p.y - S.y) > 80) J.bus.emet('teleport', { x: p.x, y: p.y });
     poseVoiture(p);
     J.vueNette?.();
-    await attends(80);
-    couvre(false);
+    await attends(180);
+    enCours = false;
     return true;
   }
 

@@ -282,14 +282,15 @@ export function creeVoiture(monde) {
     else e.face = 0;
     e.contact = touche ? Math.min(1, e.contact + dt * 8) : Math.max(0, e.contact - dt * 1.5);
   }
-  /** Touché à `a` mètres devant le centre : on ressort de `prof` dans la direction (nx, ny), et seule la vitesse qui va vers l'obstacle est perdue. Sert aussi au trafic. */
-  function heurte(nx, ny, prof, a, cmd) {
+  /** Touché à `a` mètres devant le centre : on ressort de `prof` dans la direction (nx, ny), et seule la vitesse qui va vers l'obstacle est perdue.
+      Sert aussi au trafic : (ox, oy) est alors la vitesse de l'autre voiture. */
+  function heurte(nx, ny, prof, a, cmd, ox = 0, oy = 0) {
     e.x += nx * prof;
     e.y += ny * prof;
     const c = Math.cos(e.cap),
       s = Math.sin(e.cap),
-      vx = c * e.v - s * e.vy - s * e.r * a,
-      vy = s * e.v + c * e.vy + c * e.r * a,
+      vx = c * e.v - s * e.vy - s * e.r * a - ox,
+      vy = s * e.v + c * e.vy + c * e.r * a - oy,
       vn = vx * nx + vy * ny; // vitesse du point touché
     if (vn >= 0) return;
     const bras = a * (c * ny - s * nx),
@@ -327,7 +328,8 @@ export function creeVoiture(monde) {
     return (CER || cercles()).every(([a, R]) => !(murs.penetre(x + c * a, y + s * a, R, e.z)?.prof > 0.05));
   };
   /** Un cercle de la largeur de la voiture, posé là, touche-t-il un mur ? */
-  const mord = (x, y) => !!murs.penetre(x, y, Math.min(F.larg / 2 + 0.05, 1.1), e.z);
+  const mord = (x, y) => !!murs.penetre(x, y, Math.min(F.larg / 2 + 0.05, 1.1), e.z) || !!(autres.touche && autres.touche(x, y));
+  const autres = { touche: null }; // voitures du trafic, renseigné par voiture.js
   /** 0..1 : va-t-on droit dans le mur trouvé en (x, y), ou ne fait-on que le frôler ? */
   const deFace = (x, y, cap) => {
     const n = murs.sens(x - Math.cos(cap) * 0.6, y - Math.sin(cap) * 0.6, e.z);
@@ -412,7 +414,7 @@ export function creeVoiture(monde) {
       e.surface0 = null;
     }
     const veut = cmd.gaz > 0.3 || (cmd.frein > 0.3 && cmd.recule);
-    if (veut && Math.abs(e.v) < 0.9 && !e.enLair) e.bloque += dt;
+    if (veut && Math.abs(e.v) < 0.9 && !e.enLair && (e.vCible > 1 || cmd.recule)) e.bloque += dt; // arrêtée derrière une voiture, elle n'est pas bloquée
     else if (Math.abs(e.v) > 1.6) e.bloque = Math.max(0, e.bloque - dt * 3);
   }
   // Tout autour, est-ce de l'eau ? (au large : il faut ramener la voiture)
@@ -489,6 +491,7 @@ export function creeVoiture(monde) {
     echappe,
     heurte,
     mord,
+    autres,
     deFace,
     auLarge,
     get fiche() {

@@ -1,10 +1,10 @@
 // Essais de conduite sans rendu : node v2/essais/test_conduite.mjs <dossier de blocs> [...] [--parties=N] [--duree=120] [--vehicule=citadine] [--detail] [--graine=1] [--partie=k] [--cas=012]
-// Un « enfant » simulé roule accélérateur à fond avec des coups de volant au hasard ; on mesure le temps passé sur la chaussée, les murs, les secousses.
+// Sans volant : la voiture doit suivre sa route. On compte à part les sorties au bout d'une route (elle continue dans l'herbe, c'est voulu), après un mur, et les autres, qui sont des défauts.
+// Un « enfant » simulé roule accélérateur à fond avec des coups de volant au hasard : il va où il veut, on mesure seulement qu'il avance toujours, les murs et les secousses.
+// --vehicules=<autre dossier vehicules> : pour comparer avec une autre version.
 import { ouvreMonde } from './monde_node.mjs';
-import { creeVoiture, PAS } from '../jeu/src/vehicules/physique.js';
-import { creeConducteur } from '../jeu/src/vehicules/conducteur.js';
-import { plusLoin } from '../jeu/src/vehicules/placement.js';
-import { fiche } from '../jeu/src/vehicules/catalogue.js';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const args = process.argv.slice(2),
   opt = (n, d) => {
@@ -25,6 +25,12 @@ const alea = () => {
   return graine / 4294967296;
 };
 
+const SRC = resolve(opt('vehicules', join(dirname(fileURLToPath(import.meta.url)), '../jeu/src/vehicules'))),
+  charge = f => import(pathToFileURL(join(SRC, f)).href);
+const { creeVoiture, PAS } = await charge('physique.js'),
+  { creeConducteur } = await charge('conducteur.js'),
+  { plusLoin } = await charge('placement.js'),
+  { fiche } = await charge('catalogue.js');
 const { J, va, blocs } = await ouvreMonde(dossiers),
   M = J.monde;
 
@@ -90,8 +96,16 @@ async function partie(pilote, aide) {
       sorties: 0,
       remis: 0,
       eau: 0,
-      demi: 0,
+      immobile: 0,
+      sBout: 0,
+      sMur: 0,
+      sAutre: 0,
     };
+  const trace = [];
+  let vuBout = -9,
+    vuMur = -9,
+    vuRoute = 0,
+    cause = '';
   let vz0 = 0,
     tg0 = e.tangage,
     dehors = false,
@@ -132,23 +146,42 @@ async function partie(pilote, aide) {
         [
           `  ${t.toFixed(0)} s  ${e.x.toFixed(1)},${e.y.toFixed(1)} z ${e.z.toFixed(1)} cap ${e.cap.toFixed(2)} ${(e.v * 3.6).toFixed(0)} km/h ${e.surface.nom}`,
           ` contact ${e.contact.toFixed(1)} bloque ${e.bloque.toFixed(1)} vAide ${(E2.vAide * 3.6).toFixed(0)}`,
-          ` poids ${E2.poids.toFixed(2)} ${E2.demi ? 'demi-tour' : ''} ${E2.degage > 0 ? 'dégage' : ''}`,
-          ` essais ${E2.essais || 0}/${E2.tours || 0} ${E2.aide ? 'lat ' + E2.aide.lat.toFixed(1) + ' écart ' + E2.aide.ecart.toFixed(2) + ' bout ' + E2.aide.bout.toFixed(0) + ' l ' + E2.aide.l : 'sans guide'}`,
+          ` poids ${E2.poids.toFixed(2)} ${E2.manoeuvre?.phase ? 'dégage' : ''}`,
+          ` ${E2.aide ? 'lat ' + E2.aide.lat.toFixed(1) + ' écart ' + E2.aide.ecart.toFixed(2) + ' bout ' + E2.aide.bout.toFixed(0) + ' l ' + E2.aide.l : 'sans guide'}`,
         ].join(''),
       );
     }
     const q = M.routeEn(e.x, e.y, e.z, 0.3);
-    if (q) m.route++;
-    else if (C.etat.demi) m.demi++;
+    // au bord d'un bloc absent de l'essai, la route s'arrête aussi
+    if (C.etat.aide?.bout < 8 + e.v || [-9, 9].some(d => !M.blocEn(e.x + d, e.y) || !M.blocEn(e.x, e.y + d))) vuBout = t;
+    if (e.contact > 0.2) vuMur = t;
+    if (q) {
+      m.route++;
+      vuRoute = q.r.n === 5 ? vuRoute : t;
+    }
+    if (Math.abs(e.v) < 0.7) m.immobile++;
+    if (DETAIL && m.t % 12 === 0) {
+      const a = C.etat.aide;
+      trace.push(
+        `      ${t.toFixed(1)} s ${e.x.toFixed(1)}:${e.y.toFixed(1)} cap ${e.cap.toFixed(2)} ${(e.v * 3.6).toFixed(0)} km/h dir ${cmd.dir.toFixed(2)} suit ${C.etat.suit} conseil ${(C.etat.vAide * 3.6).toFixed(0)}` +
+          (a ? ` lat ${a.lat.toFixed(2)} écart ${a.ecart.toFixed(2)} courbure ${a.courbure.toFixed(3)} (max ${V.courbureMax().toFixed(3)}) l ${a.l} n ${a.route.n} bout ${a.bout.toFixed(0)}` : ' sans guide'),
+      );
+      if (trace.length > 14) trace.shift();
+    }
     if (!q && !dehors) {
       m.sorties++;
+      // seules les sorties depuis une vraie route tenue depuis un instant comptent ; revenir d'un champ et en ressortir n'en est pas une
+      cause = t - vuMur < 4 ? 'mur' : t - vuBout < 4 ? 'bout' : t - vuRoute > 0.5 ? 'champ' : 'autre';
+      if (cause === 'mur') m.sMur++;
+      else if (cause === 'autre') m.sAutre++;
+      else m.sBout++;
       if (DETAIL)
         console.log(
           [
             `  sortie à ${t.toFixed(1)} s  ${e.x.toFixed(0)},${e.y.toFixed(0)}  ${(e.v * 3.6).toFixed(0)} km/h`,
             `, conseil ${(C.etat.vAide * 3.6).toFixed(0)}, poids ${C.etat.poids.toFixed(2)}`,
-            `, dir ${cmd.dir.toFixed(2)}`,
-          ].join(''),
+            `, dir ${cmd.dir.toFixed(2)}, ${cause}, route ${M.routeEn(e.x, e.y, e.z, 4)?.r.l} n ${M.routeEn(e.x, e.y, e.z, 4)?.r.n}`,
+          ].join('') + (cause === 'autre' ? '\n' + trace.join('\n') : ''),
         );
     }
     dehors = !q;
@@ -158,7 +191,7 @@ async function partie(pilote, aide) {
       m.coince++;
       if (m.coince % 60 === 0) {
         if (DETAIL) console.log(`  coincé à ${t.toFixed(1)} s  ${e.x.toFixed(1)},${e.y.toFixed(1)} cap ${e.cap.toFixed(2)}`);
-        const p = plusLoin(M, C.repere(), V.libreEn);
+        const p = plusLoin(M, C.repere?.() ?? e, V.libreEn);
         if (p) {
           V.pose(p.x, p.y, p.cap, 0, p.z);
           C.oublie();
@@ -185,7 +218,7 @@ for (const [nom, fab, aide] of [
   ['enfant, aide', enfant, true],
   ['enfant, sans aide', enfant, false],
 ].filter((_, k) => CAS.includes(k))) {
-  const S = { t: 0, route: 0, mur: 0, dedans: 0, coince: 0, dist: 0, a2: 0, n: 0, amax: 0, chocs: 0, sorties: 0, remis: 0, eau: 0, demi: 0, cpu: 0 };
+  const S = { t: 0, route: 0, mur: 0, dedans: 0, coince: 0, dist: 0, a2: 0, n: 0, amax: 0, chocs: 0, sorties: 0, remis: 0, eau: 0, immobile: 0, sBout: 0, sMur: 0, sAutre: 0, cpu: 0 };
   let pire = 1;
   for (let k = 0; k < PARTIES; k++) {
     if (SEULE >= 0 && k !== SEULE) continue;
@@ -205,13 +238,12 @@ for (const [nom, fab, aide] of [
       );
   }
   const min = S.t / 3600;
-  total[nom] = (100 * S.route) / S.t;
+  total[nom] = { immobile: (100 * S.immobile) / S.t, autre: S.sAutre / Math.max(0.1, S.dist / 1000) };
   console.log(
     [
       `${nom.padEnd(20)} ${min.toFixed(1)} min, ${(S.dist / 1000).toFixed(0)} km`,
       `, moyenne ${((S.dist / S.t) * 60 * 3.6).toFixed(0)} km/h | sur la route ${((100 * S.route) / S.t).toFixed(1)} % (pire partie ${(100 * pire).toFixed(0)} %)`,
-      ` | hors route en demi-tour ${((100 * S.demi) / S.t).toFixed(1)} %`,
-      ` | sorties ${(S.sorties / min).toFixed(1)}/min | contact mur ${((100 * S.mur) / S.t).toFixed(1)} %`,
+      ` | sorties : bout de route ${S.sBout}, après un mur ${S.sMur}, autres ${S.sAutre} (${(S.sAutre / Math.max(0.1, S.dist / 1000)).toFixed(2)}/km) | à l'arrêt ${((100 * S.immobile) / S.t).toFixed(1)} % | contact mur ${((100 * S.mur) / S.t).toFixed(1)} %`,
       `, centre dans un mur ${S.dedans} images, chocs ${(S.chocs / min).toFixed(1)}/min`,
       `, coincé ${(S.coince / 60).toFixed(0)} s, remis ${S.remis} | eau ${(S.eau / 60).toFixed(0)} s`,
       ` | secousses ${Math.sqrt(S.a2 / S.n).toFixed(2)} m/s² (max ${S.amax.toFixed(1)})`,
@@ -219,7 +251,8 @@ for (const [nom, fab, aide] of [
     ].join(''),
   );
 }
-if (total['enfant, aide'] < 90) {
-  console.log('ECHEC : moins de 90 % sur la route avec l’aide');
+const sage0 = total['sans volant, aide'];
+if (sage0?.autre > 0.15 || Object.values(total).some(q => q.immobile > 6)) {
+  console.log('ECHEC : la voiture quitte sa route toute seule (plus de 0,15 sortie par km), ou reste arrêtée plus de 6 % du temps');
   process.exitCode = 1;
 }
