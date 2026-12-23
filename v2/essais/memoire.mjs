@@ -28,6 +28,13 @@ await p.addInitScript(() => {
   const P = WebGL2RenderingContext.prototype,
     ext = P.getExtension;
   for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) P[n] = () => {};
+  // taille de chaque texture, pour relire les planches de panneaux à la fin
+  const range = P.texStorage2D;
+  P.texStorage2D = function (cible, niveaux, format, w, h) {
+    const t = cible === this.TEXTURE_2D && this.getParameter(this.TEXTURE_BINDING_2D);
+    if (t) t.taille = [w, h, niveaux];
+    return range.call(this, cible, niveaux, format, w, h);
+  };
   P.getExtension = function (n) {
     const e = ext.call(this, n);
     return n === 'WEBGL_multi_draw' && e ? { multiDrawArraysWEBGL() {}, multiDrawElementsWEBGL() {} } : e;
@@ -81,11 +88,47 @@ await p.evaluate(() => {
     M.y = S.y;
   }, 200);
 });
+// Les planches de panneaux partent vers la carte par bandes : chacune doit y être arrivée entière (fond opaque partout, jusqu'au plus petit niveau)
+const bilan = { vérifiées: 0, trouées: 0, exemples: [] };
+async function planches() {
+  const R = await p.evaluate(() => {
+  const r = window.__J.renderer,
+    gl = r.getContext(),
+    vues = new Set(),
+    R = { vérifiées: 0, trouées: 0, tailles: [] };
+  window.__J.scene.traverse(o => { for (const m of [].concat(o.material || [])) if (m.map?.isDataTexture && !m.map.image.data) vues.add(m.map); });
+  const cadre = gl.createFramebuffer();
+  for (const t of vues) {
+    const g = r.properties.get(t).__webglTexture;
+    if (!g?.taille) continue;
+    const [w, h, n] = g.taille;
+    let manque = 0;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, cadre);
+    for (const k of [0, n - 1]) {
+      const a = Math.max(1, w >> k), b = Math.max(1, h >> k), px = new Uint8Array(a * b * 4);
+      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, g, k);
+      gl.readPixels(0, 0, a, b, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      for (let i = 3; i < px.length; i += 4) if (px[i] < 250) manque++;
+    }
+    R.vérifiées++;
+    if (manque) R.trouées++;
+    R.tailles.push(`${w}x${h}${manque ? ' : ' + manque + ' pixels vides' : ''}`);
+  }
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  gl.deleteFramebuffer(cadre);
+  r.resetState();
+  return R;
+});
+  bilan.vérifiées += R.vérifiées;
+  bilan.trouées += R.trouées;
+  bilan.exemples = [...new Set([...bilan.exemples, ...R.tailles])].slice(0, 12);
+}
 let k = -1,
   sur = 0,
   debutEtape = 0;
 const L = [], t0 = Date.now();
 async function suivante() {
+  if (k >= 0) await planches();
   if (k >= 0 && (await p.evaluate(([, x, y]) => Math.hypot(window.__J.joueur.x - x, window.__J.joueur.y - y) > 600, ETAPES[k]))) {
     await p.evaluate(async ([, x, y]) => { window.__J.auto.arrete(); await window.__J.teleporte(x, y); }, ETAPES[k]);
     await pret();
@@ -116,6 +159,7 @@ await p.waitForTimeout(4000);
 await pret();
 await p.waitForTimeout(12000);
 const fin = await releve();
+console.log('planches de panneaux : ' + JSON.stringify(bilan));
 console.log('au même lieu, avant : ' + JSON.stringify(debut));
 console.log('au même lieu, après : ' + JSON.stringify(fin));
 const moitie = L.slice(L.length >> 1), premiere = L.slice(0, L.length >> 1), moy = (T, c) => Math.round(T.reduce((s, m) => s + m[c], 0) / (T.length || 1));

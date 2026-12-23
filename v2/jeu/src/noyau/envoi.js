@@ -77,6 +77,44 @@ function* decodeAPart(t) {
   tard = true;
 }
 
+const BANDE = 1e6; // octets
+/**
+ * Une grande texture de pixels (la planche des panneaux d'une tuile : 16 Mo) part par bandes. D'un seul coup, elle ne tient pas dans le couloir vers la carte graphique :
+ * le jeu attend que la carte ait fini tout ce qu'elle a en retard, un quart de seconde ou plus sur un appareil déjà à la peine.
+ */
+function* parBandes(r, t) {
+  const { data, width, height } = t.image,
+    gl = r.getContext(),
+    pose = t.onUpdate,
+    lignes = Math.max(1, Math.floor(BANDE / (width * 4)));
+  t.onUpdate = null; // c'est lui qui rend les pixels : pas avant la dernière bande
+  t.source.dataReady = false; // three.js réserve la place sans rien envoyer
+  r.initTexture(t);
+  t.source.dataReady = true;
+  const lie = () => {
+    const la = r.properties.get(t).__webglTexture;
+    if (la) r.state.bindTexture(gl.TEXTURE_2D, la);
+    return la;
+  };
+  for (let y = 0; y < height; y += lignes) {
+    if (!lie()) return; // l'objet a été retiré entre-temps
+    const n = Math.min(lignes, height - y);
+    r.state.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    r.state.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    r.state.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    r.state.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, n, gl.RGBA, gl.UNSIGNED_BYTE, data, y * width * 4);
+    r.state.unbindTexture();
+    poids.image += n * width * 4;
+    yield plein() ? 'attend' : undefined;
+  }
+  if (!lie()) return;
+  if (t.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D);
+  r.state.unbindTexture();
+  pose?.(t);
+}
+const parBandesAussi = t => t.isDataTexture && t.format === THREE.RGBAFormat && t.type === THREE.UnsignedByteType && !t.flipY && !t.mipmaps.length && t.image.data?.byteLength > 2 * BANDE && poids.limite < Infinity;
+
 /**
  * Prépare un objet et ses enfants : range les gros maillages à indices, envoie géométries et textures, compile les shaders nouveaux.
  * Générateur : une étape vaut une à deux millisecondes. L'objet reste caché jusqu'à la fin.
@@ -99,8 +137,11 @@ export function* envoie(J, racine) {
       if (textures.get(t) === t.version || !t.image || t.image.complete === false) continue;
       yield* decodeAPart(t);
       textures.set(t, t.version);
-      r.initTexture(t);
-      poids.image += (t.image.width || 1) * (t.image.height || 1) * 4;
+      if (parBandesAussi(t)) yield* parBandes(r, t);
+      else {
+        r.initTexture(t);
+        poids.image += (t.image.width || 1) * (t.image.height || 1) * 4;
+      }
       yield poids.limite < Infinity ? 'attend' : undefined; // une seule texture par image : c'est l'envoi le plus long, mipmaps comprises
     }
   yield* prepareShaders(J, L);
