@@ -408,9 +408,9 @@ export function creeVoiture(monde) {
   // Piloté de l'extérieur (conduite automatique) : la position est imposée, on ne calcule que le contact au sol et la suspension.
   let vuCap = 0,
     vuV = 0;
-  function suit(x, y, cap, v, dt, dir = 0) {
+  function suit(x, y, cap, v, dt, dir = 0, z) {
     if (Math.hypot(x - e.x, y - e.y) > 60 + Math.abs(v) * dt * 3) {
-      pose(x, y, cap, v);
+      pose(x, y, cap, v, z); // grand saut : la hauteur dit si l'on arrive sur le pont ou dessous
       vuCap = cap;
       vuV = v;
       return;

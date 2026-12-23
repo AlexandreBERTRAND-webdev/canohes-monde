@@ -135,7 +135,7 @@ export function maj(J, dt, t) {
   const F = V.fiche;
   if (J.fige) return affiche(J, dt, e, 0);
   if (J.auto.actif) {
-    V.suit(S.x, S.y, S.cap, S.v || 0, dt, S.dir || 0);
+    V.suit(S.x, S.y, S.cap, S.v || 0, dt, S.dir || 0, S.z);
     for (const k of SUIVIS) avant[k] = vue[k] = e[k];
     S.z = e.z;
     reste = 0;

@@ -147,14 +147,15 @@ export function maj(J, dt) {
   ouverture(J, S, dt);
 }
 
-// L'image s'ouvre avec la vitesse : serrée à l'arrêt (la voiture garde de belles proportions), large à 130 km/h.
+// L'image s'ouvre avec la vitesse : serrée à l'arrêt (la voiture garde de belles proportions), large à 130 km/h, plus large encore en Fusée.
 // La valeur de base (62, 78 en portrait) est fixée par scene.js au changement de taille.
 function ouverture(J, S, dt) {
   const c = J.camera,
     base = c.aspect < 1 ? 78 : 62,
     v = Math.abs(S.v),
     serre = /poursuite|aile/.test(J.vue.nom) ? -6 : 0,
-    plus = S.mode === 'avion' ? serre * 0.5 + borne((v - 40) * 0.08, 0, 9) : serre + borne((v - 4) * 0.42, 0, 15),
+    rapide = J.auto.actif && J.auto.rapide ? borne((v - 40) * 0.14, 0, 12) : 0, // allures Lièvre et Fusée : l'image s'ouvre encore jusqu'à 450 km/h
+    plus = S.mode === 'avion' ? serre * 0.5 + borne((v - 40) * 0.08, 0, 9) : serre + borne((v - 4) * 0.42, 0, 15) + rapide,
     int = J.vue.nom === 'interieur' ? 6 : 0;
   E.fov += (plus + int - E.fov) * vers(dt, 1.3);
   const angle = base + E.fov;

@@ -99,7 +99,7 @@ export function arrete() {
 function conduis() {
   if (!M?.e || M.fini || J.joueur.mode !== 'voiture') return;
   M.auto = true;
-  J.ui.pilote(false, { nom: M.e.nom, x: M.e.x, y: M.e.y, mission: true });
+  J.ui.pilote(undefined, { nom: M.e.nom, x: M.e.x, y: M.e.y, mission: true });
 }
 
 // ── le bandeau : image, consigne, distance, flèche ──

@@ -1,4 +1,4 @@
-// Accueil : quatre images, un seul geste pour partir. Derrière, le vrai monde tourne doucement autour de la voiture.
+// Accueil : cinq images, un seul geste pour partir. Derrière, le vrai monde tourne doucement autour de la voiture.
 import { el, memoire, mouvementDoux, attends } from './dom.js';
 import { dessin } from './dessins.js';
 import { imageChoix } from './vignettes.js';
@@ -9,16 +9,19 @@ import { regle } from './options.js';
 const CHOIX = [
   ['conduis', 'Je conduis', 'Tu tiens le volant', 'conduis'],
   ['tortue', 'Conduis pour moi', 'Automatique, tranquille', 'auto'],
-  ['lievre', 'Conduis pour moi, vite !', 'Automatique accélérée', 'vite'],
+  ['lievre', 'Conduis pour moi, vite !', 'Automatique, 200 km/h', 'vite'],
+  ['fusee', 'Comme une fusée !', 'Automatique, 300 et plus', 'fusee'],
   ['vole', 'Je vole', 'Dans un avion', 'vol'],
 ];
+/** Les choix qui lancent le pilote, et leur allure. */
+const PILOTE = { auto: 'tortue', vite: 'lievre', fusee: 'fusee' };
 let J,
   ecran = null,
   t0 = 0;
 export const visible = () => !!ecran;
 
-/** Lance la partie selon le choix : conduis, auto, vite ou vol. */
-export async function pars(choix) {
+/** Lance la partie selon le choix : conduis, auto, vite, fusee ou vol. `allure` : le pilote part aussi, à cette allure (utile avec vol). */
+export async function pars(choix, allure = PILOTE[choix]) {
   if (ecran) {
     memoire.ecris('choix', choix);
     const e = ecran;
@@ -33,9 +36,9 @@ export async function pars(choix) {
   const v = vehicules(J).find(q => q.id === veh && q.mode === mode);
   if (v && mode === 'voiture') J.choisitVehicule?.(v.id);
   if (mode !== J.joueur.mode) J.changeMode?.(mode);
-  if (choix === 'auto' || choix === 'vite') {
+  if (allure) {
     await attends(250);
-    J.ui.pilote(choix === 'vite');
+    J.ui.pilote(allure);
   } else if (choix === 'conduis')
     J.ui.annonce('À toi de conduire !', {
       icone: 'volant',
@@ -54,7 +57,7 @@ export async function pars(choix) {
 
 function lisLesChoix() {
   const cartes = [...ecran.querySelectorAll('.carte-choix')];
-  J.voix.dit('Choisis une image. Je conduis. Conduis pour moi. Conduis pour moi, vite ! Ou bien : je vole.', { priorite: 3 });
+  J.voix.dit('Choisis une image. Je conduis. Conduis pour moi. Conduis pour moi, vite ! Comme une fusée ! Ou bien : je vole.', { priorite: 3 });
   cartes.forEach((c, i) =>
     setTimeout(
       () => {

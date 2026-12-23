@@ -1,5 +1,6 @@
 // Domaine Interface enfant : chef d'orchestre des écrans. Accueil, départs directs par l'adresse, pause automatique.
-// Adresse : ?x=&y=&cap= (lieu) ; &mode=avion ; &auto=1 ; &rapide=1 ; &q=0..3 (qualité) ; &essai=1 (aucun appel réseau, pas d'accueil sauf &accueil=1).
+// Adresse : ?x=&y=&cap= (lieu) ; &mode=avion ; &auto=1 (Tortue) ; &rapide=1 (Lièvre) ; &allure=tortue|lievre|fusee (en voiture, ou en avion avec &mode=avion) ;
+// &q=0..3 (qualité) ; &essai=1 (aucun appel réseau, pas d'accueil sauf &accueil=1).
 import * as accueil from './accueil.js';
 import { commence } from './hud.js';
 import { charge } from './donnees.js';
@@ -8,19 +9,23 @@ import { ouvrePause, ouvreReglages, ouvreAide } from './reglages.js';
 import { ouvreTresors } from './collection.js';
 import { ouverte } from './fenetres.js';
 import * as missions from './missions.js';
+import { ALLURES } from '../conduite/allures.js';
 
 let J;
 /** Départ demandé par l'adresse, ou null pour montrer l'accueil. */
 function departDirect(p) {
-  if (p.has('rapide') && p.get('rapide') !== '0') return 'vite';
-  if (p.has('auto') && p.get('auto') !== '0') return 'auto';
-  if (p.get('mode') === 'avion') return 'vol';
-  return p.has('essai') && !p.has('accueil') ? 'conduis' : null;
+  const vol = p.get('mode') === 'avion',
+    allure = p.get('allure');
+  if (ALLURES.includes(allure)) return [vol ? 'vol' : { tortue: 'auto', lievre: 'vite', fusee: 'fusee' }[allure], allure];
+  if (p.has('rapide') && p.get('rapide') !== '0') return ['vite'];
+  if (p.has('auto') && p.get('auto') !== '0') return ['auto'];
+  if (vol) return ['vol'];
+  return p.has('essai') && !p.has('accueil') ? ['conduis'] : null;
 }
 function demarre() {
   accueil.montre(J);
   const d = departDirect(J.prm);
-  if (d) accueil.pars(d);
+  if (d) accueil.pars(...d);
   document.getElementById('chargement')?.remove();
 }
 

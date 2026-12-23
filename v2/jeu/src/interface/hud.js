@@ -1,7 +1,7 @@
 // Domaine Interface enfant : affichage en jeu. Mini-carte et cadran en haut, les quatre gros boutons de l'enfant (conduire tout seul, choisir
 // un lieu, avion ou voiture, pause), plaque de rue, panneau de commune, annonces. La vue, la maison et le reste sont dans la pause.
 // Tout tient dans #interface (transparent aux touchers sauf les boutons) ; le bas de l'écran reste aux commandes de conduite (#commandes).
-import { el, ecris, classe, distance, nomPropre } from './dom.js';
+import { el, ecris, classe, distance, memoire, nomPropre } from './dom.js';
 import { dessin } from './dessins.js';
 import { vignette } from './vignettes.js';
 import { communeEn, lieuParId, maison } from './donnees.js';
@@ -10,12 +10,15 @@ import { ouvrePause } from './reglages.js';
 import { ouvreCarte } from './carte.js';
 import { ouverte } from './fenetres.js';
 import { majCameraRapide } from '../conduite/camera_rapide.js';
+import { majVent } from '../conduite/vent.js';
+import { ALLURES, NOMS, allureDe, suivante as allureSuivante } from '../conduite/allures.js';
 
 let J,
   H = {},
   prochain = 0,
   prochainLent = 0,
-  horsRoute = 0;
+  horsRoute = 0,
+  choisie = 'tortue'; // la dernière allure choisie : le bouton « Automatique » repart avec elle
 const nomDe = d => (!d ? '' : typeof d === 'string' ? d : d.nom || '');
 
 // ── construction ──
@@ -73,7 +76,7 @@ function construit() {
     el(
       'div',
       { class: 'groupe g1' },
-      (H.auto = rond('b-auto', 'tortue', 'Automatique', () => pilote(!!(J.auto.actif && J.auto.rapide)), 'auto')),
+      (H.auto = rond('b-auto', choisie, 'Automatique', () => (J.auto.actif ? J.auto.arrete?.() : pilote(choisie)), 'auto')),
       rond('b-ou', 'ou', 'Où aller ?', () => ouvreDestinations(J), 'ou'),
     ),
     el(
@@ -126,19 +129,18 @@ function credit() {
 }
 
 // ── pilote automatique ──
-export function pilote(rapide, destination) {
-  const A = J.auto;
+/** Lance le pilote, ou change son allure s'il roule déjà. allure : 'tortue' | 'lievre' | 'fusee', faux ou vrai (Tortue ou Lièvre), rien (la dernière choisie). */
+export function pilote(allure = choisie, destination) {
+  const A = J.auto,
+    a = allureDe(allure);
   if (!A.lance) {
     annonce('Le pilote automatique n’est pas encore là.', { icone: 'tortue' });
     return;
   }
-  if (!destination && A.actif) {
-    if (!!A.rapide === rapide) A.arrete?.();
-    else A.accelere?.(rapide);
-    return;
-  }
-  A.lance({ rapide, destination }); // en cas de refus, le pilote explique lui-même pourquoi
+  if (!destination && A.actif) A.regleAllure(a);
+  else A.lance({ allure: a, destination }); // en cas de refus, le pilote explique lui-même pourquoi
 }
+const allureEnCours = () => J.auto.allure || (J.auto.rapide ? 'lievre' : 'tortue');
 function etatPilote() {
   const croix = el('button', {
     class: 'rond stop',
@@ -146,21 +148,10 @@ function etatPilote() {
     html: dessin('croix'),
     on: { click: () => J.auto.arrete?.() },
   });
-  // un seul bouton pour l'allure : il montre toujours l'animal vers lequel on peut changer
-  H.vite = el(
-    'button',
-    { id: 'b-vite', class: 'allure', on: { click: () => pilote(!(J.auto.actif && J.auto.rapide)) } },
-    (H.viteIcone = el('span', { class: 'allure-icone' })),
-    (H.viteMot = el('span', {})),
-  );
-  return el(
-    'div',
-    { id: 'pilote', hidden: true },
-    (H.piloteIcone = el('span', { class: 'animal' })),
-    el('span', { class: 'texte' }, (H.piloteNom = el('b')), (H.piloteReste = el('small'))),
-    H.vite,
-    croix,
-  );
+  // un seul bouton pour l'allure : les trois dessins côte à côte, celui du moment allumé ; chaque toucher allume le suivant
+  H.crans = ALLURES.map(a => el('span', { class: 'cran', 'data-a': a, html: dessin(a) }));
+  H.vite = el('button', { id: 'b-vite', class: 'crans', on: { click: () => pilote(J.auto.actif ? allureSuivante(allureEnCours()) : choisie) } }, H.crans);
+  return el('div', { id: 'pilote', hidden: true }, el('span', { class: 'texte' }, (H.piloteNom = el('b')), (H.piloteReste = el('small'))), H.vite, croix);
 }
 function majPilote() {
   const A = J.auto,
@@ -168,14 +159,16 @@ function majPilote() {
   if (H.pilote.hidden === actif) H.pilote.hidden = !actif;
   classe(H.auto, 'actif', actif);
   H.auto.setAttribute('aria-pressed', actif);
+  if (H.auto.dataset.a !== choisie) {
+    H.auto.dataset.a = choisie;
+    H.auto.querySelector('.disque').innerHTML = dessin(choisie);
+  }
   if (!actif) return;
-  const animal = A.rapide ? 'lievre' : 'tortue';
-  if (H.pilote.dataset.a !== animal) {
-    H.pilote.dataset.a = animal;
-    H.piloteIcone.innerHTML = dessin(animal);
-    H.viteIcone.innerHTML = dessin(A.rapide ? 'tortue' : 'lievre');
-    ecris(H.viteMot, A.rapide ? 'Doucement' : 'Plus vite');
-    H.vite.setAttribute('aria-label', A.rapide ? 'Rouler doucement' : 'Rouler plus vite');
+  const a = allureEnCours();
+  if (H.pilote.dataset.a !== a) {
+    H.pilote.dataset.a = a;
+    for (const c of H.crans) classe(c, 'ici', c.dataset.a === a);
+    H.vite.setAttribute('aria-label', `Allure : ${NOMS[a]}. Toucher pour passer à ${NOMS[allureSuivante(a)]}.`);
   }
   ecris(H.piloteNom, nomDe(A.destination) || 'Promenade');
   ecris(H.piloteReste, etatDuTrajet());
@@ -192,7 +185,8 @@ function etatDuTrajet() {
   return etape ? 'vers ' + etape : 'pour regarder le pays';
 }
 /** Le pilote démarre, ralentit avant de rendre la main, ou s'arrête. */
-function changePilote({ actif, raison } = {}) {
+function changePilote({ actif, raison, allure } = {}) {
+  if (actif && allure && raison !== 'ralentit' && allure !== choisie) memoire.ecris('allure', (choisie = allure));
   H.ralentit = !!actif && raison === 'ralentit';
   if (!actif) oublieEtapes();
   if (!actif && raison === 'joueur' && J.ui.enJeu) annonce('À toi de conduire !', { icone: 'volant', duree: 2600 });
@@ -241,22 +235,30 @@ function majMode() {
 }
 
 // ── vitesse, limitation, altitude ──
+/** Ce que vaut le cadran plein, en km/h : il s'agrandit avec l'allure du pilote, pour que l'aiguille ait toujours de la place. */
+function pleinCadran(vol, rapide) {
+  if (rapide) return (vol ? { lievre: 500, fusee: 900 } : { lievre: 250, fusee: 500 })[allureEnCours()] || 250;
+  return vol ? 320 : Math.max(60, (J.options.vmax || 90) * 1.05);
+}
+const TEINTES = { normal: '#2a9d8f', trop: '#e8743b', vite: '#f2a51f', fusee: '#8b4fd0' };
 function majCadran() {
   const S = J.joueur,
     k = Math.round(Math.abs(S.v) * 3.6),
     vol = S.mode === 'avion',
-    haut = vol ? 320 : Math.max(60, (J.options.vmax || 90) * 1.05);
+    rapide = !!(J.auto.actif && J.auto.rapide),
+    but = Math.max(pleinCadran(vol, rapide), Math.min(k * 1.05, vol ? 900 : 500)); // après un passage en Tortue, le cadran suit la vitesse qui retombe
+  H.plein = H.plein ? H.plein + (but - H.plein) * 0.12 : but;
   ecris(H.kmh, String(k));
-  const p = Math.min(100, (k / haut) * 100).toFixed(1);
+  const p = Math.min(100, (k / H.plein) * 100).toFixed(1);
   if (H.p !== p) {
     H.p = p;
     H.arc.setAttribute('stroke-dasharray', p + ' 200');
     H.arc.style.visibility = k ? 'visible' : 'hidden'; // un trait de longueur nulle laisserait un point
   }
-  const vite = !vol && H.v && k > H.v + 5;
-  if (H.trop !== vite) {
-    H.trop = vite;
-    H.arc.setAttribute('stroke', vite ? '#e8743b' : '#2a9d8f');
+  const teinte = vol ? 'normal' : k >= 298 ? 'fusee' : k >= 198 ? 'vite' : !rapide && H.v && k > H.v + 5 ? 'trop' : 'normal';
+  if (H.teinte !== teinte) {
+    H.teinte = teinte;
+    H.arc.setAttribute('stroke', TEINTES[teinte]);
   }
   if (H.alt.hidden === vol) H.alt.hidden = !vol;
   if (vol) ecris(H.alt, Math.round((S.z || 0) / 10) * 10 + ' m');
@@ -283,7 +285,8 @@ function nomDeRue(q) {
 function majRue() {
   const q = textesRue();
   // le panneau d'OpenStreetMap, sinon la règle du code de la route : c'est le réseau qui l'a calculée (v2/departement/reseau.py)
-  H.v = J.joueur.mode === 'avion' ? 0 : (J.auto.actif && J.auto.limite) || q.lim || 0;
+  // En Lièvre et en Fusée on ne la montre pas : elle ne vaut que pour la Tortue et pour celui qui conduit.
+  H.v = J.joueur.mode === 'avion' || (J.auto.actif && J.auto.rapide) ? 0 : (J.auto.actif && J.auto.limite) || q.lim || 0;
   if (H.limite.hidden === !!H.v) H.limite.hidden = !H.v;
   if (H.v) ecris(H.limite, String(H.v));
   const num = (q.num || '').replace(/^([A-Z]+)\s*/, '$1 ');
@@ -417,6 +420,7 @@ function touche(e) {
 
 export function init(jeu) {
   J = jeu;
+  choisie = allureDe(memoire.lis('allure'));
   document.body.classList.toggle('tactile', J.qualite.tactile);
   J.ui = Object.assign(J.ui || {}, { enJeu: false, annonce, silence, panneauCommune, pilote, commune: undefined, H });
   construit();
@@ -445,6 +449,7 @@ export function commence() {
 
 export function maj(jeu, dt, t) {
   majCameraRapide(J, dt); // ici parce que l'affichage passe après la caméra du véhicule
+  majVent(J, dt);
   if (!J.ui.enJeu || t < prochain) return;
   prochain = t + (J.qualite.tactile ? 120 : 80);
   majCadran();

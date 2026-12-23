@@ -11,6 +11,20 @@ export function mesure(N, b) {
     if (e >= 0) R.larg[e] = Math.min(255, Math.round(r.l * 10));
   }
 }
+/** Rues en escalier : fermées aux voitures dans les deux sens, donc au pilote, au trafic et aux voitures garées. Renvoie vrai si une rue vient de fermer. */
+export function fermeEscaliers(N, b) {
+  const R = N.R;
+  let ferme = false;
+  for (const r of b.meta?.escaliers || []) {
+    const e = r.a ? arete(N, r, b) : -1;
+    if (e < 0 || !(R.ouvert[2 * e] || R.ouvert[2 * e + 1])) continue;
+    R.ouvert[2 * e] = R.ouvert[2 * e + 1] = 0;
+    R.drap[e] |= 20; // impasse et rue très raide : ni naissance de voiture, ni promenade
+    R.cout[e] = 1e9;
+    ferme = true;
+  }
+  return ferme;
+}
 /** L'arête qui relie les deux mêmes noeuds ; entre deux noeuds d'un rond-point il y en a deux, le milieu les départage. */
 function arete(N, r, b) {
   const R = N.R,
@@ -31,8 +45,12 @@ function arete(N, r, b) {
   return mieux;
 }
 export function init(J) {
-  J.monde.surBloc(b => void (J.reseau.pret && mesure(J.reseau, b)));
+  const prend = b => {
+    mesure(J.reseau, b);
+    if (fermeEscaliers(J.reseau, b)) J.bus.emet('ruefermee', b); // le pilote refait son chemin s'il passait par là
+  };
+  J.monde.surBloc(b => void (J.reseau.pret && prend(b)));
   J.bus.ecoute('reseau', () => {
-    for (const b of J.monde.blocs.values()) mesure(J.reseau, b); // blocs arrivés avant la carte des routes
+    for (const b of J.monde.blocs.values()) prend(b); // blocs arrivés avant la carte des routes
   });
 }

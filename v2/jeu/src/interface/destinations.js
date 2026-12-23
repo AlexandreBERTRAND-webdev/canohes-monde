@@ -19,16 +19,16 @@ const THEMES = [
 
 // ── aller quelque part ──
 const cible = d => ({ id: d.id, nom: d.nom, x: d.x, y: d.y, cap: d.cap });
-function enAuto(J, d, rapide) {
+function enAuto(J, d, allure) {
   fermeTout(J);
   J.ui.commenceSiBesoin?.();
-  J.ui.pilote(rapide, cible(d));
+  J.ui.pilote(allure, cible(d));
 }
 
 // ── les longs trajets : la voiture très vite, ou l'avion ──
 const LOIN = 25000, // au-delà, on propose l'avion à côté de la voiture
   DETOUR = 1.32, // la route est plus longue que le vol d'oiseau
-  VITE = 67, // vitesse moyenne mesurée au banc, en m/s : voiture accélérée, avion accéléré
+  VITE = 60, // vitesse moyenne mesurée au banc, en m/s : voiture en Fusée, avion en Fusée
   VOL = 205;
 const minutes = s => (s < 90 ? 'une minute environ' : `${Math.round(s / 60)} minutes environ`);
 function enAvion(J, d) {
@@ -36,31 +36,32 @@ function enAvion(J, d) {
   J.ui.commenceSiBesoin?.();
   if (J.auto.actif) J.auto.arrete?.({ net: true });
   if (J.joueur.mode !== 'avion') J.changeMode?.('avion');
-  J.ui.pilote(true, cible(d));
+  J.ui.pilote('fusee', cible(d));
 }
-/** Trois façons d'y aller. Tout près : doucement, vite, ou tout de suite. Loin : en voiture (vite), en avion, ou tout de suite. */
+/** Comment y aller. Tout près : tortue, lièvre, fusée, ou tout de suite. Loin : en voiture (fusée), en avion, ou tout de suite. */
 function facons(J, d) {
   const m = Math.hypot(d.x - J.joueur.x, d.y - J.joueur.y),
     surLeChamp = gros('etoile', 'Y être', () => surPlace(J, d), { sous: 'tout de suite', classe: 'or' });
   if (m < LOIN || J.joueur.mode === 'avion')
     return el(
       'div',
-      { class: 'trois' },
-      gros('tortue', 'Y aller', () => enAuto(J, d, false), { sous: 'conduite automatique', classe: 'auto' }),
-      gros('lievre', 'Y aller vite', () => enAuto(J, d, true), { sous: 'automatique accélérée', classe: 'vite' }),
+      { class: 'trois quatre' },
+      gros('tortue', 'Tortue', () => enAuto(J, d, 'tortue'), { sous: 'tranquille', classe: 'auto' }),
+      gros('lievre', 'Lièvre', () => enAuto(J, d, 'lievre'), { sous: 'vite', classe: 'vite' }),
+      gros('fusee', 'Fusée', () => enAuto(J, d, 'fusee'), { sous: 'très vite', classe: 'fusee' }),
       surLeChamp,
     );
   return [
     el(
       'div',
       { class: 'trois loin' },
-      gros('voiture', 'En voiture, vite', () => enAuto(J, d, true), { sous: minutes((m * DETOUR) / VITE), classe: 'vite' }),
+      gros('fusee', 'En voiture, vite', () => enAuto(J, d, 'fusee'), { sous: minutes((m * DETOUR) / VITE), classe: 'fusee' }),
       gros('avion', 'En avion', () => enAvion(J, d), { sous: minutes(m / VOL + 20), classe: 'avion' }),
       surLeChamp,
     ),
     el(
       'button',
-      { class: 'simple', on: { click: () => enAuto(J, d, false) } },
+      { class: 'simple', on: { click: () => enAuto(J, d, 'tortue') } },
       el('span', { class: 'mini-icone', html: dessin('tortue') }),
       'En voiture, sans se presser',
     ),

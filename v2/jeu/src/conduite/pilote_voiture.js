@@ -109,6 +109,14 @@ export function creePiloteVoiture(J) {
     P.fusee = J.auto.allure === 'fusee' && P.v > 60 ? 1 : 0;
     return true;
   }
+  // Un bloc vient de montrer que des rues sont en escalier (largeurs.js) : si le trajet passait par là, on en cherche un autre.
+  J.bus?.ecoute?.('ruefermee', () => {
+    const F = P.fil;
+    if (!J.auto?.actif || S.mode === 'avion' || !F) return;
+    const O = reseau().R.ouvert,
+      i = F.rang[Math.min(F.n - 1, Math.floor(P.s / DS))] + 1;
+    if (F.arcs.slice(i).some(a => !O[a] && !O[a ^ 1])) lance({ destination: P.promene ? undefined : P.destination });
+  });
   const decale = (E, s) => E.map(e => ({ ...e, s: e.s + s, dit: false }));
 
   // Promenade : prolonge le trajet avant d'arriver au bout, sans s'arrêter

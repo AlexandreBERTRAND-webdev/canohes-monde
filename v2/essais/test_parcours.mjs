@@ -97,7 +97,11 @@ await etape('accueil', async () => {
   verifie('la voiture roule toute seule', e.actif && e.kmh > 5, JSON.stringify(e));
   verifie('le pilote est annoncé', await p.isVisible('#pilote'), await p.innerText('#pilote .texte'));
   await p.click('#b-vite', { force: true });
-  verifie('accéléré en un geste', await attend(p, () => window.__J.auto.actif && window.__J.auto.rapide));
+  verifie('un toucher : Lièvre', await attend(p, () => window.__J.auto.actif && window.__J.auto.allure === 'lievre' && window.__J.auto.rapide));
+  await avance(p, 2);
+  await p.click('#b-vite', { force: true });
+  verifie('un autre : Fusée', await attend(p, () => window.__J.auto.actif && window.__J.auto.allure === 'fusee' && window.__J.auto.rapide));
+  verifie('le dessin allumé est celui de l’allure', (await p.getAttribute('#b-vite .cran.ici', 'data-a')) === 'fusee');
   await avance(p, 3);
   await p.waitForTimeout(1200);
   await image(p, 'parcours-vite');
@@ -189,6 +193,8 @@ for (const [parametre, mode, auto, rapide] of [
   ['mode=avion', 'avion', false, false],
   ['auto=1', 'voiture', true, false],
   ['rapide=1', 'voiture', true, true],
+  ['allure=fusee', 'voiture', true, true],
+  ['allure=fusee&mode=avion', 'avion', true, true],
 ])
   await etape(parametre, async () => {
     const c = await contexte(),
@@ -197,7 +203,7 @@ for (const [parametre, mode, auto, rapide] of [
     const v = await q.evaluate(() => [window.__J.joueur.mode, !!window.__J.auto.actif, !!window.__J.auto.rapide]);
     verifie('adresse ?' + parametre, String(v) === String([mode, auto, rapide]), v.join(' '));
     await q.waitForTimeout(1500);
-    await image(q, 'adresse-' + parametre.split('=')[0]);
+    await image(q, 'adresse-' + parametre.replace(/\W+/g, '-'));
     await c.close();
   });
 

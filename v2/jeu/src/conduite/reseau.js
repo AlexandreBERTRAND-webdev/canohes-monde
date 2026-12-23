@@ -122,6 +122,7 @@ export function fabriqueReseau(R) {
           const k = j * g.nc + i;
           for (let q = g.G0[k]; q < g.G0[k + 1]; q++) {
             const e = g.G[q];
+            if (!ouvert[2 * e] && !ouvert[2 * e + 1]) continue; // rue en escalier (largeurs.js)
             if (o.boucle && R.drap[e] & 4) continue;
             if (o.filtre && !o.filtre(e)) continue;
             const p = projette(e, x, y);

@@ -107,7 +107,9 @@ export function init(jeu) {
 
 // ── ce que la voix dit d'elle-même ──
 const nomDe = d => (!d ? '' : typeof d === 'string' ? d : d.nom || '');
+const ALLURE_DITE = { tortue: 'Tortue. On ralentit, on regarde le paysage.', lievre: 'Lièvre ! On va vite.', fusee: 'Fusée ! Accroche-toi !' };
 let dernierMode = '',
+  derniereAllure = '',
   rendu = 0;
 function phrases() {
   J.bus.ecoute('auto', ({ actif, destination, raison } = {}) => {
@@ -120,12 +122,14 @@ function phrases() {
       dernierMode = '';
       return;
     }
-    const mode = (J.auto.rapide ? 'vite' : 'auto') + nomDe(destination);
-    if (mode === dernierMode) return;
-    const avant = dernierMode;
+    const allure = J.auto.allure,
+      mode = 'vers ' + nomDe(destination),
+      enRoute = mode === dernierMode;
+    if (enRoute && allure === derniereAllure) return;
     dernierMode = mode;
+    derniereAllure = allure;
     const ou = nomDe(destination) ? `En route ! Prochain arrêt : ${nomDe(destination)}.` : 'On part se promener.';
-    dit(avant && avant.slice(4) === mode.slice(4) ? (J.auto.rapide ? 'On accélère !' : 'On ralentit, on regarde le paysage.') : ou, { priorite: 2 });
+    dit(enRoute ? ALLURE_DITE[allure] : ou, { priorite: 2 });
   });
   J.bus.ecoute('arrivee', ({ survol } = {}) => {
     clearTimeout(rendu); // la phrase d'arrivée est dite avec l'annonce (hud.js)

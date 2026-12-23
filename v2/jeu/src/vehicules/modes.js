@@ -1,6 +1,7 @@
 // Changer de mode ou de véhicule, se téléporter, revenir sur la route. Expose les fonctions du contrat sur J.
 import { CATALOGUE, fiche } from './catalogue.js';
-import { routeProche, plusLoin } from './placement.js';
+import { routeProche, plusLoin, surFile } from './placement.js';
+import { couloirLibre, enVol } from './envol.js';
 
 const attends = ms => new Promise(r => setTimeout(r, ms));
 
@@ -25,6 +26,18 @@ export function creeModes(J, { V, C, A }) {
     voile.style.opacity = oui ? 1 : 0;
     return oui ? attends(230) : Promise.resolve();
   };
+  /** Changement de lieu immédiat : l'image est couverte à l'instant même, puis la nouvelle vue apparaît en fondu. */
+  function fondu() {
+    voile ||= creeVoile();
+    const d = voile.style;
+    d.transition = 'none';
+    d.opacity = 1;
+    setTimeout(() => {
+      d.transition = 'opacity .75s ease';
+      d.opacity = 0;
+      setTimeout(() => (d.transition = 'opacity .22s ease'), 800);
+    }, 140);
+  }
 
   // ── poser le joueur ──
   function poseVoiture(p) {
@@ -76,6 +89,20 @@ export function creeModes(J, { V, C, A }) {
     }
   }
 
+  /** Le lieu visé est sur un pont : c'est le tablier qu'il faut, pas la route qui passe dessous. Le réseau connaît le niveau et la hauteur. */
+  function surPont(x, y, cap) {
+    const N = J.reseau;
+    if (!N?.pret || !N.R) return null;
+    const q = N.plusProche(x, y, { cap, rayon: 40 }),
+      R = N.R;
+    if (!q || !(R.niv[q.e] > 0) || q.d > R.larg[q.e] / 20 + 1.5) return null;
+    const a = R.Z[R.A[q.e]],
+      z = a + ((R.Z[R.B[q.e]] - a) * q.s) / Math.max(1, R.L[q.e]),
+      r = M.routeEn(q.x, q.y, z, 3, w => w.niv > 0);
+    return r ? surFile(r, cap) : null;
+  }
+  const placeRoute = (x, y, cap) => surPont(x, y, cap) || routeProche(M, x, y, cap, { libre });
+
   async function chargeAutour(x, y, ordre) {
     M.recale(x, y);
     J.charge = true;
@@ -101,7 +128,7 @@ export function creeModes(J, { V, C, A }) {
       S.z = M.solEn(x, y);
       poseAvion({ x, y, cap: cap ?? S.cap, z: Math.max(M.solEn(x, y), 0) + (A.fiche.vol.type === 'helico' ? 90 : 220) });
     } else {
-      let p = routeProche(M, x, y, cap, { libre });
+      let p = placeRoute(x, y, cap);
       if (!p) {
         const r = routeDuReseau(x, y);
         if (r) {
@@ -146,7 +173,8 @@ export function creeModes(J, { V, C, A }) {
     return true;
   }
 
-  /** Passe de la voiture à l'avion (décollage tout seul depuis la route) et inversement (posé sur la route la plus proche). */
+  /** Passe de la voiture à l'avion et inversement. L'avion décolle tout seul depuis la route si elle est droite et dégagée ; sinon (rue, village, forêt)
+   *  il est déjà en vol au-dessus des toits. La voiture se pose sur la route la plus proche. */
   function changeMode(mode) {
     if (mode !== 'avion' && mode !== 'voiture') mode = S.mode === 'avion' ? 'voiture' : 'avion';
     if (mode === S.mode) return S.mode;
@@ -155,8 +183,15 @@ export function creeModes(J, { V, C, A }) {
       J.parc.montre(choix.avion);
       A.regle(fiche(choix.avion));
       S.mode = 'avion';
-      poseAvion({ x: S.x, y: S.y, cap: S.cap, v: Math.max(0, S.v) });
-      A.decolle();
+      const { x, y } = S,
+        type = A.fiche.vol.type;
+      if (couloirLibre(M, x, y, S.cap, type)) {
+        poseAvion({ x, y, cap: S.cap, v: Math.max(0, S.v) });
+        A.decolle();
+      } else {
+        fondu();
+        poseAvion(enVol(M, x, y, S.cap, J.lointain?.solEn));
+      }
       J.bus.emet('mode', { mode });
     } else {
       const haut = S.hauteurSol > 4,
@@ -166,12 +201,9 @@ export function creeModes(J, { V, C, A }) {
       S.mode = 'voiture';
       S.v = 0;
       J.bus.emet('mode', { mode });
-      const p = M.blocEn(x, y) && routeProche(M, x, y, cap, { libre });
+      const p = M.blocEn(x, y) && placeRoute(x, y, cap);
       if (p) {
-        if (haut) {
-          couvre(true);
-          setTimeout(() => couvre(false), 420);
-        }
+        if (haut) fondu();
         J.bus.emet('teleport', { x: p.x, y: p.y });
         poseVoiture(p);
         J.vueNette?.();
