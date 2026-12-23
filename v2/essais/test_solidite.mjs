@@ -242,6 +242,7 @@ if (veut('reseau')) {
     await attend(p, () => /Internet/.test(window.__J.ui.H.annonce.textContent) && !window.__J.ui.H.annonce.hidden, 4000);
     const dit = await mot();
     verifie('   un mot le dit', /Internet/.test(dit), dit || 'aucun mot affiché');
+    await p.evaluate(() => (window.__J.perdu = window.__J.pause = true)); // image arrêtée : la capture se fait pendant que le mot est là
     await image(p, 'solidite-hors-connexion');
     await p.evaluate(() => window.__J.auto.lance({ allure: 'fusee' }));
     const e = await avance(p, 30).catch(x => x.message);
