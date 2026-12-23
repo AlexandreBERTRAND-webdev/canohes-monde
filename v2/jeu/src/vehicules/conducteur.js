@@ -7,7 +7,7 @@ const PIVOT = 1.9; // rad/s, quand la voiture tourne plus court que son braquage
 
 export function creeConducteur(monde, voiture) {
   const guide = creeGuide(monde),
-    cmd = { gaz: 0, frein: 0, dir: 0, main: 0, vmax: 90, recule: false, vif: false, pivote: 0, serre: 0, leve: false };
+    cmd = { gaz: 0, frein: 0, dir: 0, main: 0, vmax: 90, recule: false, vif: false, pivote: 0, serre: 0, leve: 0 };
   const etat = { poids: 0, mains: 0, suit: false, braque: 0, propose: false, cligno: 0, aide: null, manoeuvre: null, repit: 0, epuise: false, coince: false, tarrete: 0, vAide: 99 };
 
   // Un mur dans la trajectoire : on lève le pied avant de le toucher, d'autant moins qu'on ne fera que le frôler. Rend la vitesse conseillée.
@@ -66,7 +66,7 @@ export function creeConducteur(monde, voiture) {
     let mieux = { note: -99, angle: 1.6 };
     for (let a = 0.3; a < 3.2; a += 0.26) {
       const d = libreVers(e.x, e.y, e.cap + cote * a, 12),
-        note = d - a * 3;
+        note = d - a * 3 - (d < 3.5 ? 12 : 0); // cul-de-sac : seulement s'il n'y a rien d'autre
       if (note > mieux.note) mieux = { note, angle: a, d };
     }
     return mieux;
@@ -116,8 +116,8 @@ export function creeConducteur(monde, voiture) {
           m.t = 0;
         }
       } else if (Math.abs(dir) >= 0.06 && dir * m.cote < 0) m.phase = 0; // il tourne de l'autre côté : à lui
-      else if (reste > 0.97 || m.t > 1.3) m.phase = 0;
-      else if (m.t > 0.45 && e.v < 0.3 && e.touche) m.phase = 0;
+      else if (reste > 0.97 || m.t > 1.9) m.phase = 0;
+      else if (m.t > 0.8 && e.v < 0.3 && e.contact > 0.6) m.phase = 0; // elle n'a pas la place de tourner ici
       if (m.phase) {
         cmd.recule = m.phase < 0;
         cmd.gaz = m.phase < 0 ? 0 : cmd.gaz;
@@ -179,7 +179,7 @@ export function creeConducteur(monde, voiture) {
     // Volant tenu à fond du même côté : la voiture mord davantage et lève le pied, partout pareil. Un petit coup de volant n'y change rien.
     etat.braque = Math.abs(entrees.dir) > 0.6 && etat.braque * entrees.dir >= 0 ? etat.braque + Math.sign(entrees.dir) * dt : 0;
     cmd.serre = auto ? 0 : borne((Math.abs(etat.braque) - 0.15) * 6, 0, 1);
-    cmd.leve = actif;
+    cmd.leve = actif ? borne((Math.abs(etat.braque) - 0.25) * 3, 0, 1) : 0; // le pied se lève un peu après : doubler d'un coup de volant ne ralentit guère
     if (actif) {
       // Sur sa route : on ralentit avant un virage. Hors de la route : rien.
       const tenu = Math.abs(entrees.dir) >= 0.06;

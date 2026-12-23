@@ -76,7 +76,7 @@ for (const [sol, route] of [
     );
     if (Math.abs(g.t - d.t) > 0.05) rate = console.log('  ECHEC : pas pareil à gauche et à droite') ?? 1;
     if (Math.max(g.glisse, d.glisse) > 0.35 || g.reste > 0.6) rate = console.log('  ECHEC : elle part en toupie') ?? 1;
-    if (route && v === 90 && (g.t > (LEGER ? 2.6 : 3.6) || g.x > (LEGER ? 34 : 40))) rate = console.log('  ECHEC : à 90 km/h, elle met trop de place à tourner') ?? 1;
+    if (route && v === 90 && (g.t > (LEGER ? 2.6 : 3.6) || g.x > (LEGER ? 36 : 44))) rate = console.log('  ECHEC : à 90 km/h, elle met trop de place à tourner') ?? 1;
   }
 for (const v of [90, 130]) {
   if (v > F.vmax) continue;

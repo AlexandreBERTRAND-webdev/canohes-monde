@@ -60,7 +60,8 @@ export function creeVoiture(monde) {
   };
   const profil = creeSolLisse(monde),
     murs = creeMurs(monde),
-    sain = { x: 0, y: 0, cap: 0 }; // dernière place sûre, hors des murs
+    sain = { x: 0, y: 0, cap: 0 }, // dernière place sûre, hors des murs
+    tient = { x: 0, y: 0, cap: 0 }; // dernière place où elle tient, contre un mur ou non
   let F = null,
     n = 0;
 
@@ -93,6 +94,7 @@ export function creeVoiture(monde) {
       dureeArret: 0,
     });
     Object.assign(sain, { x, y, cap });
+    Object.assign(tient, sain);
     e.z = monde.hauteurEn(x, y, z);
     lisSol(true);
     e.z = sol.z;
@@ -170,7 +172,7 @@ export function creeVoiture(monde) {
     if (cmd.gaz <= 0.02 && cmd.frein <= 0.02) retient += 1.15 + 0.012 * Math.abs(e.v); // frein moteur
     if (cmd.leve && e.v > VSERRE) {
       // il tient le volant à fond : la voiture ralentit d'elle-même, franchement, pour tourner vraiment
-      const f = e.appui * Math.min(1, (e.v - VSERRE) / 3);
+      const f = cmd.leve * Math.min(1, (e.v - VSERRE) / 3);
       a *= 1 - f;
       retient += 10 * s.adh * f;
     }
@@ -256,6 +258,7 @@ export function creeVoiture(monde) {
     }
     murs.rafraichit(e.z);
     let touche = false,
+      serre = 0,
       nx = 0,
       ny = 0;
     for (let tour = 0; tour < 2; tour++)
@@ -276,10 +279,18 @@ export function creeVoiture(monde) {
           p.nx = -s * Math.sign(lat);
           p.ny = c * Math.sign(lat);
         }
+        if (tour) serre = Math.max(serre, p.prof);
         nx += p.nx;
         ny += p.ny;
         heurte(p.nx, p.ny, Math.min(p.prof, 0.3), a, cmd);
       }
+    // Prise entre deux murs (elle pivote dans un couloir, ou entre dans un entonnoir) : elle ne va pas plus loin.
+    if (serre > 0.2) Object.assign(e, tient, { v: e.v * 0.5, vy: 0, r: 0 });
+    else {
+      tient.x = e.x;
+      tient.y = e.y;
+      tient.cap = e.cap;
+    }
     const l = Math.hypot(nx, ny);
     if (l > 0.05) Object.assign(e, { nxMur: nx / l, nyMur: ny / l, touche: 0.5 });
     if (!touche) {
@@ -347,7 +358,7 @@ export function creeVoiture(monde) {
   };
   function echappe() {
     // vraiment dans un mur : la dernière place sûre si elle est tout près, sinon la place libre la plus proche
-    const pose = (x, y, cap) => Object.assign(e, { x, y, cap, v: 0, vy: 0, r: 0 });
+    const pose = (x, y, cap) => Object.assign(e, { x, y, cap, v: 0, vy: 0, r: 0 }) && Object.assign(tient, { x, y, cap });
     if (Math.hypot(sain.x - e.x, sain.y - e.y) < 4 && libreEn(sain.x, sain.y, sain.cap)) return !!pose(sain.x, sain.y, sain.cap);
     for (let r = 0.5; r <= 14; r += 0.5)
       for (let k = 0; k < 16; k++) {

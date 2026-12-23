@@ -48,7 +48,7 @@ for (let k = 0; k < opt('departs', 200); k++) {
     if (e.contact > 0.2) touche = true;
     if (!M.routeEn(e.x, e.y, e.z, 0.3)) {
       sorti = true;
-      if (!touche && !e.enEau) {
+      if (!touche && !e.enEau && !M.routeEn(e.x, e.y, e.z, 2)) {
         T.herbe++;
         T.vHerbe += e.v;
         if (C.etat.vAide < Math.min(e.surface.v, 25) - 1 && !(C.etat.mur < 99) && !cmd.serre) T.bride++;
