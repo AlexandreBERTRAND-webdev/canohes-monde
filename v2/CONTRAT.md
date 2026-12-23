@@ -119,3 +119,6 @@ Mots d'alex : « l'option pour aller vite, je veux que ça aille encore plus vit
 - L'échelle d'un maillage de couche vaut 655,35 m : son emprise réelle est dans `geometry.boundingBox` (0..1) et `userData.cases.tout`, pas dans `scale`.
 - Bâtiments : la version complète ou simplifiée d'un lot de 125 m est choisie par `rendu/plages.js` (`MURS_PRES`).
 - Calcul complet : `gh workflow run blocs.yml -f blocs=tout -f paquets=20`. Le travail `controle` relit la fiche de chaque bloc, dit ce qui manque et range dans l'artefact `complet` où prendre chaque bloc, avec une répartition en six sites. Reprise : même commande avec `-f precedent="<numéros des calculs>"`.
+- Essais qui lisent `d.bin` directement (`test_routes.py`, `test_autopilote.mjs`) : convertir d'abord les blocs, `node v2/essais/deserre.mjs <blocs> <sortie> [ix_iy ...]` récrit du format 2.
+- Shaders : tout ce qui peut apparaître en pleine partie doit avoir été dessiné une fois derrière l'écran d'attente. `plages.montreTout` montre les objets déjà dans la scène, même cachés ou vides ; ce qui se crée plus tard (trafic, trains, avion) a son exemplaire dans `figurants` (`rendu/scene.js`).
+- `J.qualite.finitions` : niveau des finitions et des ombres. Il vaut `niveau`, sauf quand le jeu baisse lui-même la qualité en pleine partie : il reste alors à 2 pour ne rien recompiler.
