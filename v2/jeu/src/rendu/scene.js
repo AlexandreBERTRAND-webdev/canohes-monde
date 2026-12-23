@@ -426,6 +426,10 @@ export async function chauffe(J, marque) {
     modeles = J.monde.echantillons(),
     vehicules = figurants(J);
   prepareVent(J);
+  // lot de mobilier encore vide (départ en pleine montagne) : sans ces deux attributs, remplacés au premier objet, son shader est refusé puis refait en pleine partie
+  J.scene.traverse(({ isBatchedMesh, geometry: g }) => {
+    if (isBatchedMesh && !g.attributes.color) for (const [nom, n] of Object.entries({ position: 3, color: 4 })) g.setAttribute(nom, new THREE.BufferAttribute(new Uint8Array(n), n, true));
+  });
   J.scene.add(modeles, vehicules);
   await Promise.race([Promise.all([compile(J, J.scene), compile(J, J.sceneLoin, J.sceneLoin), post.compile(J)]), patience(12000)]);
   // chaque shader est terminé ici, même celui d'un objet encore hors du cadre : sinon le jeu se fige quand on tourne la tête
