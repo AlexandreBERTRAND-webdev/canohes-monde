@@ -55,9 +55,16 @@ const MEDAILLES = [
     fait: () => parTheme(t).filter(l => etoiles.has(l.id)).length,
     but: () => parTheme(t).length || 1,
   })),
+  {
+    id: 'missions',
+    nom: 'Grand cœur',
+    quoi: 'Réussir les cinq petites missions',
+    fait: () => memoire.lis('missions', []).length,
+    but: () => 5,
+  },
   { id: 'canigou', nom: 'Plus haut que le Canigou', quoi: 'Voler au-dessus du Canigou', fait: () => +exploits.has('canigou'), but: () => 1 },
 ];
-function verifieMedailles() {
+export function verifieMedailles() {
   for (const m of MEDAILLES)
     if (!medailles.has(m.id) && m.fait() >= m.but()) {
       medailles.add(m.id);

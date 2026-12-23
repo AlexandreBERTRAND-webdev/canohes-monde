@@ -348,6 +348,7 @@ export function init(jeu) {
   tempsLibre = +(LS.get('tempsLibre') || 0);
   J.comptes = {
     actif: !ESSAI,
+    sans: __SANS_COMPTE__ || (ESSAI && J.prm.has('sanscompte')), // version sans compte : aucun bouton ni texte de compte nulle part
     connecte: () => !!jeton,
     ouvre: () => (jeton ? ouvreStats() : ouvreCompte(false)),
     ouvreCompte,

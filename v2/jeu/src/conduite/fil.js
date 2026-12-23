@@ -21,9 +21,31 @@ export function voie(R, a) {
     const file = n >= 4 ? w / n : w / 2;
     return { dec: Math.max(0.25, Math.min(w / 2 - file / 2, w / 2 - 1.2)), file };
   }
-  if (nat === 2) return { dec: Math.max(0, w / 2 - 4.75), file: 3.5 }; // autoroute : bande d'arrêt d'urgence de 3 m, puis la voie de droite
+  if (nat === 2) {
+    // autoroute : 1 m à gauche, des voies de 3,5 m, le reste en bande d'arrêt d'urgence ; une chaussée resserrée perd des voies, pas de la largeur
+    const files = Math.max(1, Math.min(3, n || 2, Math.floor((w - 1.7) / 3.5)));
+    return { dec: 1 + (files - 0.5) * 3.5 - w / 2, file: 3.5, files };
+  }
   const files = nat === 4 ? (w >= 7.5 ? 2 : 1) : w >= 6.2 ? Math.min(3, n || 1) : 1; // sens unique : file de droite
-  return { dec: files > 1 ? w / 2 - w / (2 * files) : 0, file: w / files };
+  return { dec: files > 1 ? w / 2 - w / (2 * files) : 0, file: w / files, files };
+}
+
+/** File de gauche là où il y en a une, sauf au bord d'une sortie ou d'un rétrécissement. */
+function doublent(R, arcs, voies) {
+  const large = arcs.map((a, k) => {
+    const n = R.nat[a >> 1];
+    return R.sens[a >> 1] !== 1 && (n === 2 || n === 1) && voies[k].files > 1;
+  });
+  arcs.forEach((a, k) => {
+    if (large[k] && large[k - 1] !== false && large[k + 1] !== false) voies[k] = { ...voies[k], dec: voies[k].dec - voies[k].file, gauche: true };
+  });
+}
+/** De combien la voie du fil est à déplacer vers la gauche, en m, depuis qu'un bloc a donné la largeur vraie de la chaussée. */
+export function corrigeVoie(R, F, s) {
+  const k = F.rang[Math.max(0, Math.min(F.n - 1, Math.round(s / DS)))],
+    v = F.voies && F.voies[k],
+    n = v && voie(R, F.arcs[k]);
+  return v ? v.dec - (n.dec - (v.gauche && n.files > 1 ? n.file : 0)) : 0;
 }
 
 // ── vitesse raisonnable sur un arc, en m/s (limitation, largeur, nature) ──
@@ -158,7 +180,7 @@ function fourches(R, arcs) {
 function serreFourches(R, arcs, rang, dec) {
   const F = fourches(R, arcs),
     n = dec.length,
-    voulu = d => (d < 14 ? 1.15 : 1.15 * Math.max(0, 1 - (d - 14) / 22));
+    voulu = d => (d < 14 ? 1 : Math.max(0, 1 - (d - 14) / 22));
   for (let i = 0; i < n; i++) {
     const f = F[rang[i]];
     if (!f) continue;
@@ -172,6 +194,21 @@ function serreFourches(R, arcs, rang, dec) {
         dec[i] = Math.max(dec[i], voulu(d * DS));
         break;
       }
+  }
+}
+
+// La route se rétrécit (fourche, îlot, sens séparés) : on se recentre avant d'y entrer, et on attend d'en être sorti pour se rabattre,
+// pour que les roues ne mordent pas le bord.
+function resteDedans(R, arcs, rang, dec) {
+  const n = dec.length,
+    W = 12,
+    droite = Float64Array.from(rang, r => Math.max(0, R.larg[arcs[r] >> 1] / 20 - 1.05));
+  for (let i = 1; i < n; i++) {
+    if (droite[i] === droite[i - 1]) continue;
+    const pas = droite[i] < droite[i - 1] ? -1 : 1,
+      large = arcs[rang[pas < 0 ? i - 1 : i]] >> 1,
+      etroit = Math.max(Math.min(droite[i], droite[i - 1]), R.sens[large] === 1 ? 1 : 0); // à double sens, on laisse la place à ceux d'en face
+    for (let k = 0, j = pas < 0 ? i - 1 : i; k < W && j >= 0 && j < n; k++, j += pas) dec[j] = Math.min(dec[j], etroit);
   }
 }
 
@@ -211,11 +248,12 @@ export function construitFil(R, arcs, o) {
   for (let i = 1; i < n - 1; i++)
     vir[i + 1] = vir[i] + tour(Math.atan2(y[i + 1] - y[i], x[i + 1] - x[i]) - Math.atan2(y[i] - y[i - 1], x[i] - x[i - 1]));
   vir[n] = vir[n - 1];
-  const voies = arcs.map(a => (o.voie ? o.voie(R, a) : voie(R, a))),
-    base = arcs.map(a => {
-      const e = a >> 1;
-      return R.nat[e] === 4 ? 3.2 : R.lim[e] >= 110 ? 20 : R.nat[e] === 2 || R.nat[e] === 1 ? 14 : R.lim[e] >= 70 ? 8.5 : 6;
-    });
+  const voies = arcs.map(a => (o.voie ? o.voie(R, a) : voie(R, a)));
+  if (o.gauche) doublent(R, arcs, voies);
+  const base = arcs.map(a => {
+    const e = a >> 1;
+    return R.nat[e] === 4 ? 3.2 : R.lim[e] >= 110 ? 20 : R.nat[e] === 2 || R.nat[e] === 1 ? 14 : R.lim[e] >= 70 ? 8.5 : 6;
+  });
   const sig = new Float64Array(n),
     W = 8;
   for (let i = 0; i < n; i++) {
@@ -233,7 +271,10 @@ export function construitFil(R, arcs, o) {
   // décalage vers la voie de droite, changé en douceur
   let dec = new Float64Array(n);
   for (let i = 0; i < n; i++) dec[i] = voies[rang[i]].dec;
-  if (!o.voie) serreFourches(R, arcs, rang, dec);
+  if (!o.voie) {
+    resteDedans(R, arcs, rang, dec);
+    serreFourches(R, arcs, rang, dec);
+  }
   if (o.gare) {
     const l = R.larg[arcs[arcs.length - 1] >> 1] / 20,
       g = Math.max(voies[arcs.length - 1].dec, l - 1.0);
@@ -254,7 +295,10 @@ export function construitFil(R, arcs, o) {
 
   // trajectoire à pas constant, sans les marges
   const T = pasConstant(qx.subarray(MARGE, MARGE + m), qy.subarray(MARGE, MARGE + m), rang.subarray(MARGE, MARGE + m));
-  return T.x.length < 3 ? null : acheve(R, T, arcs, o);
+  if (T.x.length < 3) return null;
+  const F = acheve(R, T, arcs, o);
+  F.voies = o.voie ? null : voies;
+  return F;
 }
 function pasConstant(x, y, k) {
   const T = { x: [x[0]], y: [y[0]], k: [k[0]] };
@@ -318,6 +362,7 @@ function acheve(R, T, arcs, o) {
       vr: null,
       arrets: [],
       cede: [],
+      passages: [],
     };
   for (let i = 0; i < N; i++) {
     const a = Math.max(0, i - 1),
@@ -366,7 +411,9 @@ export function raccorde(R, F, pose, o) {
     y.push(F.y[i]);
     k.push(F.rang[i]);
   }
-  return acheve(R, pasConstant(x, y, k), F.arcs, o);
+  const G = acheve(R, pasConstant(x, y, k), F.arcs, o);
+  G.voies = F.voies;
+  return G;
 }
 
 // ── vitesses conseillées ──
@@ -384,15 +431,19 @@ function vitesses(R, F, o) {
   if (!o.rapide) return;
   F.vr = accelere(R, F, o, va, limite);
 }
-// Vitesse accélérée : 3 à 6 fois la normale, sans mal au coeur. Ce qui gêne, c'est la rotation de l'image : on borne la rotation de la caméra
-// (cap moyen sur une seconde de route, ce que voit la caméra lissée) et celle de la voiture. On ralentit dans les villages pour les voir.
+// Vitesse accélérée : 4 à 6 fois la normale, sans mal au coeur. Ce qui gêne, c'est la rotation de l'image : on borne celle de la caméra haute
+// (camera_rapide.js), qui regarde le cap moyen sur deux secondes de route. Les lacets de montagne s'y compensent, la voiture tourne sous elle.
 // L'accélération latérale est bornée aussi : sinon la voiture passerait une épingle de 40 m de rayon à 250 km/h, l'arrière en travers.
-const A_LAT_RAPIDE = 22; // trois fois la vitesse confortable dans un même virage
+const A_LAT_RAPIDE = 48, // quatre fois la vitesse confortable dans un même virage
+  VILLAGE = 4.2, // facteur en ville : assez vite pour ne pas s'ennuyer, assez lent pour voir les rues
+  ROND = 2.2;
+const REGARD_AR = 0.4, // ce que voit la caméra rapide, en secondes de route derrière et devant la voiture
+  REGARD_AV = 1.1;
 function accelere(R, F, o, va, limite) {
   const N = F.n,
     f = o.facteur || 6,
-    camera = o.wmax || 0.7,
-    caisse = 1.1,
+    camera = o.wmax || 0.65,
+    caisse = 1.7,
     r = new Float32Array(N),
     village = new Float32Array(N),
     T = F.u;
@@ -404,21 +455,20 @@ function accelere(R, F, o, va, limite) {
     pli = F.k.map((_, i) => Math.abs(T[Math.min(N - 1, i + 1)] - T[Math.max(0, i - 1)]) / (2 * DS)), // courbure relevée sur le cap même
     k3 = adoucit(pli, 5);
   for (let i = 0; i < N; i++) {
-    const fm = R.nat[F.arcs[F.rang[i]] >> 1] === 4 ? 1.7 : f + (Math.min(f, 3) - f) * Math.min(1, ville[i] * 1.6),
+    const fm = R.nat[F.arcs[F.rang[i]] >> 1] === 4 ? ROND : f + (Math.min(f, VILLAGE) - f) * Math.min(1, ville[i] * 1.6),
       courbe = Math.max(1e-5, k3[i], pli[i] * 0.9),
       haut = Math.min(va[F.rang[i]] * fm, o.vmaxRapide || 130, caisse / courbe, Math.sqrt(A_LAT_RAPIDE / courbe));
     let v = haut;
     for (let q = 0; q < 4; q++) {
-      const w = Math.max(2, Math.min(60, Math.round((v * 0.55) / DS))),
-        a = Math.max(0, i - w),
-        b = Math.min(N - 1, i + w),
+      const a = Math.max(0, i - Math.max(2, Math.round((v * REGARD_AR) / DS))),
+        b = Math.min(N - 1, i + Math.max(2, Math.round((v * REGARD_AV) / DS))),
         k = Math.abs(T[b] - T[a]) / ((b - a) * DS);
       v = (v + Math.min(haut, camera / Math.max(1e-5, k))) / 2;
     }
     r[i] = Math.max(v, Math.min(limite[i], 5));
   }
   if (o.gare !== false) r[N - 1] = 0;
-  return profil(r, r.slice(), v => 14 / (1 + v / 110), 12, 0.7);
+  return profil(r, r.slice(), v => 20 / (1 + v / 130), 15, 0.8);
 }
 // Passes avant et arrière (accélération et freinage bornés), puis adoucissement sur `tau` secondes
 function profil(v, limite, acc, dec, tau) {
@@ -476,6 +526,11 @@ function carrefours(R, F, v) {
   }
   if (!R.signaux.length) return;
   for (const s of signauxPres(R, F)) {
+    // passage piéton peint : on ne s'y arrête que si quelqu'un traverse (trafic.js et pilote_voiture.js)
+    if (s.type === 5) {
+      F.passages.push({ s: s.s, x: s.x, y: s.y });
+      continue;
+    }
     // seulement ceux qui précèdent un carrefour, dans notre sens
     const c = croise.find(i => i * DS > s.s - 6);
     if (c === undefined || c * DS - s.s > 32) continue;

@@ -5,8 +5,10 @@ import { vignette } from './vignettes.js';
 import { D, versCommune, communeEn, maison, metsMaison } from './donnees.js';
 import { ouvre, fermeTout, gros } from './fenetres.js';
 import { aEtoile } from './collection.js';
+import { LISTE as MISSIONS, lance as lanceMission, missionFaite } from './missions.js';
 
 const THEMES = [
+  ['missions', 'Missions', 'mission'],
   ['mer', 'La mer', 'mer'],
   ['montagne', 'La montagne', 'montagne'],
   ['chateaux', 'Les châteaux', 'chateau'],
@@ -21,6 +23,48 @@ function enAuto(J, d, rapide) {
   fermeTout(J);
   J.ui.commenceSiBesoin?.();
   J.ui.pilote(rapide, cible(d));
+}
+
+// ── les longs trajets : la voiture très vite, ou l'avion ──
+const LOIN = 25000, // au-delà, on propose l'avion à côté de la voiture
+  DETOUR = 1.32, // la route est plus longue que le vol d'oiseau
+  VITE = 67, // vitesse moyenne mesurée au banc, en m/s : voiture accélérée, avion accéléré
+  VOL = 205;
+const minutes = s => (s < 90 ? 'une minute environ' : `${Math.round(s / 60)} minutes environ`);
+function enAvion(J, d) {
+  fermeTout(J);
+  J.ui.commenceSiBesoin?.();
+  if (J.auto.actif) J.auto.arrete?.({ net: true });
+  if (J.joueur.mode !== 'avion') J.changeMode?.('avion');
+  J.ui.pilote(true, cible(d));
+}
+/** Trois façons d'y aller. Tout près : doucement, vite, ou tout de suite. Loin : en voiture (vite), en avion, ou tout de suite. */
+function facons(J, d) {
+  const m = Math.hypot(d.x - J.joueur.x, d.y - J.joueur.y),
+    surLeChamp = gros('etoile', 'Y être', () => surPlace(J, d), { sous: 'tout de suite', classe: 'or' });
+  if (m < LOIN || J.joueur.mode === 'avion')
+    return el(
+      'div',
+      { class: 'trois' },
+      gros('tortue', 'Y aller', () => enAuto(J, d, false), { sous: 'conduite automatique', classe: 'auto' }),
+      gros('lievre', 'Y aller vite', () => enAuto(J, d, true), { sous: 'automatique accélérée', classe: 'vite' }),
+      surLeChamp,
+    );
+  return [
+    el(
+      'div',
+      { class: 'trois loin' },
+      gros('voiture', 'En voiture, vite', () => enAuto(J, d, true), { sous: minutes((m * DETOUR) / VITE), classe: 'vite' }),
+      gros('avion', 'En avion', () => enAvion(J, d), { sous: minutes(m / VOL + 20), classe: 'avion' }),
+      surLeChamp,
+    ),
+    el(
+      'button',
+      { class: 'simple', on: { click: () => enAuto(J, d, false) } },
+      el('span', { class: 'mini-icone', html: dessin('tortue') }),
+      'En voiture, sans se presser',
+    ),
+  ];
 }
 
 /** Arrivée immédiate : rideau illustré pendant que le monde se charge autour du lieu. */
@@ -74,7 +118,7 @@ export function fiche(J, d) {
         on: {
           click: () => {
             const m = metsMaison(J);
-            f.ferme();
+            fermeTout(J); // retour au jeu, même si la fiche a été ouverte depuis la pause
             J.ui.annonce('Ta maison est ici maintenant.', { icone: 'maison', sous: m.ou || '', voix: 'Voilà, ta maison est ici.' });
           },
         },
@@ -98,13 +142,7 @@ export function fiche(J, d) {
         d.texte && J.options.simple !== false && !chezMoi && el('small', {}, d.texte),
         chezMoi && el('small', {}, d.texte),
       ),
-      el(
-        'div',
-        { class: 'trois' },
-        gros('tortue', 'Y aller', () => enAuto(J, d, false), { sous: 'conduite automatique', classe: 'auto' }),
-        gros('lievre', 'Y aller vite', () => enAuto(J, d, true), { sous: 'automatique accélérée', classe: 'vite' }),
-        gros('etoile', 'Y être', () => surPlace(J, d), { sous: 'tout de suite', classe: 'or' }),
-      ),
+      facons(J, d),
       ici,
     ],
   });
@@ -122,6 +160,24 @@ function carteLieu(J, d) {
     aEtoile(d.id) && el('span', { class: 'gagnee', html: dessin('etoile') }),
   );
 }
+
+/** Une petite mission : elle commence dès qu'on la touche. */
+const carteMission = (J, m) =>
+  el(
+    'button',
+    {
+      class: 'lieu mission',
+      on: {
+        click: () => {
+          fermeTout(J);
+          lanceMission(m.id);
+        },
+      },
+    },
+    el('span', { class: 'lieu-image', html: vignette(m.scene) }),
+    el('span', { class: 'lieu-nom' }, m.nom, el('small', {}, m.phrase)),
+    missionFaite(m.id) && el('span', { class: 'gagnee', html: dessin('etoile') }),
+  );
 
 // ── recherche ──
 const DEP66 = f => String(f.properties.citycode || f.properties.postcode || '').startsWith('66');
@@ -254,8 +310,8 @@ export function ouvreDestinations(J, theme = memoire.lis('theme', 'mer')) {
         ? panneauRecherche(J)
         : el(
             'div',
-            { class: 'grille' },
-            D.lieux.filter(l => l.type === t).map(l => carteLieu(J, l)),
+            { class: 'grille' + (t === 'missions' ? ' missions' : '') },
+            t === 'missions' ? MISSIONS.map(m => carteMission(J, m)) : D.lieux.filter(l => l.type === t).map(l => carteLieu(J, l)),
           ),
     );
     zone.scrollTop = 0;

@@ -1,11 +1,11 @@
 // Pilote automatique de la voiture : suit le fil (voir fil.js), règle la vitesse, s'arrête aux feux et derrière les autres, se gare à l'arrivée.
 // Il pose directement J.joueur (x, y, z, cap, v) ; voiture.js ne fait que poser et animer le modèle quand
 // J.auto.actif est vrai. Sans rendu : utilisable dans Node.
-import { construitFil, raccorde, lit, projetteFil, capMoyen, DS } from './fil.js';
+import { construitFil, raccorde, lit, projetteFil, capMoyen, corrigeVoie, DS } from './fil.js';
 import { creePromenade } from './promenade.js';
 
 const NORMAL = { acc: 2.2, frein: 3.2, secousse: 6, anticipe: 0.35 },
-  RAPIDE = { acc: 15, frein: 18, secousse: 40, anticipe: 0.3 };
+  RAPIDE = { acc: 21, frein: 21, secousse: 48, anticipe: 0.3 };
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v),
   tour = a => {
     a %= 2 * Math.PI;
@@ -35,12 +35,13 @@ export function creePiloteVoiture(J) {
     cause: '',
   };
   const q = {},
+    devant = {},
     S = J.joueur,
     reseau = () => J.reseau;
   const reglages = () => ({
     rapide: true,
     facteur: J.auto.facteur || 6,
-    vmaxRapide: J.qualite && J.qualite.tactile ? 100 : 130,
+    vmaxRapide: J.qualite && J.qualite.tactile ? 115 : 140, // en m/s ; au-delà, le monde n'arrive plus à temps
     wmax: J.auto.rotation,
   });
 
@@ -186,6 +187,21 @@ export function creePiloteVoiture(J) {
     return c.acc * (1 - (v / Math.max(0.5, vT)) ** 4 - (Math.max(1.5, but) / Math.max(0.4, ecart)) ** 2);
   };
 
+  // Dernier garde-fou, à petite allure : si la voiture allait toucher quelqu'un au prochain mètre, elle s'arrête et l'autre s'écarte.
+  function retientContact(F, dt) {
+    if (P.v > 12 || !J.trafic?.touche) return Infinity;
+    const d = 0.55 + P.v * 0.6,
+      p = lit(F, P.s + d, devant),
+      o = J.trafic.touche(p.x - Math.sin(p.cap) * P.dep, p.y + Math.cos(p.cap) * P.dep, p.cap);
+    if (!o) {
+      P.colle = 0;
+      return Infinity;
+    }
+    P.retient = 'véhicule';
+    P.colle = (P.colle || 0) + dt;
+    J.trafic.pousse(o, P.colle > 3.5);
+    return -Math.max(3.5, Math.min(7, (P.v * P.v) / d));
+  }
   function vitesse(dt, t) {
     const F = P.fil,
       rapide = J.auto.rapide && !P.rend;
@@ -208,17 +224,20 @@ export function creePiloteVoiture(J) {
     let vT = Math.min(q.v, vmax);
     if (m > 0) vT += (Math.max(q.vr, vT) - vT) * m;
     P.cause = '';
+    P.voulue = vT; // vitesse du fil, avant tout ce qui la réduit ; P.retient dit quoi (mesures du banc)
+    P.retient = '';
     const lim = distancePrete();
     if (lim !== Infinity) {
       const v = Math.sqrt(2 * (m > 0.5 ? 7 : 1.8) * Math.max(0, lim - P.s - 30));
       if (v < vT) {
         vT = v;
-        P.cause = 'chargement';
+        P.cause = P.retient = 'chargement';
       }
     }
     let a = borne((vT - P.v) * 2.4, -c.frein, c.acc / (1 + P.v / (m > 0.5 ? 120 : 30)));
     const feu = feuDevant(t);
     if (feu < 90) {
+      P.retient = 'feu';
       a = Math.min(a, Math.max(-4.5, suitIDM(P.v, vT, feu, 0, c)));
       P.cause = P.v < 0.4 ? 'feu' : P.cause;
       P.attente = P.v < 0.4 ? P.attente + dt : P.attente;
@@ -227,7 +246,14 @@ export function creePiloteVoiture(J) {
       // en accéléré, on ne laisse passer qu'à petite allure (rond-point déjà occupé)
       const d = J.trafic.cede();
       if (d < 80) a = Math.min(a, Math.max(-4, suitIDM(P.v, Math.max(vT, 1), d, 0, c)));
+      if (d < 80) P.retient = 'priorité';
       if (d < 6 && P.v < 0.5) P.cause = 'trafic'; // « on laisse passer »
+    }
+    const passage = m < 0.3 && P.ignore <= 0 && J.trafic && J.trafic.passage ? J.trafic.passage(F, P.s, P.v) : Infinity;
+    if (passage < 90) {
+      P.retient = 'piéton';
+      a = Math.min(a, Math.max(-4.5, suitIDM(P.v, vT, passage, 0, c)));
+      if (P.v < 0.6) P.cause = 'pieton'; // quelqu'un traverse
     }
     let serre = 0;
     if (J.trafic && J.trafic.devant && P.ignore <= 0) {
@@ -239,15 +265,26 @@ export function creePiloteVoiture(J) {
           f = Math.max(-7, -Math.max(3.5, utile * 1.3), suitIDM(P.v, Math.max(vT, 1), d.ecart, d.v, c));
         if (f < a) {
           a = f;
+          P.retient = 'véhicule';
           if (P.v < 0.5) P.cause = 'trafic';
+        }
+        // retenu derrière plus lent que soi : 5 s à la campagne, 14 s en ville, et il nous laisse passer
+        const ville = reseau().R.drap[q.arc >> 1] & 1;
+        if (P.retient === 'véhicule' && P.v < vT * 0.8 && d.v < vT * 0.85) P.derriere = (P.derriere || 0) + dt;
+        else P.derriere = Math.max(0, (P.derriere || 0) - dt * 2);
+        if (P.derriere > (ville ? 14 : 5)) {
+          J.trafic.laissePasser?.(d.vehicule);
+          P.derriere = 0;
         }
       }
     }
-    P.cible += (-serre - P.cible) * Math.min(1, dt * 3); // croisement serré : un peu plus à droite
+    a = Math.min(a, retientContact(F, dt));
+    // croisement serré : un peu plus à droite ; chaussée plus large ou plus étroite que prévu : au milieu de la voie dessinée
+    P.cible += (corrigeVoie(reseau().R, F, P.s + P.v * 0.7) - serre - P.cible) * Math.min(1, dt * 3);
     if (Math.abs(P.cible) < 0.004) P.cible = 0;
     // jamais bloqué : au bout de 3,5 s immobile sans raison, on demande aux gêneurs de se ranger ; à 6,5 s on repart quoi qu'il arrive
     P.ignore -= dt;
-    if (P.v < 0.3 && vT > 1 && P.cause !== 'feu') {
+    if (P.v < 0.3 && vT > 1 && P.cause !== 'feu' && P.cause !== 'pieton') {
       if (P.bloque < 3.5 && P.bloque + dt >= 3.5) J.trafic?.ecarte?.(S.x, S.y, 30);
       P.bloque += dt;
       if (P.bloque > 6.5) {
@@ -349,7 +386,7 @@ export function creePiloteVoiture(J) {
     const F = P.fil,
       d = borne(P.v * 1.1, 6, 140),
       r = lit(F, P.s + d, {});
-    return { x: r.x, y: r.y, cap: capMoyen(F, P.s - d * 0.1, P.s + d) };
+    return { x: r.x, y: r.y, cap: capMoyen(F, P.s - d * 0.1, P.s + d), rapide: P.mixte };
   }
 
   const restant = () => (P.fil ? Math.max(0, P.fil.longueur - P.s) : 0);

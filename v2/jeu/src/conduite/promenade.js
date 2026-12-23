@@ -117,7 +117,7 @@ export function creePromenade(reseau) {
     if (nat === 5) w = 40;
     if (urb) w *= 1.25;
     if (large < 4.4 && nat !== 4) w *= 1.35;
-    if (noyau[e] || R.drap[e] & 4) w = 60;
+    if (noyau[e] || R.drap[e] & 20) w = 60;
     poids[e] = Math.max(1, w);
   }
   const base = poids.slice(),

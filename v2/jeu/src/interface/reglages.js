@@ -80,17 +80,12 @@ export function ouvrePause(J) {
         el(
           'div',
           { class: 'actions-pause' },
+          gros('maison', 'Maison', () => fiche(J, maison())),
+          gros('vue', 'Changer la vue', () => {
+            reprise();
+            J.vueSuivante?.();
+          }),
           gros('medaille', 'Mes trésors', () => ouvreTresors(J)),
-          gros('maison', 'Maison', () => fiche(J, maison()), { classe: 'deja' }),
-          gros(
-            'vue',
-            'Vue',
-            () => {
-              reprise();
-              J.vueSuivante?.();
-            },
-            { classe: 'deja' },
-          ),
           J.remetSurRoute &&
             J.joueur.mode === 'voiture' &&
             gros('route', 'Sur la route', () => {
@@ -99,7 +94,7 @@ export function ouvrePause(J) {
             }),
           gros('aide', 'Comment jouer', () => ouvreAide(J)),
           gros('reglages', 'Réglages', () => ouvreReglages(J)),
-          J.comptes && gros('joueurs', J.comptes.connecte() ? 'Mes stats' : 'Mon compte', () => J.comptes.ouvre()),
+          J.comptes && !J.comptes.sans && gros('joueurs', J.comptes.connecte() ? 'Mes stats' : 'Mon compte', () => J.comptes.ouvre()),
           pleinEcranPossible() &&
             gros('plein', 'Plein écran', () => {
               pleinEcran();
@@ -255,11 +250,11 @@ export function ouvreAide(J) {
     ['Klaxon', 'H'],
     ['Retour sur la route', 'R'],
     ['Automatique', '1'],
-    ['Accéléré', '2'],
-    ['Où aller', '3'],
-    ['Avion ou voiture', '4'],
-    ['Vue', '5'],
-    ['Maison', '6'],
+    ['Où aller', '2'],
+    ['Avion ou voiture', '3'],
+    ['Plus vite, doucement', '5'],
+    ['Changer la vue', '6'],
+    ['Maison', '7'],
     ['Carte', 'M'],
     ['Pause', 'P'],
   ];
@@ -277,7 +272,7 @@ export function ouvreAide(J) {
           { class: 'conseils' },
           carte('volant', 'Conduire', t ? 'Les gros boutons en bas : tourner à gauche, avancer et freiner à droite.' : 'Les flèches du clavier.'),
           carte('tortue', 'Automatique', 'La voiture roule toute seule. Regarde le paysage !'),
-          carte('lievre', 'Accéléré', 'Pareil, mais très vite.'),
+          carte('lievre', 'Plus vite', 'Pendant que la voiture roule toute seule, touche le lièvre.'),
           carte('etoile', 'Les étoiles', 'Une étoile dorée t’attend près de chaque lieu.'),
           carte('ou', 'Où aller ?', 'Choisis une image, le jeu t’y emmène.'),
           carte('avion', 'Voler', 'Appuie sur Avion pour voir le pays d’en haut.'),

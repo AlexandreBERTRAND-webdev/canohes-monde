@@ -150,7 +150,8 @@ export function prepareReseau(brut) {
     cout = (R.cout = new Float32Array(ne));
   for (let e = 0; e < ne; e++) {
     const v = Math.max(8, Math.min(R.lim[e], R.prat[e] + 8)) / 3.6;
-    cout[e] = (L[e] / v) * PREF[R.imp[e]] * (R.nat[e] === 5 ? 5 : 1) * (R.larg[e] < 35 ? 1.3 : 1);
+    // drapeau 16 : rue très raide (calade, ruelle en escalier), prise seulement s'il n'y a pas d'autre chemin
+    cout[e] = (L[e] / v) * PREF[R.imp[e]] * (R.nat[e] === 5 ? 5 : 1) * (R.larg[e] < 35 ? 1.3 : 1) * (R.drap[e] & 16 ? 12 : 1);
   }
 
   // ── index spatial : cases de 200 m ──

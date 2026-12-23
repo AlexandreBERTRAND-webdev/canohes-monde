@@ -1,0 +1,80 @@
+// Caméra des longs trajets accélérés : elle monte et recule avec la vitesse, comme un petit drone au-dessus de la route.
+// Elle ne vise pas la voiture : elle vole au-dessus de la chaussée déjà parcourue et regarde la chaussée à venir. L'image ne tourne donc
+// que lentement, même dans les lacets, et rien ne passe entre elle et la voiture. Appelée après vehicules/camera.js (depuis hud.js),
+// elle fond sa pose dans la vue de poursuite et s'efface dès qu'on ralentit, qu'on change de vue ou qu'on regarde ailleurs au doigt.
+import * as THREE from 'three';
+import { lit } from './fil.js';
+
+const E = { part: 0, haut: 0, z: null, zVise: null, touche: -1e9 },
+  pose = new THREE.Vector3(),
+  vise = new THREE.Vector3(),
+  sens = new THREE.Quaternion(),
+  repere = new THREE.Matrix4(),
+  HAUT = new THREE.Vector3(0, 1, 0),
+  q = {};
+const borne = (v, a, b) => (v < a ? a : v > b ? b : v),
+  douce = u => u * u * (3 - 2 * u),
+  vers = (dt, k) => 1 - Math.exp(-k * dt);
+
+let ecoute = false;
+/** Le joueur regarde ailleurs au doigt ou à la souris : on lui laisse la vue de poursuite quelques secondes. */
+function surveille(J) {
+  ecoute = true;
+  for (const n of ['pointerdown', 'pointermove'])
+    J.renderer.domElement.addEventListener(n, e => {
+      if (n === 'pointerdown' || e.buttons) E.touche = performance.now();
+    });
+}
+
+/** Point du fil à l'abscisse s, prolongé tout droit avant le départ. */
+function point(F, s) {
+  lit(F, s, q);
+  if (s < 0) {
+    q.x += Math.cos(q.cap) * s;
+    q.y += Math.sin(q.cap) * s;
+  }
+  return q;
+}
+
+export function majCameraRapide(J, dt) {
+  if (!ecoute) surveille(J);
+  const S = J.joueur,
+    A = J.auto,
+    P = A.actif && A.voiture?.P,
+    F = P && P.fil,
+    M = J.monde;
+  const libre = performance.now() - E.touche > 2500,
+    tunnel = S.z < M.solEn(S.x, S.y) - 2.2,
+    utile = F && S.mode === 'voiture' && J.vue?.nom === 'poursuite' && libre && !tunnel;
+  const but = utile ? douce(P.mixte) * douce(borne((P.v - 9) / 16, 0, 1)) : 0;
+  E.part += borne(but - E.part, -dt / 0.8, dt / 1.6);
+  if (E.part <= 0.001 || !F) {
+    E.part = 0;
+    E.z = E.zVise = null;
+    E.haut = 0;
+    return;
+  }
+  E.haut += (douce(borne((P.v - 10) / 75, 0, 1)) - E.haut) * vers(dt, 0.9);
+  const recul = 11 + 21 * E.haut,
+    dessus = 3.8 + 10.5 * E.haut,
+    loin = 24 + borne(P.v * 0.8, 0, 95);
+  // au-dessus de la route parcourue
+  let c = point(F, P.s - recul);
+  const x = c.x,
+    y = c.y,
+    sol = Math.max(M.hauteurEn(x, y, S.z), S.z - 9);
+  c = point(F, P.s + loin);
+  const solVise = M.hauteurEn(c.x, c.y, S.z);
+  if (E.z === null) {
+    E.z = sol;
+    E.zVise = solVise;
+  }
+  E.z += (sol - E.z) * vers(dt, 3.5);
+  E.zVise += (borne(solVise, S.z - 25, S.z + 25) - E.zVise) * vers(dt, 2);
+  M.versScene(x, y, Math.max(E.z, sol - dessus * 0.4) + dessus, pose);
+  M.versScene(c.x, c.y, E.zVise + 1, vise);
+  sens.setFromRotationMatrix(repere.lookAt(pose, vise, HAUT));
+  const w = douce(E.part);
+  J.camera.position.lerp(pose, w);
+  J.camera.quaternion.slerp(sens, w);
+}

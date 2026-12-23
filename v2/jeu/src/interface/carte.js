@@ -4,6 +4,7 @@ import { dessin } from './dessins.js';
 import { D, communeEn, versCommune } from './donnees.js';
 import { ouvre } from './fenetres.js';
 import { fiche } from './destinations.js';
+import { surCarte } from './missions.js';
 import * as collection from './collection.js';
 
 const ENCRE = '#1d2b4f',
@@ -151,7 +152,9 @@ function mini(t) {
   itineraire(k, X, Y, 9);
   for (const l of D.lieux)
     if (Math.abs(l.x - S.x) < portee * 2 && Math.abs(l.y - S.y) < portee * 2) etoile(k, X(l.x), Y(l.y), 13, collection.aEtoile(l.id));
-  bordEtoile(k, S, e, R, cy, a);
+  const but = surCarte();
+  if (but) missionSurCarte(k, but, X, Y);
+  bordEtoile(k, S, e, R, cy, a, but);
   k.setTransform(1, 0, 0, 1, R, cy);
   fleche(k, 17);
   J.ui.H.nord.style.transform = `translate(-50%,-50%) rotate(${a}rad) translateY(calc(var(--mini) * -.5)) rotate(${-a}rad)`;
@@ -165,11 +168,29 @@ function fondLointain(k, S, e, r) {
   k.drawImage(relief, (x0 - S.x) * e, -(y1 - S.y) * e, (x1 - x0) * e, (y1 - y0) * e);
   return true;
 }
-/** Étoile la plus proche : posée au bord de la mini-carte pour donner la direction. */
-function bordEtoile(k, S, e, R, cy, a) {
-  let best = null,
+const MISSION = '#0e9f8e';
+/** But de la mission en cours, et la route qui y mène. */
+function missionSurCarte(k, but, X, Y) {
+  if (but.pts) {
+    trace(k, but.pts, X, Y, '#fff', 13);
+    trace(k, but.pts, X, Y, MISSION, 9);
+  }
+  pastille(k, X(but.x), Y(but.y), 13);
+}
+function pastille(k, x, y, r) {
+  k.beginPath();
+  k.arc(x, y, r, 0, 2 * Math.PI);
+  k.fillStyle = MISSION;
+  k.strokeStyle = '#fff';
+  k.lineWidth = 5;
+  k.stroke();
+  k.fill();
+}
+/** Le but de la mission, sinon l'étoile la plus proche : posé au bord de la mini-carte pour donner la direction. */
+function bordEtoile(k, S, e, R, cy, a, but) {
+  let best = but,
     bd = 9000;
-  for (const l of D.lieux)
+  for (const l of but ? [] : D.lieux)
     if (!collection.aEtoile(l.id)) {
       const d = Math.hypot(l.x - S.x, l.y - S.y);
       if (d < bd) {
@@ -186,7 +207,8 @@ function bordEtoile(k, S, e, R, cy, a) {
   if (h < R - 24) return;
   k.save();
   k.setTransform(1, 0, 0, 1, R, R);
-  etoile(k, (sx / h) * (R - 24), (sy / h) * (R - 24), 11, false);
+  if (but) pastille(k, (sx / h) * (R - 24), (sy / h) * (R - 24), 12);
+  else etoile(k, (sx / h) * (R - 24), (sy / h) * (R - 24), 11, false);
   k.restore();
 }
 function trace(k, pts, X, Y, couleur, l, alpha = 1) {
