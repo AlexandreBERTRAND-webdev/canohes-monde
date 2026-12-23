@@ -121,7 +121,6 @@ export function creeModes(J, { V, C, A }) {
       r = M.routeEn(q.x, q.y, z, 3, w => w.niv > 0);
     return r ? surFile(r, cap) : null;
   }
-  const placeRoute = (x, y, cap) => surPont(x, y, cap) || routeProche(M, x, y, cap, { libre });
   /** Neuf mètres sans mur derrière la voiture : la place de la caméra. */
   function recul(p) {
     let plein = 0;
@@ -140,6 +139,11 @@ export function creeModes(J, { V, C, A }) {
     }
     return p;
   }
+  /** Un lieu au bout d'une piste (abbaye Saint-Martin-du-Canigou) : on arrive sur la piste, devant le lieu, pas sur la route au fond de la vallée. */
+  const placeRoute = (x, y, cap) => {
+    const p = surPont(x, y, cap) || routeProche(M, x, y, cap, { libre });
+    return (p && Math.hypot(p.x - x, p.y - y) > 150 && surPiste(x, y, cap)) || p;
+  };
 
   async function chargeAutour(x, y, ordre) {
     M.recale(x, y);
