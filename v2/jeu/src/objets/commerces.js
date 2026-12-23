@@ -114,6 +114,12 @@ export function init(J) {
     for (const e of t.elements('entrees')) entree(t, e);
   });
   J.objets.croix = croix;
+  /** Vrai si un bâtiment coupe la vue : au moins 3 m d'obstacle sur la ligne (un muret ou une voiture garée ne cachent pas une enseigne). */
+  const cache = (x, y, dx, dy, e) => {
+    let n = 0;
+    for (let k = 2; k < e - 1.5; k++) if (J.monde.obstacleEn(x + (dx * k) / e, y + (dy * k) / e) && ++n > 2) return true;
+    return false;
+  };
   /** Lieu que le joueur a sous les yeux : à moins de r mètres, vu du côté de sa façade, au même niveau, et devant lui (ou tout contre). */
   J.objets.lieuProche = (x, y, r = 22) => {
     const b = J.monde.blocEn(x, y),
@@ -128,6 +134,7 @@ export function init(J) {
       if (-dx * Math.cos(l.cap) - dy * Math.sin(l.cap) < 0.25 * e) continue; // derrière la façade, ou trop de biais pour lire
       if (Math.abs(l.z - 2.6 - J.monde.solEn(x, y)) > 5) continue; // autre rue, plus haut ou plus bas
       if (e > 7 && S && dx * Math.cos(S.cap) + dy * Math.sin(S.cap) < -0.35 * e) continue; // dans le dos
+      if (cache(x, y, dx, dy, e)) continue;
       d = e;
       m = l;
     }
