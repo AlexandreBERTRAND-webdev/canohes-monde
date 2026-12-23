@@ -1,4 +1,5 @@
 // Suite de test_autopilote.mjs (option --divers) : promenade sans but, départs hors de la route, reprise en main, avion.
+import { couloirLibre, enVol } from '../jeu/src/vehicules/envol.js';
 const ecart = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 export async function essaie(E) {
@@ -44,6 +45,8 @@ export async function essaie(E) {
     await patiente(3000);
     S.z = J.monde.hauteurEn(x, y);
     if (!Number.isFinite(S.z)) S.z = 0;
+    // en montagne ou en ville, le jeu fait partir l'avion déjà en vol (vehicules/envol.js)
+    if (mode === 'avion' && J.lointain && !couloirLibre(J.monde, x, y, cap)) Object.assign(S, enVol(J.monde, x, y, cap, J.lointain.solEn), { v: 58 });
     arrivee = null;
   }
   const dit = (nom, M, plus) =>
@@ -57,22 +60,22 @@ export async function essaie(E) {
     );
 
   if (veut('promenade'))
-    for (const rapide of [false, true])
+    for (const allure of ['tortue', 'lievre', 'fusee'])
       for (const [nom, p] of [
         ['Canohès', { x: 686576, y: 6172664 }],
         ['Font-Romeu', V['Font-Romeu-Odeillo-Via']],
       ]) {
         await place(p.x, p.y, 0);
         const lieux = [];
-        J.auto.lance({ rapide });
-        const M = await roule(rapide ? 900 : 1800, {
+        J.auto.lance({ allure });
+        const M = await roule(allure !== 'tortue' ? 900 : 1800, {
           stop: () => !J.auto.actif,
           chaque: () => {
             const d = J.auto.voiture.P.destination;
             if (d && lieux.at(-1) !== d.nom) lieux.push(d.nom);
           },
         });
-        dit(`promenade ${rapide ? 'accélérée' : ''} depuis ${nom}`, M, `${J.auto.actif ? '' : 'ARRÊTÉE '}[${lieux.join(' > ')}]`);
+        dit(`promenade ${allure} depuis ${nom}`, M, `${J.auto.actif ? '' : 'ARRÊTÉE '}[${lieux.join(' > ')}]`);
       }
 
   if (veut('hors')) {
@@ -104,21 +107,21 @@ export async function essaie(E) {
   }
 
   if (veut('reprise'))
-    for (const rapide of [false, true]) {
+    for (const allure of ['tortue', 'lievre', 'fusee']) {
       await place(691280, 6177917, 0.8);
-      J.auto.lance({ destination: V['Le Perthus'], rapide });
-      await roule(rapide ? 200 : 240, { stop: () => S.v > (rapide ? 45 : 14) });
+      J.auto.lance({ destination: V['Le Perthus'], allure });
+      await roule(allure !== 'tortue' ? 200 : 240, { stop: () => S.v > (allure !== 'tortue' ? 45 : 14) });
       const v = S.v,
         M = await roule(12, { stop: () => !J.auto.actif, entrees: () => ({ dir: 0.8 }) });
       dit(
-        `reprise en main ${rapide ? 'en accéléré' : ''} à ${(v * 3.6).toFixed(0)} km/h, rendue à ${(S.v * 3.6).toFixed(0)} km/h`,
+        `reprise en main ${'en ' + allure} à ${(v * 3.6).toFixed(0)} km/h, rendue à ${(S.v * 3.6).toFixed(0)} km/h`,
         M,
         `en ${M.t.toFixed(1)} s, actif ${J.auto.actif}`,
       );
     }
 
   if (veut('avion'))
-    for (const rapide of [false, true]) {
+    for (const allure of ['tortue', 'lievre', 'fusee']) {
       const B = { n: 0, arrive: 0, hMin: 1e9, sauts: 0, vz: 0, decolle: 0 };
       const suivi = () => {
         let z0 = S.z;
@@ -138,18 +141,18 @@ export async function essaie(E) {
         const a = auHasard(),
           b = auHasard();
         await place(a.x, a.y, h() * 6.283, 'avion');
-        J.auto.lance({ destination: { nom: 'but', ...b }, rapide });
+        J.auto.lance({ destination: { nom: 'but', ...b }, allure });
         const M = await roule(1500, { stop: () => arrivee, chaque: suivi() });
         ((B.n += 1), (B.arrive += arrivee ? 1 : 0), (B.sauts += M.saut));
       }
-      console.log(`avion ${rapide ? 'accéléré' : 'normal'} :`, JSON.stringify(B));
+      console.log(`avion ${allure} :`, JSON.stringify(B));
       await place(686576, 6172664, 0.6, 'avion');
-      J.auto.lance({ rapide });
+      J.auto.lance({ allure });
       const noms = new Set();
       const s = suivi();
-      const M = await roule(rapide ? 1500 : 3600, { chaque: m => (s(m), noms.add(J.auto.avion.P.but.nom)) });
+      const M = await roule(allure !== 'tortue' ? 1500 : 3600, { chaque: m => (s(m), noms.add(J.auto.avion.P.but.nom)) });
       dit(
-        `tour du département en avion ${rapide ? 'accéléré' : ''}`,
+        `tour du département en avion ${allure}`,
         M,
         `hauteur mini ${B.hMin.toFixed(0)} m, vitesse verticale max ${B.vz.toFixed(0)} m/s, ${noms.size} étapes`,
       );

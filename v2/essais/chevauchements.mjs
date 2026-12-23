@@ -16,6 +16,8 @@ const FORMATS = {
   telephone: [390, 844, true],
   telephonecouche: [844, 390, true],
   petit: [360, 640, true],
+  moyen: [640, 960, true], // petite tablette debout : la pause passait sous le compteur
+  moyencouche: [640, 480, true],
   ordinateur: [1440, 900, false],
   grand: [1920, 1080, false],
 };
@@ -269,6 +271,7 @@ const ECRANS = {
       await clique(p, '#b-ou');
       await clique(p, '#f-destinations [data-t=chateaux]');
       await clique(p, '.lieu');
+      await p.waitForSelector('#f-fiche', { timeout: 15000 });
     },
   },
   maison: { va: async p => dansPause(p, 'Maison') },

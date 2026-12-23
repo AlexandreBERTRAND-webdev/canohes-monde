@@ -39,6 +39,15 @@ const TEINTES = [
 ];
 const BATI = [226, 190, 158];
 
+const EAU = TEINTES[13];
+/** En mer, le fond est noté « sable » : c'est son altitude qui dit que c'est de l'eau. Renvoie la fonction eau(colonne, rangée) d'un bloc, sur une grille de n. */
+function merDuBloc(b, n) {
+  const H = b.H,
+    T = b.meta.ter,
+    g = T && (T.n - 1) / n; // les altitudes sont rangées du sud au nord, l'image du nord au sud
+  if (!H || !g) return () => false;
+  return (c, r) => T.z0 + T.dz * H[Math.round((n - r) * g) * T.n + Math.round(c * g)] < -0.4;
+}
 function* dessineBloc(b) {
   if (!b.natures || !b.meta.sol) return;
   const n = COTE / 2,
@@ -49,11 +58,14 @@ function* dessineBloc(b) {
     im = new ImageData(n, n),
     px = im.data,
     f = ns / n,
-    g = no / n;
+    g = no / n,
+    enMer = merDuBloc(b, n);
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
-      let t = TEINTES[sol[((r * f) | 0) * ns + ((c * f) | 0)]] || TEINTES[0];
-      if (occ) {
+      const s = sol[((r * f) | 0) * ns + ((c * f) | 0)];
+      let t = TEINTES[s] || TEINTES[0];
+      if ((s === 8 || s === 13) && enMer(c, r)) t = EAU;
+      else if (occ) {
         let k = 0;
         for (const [u, v] of [
           [0.5, 0.5],
@@ -165,6 +177,7 @@ function fondLointain(k, S, e, r) {
   const [x0, y0, x1, y1] = D.carte.boite;
   k.globalAlpha = 1;
   k.imageSmoothingEnabled = true;
+  laMer(k, x => (x - S.x) * e, y => -(y - S.y) * e, r * e * 2); // au large, l'image du relief s'arrête
   k.drawImage(relief, (x0 - S.x) * e, -(y1 - S.y) * e, (x1 - x0) * e, (y1 - y0) * e);
   return true;
 }
@@ -499,18 +512,26 @@ function touche(v, [px, py]) {
   });
 }
 
+/** La mer en aplat bleu, à l'est de la côte, jusqu'à `loin` pixels au-delà de l'image du relief. */
+function laMer(k, X, Y, loin) {
+  const [x0, y0, x1, y1] = D.carte.boite,
+    haut = X(703700), // la côte au bord nord, puis au bord sud de l'image
+    bas = X(713900),
+    est = Math.max(X(x1), 0) + loin,
+    nord = Math.min(Y(y1), 0) - loin,
+    sud = Math.max(Y(y0), 0) + loin;
+  k.fillStyle = '#7ec4de';
+  k.beginPath();
+  for (const [x, y] of [[haut, nord], [haut, Y(y1)], [bas, Y(y0)], [bas, sud], [est, sud], [est, nord]]) k.lineTo(x, y); // prettier-ignore
+  k.fill();
+}
 /** Terre et mer en aplat, puis le relief aux bords fondus : pas de bord d'image visible quand l'écran est plus haut que la carte. */
 function fondCarte(k, v, X, Y) {
   k.fillStyle = '#e9e6c9';
   k.fillRect(0, 0, v.w, v.h);
   if (!relief || !D.carte) return;
-  const [x0, y0, x1, y1] = D.carte.boite,
-    haut = X(703700), // la côte au bord nord, puis au bord sud de l'image
-    bas = X(713900);
-  k.fillStyle = '#7ec4de';
-  k.beginPath();
-  for (const [x, y] of [[haut, -9], [haut, Y(y1)], [bas, Y(y0)], [bas, v.h + 9], [v.w + 9, v.h + 9], [v.w + 9, -9]]) k.lineTo(x, y); // prettier-ignore
-  k.fill();
+  const [x0, y0, x1, y1] = D.carte.boite;
+  laMer(k, X, Y, v.w + v.h);
   k.drawImage(relief, X(x0), Y(y1), (x1 - x0) * v.k, (y1 - y0) * v.k);
 }
 /** Efface doucement les quatre bords de l'image du relief. */

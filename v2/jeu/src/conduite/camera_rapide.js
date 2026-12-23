@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { lit } from './fil.js';
 
-const E = { part: 0, haut: 0, z: null, zVise: null, touche: -1e9 },
+const E = { part: 0, haut: 0, fusee: 0, z: null, zVise: null, touche: -1e9 },
   pose = new THREE.Vector3(),
   vise = new THREE.Vector3(),
   sens = new THREE.Quaternion(),
@@ -51,13 +51,14 @@ export function majCameraRapide(J, dt) {
   if (E.part <= 0.001 || !F) {
     E.part = 0;
     E.z = E.zVise = null;
-    E.haut = 0;
+    E.haut = E.fusee = 0;
     return;
   }
   E.haut += (douce(borne((P.v - 10) / 75, 0, 1)) - E.haut) * vers(dt, 0.9);
-  const recul = 11 + 21 * E.haut,
-    dessus = 3.8 + 10.5 * E.haut,
-    loin = 24 + borne(P.v * 0.8, 0, 95);
+  E.fusee += (douce(borne((P.v - 60) / 75, 0, 1)) - E.fusee) * vers(dt, 0.7);
+  const recul = 11 + 21 * E.haut + 5 * E.fusee, // en Fusée, la voiture s'éloigne un peu : on sent qu'elle file
+    dessus = 3.8 + 10.5 * E.haut + 3.5 * E.fusee,
+    loin = 24 + borne(P.v * 0.8, 0, 95) + 30 * E.fusee;
   // au-dessus de la route parcourue
   let c = point(F, P.s - recul);
   const x = c.x,

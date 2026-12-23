@@ -3,10 +3,11 @@
 // J.auto.actif est vrai. Sans rendu : utilisable dans Node.
 import { construitFil, raccorde, lit, projetteFil, capMoyen, corrigeVoie, DS } from './fil.js';
 import { creePromenade } from './promenade.js';
+import { LIEVRE, FUSEE } from './allures.js';
 
-const NORMAL = { acc: 2.2, frein: 3.2, secousse: 6, anticipe: 0.35 },
-  RAPIDE = { acc: 21, frein: 21, secousse: 48, anticipe: 0.3 };
+const NORMAL = { acc: 2.2, coup: 3.2, secousse: 6, anticipe: 0.35 };
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v),
+  douce = u => u * u * (3 - 2 * u),
   tour = a => {
     a %= 2 * Math.PI;
     return a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a;
@@ -21,7 +22,8 @@ export function creePiloteVoiture(J) {
     a: 0,
     dep: 0,
     pente: 0,
-    mixte: 0,
+    mixte: 0, // 0 Tortue, 1 Lièvre ou Fusée
+    fusee: 0, // 0 Lièvre, 1 Fusée
     pret: 0,
     bloque: 0,
     ignore: 0,
@@ -40,9 +42,7 @@ export function creePiloteVoiture(J) {
     reseau = () => J.reseau;
   const reglages = () => ({
     rapide: true,
-    facteur: J.auto.facteur || 6,
-    vmaxRapide: J.qualite && J.qualite.tactile ? 115 : 140, // en m/s ; au-delà, le monde n'arrive plus à temps
-    wmax: J.auto.rotation,
+    vmaxFusee: J.qualite && J.qualite.tactile ? 115 : FUSEE.vmax, // en m/s ; au-delà, le monde n'arrive plus à temps
   });
 
   // ── départ ──
@@ -106,8 +106,17 @@ export function creePiloteVoiture(J) {
       itineraire: it,
     });
     P.mixte = J.auto.rapide && P.v > 30 ? 1 : 0;
+    P.fusee = J.auto.allure === 'fusee' && P.v > 60 ? 1 : 0;
     return true;
   }
+  // Un bloc vient de montrer que des rues sont en escalier (largeurs.js) : si le trajet passait par là, on en cherche un autre.
+  J.bus?.ecoute?.('ruefermee', () => {
+    const F = P.fil;
+    if (!J.auto?.actif || S.mode === 'avion' || !F) return;
+    const O = reseau().R.ouvert,
+      i = F.rang[Math.min(F.n - 1, Math.floor(P.s / DS))] + 1;
+    if (F.arcs.slice(i).some(a => !O[a] && !O[a ^ 1])) lance({ destination: P.promene ? undefined : P.destination });
+  });
   const decale = (E, s) => E.map(e => ({ ...e, s: e.s + s, dit: false }));
 
   // Promenade : prolonge le trajet avant d'arriver au bout, sans s'arrêter
@@ -152,15 +161,21 @@ export function creePiloteVoiture(J) {
   }
 
   // ── contraintes devant : monde pas encore chargé, feux, autres véhicules ──
+  /** Le bloc est là. En allure rapide, un bloc dont les données sont lues mais dont le détail se construit encore suffit : son bloc léger est à l'écran. */
+  const prete = (x, y) => {
+    const M = J.monde;
+    if (M.pret(x, y)) return true;
+    return P.mixte > 0.5 && !!M.legers && !!M.blocEn(x, y) && !!M.legers.get(M.cle(x, y))?.pret;
+  };
   function distancePrete() {
     // jusqu'où les blocs sont là, en m depuis le début du fil
     const F = P.fil,
-      loin = P.s + Math.max(250, P.v * 14);
+      loin = P.s + Math.max(250, P.v * 16);
     if (P.pret < P.s) P.pret = P.s;
     let n = 0;
     while (P.pret < loin && P.pret < F.longueur && n++ < 60) {
       const i = Math.min(F.n - 1, Math.round(P.pret / DS));
-      if (!J.monde.pret(F.x[i], F.y[i])) return P.pret;
+      if (!prete(F.x[i], F.y[i])) return P.pret;
       P.pret += 25;
     }
     return Infinity;
@@ -205,21 +220,24 @@ export function creePiloteVoiture(J) {
   function vitesse(dt, t) {
     const F = P.fil,
       rapide = J.auto.rapide && !P.rend;
-    P.mixte = borne(P.mixte + (rapide ? dt / 2.2 : -dt / (P.rend ? 0.7 : 1.6)), 0, 1);
-    const m = P.mixte * P.mixte * (3 - 2 * P.mixte),
-      c = {
-        acc: NORMAL.acc + (RAPIDE.acc - NORMAL.acc) * m,
-        frein: NORMAL.frein + (RAPIDE.frein - NORMAL.frein) * m,
-        secousse: NORMAL.secousse + (RAPIDE.secousse - NORMAL.secousse) * m,
-      };
+    // changement d'allure en deux secondes : sensible, jamais brusque
+    P.mixte = borne(P.mixte + (rapide ? dt / 1.8 : -dt / (P.rend ? 0.7 : 1.8)), 0, 1);
+    P.fusee = borne(P.fusee + (rapide && J.auto.allure === 'fusee' ? dt / 2 : -dt / 2), 0, 1);
+    const m = douce(P.mixte),
+      f = douce(P.fusee),
+      entre = k => NORMAL[k] + (LIEVRE[k] + (FUSEE[k] - LIEVRE[k]) * f - NORMAL[k]) * m,
+      c = { acc: entre('acc'), frein: entre('coup'), secousse: entre('secousse') };
     if (P.v > 45 && c.frein < 15) c.frein = 15;
     if (P.rend) Object.assign(c, { frein: 10, secousse: 40 }); // le joueur attend : on ralentit franchement, sans à-coup
     lit(F, P.s, q);
     const v0 = q.v,
-      r0 = q.vr;
+      r0 = q.vr,
+      f0 = q.vf;
     lit(F, P.s + P.v * NORMAL.anticipe, q);
     q.v = Math.min(q.v, v0);
     q.vr = Math.min(q.vr, r0);
+    q.vf = Math.min(q.vf, f0);
+    q.vr += (q.vf - q.vr) * f;
     const vmax = Math.max(30, (J.options && J.options.vmax) || 130) / 3.6;
     let vT = Math.min(q.v, vmax);
     if (m > 0) vT += (Math.max(q.vr, vT) - vT) * m;
@@ -363,20 +381,23 @@ export function creePiloteVoiture(J) {
     return false;
   }
 
-  // Points à charger d'avance le long de l'itinéraire
+  // Points à charger d'avance le long de l'itinéraire : vingt-cinq secondes de route, plus loin encore en Fusée (un bloc de 2 km toutes les quinze secondes)
   function vise() {
     const F = P.fil,
       r = [];
     if (!F) return r;
-    const v = Math.max(P.v, 12);
-    for (const u of [3, 7, 12, 18, 25]) {
-      const s = P.s + Math.min(3600, Math.max(u * v, u * 22));
+    const v = Math.max(P.v, 12),
+      fusee = J.auto.allure === 'fusee',
+      bout = fusee && !(J.qualite && J.qualite.tactile) ? 4800 : 3600; // sur tablette, plus loin coûterait trop de mémoire
+    for (const u of fusee ? [3, 7, 12, 18, 25, 34] : [3, 7, 12, 18, 25]) {
+      const s = P.s + Math.min(bout, Math.max(u * v, u * (fusee ? 45 : 22)));
       if (s > F.longueur) {
         r.push([F.x[F.n - 1], F.y[F.n - 1]]);
         break;
       }
       const i = Math.round(s / DS);
       r.push([F.x[Math.min(F.n - 1, i)], F.y[Math.min(F.n - 1, i)]]);
+      if (s >= P.s + bout) break;
     }
     return r;
   }
@@ -396,9 +417,10 @@ export function creePiloteVoiture(J) {
     if (!F.tps) {
       F.tps = cumule(F.v);
       F.tpsR = cumule(F.vr || F.v);
+      F.tpsF = cumule(F.vf || F.v);
     }
     const i = Math.min(F.n - 1, Math.floor(P.s / DS)),
-      T = J.auto.rapide ? F.tpsR : F.tps;
+      T = { tortue: F.tps, lievre: F.tpsR, fusee: F.tpsF }[J.auto.allure] || F.tps;
     return T[F.n - 1] - T[i];
   }
   const cumule = v => {

@@ -160,7 +160,10 @@ def largeur(p, n, sens):
     if n == 5: return max(2.8, min(w, 4.0)) if w else 3.2
     if n == 2: return max(w, 3.5 * min(3, max(vo, 1)) + 4.0)   # bande d'arrêt d'urgence de 3 m à droite, 1 m à gauche
     if sens and vo >= 2: return max(w, 3.3 * vo)
-    if sens or vo == 1: return max(w, 3.6 if sens else 3.2)
+    # route départementale ou nationale de campagne : 4 m à une voie, 5,2 ou 5,6 m là où l'on se croise (la BD TOPO arrondit souvent à 4 m)
+    dep = n == 0 and (p.get("cpx_numero") or "")[:1] in ("D", "N") and bool(p.get("cpx_numero")) and not p.get("urbain")
+    if sens or vo == 1: return max(w, 4.0 if dep else 3.6 if sens else 3.2)
+    if dep: return max(w, 5.6 if int(p.get("importance") or 5) <= 3 else 5.2)
     return max(w or 4.5, 3.6)
 
 

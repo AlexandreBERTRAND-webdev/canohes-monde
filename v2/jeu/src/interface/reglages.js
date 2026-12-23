@@ -252,7 +252,7 @@ export function ouvreAide(J) {
     ['Automatique', '1'],
     ['Où aller', '2'],
     ['Avion ou voiture', '3'],
-    ['Plus vite, doucement', '5'],
+    ['Tortue, lièvre, fusée', '5'],
     ['Changer la vue', '6'],
     ['Maison', '7'],
     ['Carte', 'M'],
@@ -272,7 +272,7 @@ export function ouvreAide(J) {
           { class: 'conseils' },
           carte('volant', 'Conduire', t ? 'Les gros boutons en bas : tourner à gauche, avancer et freiner à droite.' : 'Les flèches du clavier.'),
           carte('tortue', 'Automatique', 'La voiture roule toute seule. Regarde le paysage !'),
-          carte('lievre', 'Plus vite', 'Pendant que la voiture roule toute seule, touche le lièvre.'),
+          carte('fusee', 'Tortue, lièvre, fusée', 'Pendant que la voiture roule toute seule, touche les trois dessins pour changer d’allure.'),
           carte('etoile', 'Les étoiles', 'Une étoile dorée t’attend près de chaque lieu.'),
           carte('ou', 'Où aller ?', 'Choisis une image, le jeu t’y emmène.'),
           carte('avion', 'Voler', 'Appuie sur Avion pour voir le pays d’en haut.'),
@@ -286,5 +286,5 @@ export function ouvreAide(J) {
       ),
     ],
   });
-  J.voix?.dit('Appuie sur la tortue, et la voiture roule toute seule.', { priorite: 3 });
+  J.voix?.dit('Appuie sur Automatique, et la voiture roule toute seule.', { priorite: 3 });
 }

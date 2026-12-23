@@ -21,6 +21,7 @@
   --pin: #2f7d4b;
   --menthe: #d9f0c8;
   --peche: #ffe0b8;
+  --lilas: #e6dafb;
   --gris: #5a6379;
   --police: 'Baloo 2', ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif;
   --route: 'Bahnschrift', 'DIN Alternate', 'Arial Narrow', Arial, sans-serif;
@@ -543,14 +544,55 @@ body:not(.en-jeu) #commandes {
   background: var(--papier);
   box-shadow: var(--lisere);
 }
-.animal {
+/* L'allure du pilote : tortue, lièvre, fusée côte à côte dans un seul bouton. Un toucher allume le suivant. */
+.crans {
   flex: none;
-  width: 42px;
-  height: 42px;
-  animation: trotte 0.5s ease-in-out infinite alternate;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 60px;
+  padding: 0 4px;
+  border-radius: 30px;
+  background: #efe8d8;
+  border: 3px solid var(--trait);
 }
-#pilote[data-a='tortue'] .animal {
-  animation-duration: 1.1s;
+.cran {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  transition:
+    background 0.2s,
+    transform 0.2s;
+}
+.cran svg {
+  width: 34px;
+  height: 34px;
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+.cran.ici {
+  background: var(--menthe);
+  box-shadow: 0 0 0 3px var(--trait);
+}
+.cran.ici[data-a='lievre'] {
+  background: var(--or);
+}
+.cran.ici[data-a='fusee'] {
+  background: #b88cf0;
+}
+.cran.ici svg {
+  width: 38px;
+  height: 38px;
+  opacity: 1;
+  animation: trotte 1.1s ease-in-out infinite alternate;
+}
+.cran.ici[data-a='lievre'] svg {
+  animation-duration: 0.42s;
+}
+.cran.ici[data-a='fusee'] svg {
+  animation-duration: 0.2s;
 }
 #pilote .texte,
 #mission .texte {
@@ -590,9 +632,6 @@ body:not(.en-jeu) #commandes {
 .allure-icone svg {
   width: 40px;
   height: 40px;
-}
-#pilote[data-a='lievre'] .allure {
-  background: var(--menthe);
 }
 .stop {
   width: 56px;
@@ -893,6 +932,9 @@ body:not(.en-jeu) #commandes {
 .gros.vite {
   background: var(--peche);
 }
+.gros.fusee {
+  background: var(--lilas);
+}
 .gros.or {
   background: var(--or-clair);
 }
@@ -1104,6 +1146,9 @@ body:not(.en-jeu) #commandes {
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
   margin-bottom: 18px;
+}
+.quatre {
+  grid-template-columns: repeat(4, 1fr);
 }
 .fiche > .simple {
   flex: none;
@@ -1570,9 +1615,9 @@ body:not(.en-jeu) #commandes {
 }
 .choix-depart {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: clamp(10px, 1.6vw, 22px);
-  max-width: 1320px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: clamp(8px, 1.3vw, 20px);
+  max-width: 1480px;
   width: 100%;
   margin: 0 auto;
 }
@@ -1604,7 +1649,7 @@ body:not(.en-jeu) #commandes {
   justify-content: center;
   padding: 10px 10px 9px;
   border-radius: 0 0 23px 23px;
-  font-size: clamp(19px, 2.1vw, 28px);
+  font-size: clamp(17px, 1.75vw, 27px);
   font-weight: 800;
   line-height: 1.02;
   text-align: center;
@@ -1619,6 +1664,9 @@ body:not(.en-jeu) #commandes {
 }
 .carte-choix.vite .carte-mot {
   background: var(--peche);
+}
+.carte-choix.fusee .carte-mot {
+  background: var(--lilas);
 }
 .carte-choix.vol .carte-mot {
   background: var(--ciel);
@@ -1798,7 +1846,6 @@ body:not(.en-jeu) #commandes {
   #mission b {
     font-size: 16px;
   }
-  .animal,
   .allure span:last-child {
     display: none;
   }
@@ -2033,8 +2080,28 @@ body:not(.en-jeu) #commandes {
     top: calc(var(--hh) + var(--mini) + 20px);
     width: calc(100% - 2 * (var(--btn) + var(--hg) + 30px));
   }
+  /* debout : conduire et voler en grand, puis les trois allures du pilote sur une rangée */
   .choix-depart {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .carte-choix {
+    grid-column: span 2;
+    order: 1;
+  }
+  .carte-choix.conduis,
+  .carte-choix.vol {
+    grid-column: span 3;
+    order: 0;
+  }
+  .auto .carte-mot,
+  .vite .carte-mot,
+  .fusee .carte-mot {
+    font-size: clamp(15.5px, 3.3vw, 26px);
+  }
+  .auto .carte-mot small,
+  .vite .carte-mot small,
+  .fusee .carte-mot small {
+    font-size: clamp(12.5px, 2.1vw, 16px);
   }
   #accueil .vehicules {
     display: flex;
@@ -2109,9 +2176,6 @@ body:not(.en-jeu) #commandes {
   #pilote small,
   #mission small {
     font-size: 12.5px;
-  }
-  .animal {
-    display: none;
   }
   .allure {
     padding: 0 10px 0 6px;
@@ -2375,6 +2439,59 @@ body:not(.en-jeu) #commandes {
     font-size: 29px;
   }
 }
+/* petits écrans : les trois dessins de l'allure se serrent, pour laisser le nom de la destination entier */
+@media (orientation: portrait) and (max-width: 700px), (orientation: landscape) and (max-height: 520px) {
+  .crans {
+    height: 56px;
+    padding: 0 2px;
+    gap: 0;
+  }
+  .cran {
+    width: 40px;
+    height: 44px;
+  }
+  .cran svg,
+  .cran.ici svg {
+    width: 30px;
+    height: 30px;
+  }
+  #pilote {
+    gap: 6px;
+    padding-left: 11px;
+  }
+  #pilote b {
+    font-size: 15px;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}
+/* petite fenêtre couchée (640 px) : plaque, annonces, altitude et onglets se partagent la largeur */
+@media (orientation: landscape) and (max-width: 700px) {
+  #fil {
+    width: 340px;
+  }
+  #plaque {
+    max-width: 132px;
+  }
+  #altitude {
+    top: calc(100% + 6px);
+    right: 0;
+  }
+  .onglets {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .onglets button {
+    flex-direction: column;
+    gap: 0;
+    padding: 2px;
+    font-size: 12.5px;
+  }
+  #accueil .vehicule {
+    font-size: 11.5px;
+  }
+}
 /* sur téléphone, le trajet en cours descend au milieu en bas : le haut de la route reste dégagé */
 @media (orientation: portrait) and (max-width: 520px), (orientation: landscape) and (max-height: 520px) {
   #pilote,
@@ -2394,11 +2511,11 @@ body:not(.en-jeu) #commandes {
   #mission,
   #secours {
     bottom: max(5px, env(safe-area-inset-bottom));
-    max-width: 330px;
+    max-width: 340px;
   }
   #pilote b,
   #mission b {
-    font-size: 15px;
+    font-size: 14.5px;
     white-space: normal;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -2412,19 +2529,5 @@ body:not(.en-jeu) #commandes {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition: none !important; /* une durée très courte ferait aussi « glisser » la visibilité, et le focus se perdrait */
-  }
-}
-
-/* ── boutons de conduite (dessinés par commandes.js) : jamais plus petits qu'un doigt d'enfant, et l'eau du Canadair à l'écart du manche ── */
-body #commandes .klaxon,
-body #commandes.vol .gaz,
-body #commandes.vol .frein {
-  min-width: 56px;
-  min-height: 56px;
-}
-@media (orientation: portrait) and (max-width: 560px) {
-  body #commandes.vol .klaxon {
-    right: calc(var(--c) + var(--t) * 1.2 + env(safe-area-inset-right, 0px));
-    bottom: calc(var(--b) + var(--t) * 2.06);
   }
 }
