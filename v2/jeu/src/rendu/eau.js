@@ -190,6 +190,23 @@ export function uniformesEau(J) {
 
 export function init(J) {
   J.monde.couche('eau', { materiau: creeMateriauEau(J), ombre: false, recoit: true, ordre: 2 });
+  J.monde.surBloc(function* (b) {
+    for (const o of b.groupe.children.filter(o => o.isMesh && o.name === 'eau')) {
+      poseRuisseaux(J.monde, b, o);
+      yield;
+    }
+  });
+}
+
+/** Les rubans des ruisseaux sont à plat, à la hauteur de leur berge la plus haute : sur un versant ils flottaient à un mètre du sol. On les repose sur le terrain. */
+function poseRuisseaux(M, b, o) {
+  const { position: P, color: C } = o.geometry.attributes,
+    { position: O, scale: E } = o;
+  for (let i = 0; i < P.count; i++) {
+    if (Math.round(C.getZ(i) * 8) !== 4) continue; // 4 : ruisseau ou petit canal
+    const z = M.solEn(b.x0 + O.x + P.getX(i) * E.x, b.y0 - O.z - P.getZ(i) * E.z) + 0.07;
+    if (O.y + P.getY(i) * E.y - z > 0.1) P.setY(i, Math.max(0, Math.min(1, (z - O.y) / E.y)));
+  }
 }
 
 const bleu = new THREE.Color(0x3a78bd);
