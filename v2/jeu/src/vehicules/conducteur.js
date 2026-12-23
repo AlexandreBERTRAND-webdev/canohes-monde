@@ -39,7 +39,7 @@ export function creeConducteur(monde, voiture) {
     etat.mains = Math.max(0, (etat.mains || 0) - dt);
     const dehors = aide ? Math.abs(aide.lat - decalageAxe(aide)) - aide.l / 2 : 9,
       ecart = aide ? Math.abs(aide.ecart) : 9;
-    etat.suit = etat.suit ? dehors < 2.5 && ecart < 1.4 : !etat.mains && e.surRoute && dehors < 0 && ecart < 0.4;
+    etat.suit = etat.suit ? dehors < 2.5 && ecart < 1.4 : !etat.mains && !!e.route && dehors < 0 && ecart < 0.4;
     etat.poids = etat.suit ? Math.min(1, etat.poids + dt * 2.6) : 0;
     if (!etat.suit) return u;
     const k = aide.courbure;

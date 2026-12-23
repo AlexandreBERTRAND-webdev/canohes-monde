@@ -127,12 +127,38 @@ export function creeGuide(monde) {
   }
   const permis = (r, sens) => r.s === 0 || r.s === sens; // sens : 1 dans le sens des points, -1 à rebours
 
+  /** Dans un rond-point : la sortie la plus proche du tout droit, parmi toutes celles de l'anneau. Sans elle, la voiture faisait un tour de trop. */
+  function sortieVisee(e, cap) {
+    let mieux = null,
+      note = 9,
+      q = e;
+    for (let i = 0; i < 24 && q; i++) {
+      let suite = null;
+      for (const v of suites(q.r, q.sens > 0 ? 1 : 0)) {
+        const sens = v.bout ? -1 : 1;
+        if (!permis(v.r, sens)) continue;
+        if (v.r.n === 4) {
+          suite ||= { r: v.r, sens };
+          continue;
+        }
+        const c = Math.abs(ecartCap(capSortie(v.r, v.bout, 22), cap)) + (v.r.n === 5 ? 0.9 : 0) + (impasse(v.r, v.bout ? 0 : 1) ? 1.3 : 0);
+        if (c < note) {
+          note = c;
+          mieux = v.r;
+        }
+      }
+      q = suite && suite.r !== e.r ? suite : null;
+    }
+    return mieux;
+  }
+
   // Choix de la suite à un noeud. `envie` : -1 l'enfant tourne à droite, 1 à gauche, 0 rien.
   function choisit(e, envie, an) {
     const fin = e.sens > 0 ? 1 : 0,
       S = suites(e.r, fin);
     if (!S.length) return null;
-    const arrive = capSortie(e.r, fin, 9) + Math.PI;
+    const arrive = capSortie(e.r, fin, 9) + Math.PI,
+      vise = e.r.n === 4 && an ? sortieVisee(e, an.cap) : null;
     let mieux = null,
       cout = 1e9;
     for (const v of S) {
@@ -151,10 +177,7 @@ export function creeGuide(monde) {
         // dans un rond-point : tout droit, sauf envie contraire
         const tout = an ? an.tour > 1.05 : false;
         if (v.r.n === 4) c = envie > 0 && !tout ? -1 : 0.5;
-        else {
-          const dd = an ? Math.abs(ecartCap(capSortie(v.r, v.bout, 22), an.cap)) : 0;
-          c = envie < 0 || tout ? -2 : dd < 0.95 ? dd - 0.5 : 1 + dd;
-        }
+        else c = envie < 0 || tout ? -2 : v.r === vise ? -0.5 : 2;
       }
       if (c < cout) {
         cout = c;

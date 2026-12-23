@@ -16,6 +16,7 @@ const dossiers = args.filter(a => !a.startsWith('--')),
   DUREE = +opt('duree', 120),
   VEH = opt('vehicule', 'citadine'),
   VMAX = +opt('vmax', 90),
+  CHEMINS = args.includes('--chemins'), // départs sur les pistes et chemins
   DETAIL = args.includes('--detail');
 const GRAINE = +opt('graine', 1),
   SEULE = +opt('partie', -1);
@@ -58,7 +59,7 @@ async function depart() {
       [i0, j0] = cle.split('_').map(Number);
     await va((i0 + 0.5) * 2000, (j0 + 0.5) * 2000);
     const b = M.blocs.get(cle),
-      R = b && b.meta ? b.meta.routes.filter(r => r.n < 5 && r.niv === 0 && r.cum[r.cum.length - 1] > 15) : [],
+      R = b && b.meta ? b.meta.routes.filter(r => (CHEMINS ? r.n === 5 : r.n < 5) && r.niv === 0 && r.cum[r.cum.length - 1] > 15) : [],
       r = R[Math.floor(alea() * R.length)];
     if (!r) continue;
     const i = Math.floor(alea() * (r.p.length / 3 - 1)),
@@ -163,7 +164,7 @@ async function partie(pilote, aide) {
     if (e.contact > 0.2) vuMur = t;
     if (q) {
       m.route++;
-      if (C.etat.suit && q.r?.n < 5) vuRoute = t;
+      if (C.etat.suit && (CHEMINS || q.r?.n < 5)) vuRoute = t;
     }
     if (Math.abs(e.v) < 0.7) m.immobile++;
     if (DETAIL && m.t % 12 === 0) {
@@ -187,7 +188,7 @@ async function partie(pilote, aide) {
             `  sortie à ${t.toFixed(1)} s  ${e.x.toFixed(0)},${e.y.toFixed(0)}  ${(e.v * 3.6).toFixed(0)} km/h`,
             `, conseil ${(C.etat.vAide * 3.6).toFixed(0)}, poids ${C.etat.poids.toFixed(2)}`,
             `, dir ${cmd.dir.toFixed(2)}, ${cause}, route ${M.routeEn(e.x, e.y, e.z, 4)?.r.l} n ${M.routeEn(e.x, e.y, e.z, 4)?.r.n}`,
-          ].join('') + (cause === 'autre' ? '\n' + trace.join('\n') : ''),
+          ].join('') + (cause === 'autre' || (cause === 'mur' && args.includes('--murs')) ? '\n' + trace.join('\n') : ''),
         );
     }
     dehors = !q;
