@@ -1,6 +1,7 @@
 // Une longue route à travers le département : node memoire.mjs <url> <dossier> [minutes] [q=N] [tactile]
 // Le pilote roule en Fusée, sans rien dessiner (les appels de dessin ne font rien, tout le reste se fait : blocs, envois, trafic), et l'on relève toutes les 20 s la mémoire du programme,
-// celle des processus du navigateur, les géométries, les textures, les programmes et les objets. À la fin on revient au point de départ : si quelque chose fuit, ce lieu pèse plus lourd qu'au début.
+// celle des processus du navigateur, les géométries, les textures, les programmes et les objets. Une machine lente roule au ralenti : au bout de 75 s, une étape
+// inachevée est sautée et l'on repart de la ville visée, pour traverser vraiment tout le département. À la fin on revient au point de départ : si quelque chose fuit, ce lieu pèse plus lourd qu'au début.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ const ETAPES = [['Villefranche', 648012, 6165461], ['Perpignan', 691280, 6177917
 const nav = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage', '--enable-precise-memory-info', '--js-flags=--expose-gc', '--autoplay-policy=no-user-gesture-required'],
 });
-const ctx = await nav.newContext({ viewport: { width: 1280, height: 720 }, hasTouch: tactile, isMobile: tactile }),
+const ctx = await nav.newContext({ viewport: { width: 640, height: 360 }, hasTouch: tactile, isMobile: tactile }),
   p = await ctx.newPage(),
   err = new Map();
 const note = t => err.set(t.slice(0, 220), (err.get(t.slice(0, 220)) || 0) + 1);
@@ -80,16 +81,23 @@ await p.evaluate(() => {
     M.y = S.y;
   }, 200);
 });
-let k = -1, sur = 0;
+let k = -1,
+  sur = 0,
+  debutEtape = 0;
 const L = [], t0 = Date.now();
 async function suivante() {
+  if (k >= 0 && (await p.evaluate(([, x, y]) => Math.hypot(window.__J.joueur.x - x, window.__J.joueur.y - y) > 600, ETAPES[k]))) {
+    await p.evaluate(async ([, x, y]) => { window.__J.auto.arrete(); await window.__J.teleporte(x, y); }, ETAPES[k]);
+    await pret();
+  }
+  debutEtape = Date.now();
   k = (k + 1) % ETAPES.length;
   const [nom, x, y] = ETAPES[k],
     ok = await p.evaluate(async ([nom, x, y]) => !!(await window.__J.auto.lance({ allure: 'fusee', rapide: true, destination: { nom, x, y } })), [nom, x, y]);
   console.log(`   vers ${nom}${ok ? '' : ' : le pilote refuse'}`);
 }
 while (Date.now() - t0 < minutes * 60000) {
-  if (!(await p.evaluate(() => window.__J.auto.actif))) await suivante();
+  if (Date.now() - debutEtape > 75000 || !(await p.evaluate(() => window.__J.auto.actif))) await suivante();
   await p.waitForTimeout(5000);
   if (++sur % 4) continue;
   const e = await p.evaluate(() => {

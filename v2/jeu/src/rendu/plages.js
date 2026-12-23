@@ -55,8 +55,9 @@ const MARGE = 60; // un arbre, un toit ou un câble dépasse un peu de son bloc
 /** Le bloc touche-t-il ce cadre ? Hauteurs : le relief, plus de quoi loger clochers, pylônes et éoliennes. */
 function blocVu(cadre, b) {
   const { x, z } = b.groupe.position,
-    [bas, haut] = b.hauteurs;
-  return situe(cadre.planes, x - MARGE, bas, z - b.cote - MARGE, x + b.cote + MARGE, haut, z + MARGE) > 0;
+    [bas, haut] = b.hauteurs,
+    m = b.deborde || MARGE; // un phare éclaire bien plus loin que son bloc
+  return situe(cadre.planes, x - m, bas, z - b.cote - m, x + b.cote + m, haut, z + m) > 0;
 }
 /** Avant le rendu : ce que chaque bloc doit à la vue (cadre) et aux cartes d'ombre à refaire (lumières). */
 export function cadreBlocs(blocs, cadre, lumieres) {

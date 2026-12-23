@@ -139,8 +139,13 @@ export function init(J) {
   J.monde.surBloc(function* (b) {
     const G = gabarits(b);
     if (!G.length) return;
-    const pose = m => m && b.groupe.add(m);
-    b.groupe.addEventListener('childadded', ({ child }) => child.name === 'bordure' && pose(degage(child, G))); // les faces vues de près arrivent plus tard
+    const pose = m => m && (b.mort ? m.geometry.dispose() : b.groupe.add(m));
+    // les faces vues de près arrivent plus tard. La pièce découpée se pose juste après, jamais pendant l'annonce : three.js réutilise le même message pour tous les ajouts,
+    // et les écouteurs suivants y liraient un objet vide (le bloc perdait alors tous ses détails proches)
+    b.groupe.addEventListener('childadded', ({ child }) => {
+      const m = child.name === 'bordure' && degage(child, G);
+      if (m) queueMicrotask(() => pose(m));
+    });
     for (const o of [...b.groupe.children])
       if (VEUT[o.name]) {
         pose(degage(o, G));

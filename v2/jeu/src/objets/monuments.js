@@ -254,6 +254,7 @@ function feuTournant(J) {
       o.userData.b = b;
       o.visible = false;
       b.groupe.add(o);
+      b.deborde = 180; // le pinceau sort du bloc : tant qu'il peut se voir, le bloc reste affiché (rendu/plages.js)
       L.add(o);
     },
     retire(b) {

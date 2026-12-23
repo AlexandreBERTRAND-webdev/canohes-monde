@@ -45,6 +45,7 @@ globalThis.fetch = async u => {
 globalThis.DecompressionStream = undefined;
 globalThis.Worker = class {
   postMessage(m) {
+    if (m?.annule) return; // demande annulée : rien à faire
     if (!m || !m.url) throw new Error('travailleur du réseau : décodage direct');
     courrier.push({
       quand: temps + LATENCE,
@@ -64,7 +65,7 @@ globalThis.Worker = class {
           }
           const entete = JSON.parse(r.json);
           entete.tuiles = {};
-          this.onmessage({ data: { id: m.id, entete, tampon: r.tampon, relief: [] } });
+          this.onmessage({ data: { id: m.id, entete, tampon: r.tampon, relief: [], couches: [] } });
         } catch (e) {
           this.onmessage({ data: { id: m.id, erreur: e.message } });
         }
