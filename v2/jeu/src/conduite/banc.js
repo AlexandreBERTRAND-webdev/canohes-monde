@@ -2,6 +2,7 @@
 // Sert dans Node (v2/essais/test_autopilote.mjs) et dans le jeu, sur les vrais blocs, avec ?essai=1 : __J.auto.banc(numero).
 import { voie, lit, DS } from './fil.js';
 import { majCameraRapide } from './camera_rapide.js';
+import { majVent } from './vent.js';
 import { allureDe, NOMS } from './allures.js';
 
 const AXES = ['A9', 'N116', 'D914', 'D900', 'D612', 'D66', 'D117', 'D83'];
@@ -379,7 +380,8 @@ export function outilsEssai(J, auto) {
     J.modes?.poseVoiture?.({ x: J.joueur.x, y: J.joueur.y, z: J.joueur.z, cap: J.joueur.cap }); // la caisse n'a pas suivi la simulation : sur un pont, elle tomberait dessous
     for (let k = 0; k < 60; k++) {
       J.monde.maj(0.05, heure());
-      majCameraRapide(J, 0.05); // la caméra haute a le temps de se placer
+      majCameraRapide(J, 0.05); // la caméra haute et les traits de vent ont le temps de s'installer
+      majVent(J, 0.05);
     }
     J.pause = false;
   };
