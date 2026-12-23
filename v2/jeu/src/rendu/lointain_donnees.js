@@ -46,10 +46,34 @@ export function texHauteur(z) {
   return t;
 }
 
-/** Normale (x, z), distance à la rive, et ouverture vers le ciel (creux des vallées plus sombres). */
+/** Points de la mer : l'eau reliée au bord de la carte. Le reste de l'eau (étangs, lacs) est plus vert. */
+function mer({ nx, ny, H, R }) {
+  const m = new Uint8Array(nx * ny),
+    pile = new Int32Array(nx * ny);
+  let n = 0;
+  const pose = k => {
+    if (m[k] || R[k] <= 0 || H[k] >= 1) return;
+    m[k] = 1;
+    pile[n++] = k;
+  };
+  for (let i = 0; i < nx; i++) pose(i), pose((ny - 1) * nx + i);
+  for (let j = 0; j < ny; j++) pose(j * nx), pose(j * nx + nx - 1);
+  while (n) {
+    const k = pile[--n],
+      i = k % nx;
+    if (i) pose(k - 1);
+    if (i < nx - 1) pose(k + 1);
+    if (k >= nx) pose(k - nx);
+    if (k < nx * (ny - 1)) pose(k + nx);
+  }
+  return m;
+}
+
+/** Normale (x, z), distance à la rive, et ouverture vers le ciel (creux des vallées plus sombres) ; dans l'eau, ce dernier canal dit mer (0,72) ou étang (0,55). */
 export function texNormale(z) {
   const { nx, ny, H, R, pas } = z,
     d = new Uint8Array(nx * ny * 4),
+    large = mer(z),
     flou = moyenne(H, nx, ny, Math.round(700 / pas) || 1);
   for (let j = 0; j < ny; j++)
     for (let i = 0; i < nx; i++) {
@@ -61,7 +85,7 @@ export function texNormale(z) {
       d[o] = 127.5 - (dx / l) * 127.5;
       d[o + 1] = 127.5 + (dy / l) * 127.5; // Z de la scène = - nord
       d[o + 2] = R[k] + 128;
-      d[o + 3] = 255 * Math.min(1, Math.max(0, 0.72 + (H[k] - flou[k]) / 520));
+      d[o + 3] = 255 * (large[k] ? 0.72 : R[k] > 0 ? 0.55 : Math.min(1, Math.max(0, 0.72 + (H[k] - flou[k]) / 520)));
     }
   const t = new THREE.DataTexture(d, nx, ny);
   t.minFilter = THREE.LinearMipmapLinearFilter;

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { litConteneur } from './conteneur.js';
 import { dans, decode, lis, texDetail, texHauteur, texImage, texNormale } from './lointain_donnees.js';
 import { CASES, TERRE, matiere } from './lointain_matiere.js';
+import { uniformesEau } from './eau.js';
 import * as loinbati from './loinbati.js';
 
 const COTE_BLOC = 2000,
@@ -162,10 +163,8 @@ async function uniformes(J, pres, loin, entete) {
     uOeil: v(new THREE.Vector3()),
     uTerre: v(TERRE),
     uOrg: v(new THREE.Vector2()),
-    uSoleilDir: v(J.dirSoleil),
-    uSoleilCoul: v(new THREE.Color()),
     uNeige: v(1e5),
-    uT: v(0),
+    ...uniformesEau(J),
   };
 }
 
@@ -195,8 +194,6 @@ export async function init(J) {
     G.U.uNeige.value = J.options.neige ? NEIGE : 1e5;
   };
   J.bus.ecoute('option', neige);
-  J.bus.ecoute('heure', l => G.U.uSoleilCoul.value.copy(l.soleil));
-  if (J.lumiere) G.U.uSoleilCoul.value.copy(J.lumiere.soleil);
   neige();
 }
 
@@ -212,7 +209,6 @@ export function maj(J, dt, t) {
     F = J.monde.F,
     [p, l] = G.zones,
     M = G.masque;
-  U.uT.value = t / 1000;
   U.uZ1.value.x = p.x0 - F.x;
   U.uZ1.value.y = p.y0 - F.y;
   U.uZ2.value.x = l.x0 - F.x;
