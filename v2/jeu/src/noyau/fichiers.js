@@ -1,10 +1,11 @@
 // Nos propres fichiers, lus jusqu'au dernier octet. Une connexion qui se coupe, même au milieu d'un téléchargement, ne doit rien faire perdre :
 // un seul fichier de façades manqué donnait des maisons violettes et sans fenêtres jusqu'à la fin de la partie.
-const ATTENTES = [500, 1000, 2000, 4000, 5000, 5000], // ms avant de redemander : 17 s en tout
+const ATTENTES = [500, 1000, 2000, 4000, 5000, 5000], // ms avant de redemander : 17 s en tout, puis toutes les 5 s si la connexion est coupée
+  PATIENCE = 120000, // ms : au-delà, on renonce même sans connexion
   MUET = 45000; // ms sans un octet, tous fichiers confondus : la connexion est morte (un fichier peut attendre longtemps son tour sur une connexion lente)
 export const pause = ms => new Promise(f => setTimeout(f, ms));
 
-let dernier = 0; // heure du dernier octet reçu
+let dernier = 0; // heure de la dernière nouvelle du réseau, ou de la dernière demande
 /** Attend p, sauf si plus rien n'arrive. */
 function garde(p) {
   let veille;
@@ -14,16 +15,17 @@ function garde(p) {
   return Promise.race([p, muet]).finally(() => clearInterval(veille));
 }
 
-/** Une demande : la réponse complète, ou une erreur. */
+/** Une demande : la réponse complète, ou une erreur. Abandonnée, elle est annulée : une demande morte occuperait une des six places du navigateur. */
 async function entier(demande, adresse, options) {
+  const arret = typeof AbortController === 'undefined' ? null : new AbortController();
   dernier = performance.now();
-  const rep = await garde(demande(adresse, options));
-  dernier = performance.now();
-  if (!rep.ok || !rep.body) return rep;
-  const lecteur = rep.body.getReader(),
-    morceaux = [];
-  let n = 0;
   try {
+    const rep = await garde(demande(adresse, { ...options, signal: arret?.signal }));
+    dernier = performance.now();
+    if (!rep.ok || !rep.body) return rep;
+    const lecteur = rep.body.getReader(),
+      morceaux = [];
+    let n = 0;
     for (;;) {
       const { done, value } = await garde(lecteur.read());
       if (done) break;
@@ -31,52 +33,79 @@ async function entier(demande, adresse, options) {
       morceaux.push(value);
       n += value.length;
     }
+    const tout = new Uint8Array(n);
+    let o = 0;
+    for (const m of morceaux) {
+      tout.set(m, o);
+      o += m.length;
+    }
+    return new Response(tout, { status: rep.status, headers: { 'content-type': rep.headers.get('content-type') || 'application/octet-stream' } });
   } catch (e) {
-    lecteur.cancel().catch(() => {});
+    arret?.abort();
     throw e;
   }
-  const tout = new Uint8Array(n);
-  let o = 0;
-  for (const m of morceaux) {
-    tout.set(m, o);
-    o += m.length;
-  }
-  return new Response(tout, { status: rep.status, headers: { 'content-type': rep.headers.get('content-type') || 'application/octet-stream' } });
 }
 
 /** Panne passagère du serveur, ou trop de demandes à la fois : à redemander. Un fichier absent (404) ne viendra pas. */
 const passagere = s => s >= 500 || s === 429 || s === 408;
 
-/** Lit un fichier du jeu et le redemande tant qu'il faut. `demande` : le fetch du navigateur ; `hesite(k)` : appelée avant le k-ième nouvel essai. */
+/** Internet répond-il ? Un tout petit fichier du jeu, sans passer par ce que le navigateur a gardé. */
+export const connecte = demande => {
+  dernier = performance.now();
+  return garde(demande('icones/icone.svg', { method: 'HEAD', cache: 'no-store' })).then(
+    r => r.ok,
+    () => false,
+  );
+};
+
+/**
+ * Lit un fichier du jeu et le redemande tant qu'il faut. Si lui seul ne vient pas, on renonce après 17 s et le jeu se passe de lui ; si c'est la connexion, on attend son retour.
+ * `demande` : le fetch du navigateur ; `hesite(k, coupe)` : appelée avant le k-ième nouvel essai, `coupe` quand la connexion est perdue.
+ */
 export async function lisSur(demande, adresse, hesite) {
-  for (let k = 0; ; k++) {
+  const t0 = performance.now();
+  for (let k = 0, fin = false; ; k++) {
+    let r, erreur;
     try {
-      const r = await entier(demande, adresse, k ? { cache: 'reload' } : undefined); // un morceau gardé par le navigateur ne doit pas resservir
-      if (r.ok || !passagere(r.status) || k >= ATTENTES.length) return r;
+      r = await entier(demande, adresse, k ? { cache: 'reload' } : undefined); // un morceau gardé par le navigateur ne doit pas resservir
+      if (r.ok || !passagere(r.status)) return r;
     } catch (e) {
-      if (k >= ATTENTES.length) throw e;
+      erreur = e;
     }
-    hesite?.(k + 1);
-    await pause(ATTENTES[k]);
+    if (k >= ATTENTES.length) {
+      if (fin || performance.now() - t0 > PATIENCE) {
+        if (r) return r;
+        throw erreur;
+      }
+      if ((fin = await connecte(demande))) continue; // la connexion marche, ou vient de revenir : un dernier essai
+    }
+    hesite?.(k + 1, k >= ATTENTES.length);
+    await pause(ATTENTES[k] ?? 5000);
   }
 }
 
-/** Ce qu'il faut pour que le monde ait ses couleurs : si `lis` échoue malgré tout, on joue avec `secours`, et l'on continue de demander ; `arrive` reçoit le vrai le jour où il vient. */
-export async function sansFaute(nom, lis, secours, arrive) {
+/** Redemande jusqu'à ce que ça vienne, toutes les 15 s, pendant dix minutes. */
+export async function insiste(lis) {
+  for (let k = 0; ; k++) {
+    try {
+      return await lis();
+    } catch (e) {
+      if (k > 40) throw e;
+    }
+    await pause(15000);
+  }
+}
+
+/** Ce qu'il faut pour que le monde ait ses couleurs : si `lis` échoue malgré tout, on joue avec `secours`, et l'on continue de demander ; `arrivee` reçoit le vrai le jour où il vient. */
+export async function sansFaute(nom, lis, secours, arrivee) {
   try {
     return await lis();
   } catch (e) {
     console.warn(nom, ': couleurs simples en attendant,', e.message);
   }
-  (async () => {
-    for (let k = 0; k < 40; k++) {
-      await pause(15000);
-      try {
-        return arrive(await lis());
-      } catch {
-        /* pas encore */
-      }
-    }
-  })();
+  pause(15000)
+    .then(() => insiste(lis))
+    .then(arrivee)
+    .catch(e => console.warn(nom, ':', e.message));
   return secours;
 }

@@ -1,6 +1,7 @@
 // Silhouettes des piétons : corps d'un seul tenant sculptés hors ligne (outils/blender/vehicules_pietons.py), membres pliés en douceur dans le nuanceur.
 // Deux modèles instanciés (pantalon, jupe), chacun de près (environ 1 200 triangles) et de loin (environ 300). Pieds à y = 0, regard vers +X, 1,72 m.
 // D'une personne à l'autre changent : taille, carrure, teintes, manches courtes, short, rayures, veste ouverte, sac à dos, casquette, sac à main, cheveux longs.
+import { insiste } from '../noyau/fichiers.js';
 import * as THREE from 'three';
 
 // Zones de couleur du fichier : 0 peau, 1 haut, 2 bas, 3 cheveux, 4 chaussures, 5 avant-bras, 6 mollets, puis les accessoires : 7 sac à dos, 8 casquette, 9 sac à main, 10 cheveux longs
@@ -15,13 +16,11 @@ const HANCHE = 0.9,
 // ── lecture du fichier, une seule fois pour tous les lots ──
 let lecture = null;
 const modeles = () =>
-  (lecture ||= fetch('vehicules/pietons.bin')
-    .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
-    .then(litModeles)
-    .catch(e => {
-      lecture = null; // les prochains piétons redemanderont
-      throw e;
-    }));
+  (lecture ||= insiste(() =>
+    fetch('vehicules/pietons.bin')
+      .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+      .then(litModeles),
+  ));
 
 /** Fichier pietons.bin → quatre géométries : pantalon et jupe de près, puis de loin. */
 export function litModeles(tampon) {

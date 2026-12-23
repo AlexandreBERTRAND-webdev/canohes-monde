@@ -218,6 +218,9 @@ svg {
   position: relative;
   margin: 8px 0;
 }
+#recharge[hidden] {
+  display: none;
+}
 
 /* ── ronds, boutons de fenêtre ── */
 .rond {

@@ -1,6 +1,6 @@
 // Démarrage et boucle du jeu. Chaque module exporte init(J) et, si besoin, maj(J, dt, t). Voir v2/CONTRAT.md.
 import { bus } from './noyau/bus.js';
-import { lisSur } from './noyau/fichiers.js';
+import { connecte, lisSur } from './noyau/fichiers.js';
 import * as scene from './rendu/scene.js';
 import * as monde from './noyau/monde.js';
 import * as ciel from './rendu/ciel.js';
@@ -109,10 +109,11 @@ const lisFichier = window.fetch.bind(window);
 window.fetch = (adresse, options) =>
   options || typeof adresse !== 'string' || /^\w+:/.test(adresse) || (!J.charge && adresse.endsWith('p.jpg'))
     ? lisFichier(adresse, options)
-    : lisSur(lisFichier, adresse, k => {
-        const e = k > 1 && document.getElementById('etape');
-        if (e) e.textContent = 'Internet hésite, on redemande…';
-      });
+    : lisSur(lisFichier, adresse, (k, coupe) => {
+        const e = k > 1 && !window.__erreur && document.getElementById('etape');
+        if (coupe) window.__sansInternet = true; // index.html montre « Réessayer »
+        if (e) e.textContent = coupe ? 'Internet ne répond pas. On attend qu’il revienne…' : 'Internet hésite, on redemande…';
+      }).finally(() => (window.__sansInternet = false));
 /** Ce qu'on dit au grand qui lira l'écran. */
 const motsDe = e =>
   /webgl/i.test(e.message)
@@ -125,10 +126,24 @@ const motsDe = e =>
 async function attendLeBloc() {
   const S = J.joueur,
     t0 = performance.now();
-  while (!J.monde.pret(S.x, S.y) && J.monde.echecs(S.x, S.y) < 4 && performance.now() - t0 < 90000) {
-    J.monde.maj(0.016, performance.now());
-    etape('Chargement des environs', 15 + Math.min(70, (performance.now() - t0) / 200));
-    await souffle(8);
+  for (let tour = 0; ; tour++) {
+    while (!J.monde.pret(S.x, S.y) && J.monde.echecs(S.x, S.y) < 4 && performance.now() - t0 < 90000) {
+      J.monde.maj(0.016, performance.now());
+      etape('Chargement des environs', 15 + Math.min(70, (performance.now() - t0) / 200));
+      await souffle(8);
+    }
+    if (J.monde.pret(S.x, S.y)) return;
+    // pas de bloc : s'il manque vraiment, on joue sans lui ; si c'est la connexion, on attend son retour
+    let coupee = false;
+    while (!(await connecte(lisFichier))) {
+      if (performance.now() - t0 > 180000) throw new Error('fetch : plus de connexion');
+      coupee = window.__sansInternet = true;
+      etape('Internet ne répond pas. On attend qu’il revienne…', 60);
+      await souffle(4000);
+    }
+    window.__sansInternet = false;
+    if (!coupee && tour) return;
+    J.monde.redemande(S.x, S.y); // connexion revenue : le bloc a droit à de nouveaux essais
   }
 }
 

@@ -197,6 +197,28 @@ if (veut('coupures')) {
     coupeUneFois = null;
     await ctx.close();
   });
+  // connexion perdue pendant quarante secondes, à deux moments du chargement : on attend, on le dit, et tout arrive
+  for (const [quand, delai] of [['dès le début', 700], ['pendant que le monde se construit', 9000]]) // prettier-ignore
+    await etape('connexion perdue ' + quand, async () => {
+      const ctx = await contexte(),
+        ouverture = attends(delai).then(() => (regles = [[/./, 'refuse']]));
+      const p = await ouvre(ctx, CANOHES + '&essai=1&q=1&mode=conduis', { attendu: false, delai: delai + 32000 });
+      await ouverture;
+      const deja = (await etat(p)).pret,
+        dit = deja ? '' : await p.innerText('#etape');
+      if (!deja) verifie(`connexion perdue ${quand} : un mot et « Réessayer »`, /Internet/.test(dit) && (await p.locator('#recharge').isVisible()), dit);
+      await image(p, 'solidite-perdue-' + delai);
+      await attends(8000);
+      regles = [];
+      const ok = await attend(p, () => window.__pret, 240000);
+      await attend(p, () => window.__J.reseau?.pret, 60000);
+      await attends(15000);
+      const e = await complet(p),
+        s = await p.evaluate(() => { const J = window.__J, S = J.joueur; return { bloc: !!J.monde.blocEn(S.x, S.y), route: !!J.monde.routeEn(S.x, S.y, S.z, 3) }; }); // prettier-ignore
+      verifie(`   puis revenue : le jeu est complet, sur la route`, ok && !manque(e).length && s.bloc && s.route && !p.erreurs.length, { deja, manque: manque(e), ...s, erreurs: p.erreurs });
+      await image(p, 'solidite-revenue-' + delai);
+      await ctx.close();
+    });
   await etape('façades, sols et routes longtemps hors d’atteinte', async () => {
     const e0 = /bati\/|sols|textures\/routes/;
     regles = [[e0, 'refuse']];
