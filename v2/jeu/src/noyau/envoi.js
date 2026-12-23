@@ -20,12 +20,16 @@ function prepare() {
 }
 
 // Octets partis depuis le début de l'image. L'appel rend la main tout de suite, mais la carte graphique avale tout avant l'image suivante : compter le temps ne suffit pas.
-const poids = { image: 0, limite: Infinity };
-/** Au début de chaque tranche de construction. Pendant un chargement caché, pas de limite ; un appareil lent envoie plus par image, donc autant par seconde. */
+const poids = { image: 0, limite: Infinity, nb: 0, nbMax: Infinity };
+/** Au début de chaque tranche de construction. Pendant un chargement caché, pas de limite ; un appareil lent envoie un peu plus par image. */
 export function nouvelleImage(J) {
-  poids.image = 0;
-  poids.limite = J.charge || J.fige ? Infinity : (J.qualite.tactile ? 1.2e6 : 3e6) * Math.min(4, Math.max(1, (J.dtReel || 0) * 60)) * (Math.abs(J.joueur.v) > 35 ? 1.5 : 1);
+  poids.image = poids.nb = 0;
+  const cache = J.charge || J.fige,
+    k = Math.min(2, Math.max(1, (J.dtReel || 0) * 60)) * (Math.abs(J.joueur.v) > 35 ? 1.5 : 1);
+  poids.limite = cache ? Infinity : (J.qualite.tactile ? 1.2e6 : 3e6) * k;
+  poids.nbMax = cache ? Infinity : (J.qualite.tactile ? 8 : 16) * k; // un bloc en compte 120 à 250 : il part en une dizaine d'images
 }
+const plein = () => poids.image > poids.limite || poids.nb > poids.nbMax;
 
 /** Dessine un seul triangle de la géométrie dans une image de 2 pixels : three.js envoie alors tous ses tableaux. */
 function envoieGeometrie(r, g) {
@@ -44,6 +48,7 @@ function envoieGeometrie(r, g) {
   g.setDrawRange(start, count);
   g.userData.octets = o;
   poids.image += o;
+  poids.nb++;
 }
 
 const texturesDe = m => [...Object.values(m), ...(m.userData.textures || [])].filter(t => t && t.isTexture);
@@ -86,7 +91,7 @@ export function* envoie(J, racine) {
     if (o.castShadow && !o.userData.cases) limiteOmbre(o);
     ombreLoin(o);
     envoieGeometrie(r, o.geometry);
-    yield poids.image > poids.limite ? 'attend' : undefined; // c'est l'appelant qui compte le temps : il enchaîne tant que sa tranche n'est pas finie, ou s'arrête là sur « attend »
+    yield plein() ? 'attend' : undefined; // c'est l'appelant qui compte le temps : il enchaîne tant que sa tranche n'est pas finie, ou s'arrête là sur « attend »
   }
   for (const m of matieres)
     for (const t of texturesDe(m)) {
@@ -95,7 +100,7 @@ export function* envoie(J, racine) {
       textures.set(t, t.version);
       r.initTexture(t);
       poids.image += (t.image.width || 1) * (t.image.height || 1) * 4;
-      yield poids.image > poids.limite ? 'attend' : undefined;
+      yield plein() ? 'attend' : undefined;
     }
   yield* prepareShaders(J, L);
 }
