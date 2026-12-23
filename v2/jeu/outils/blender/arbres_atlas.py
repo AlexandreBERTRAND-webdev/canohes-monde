@@ -1,5 +1,6 @@
 """Assemble l'atlas des feuillages : rameaux rendus par arbres_rameaux.py et écorces CC0 de Poly Haven.
 Usage : python arbres_atlas.py <dossier des cases> <dossier des écorces> <dossier de sortie>
+Les écorces (bark_brown_02, bark_platanus, pine_bark, palm_bark) se reprennent sur polyhaven.com, licence CC0 ; les rameaux se recalculent avec arbres_rameaux.py.
 Écrit feuilles.webp (couleur, débordée sous la transparence) et feuilles_a.webp (découpe) : 8 x 4 cases de 384 px."""
 import os, sys
 import numpy as np
