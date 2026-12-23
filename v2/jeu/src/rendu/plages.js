@@ -14,7 +14,15 @@ const OMBRE = [
   [/^plein/, 90, 260],
 ];
 /** Au-delà de cette distance (m) une couche ne se voit plus : portée par niveau de qualité. */
-const PORTEE = { details: [110, 150, 240, 380], mobilier: [150, 210, 330, 460], trottoir: [260, 380, 700, 1100], marquage: [220, 320, 600, 900] };
+const PORTEE = {
+  details: [70, 100, 170, 250],
+  bordure: [70, 110, 220, 300],
+  mobilier: [150, 210, 330, 460],
+  trottoir: [260, 380, 700, 1100],
+  marquage: [220, 320, 600, 900],
+};
+/** Bâtiments : en deçà, la version complète du lot de 125 m ; au-delà, la version simplifiée. */
+const MURS_PRES = [110, 150, 240, 320];
 
 /** À appeler une fois le moteur créé : les appels de dessin d'une tuile découpée deviennent des appels à plusieurs plages. */
 export function init(J) {
@@ -65,6 +73,26 @@ function situe(plans, x0, y0, z0, x1, y1, z1) {
   return r;
 }
 
+/** Pour chaque lot de bâtiments : 1 si l'oeil est assez près pour la version complète. */
+function lotsPres(C, m) {
+  const R = MURS_PRES[E.J.qualite.niveau] ** 2,
+    { x: X, y: Y, z: Z } = E.oeil,
+    L = C.lots;
+  for (let l = 0; l < 17; l++) {
+    const q = l * 6;
+    if (L[q] > 1e8) continue;
+    const x0 = m[12] + m[0] * L[q],
+      x1 = m[12] + m[0] * L[q + 3],
+      y1 = m[13] + m[5] * L[q + 4],
+      z0 = m[14] + m[10] * L[q + 2],
+      z1 = m[14] + m[10] * L[q + 5];
+    const dx = Math.max(x0 - X, 0, X - x1),
+      dy = Math.max(Y - y1, 0),
+      dz = Math.max(z0 - Z, 0, Z - z1);
+    C.pres[l] = dx * dx + dy * dy + dz * dz < R * (C.pres[l] ? 1.15 : 1) ? 1 : 0; // un peu de marge : pas de va-et-vient au bord
+  }
+}
+
 /** Choisit les cases vues par un cadre, et fond celles qui se suivent. Rend vrai s'il y en a. */
 function choisit(o, cadre) {
   const C = o.userData.cases,
@@ -82,12 +110,14 @@ function choisit(o, cadre) {
   const loin = rang === undefined ? C.portee?.[E.J.qualite.niveau] || 1e9 : C.porteesOmbre[rang];
   p.n = p.total = 0;
   if (!loin) return false;
+  if (C.genre) lotsPres(C, m);
   const l2 = loin * loin,
     X = E.oeil.x,
     Y = E.oeil.y,
     Z = E.oeil.z;
   let fin = -1;
   for (let k = 0; k < n; k++) {
+    if (C.genre && C.genre[k] && C.genre[k] !== 2 - C.pres[C.lot[k]]) continue; // l'autre version de ce lot
     const q = k * 6,
       x0 = tx + ex * B[q],
       y0 = ty + ey * B[q + 1],
@@ -142,9 +172,9 @@ const FONCTIONS = {
   },
 };
 
-/** Met un maillage au régime des cases. cases = { debuts, fins, boites }, boîtes dans le repère du maillage (6 nombres par case). */
+/** Met un maillage au régime des cases. cases = { debuts, fins, boites }, boîtes dans le repère du maillage (6 nombres par case) ; bâtiments : { lot, genre, lots } en plus (travailleur.js). */
 export function decoupe(o, cases) {
-  o.userData.cases = { ...cases, vue: plage(), ombre: plage(), portee: PORTEE[o.name], porteesOmbre: [porteeOmbre(o.name, 0), porteeOmbre(o.name, 1)] };
+  o.userData.cases = { ...cases, vue: plage(), ombre: plage(), portee: PORTEE[o.name], porteesOmbre: [porteeOmbre(o.name, 0), porteeOmbre(o.name, 1)], ...(cases.genre && { pres: new Uint8Array(17) }) };
   Object.assign(o, FONCTIONS);
 }
 

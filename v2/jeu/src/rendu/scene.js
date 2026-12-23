@@ -18,7 +18,7 @@ export const NIVEAUX = {
   triangles: [0.9e6, 1.2e6, 2.4e6, 3.2e6], // budget par image, ombres comprises
   appels: [280, 350, 700, 900],
 };
-const SOLS = ['chaussee', 'trottoir', 'relief', 'marquage'],
+const SOLS = ['chaussee', 'trottoir', 'bordure', 'relief', 'marquage', 'details', 'rail', 'eau'],
   VOLUMES = ['murs', 'toits', 'ouvrage', 'mobilier', 'plein'];
 const D = { echelle: 1, portee: 1, vol: 1, poids: 1, exces: 0, essaiPoids: 20, stable: 0, liste: [], essai: 12, depuis: 0, taille: null, gpu: null, aise: 0, peine: 0, baisse: false, memoire: 0 };
 const LIMITE_MEMOIRE = [350e6, 450e6, 1200e6, 2000e6]; // géométries et textures, par niveau

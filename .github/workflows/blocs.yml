@@ -1,5 +1,7 @@
 name: Blocs
 # Calcule une liste de blocs de 2 km (version 2) et les rend en artefact. Ne publie rien.
+# Tout le département : blocs = tout, paquets = 20 (environ 58 blocs par machine). Le travail « controle » relit les fiches de chaque bloc ; s'il manque quelque chose,
+# relancer avec les mêmes blocs et precedent = numéro de ce calcul (ou de plusieurs) : seuls les blocs manquants ou en échec sont refaits.
 on:
   workflow_dispatch:
     inputs:
@@ -12,6 +14,9 @@ on:
       communs_run:
         description: "Calcul dont on reprend les données communes (0 = tout retélécharger, 17 min)"
         default: "51051420944"
+      precedent:
+        description: "Reprise : calculs déjà faits, séparés par des espaces ; leurs blocs corrects ne sont pas refaits"
+        default: ""
       avec:
         description: "Branches d'autres domaines à réunir le temps de l'essai, séparées par des espaces (rien n'est poussé)"
         default: ""
@@ -57,20 +62,28 @@ jobs:
       - id: m
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, os
+          import json, os, subprocess, sys
           b = os.environ["BLOCS"].split()
           if b == ["essai"]: b = json.load(open("v2/essais/temoins.json"))["blocs"]
           if b == ["tout"]: b = sorted(json.load(open("dept/zones.json"))["blocs"])
+          open("demandes.txt", "w").write(" ".join(b))
+          for r in os.environ["PRECEDENT"].split():
+              subprocess.run(["gh", "run", "download", r, "-R", os.environ["REPO"], "-p", "journaux-*", "-D", f"j/{r}"], check=True, stdout=sys.stderr)
+          if os.path.isdir("j"): b = subprocess.run([sys.executable, "v2/generateur/verifie.py", "--reste", "j", *b], check=True, capture_output=True, text=True).stdout.split()
+          print(len(b), "blocs à calculer", file=sys.stderr)
           n = max(1, min(int(os.environ["N"]), len(b)))
-          print("paquets=" + json.dumps([" ".join(b[k::n]) for k in range(n)]))
+          print("paquets=" + json.dumps([" ".join(b[k::n]) for k in range(n)] if b else []))
           PY
-        env: { BLOCS: "${{ inputs.blocs }}", N: "${{ inputs.paquets }}" }
+        env: { BLOCS: "${{ inputs.blocs }}", N: "${{ inputs.paquets }}", PRECEDENT: "${{ inputs.precedent }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: demandes, path: demandes.txt, retention-days: 30 }
     outputs: { paquets: "${{ steps.m.outputs.paquets }}" }
   calcul:
     needs: communs
+    if: needs.communs.outputs.paquets != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 350
-    strategy: { fail-fast: false, matrix: { paquet: "${{ fromJson(needs.communs.outputs.paquets) }}" } }
+    strategy: { fail-fast: false, max-parallel: 20, matrix: { paquet: "${{ fromJson(needs.communs.outputs.paquets) }}" } }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -86,13 +99,41 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: communs, path: communs }
       - name: Blocs
+        timeout-minutes: 330
         run: bash v2/generateur/lot.sh communs sortie journaux $PAQUET
         env: { PAQUET: "${{ matrix.paquet }}" }
       - id: nom
+        if: always()
         run: echo "n=$(echo "$PAQUET" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
         env: { PAQUET: "${{ matrix.paquet }}" }
+      # même si la machine a été arrêtée en route : les blocs déjà faits ne sont pas perdus
       - uses: actions/upload-artifact@v4
+        if: always()
         with: { name: "blocs-${{ steps.nom.outputs.n }}", path: sortie, retention-days: 30 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "journaux-${{ steps.nom.outputs.n }}", path: journaux, retention-days: 30 }
+  controle:
+    needs: [communs, calcul]
+    if: always() && needs.communs.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: demandes, path: . }
+      - name: Chaque bloc demandé a ses fichiers, relus, et aucun module en échec
+        run: |
+          mkdir -p j
+          for r in $RUNS; do
+            gh run download "$r" -R "$REPO" -p 'journaux-*' -D "j/$r" || true
+            gh api "repos/$REPO/actions/runs/$r/artifacts?per_page=100" --paginate -q '.artifacts[] | select(.expired | not) | [.name, .size_in_bytes] | @tsv' > "j/$r.tsv"
+          done
+          python3 - <<'PY'
+          import glob, json, os
+          json.dump({os.path.basename(f)[:-4]: {l.split("\t")[0]: int(l.split("\t")[1]) for l in open(f)} for f in glob.glob("j/*.tsv")}, open("artefacts.json", "w"))
+          PY
+          python3 v2/generateur/verifie.py --complet j artefacts.json complet.json $(cat demandes.txt) | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
+        env: { RUNS: "${{ inputs.precedent }} ${{ github.run_id }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: complet, path: complet.json, retention-days: 30 }

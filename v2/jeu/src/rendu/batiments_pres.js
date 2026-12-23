@@ -172,6 +172,8 @@ export function creePres(J, materiau, uOeil) {
 
   /** Appelé à la construction d'un bloc. tuiles : [{ pos, uv, col, sty, o, e, lots: [[x, y, côté, [[t0, t1], ...]], ...] }] */
   function* bloc(b, tuiles) { b.casesBati = new Map(); b.releves = tuiles.flatMap(T => T.lots.map(l => ({ T, l, fait: false }))); yield* rangeObjets(b); blocs.set(b.cle, b); }
+  /** Objets et rangs de tuiles arrivés après coup (n.bin). */
+  function objets(b) { return b.casesBati ? rangeObjets(b) : null; }
   function oublie(b) { blocs.delete(b.cle); for (const [k, q] of pieces) if (q.b === b) retire(k, q); }
   function retire(k, q) { if (q.n) R.rend(q.d, q.n); pieces.delete(k); refaire = true; }
 
@@ -187,7 +189,7 @@ export function creePres(J, materiau, uOeil) {
         for (let g = 0; g < 5; g++) for (const [genre, r] of [['a', r1], ['t', r2]]) {
           const q = c.g[g]; if (!q || d >= r || !(genre === 'a' ? q.baies.length + q.objets.length : q.tuiles.length) || !deFace(g, i, j, x, y)) continue;
           const k = b.cle + genre + g + i + '_' + j, p = pieces.get(k); voulu.set(k, { b, c: q, d, genre, fin: d < r3 * (p && p.fin ? 1.25 : 1) });
-          if (genre === 'a' && !(p && p.nb === q.baies.length)) sur = Math.min(sur, d - 1.6);         // une baie déborde un peu de sa case
+          if (genre === 'a' && !(p && p.nbB === q.baies.length)) sur = Math.min(sur, d - 1.6);         // une baie déborde un peu de sa case
         }
       }
     }
@@ -200,14 +202,14 @@ export function creePres(J, materiau, uOeil) {
   }
   /** Construit ou refait un morceau. L'ancien reste affiché jusqu'à ce que le nouveau soit prêt. Renvoie null si la réserve est pleine. */
   function construit(k, { b, c, genre, fin }) {
-    const q = pieces.get(k), nb = genre === 'a' ? c.baies.length : 0; if (q && q.nb === nb && (genre === 't' || q.fin === fin)) return false;
+    const q = pieces.get(k), nb = genre === 'a' ? c.baies.length + c.objets.length : c.tuiles.length; if (q && q.nb === nb && (genre === 't' || q.fin === fin)) return false; // rien de neuf (n.bin peut ajouter des objets après coup)
     const C = new Chantier(O.x, O.y, O.z); genre === 'a' ? poseBaies(C, c, fin) : poseTuiles(C, c);
     let dep = C.n ? R.loue(C.n) : 0;
     if (dep < 0) { for (const [j, p] of pieces) if (!p.vu) retire(j, p); dep = R.loue(C.n); }
     if (dep < 0) return null;                                                                  // les plus proches sont déjà servies
     if (q) retire(k, q);
     const f = c.baies[0] || c.objets[0] || c.tuiles[0];
-    pieces.set(k, { b, genre, d: dep, n: C.n, nb, fin, vu: true, I: C.ecris(R, dep), x: f.x, y: f.y });
+    pieces.set(k, { b, genre, d: dep, n: C.n, nb, nbB: c.baies.length, fin, vu: true, I: C.ecris(R, dep), x: f.x, y: f.y });
     if (C.n) R.envoie(dep, C.n); refaire = true; return true;
   }
   function indexe() {
@@ -230,5 +232,5 @@ export function creePres(J, materiau, uOeil) {
     for (const m of R.mailles) { m.position.set(O.x - J.monde.F.x, O.z, -(O.y - J.monde.F.y)); m.updateMatrix(); m.updateMatrixWorld(true); }
     uOeil.value.set(oeil.x - J.monde.F.x, -(oeil.y - J.monde.F.y), portee);
   }
-  return { bloc, oublie, maj, R, get portee() { return portee; }, pieces };
+  return { bloc, objets, oublie, maj, R, get portee() { return portee; }, pieces };
 }
