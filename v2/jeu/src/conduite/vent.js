@@ -70,7 +70,7 @@ export function majVent(J, dt) {
   parcours = (parcours + (dt * borne(v, 0, 140) * 0.85) / LOIN) % 1; // un peu moins vite que le sol : l'œil suit
   U.avance.value = parcours;
   U.longueur.value = 2.5 + v * 0.055;
-  U.force.value = 0.34 * force * (3 - 2 * force) * force + 0.06 * force;
+  U.force.value = 0.5 * force * (3 - 2 * force) * force + 0.08 * force;
   U.jour.value = J.parc ? 1 - 0.75 * J.parc.nuit : 1;
   filets.visible = true;
 }
