@@ -15,6 +15,7 @@ vec3 bN, bT;                          // normale et tangente dans le monde
 vec2 bRelief;                         // pente locale (matière + travée)
 float bVitre, bAlea, bMetal, bRugosite, bMiroir;
 vec3 bEclat;
+bool bTrou = false;                   // point à ne pas dessiner : écarté tout à la fin (batiments.js). Un « discard » plus tôt fausse les dérivées des pixels voisins : traits noirs autour des fenêtres
 
 float hacheB(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float bruitB(vec2 p) {
@@ -253,13 +254,13 @@ vec3 detailB(vec3 mur, float type, float mat) {
     float x = fract(vBati.x / 0.12), y = vBati.y, l = fwidth(vBati.x) / 0.12;
     bool plein = y > 0.94 || y < 0.07 || (l < 0.8 ? x < 0.24 : hacheB(gl_FragCoord.xy) < 0.3);
     if (mat > 6.5) plein = plein || fract(vBati.x / 0.14) < 0.72;
-    if (!plein) discard;
+    if (!plein) bTrou = true;
   } else if (type < 27.5) {                                // garde-corps vitré
     if (vBati.y < 0.95) { bVitre = 0.7; bRugosite = 0.08; return vec3(0.16, 0.21, 0.23); }
   } else if (type > 28.5) {                                // bord de toit : bouts ronds des tuiles canal
     vec2 q = vec2(abs(fract(vBati.x / 0.21) - 0.5) * 0.21, vBati.y - 0.015);
     float d = length(q), net = clamp(1.6 - fwidth(vBati.x) * 10.0, 0.0, 1.0);
-    if (net > 0.6 && d > 0.105 && vBati.y > 0.06) discard;
+    if (net > 0.6 && d > 0.105 && vBati.y > 0.06) bTrou = true;
     return mix(mur * 0.8, d < 0.082 ? mur * 0.16 : mur * (0.8 + 2.0 * (d - 0.08)), net);
   }
   if (type < 28.5 && type > 27.5 && vBati.y < 0.0) mur *= vBati.y > -0.10 ? 0.86 : vBati.y > -0.15 ? 0.45 : 1.0;      // couronnement de cheminée et son ombre
@@ -332,7 +333,7 @@ void composeBati(inout vec3 couleur) {
   vec3 monde = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
   if (distance(monde.xz, uOeil.xy) < uOeil.z) {            // une vraie baie est modelée derrière : on perce le mur
     vec4 b = uBaies[int(couche + 0.5)];
-    if (abs(p.x) < b.x && p.y > b.y && p.y < b.z + b.w * sqrt(max(0.0, 1.0 - p.x * p.x / (b.x * b.x)))) discard;
+    if (abs(p.x) < b.x && p.y > b.y && p.y < b.z + b.w * sqrt(max(0.0, 1.0 - p.x * p.x / (b.x * b.x)))) bTrou = true;
   }
 #endif
   if (choix != 6 && choix != 7 && choix != 8 && choix != 9 && choix != 10) {                   // coulures sous l'appui de la fenêtre

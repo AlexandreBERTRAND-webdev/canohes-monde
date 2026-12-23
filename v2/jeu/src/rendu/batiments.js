@@ -49,7 +49,8 @@ function materiau(U, q, genre) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = bRugosite;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = bMetal;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = reliefBati(normal);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += eclatBati(normal);');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += eclatBati(normal);')
+      .replace('#include <opaque_fragment>', 'if (bTrou) discard;\n#include <opaque_fragment>');
   };
   return m;
 }
