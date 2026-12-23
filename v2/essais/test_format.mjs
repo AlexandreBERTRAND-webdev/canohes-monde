@@ -1,5 +1,5 @@
 // Vérifie le codage serré : node test_format.mjs <dossier du bloc> [<triangles attendus.bin>]. Relit d.bin et n.bin avec le décodeur du jeu et mesure le temps.
-// triangles attendus : écrit par test_format.py, pour comparer triangle par triangle.
+// triangles attendus : un conteneur { tuiles: { couche: { "i_j": { pos, col, uv?, sty? } } } } en mètres, pour comparer triangle par triangle.
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { couche, decompresse, ouvre, routes } from '../jeu/src/noyau/decode.js';

@@ -9,7 +9,7 @@ const E = { ombres: new Map(), oeil: new THREE.Vector3(), courant: null, J: null
 
 // ── ce qui porte ombre, et jusqu'où : [carte proche, carte lointaine], en m depuis la caméra (0 = jamais) ──
 const OMBRE = [
-  [/^(mobilier|objets)/, 90, 130],
+  [/^(mobilier|objets)/, 80, 110],
   [/^(piétons|trafic|voiture garée)/, 70, 0],
   [/^plein/, 90, 260],
 ];
@@ -20,6 +20,9 @@ const PORTEE = {
   mobilier: [150, 210, 330, 460],
   trottoir: [260, 380, 700, 1100],
   marquage: [220, 320, 600, 900],
+  plein: [600, 900], // au loin sur tablette, la photo du sol montre déjà ces petites pièces, la chaussée et les rails
+  rail: [500, 800, 1800, 2500],
+  chaussee: [900, 1300],
 };
 /** Bâtiments : en deçà, la version complète du lot de 125 m ; au-delà, la version simplifiée. */
 const MURS_PRES = [110, 150, 240, 320];
@@ -54,7 +57,7 @@ export const cascades = L => {
 export const oeil = p => E.oeil.copy(p);
 
 export const porteeOmbre = (nom, rang) => {
-  for (const [re, pres, loin] of OMBRE) if (re.test(nom)) return rang ? loin : pres;
+  for (const [re, pres, loin] of OMBRE) if (re.test(nom)) return (rang ? loin : pres) * (E.J?.qualite.niveau < 2 ? 0.7 : 1);
   return 1e9;
 };
 
@@ -111,13 +114,14 @@ function choisit(o, cadre) {
   p.n = p.total = 0;
   if (!loin) return false;
   if (C.genre) lotsPres(C, m);
+  const simple = rang === 1; // la carte d'ombre lointaine se contente partout de la version simplifiée des bâtiments
   const l2 = loin * loin,
     X = E.oeil.x,
     Y = E.oeil.y,
     Z = E.oeil.z;
   let fin = -1;
   for (let k = 0; k < n; k++) {
-    if (C.genre && C.genre[k] && C.genre[k] !== 2 - C.pres[C.lot[k]]) continue; // l'autre version de ce lot
+    if (C.genre && C.genre[k] && C.genre[k] !== (simple ? 2 : 2 - C.pres[C.lot[k]])) continue; // l'autre version de ce lot
     const q = k * 6,
       x0 = tx + ex * B[q],
       y0 = ty + ey * B[q + 1],
@@ -179,15 +183,28 @@ export function decoupe(o, cases) {
 }
 
 /**
- * Derrière l'écran d'attente : la prochaine image dessine un peu de TOUT, vues et ombres comprises, même hors du champ. Chaque shader est ainsi prêt avant de jouer.
- * Rend la fonction qui remet tout en ordre.
+ * Derrière l'écran d'attente : la prochaine image dessine un peu de TOUT, vues et ombres comprises, même hors du champ, caché ou encore vide (piétons et trafic à venir).
+ * Chaque shader est ainsi prêt avant de jouer. Rend la fonction qui remet tout en ordre.
  */
 export function montreTout(scene) {
-  const L = [];
-  scene.traverse(o => {
-    if (!o.geometry || !o.frustumCulled) return;
-    o.frustumCulled = false;
-    L.push(o);
+  const L = [],
+    retiens = (o, cle, v) => {
+      L.push([o, cle, o[cle]]);
+      o[cle] = v;
+    };
+  const vois = o => {
+    if (o.isLight) return; // une lumière de plus changerait tous les shaders
+    if (!o.visible) {
+      let lampe = false;
+      o.traverse(q => (lampe ||= q.isLight));
+      if (lampe) return;
+      retiens(o, 'visible', true);
+    }
+    for (const q of o.children) vois(q);
+    if (!o.geometry) return;
+    if (o.isInstancedMesh && !o.count && o.instanceMatrix.count && o.geometry.attributes.position) retiens(o, 'count', 1);
+    if (!o.frustumCulled) return;
+    retiens(o, 'frustumCulled', false);
     const C = o.userData.cases;
     if (C)
       for (const p of [C.vue, C.ombre]) {
@@ -195,8 +212,9 @@ export function montreTout(scene) {
         p.debuts[0] = C.debuts[0];
         p.total = p.nombres[0] = C.fins[0] - C.debuts[0];
       }
-  });
-  return () => L.forEach(o => (o.frustumCulled = true));
+  };
+  vois(scene);
+  return () => L.forEach(([o, cle, v]) => (o[cle] = v));
 }
 
 export const CALQUE_LOIN = 5;

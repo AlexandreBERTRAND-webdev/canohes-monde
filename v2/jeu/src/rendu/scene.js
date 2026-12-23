@@ -9,6 +9,8 @@ import * as exemplaires from './exemplaires.js';
 import { cadreLointain } from './lointain.js';
 import { chrono, essaie } from './chrono.js';
 import { conseil, surveille } from './perte.js';
+import { matiere, vehicule } from '../conduite/formes.js';
+import { matieresTrain, rameDe } from '../conduite/wagons.js';
 
 // Réglages par niveau : 0 petite tablette, 1 tablette, 2 ordinateur, 3 ordinateur puissant
 export const NIVEAUX = {
@@ -343,13 +345,48 @@ export function compile(J, objet, scene = J.scene) {
   return p;
 }
 
+/** Un véhicule de chaque sorte, en lot et en modèle complet, et un wagon : ils n'arrivent qu'en pleine partie, leurs shaders doivent déjà être là. */
+function figurants(J) {
+  const G = new THREE.Group(),
+    M = J.modeles,
+    essaie = f => {
+      try {
+        f();
+      } catch (e) {
+        console.warn('préparation des véhicules', e.message);
+      }
+    },
+    lot = (geometrie, materiau) => {
+      for (const ombre of J.qualite.ombres ? [true, false] : [false]) {
+        const o = new THREE.InstancedMesh(geometrie, materiau, 1);
+        o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3).fill(1), 3);
+        o.castShadow = ombre;
+        G.add(o);
+      }
+    };
+  essaie(() => lot(vehicule('moto'), matiere()));
+  essaie(() => {
+    const o = new THREE.Mesh(rameDe('TER')[0], matieresTrain());
+    o.castShadow = J.qualite.ombres;
+    G.add(o);
+  });
+  if (!M?.fabrique) return G;
+  essaie(() => {
+    const { geometrie, materiau } = M.geometrieLegere('citadine');
+    lot(geometrie, materiau);
+  });
+  for (const id of ['citadine', 'bus', 'moto', 'avion']) if (!M.ids || M.ids.includes(id)) essaie(() => G.add(M.fabrique(id, {})));
+  return G;
+}
+
 /**
  * Fin du chargement : shaders compilés, première image dessinée derrière l'écran d'attente, puis, hors essais, trois images chronométrées pour régler la finesse de départ.
  */
 export async function chauffe(J, marque) {
   const patience = ms => new Promise(f => setTimeout(f, ms)),
-    modeles = J.monde.echantillons();
-  J.scene.add(modeles);
+    modeles = J.monde.echantillons(),
+    vehicules = figurants(J);
+  J.scene.add(modeles, vehicules);
   await Promise.race([Promise.all([compile(J, J.scene), compile(J, J.sceneLoin, J.sceneLoin), post.compile(J)]), patience(12000)]);
   // chaque shader est terminé ici, même celui d'un objet encore hors du cadre : sinon le jeu se fige quand on tourne la tête
   for (const p of [...J.renderer.info.programs]) {
@@ -368,7 +405,7 @@ export async function chauffe(J, marque) {
   const range = plages.montreTout(J.scene);
   image();
   range();
-  J.scene.remove(modeles);
+  J.scene.remove(modeles, vehicules);
   for (const o of modeles.children) o.geometry.dispose();
   marque('première image');
   if (J.prm.has('essai')) return;

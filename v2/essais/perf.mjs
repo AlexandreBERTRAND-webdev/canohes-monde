@@ -104,7 +104,7 @@ function espion({ cpu, glisse }) {
           const d = c.split(',').map((v, i) => (v === k[i] ? '' : `${i}:${v.slice(0, 40)}>${(k[i] || '').slice(0, 40)}`)).filter(Boolean);
           if (!mieux || d.length < mieux.length) mieux = d;
         }
-        P.shaders.push(`${q.name} (image de ${ms.toFixed(0)} ms ; ${mieux ? mieux.slice(0, 4).join(' ') : 'nom nouveau'})`);
+        P.shaders.push(`${q.name || k[0].slice(0, 30)} (image de ${ms.toFixed(0)} ms ; ${mieux ? mieux.slice(0, 4).join(' ') : 'nom nouveau'})`);
       }
       connus.set(q.cacheKey, q.name);
     }

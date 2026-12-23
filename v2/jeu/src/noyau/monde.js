@@ -54,10 +54,10 @@ export async function init(J) {
   function* construit(b, rep) {
     const G = b.groupe, ent = b.meta;
     const mat = matRelief(b); b.matRelief = mat;
-    for (const m of rep.relief) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3).onUpload(oublie)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 4, true).onUpload(oublie)); g.setIndex(indexRelief(b.cel, 1));
+    for (const m of rep.relief) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3).onUpload(oublie)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 4, true).onUpload(oublie)); g.setIndex(indexRelief(b.cel, b.leger ? 1 : 10));             // le détail voulu est posé juste avant l'apparition (detailBloc) : un bloc neuf ne montre jamais ses 320 000 triangles d'un coup
       const r = b.cel * ent.ter.pas / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(r, (m.zmin + m.zmax) / 2, -r), Math.hypot(r, r, (m.zmax - m.zmin) / 2 + 3));
       const o = new THREE.Mesh(g, mat); o.name = 'relief'; o.position.set(m.x, 0, -m.y); o.receiveShadow = J.qualite.ombres && !b.leger; o.updateMatrix(); o.matrixAutoUpdate = false; o.userData.centre = [b.x0 + m.x + r, b.y0 + m.y + r]; o.userData.demi = r;
-      if (!b.leger && ent.trous) { const i0 = Math.round(m.x / ent.ter.pas), j0 = Math.round(m.y / ent.ter.pas), T = new Set(); for (const [i, j] of ent.trous) if (i >= i0 && i < i0 + b.cel && j >= j0 && j < j0 + b.cel) T.add((j - j0) * (b.cel + 1) + i - i0); if (T.size) { o.userData.trous = T; g.setIndex(indexMorceau(b, o, 1)); } }
+      if (!b.leger && ent.trous) { const i0 = Math.round(m.x / ent.ter.pas), j0 = Math.round(m.y / ent.ter.pas), T = new Set(); for (const [i, j] of ent.trous) if (i >= i0 && i < i0 + b.cel && j >= j0 && j < j0 + b.cel) T.add((j - j0) * (b.cel + 1) + i - i0); if (T.size) o.userData.trous = T; }
       b.morceaux.push(o); G.add(o); yield; }
     for (const c of rep.couches) { G.add(mailleCouche(c, b)); yield; }
     if (!b.leger) for (const f of constructeurs) { const it = f(b); if (it && it.next) yield* it; else yield; }
@@ -127,15 +127,16 @@ export async function init(J) {
     attente.sort((a, b) => (a.b.leger - b.b.leger) || rang(a.b) - rang(b.b));
     while (attente.length && performance.now() < fin) { const q = attente[0]; if (q.b.mort) { attente.shift(); continue; }
       try { const r = q.it.next(); if (r.value === 'attend') break; if (!r.done) continue; } catch (e) { console.error('construction du bloc', q.b.cle, e); }
-      attente.shift(); q.b.pret = true; racine.add(q.b.groupe); place(q.b); visibilite(); J.bus.emet('bloc', q.b); if (q.b.recu) lancePres(q.b); } }
+      attente.shift(); if (!q.b.leger) detailBloc(q.b); q.b.pret = true; racine.add(q.b.groupe); place(q.b); visibilite(); J.bus.emet('bloc', q.b); if (q.b.recu) lancePres(q.b); } }
   // priorité : le bloc du joueur, puis ceux de devant
   const rang = b => { const S = J.joueur, d = dist(b.cle, S.x, S.y); return !d ? -1e4 : d - (((b.ix + .5) * C - S.x) * Math.cos(S.cap) + ((b.iy + .5) * C - S.y) * Math.sin(S.cap) > 0 ? 400 : 0); };
   function visibilite() { for (const b of legers.values()) { const d = blocs.get(b.cle); b.groupe.visible = !(d && d.pret); } }
   // niveau de détail du relief selon la distance : mailles de 5, 10, 25 puis 50 m
-  function detailRelief() {
-    const S = J.joueur, h = S.hauteurSol || 0, fin = J.qualite.niveau < 2 ? 180 : 260;
-    for (const b of blocs.values()) if (b.pret) for (const o of b.morceaux) {
-      const { centre, demi } = o.userData, q = Math.hypot(Math.max(0, Math.abs(centre[0] - S.x) - demi), Math.max(0, Math.abs(centre[1] - S.y) - demi), h), n = q < fin ? 1 : q < 700 ? 2 : q < 1600 ? 5 : 10;
+  function detailRelief() { for (const b of blocs.values()) if (b.pret) detailBloc(b); }
+  function detailBloc(b) {
+    const S = J.joueur, h = S.hauteurSol || 0, vite = S.v > 45 ? .6 : 1, fin = (J.qualite.niveau < 2 ? 180 : 260) * vite;
+    for (const o of b.morceaux) {
+      const { centre, demi } = o.userData, q = Math.hypot(Math.max(0, Math.abs(centre[0] - S.x) - demi), Math.max(0, Math.abs(centre[1] - S.y) - demi), h), n = q < fin ? 1 : q < 700 * vite ? 2 : q < 1600 * vite ? 5 : 10;
       if (o.userData.n !== n) { o.userData.n = n; o.geometry.setIndex(indexMorceau(b, o, n)); }
     }
   }
