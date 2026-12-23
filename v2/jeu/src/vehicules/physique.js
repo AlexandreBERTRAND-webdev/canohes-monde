@@ -4,6 +4,7 @@
 import { SURFACES } from './catalogue.js';
 import { creeSolLisse } from './sol_lisse.js';
 import { niveauEau, estEau } from './niveau_eau.js';
+import { creeMurs } from './murs.js';
 
 export const PAS = 1 / 120;
 const G = 9.81;
@@ -44,12 +45,18 @@ export function creeVoiture(monde) {
     contact: 0,
     choc: 0,
     bloque: 0,
+    touche: 0, // 0,5 au contact d'un mur, puis retombe
+    face: 0, // attaque de ce mur : 0 on le longe, 1 on est nez dedans
+    nxMur: 0, // direction qui en sort
+    nyMur: 0,
     recule: 0,
     dureeArret: 0,
     distance: 0,
     vCible: 0,
   };
-  const profil = creeSolLisse(monde);
+  const profil = creeSolLisse(monde),
+    murs = creeMurs(monde),
+    sain = { x: 0, y: 0, cap: 0 }; // dernière place sûre, hors des murs
   let F = null,
     n = 0;
 
@@ -74,9 +81,12 @@ export function creeVoiture(monde) {
       contact: 0,
       choc: 0,
       bloque: 0,
+      touche: 0,
+      face: 0,
       recule: 0,
       dureeArret: 0,
     });
+    Object.assign(sain, { x, y, cap });
     e.z = monde.hauteurEn(x, y, z);
     lisSol(true);
     e.z = sol.z;
@@ -144,18 +154,20 @@ export function creeVoiture(monde) {
       adh = F.frein * s.adh;
     let a = 0,
       retient = 0; // a : pousse ; retient : freine sans jamais inverser
+    const pente = -G * Math.sin(e.tangSol),
+      grimpe = v => borne((Math.min(cible, 4) - v) / 1.5, 0, 1); // talus, fossé, montagne : on monte partout, au pas s'il le faut
     if (cmd.gaz > 0.02) {
-      if (e.v < -0.2) retient += adh * cmd.gaz;
-      else a += pousse * cmd.gaz * borne((cible - e.v) / 1.6, 0, 1);
+      if (e.v < -0.2) retient += Math.max(adh, 3 + Math.max(0, -pente)) * cmd.gaz;
+      else a += Math.max(pousse * borne((cible - e.v) / 1.6, 0, 1), (1.6 - pente) * grimpe(e.v)) * cmd.gaz;
     }
     if (e.v > cible) retient += Math.min(5.8 * s.adh, 0.3 + (e.v - cible) * 4); // limiteur, terrain mou ou virage annoncé par l'aide
     if (cmd.gaz <= 0.02 && cmd.frein <= 0.02) retient += 1.15 + 0.012 * Math.abs(e.v); // frein moteur
     if (e.v > 0.4 || !cmd.recule) retient += adh * e.frein;
-    else if (cmd.frein > 0.3) a -= Math.min(pousse, 2.6) * cmd.frein * borne((F.vmaxAR / 3.6 + e.v) / 1.2, 0, 1);
+    else if (cmd.frein > 0.3) a -= Math.max(Math.min(pousse, cmd.vif ? 4.2 : 2.6) * borne((F.vmaxAR / 3.6 + e.v) / 1.2, 0, 1), (1.6 + pente) * grimpe(-e.v)) * cmd.frein;
     retient += cmd.main * 6.5 * s.adh;
+    if (cmd.pivote && e.v * (cmd.recule ? -1 : 1) < 0) retient += 14; // manoeuvre : on change de sens sans attendre
     retient += 0.12 + ((0.5 * 1.2 * F.aireCx) / F.masse) * e.v * e.v;
-    const pente = -G * Math.sin(e.tangSol);
-    if (Math.abs(e.v) < 0.35 && cmd.gaz <= 0.02 && a === 0) retient += 3.6; // à l'arrêt, la voiture tient dans la côte
+    if (Math.abs(e.v) < 0.35 && cmd.gaz <= 0.02 && a === 0) retient += Math.max(3.6, Math.abs(pente) + 0.5); // à l'arrêt, la voiture tient dans la côte
     if (e.enLair) {
       a = 0;
       retient = 0;
@@ -165,6 +177,11 @@ export function creeVoiture(monde) {
     e.v = versZero(libre, retient * dt);
     e.acc += ((e.v - v0) / dt - e.acc) * Math.min(1, dt * 14);
   }
+
+  // Dégagement contre un mur (conducteur.js) : la voiture tourne plus court que son braquage, pour repartir vite.
+  const pivote = (dt, cmd) => {
+    if (cmd.pivote) e.r += (cmd.pivote - e.r) * Math.min(1, dt * 9);
+  };
 
   // ── latéral : bicyclette, pneus saturés, stabilisation ; cinématique pure à très basse vitesse ──
   const pneu = a => Math.sin(1.45 * Math.atan(11 * a));
@@ -185,6 +202,7 @@ export function creeVoiture(monde) {
       e.r += (rc - e.r) * Math.min(1, dt * 14);
       e.vy += (vyc * (av < 2.5 ? 1 : 0.2) - e.vy) * Math.min(1, dt * 12);
       e.glisse = 0;
+      pivote(dt, cmd);
       e.ay = v * e.r;
       return;
     }
@@ -202,117 +220,124 @@ export function creeVoiture(monde) {
     e.r += (rc - e.r) * (1 - m) * Math.min(1, dt * 14);
     e.vy += (vyc - e.vy) * (1 - m) * Math.min(1, dt * 12);
     e.vy *= 1 - dt * 0.8;
+    pivote(dt, cmd);
     e.ay = Ff + Fr;
     e.glisse = Math.abs(ar) > 0.12 ? Math.min(1, (Math.abs(ar) - 0.12) * 5) : 0;
   }
 
-  // ── collisions : cercles le long du véhicule contre les cases d'un mètre ; on glisse, on ne traverse pas ──
+  // ── collisions : cercles le long du véhicule contre le contour des murs (murs.js) ; on glisse, on ne traverse pas ──
   const cercles = () => {
     const R = Math.min(F.larg / 2 + 0.05, 1.1),
-      n = Math.max(2, Math.ceil(F.long / (R * 1.6))),
+      n = Math.max(2, Math.ceil((F.long - 2 * R) / 0.9) + 1),
       t = [];
-    for (let i = 0; i < n; i++) t.push([-F.long / 2 + R + ((F.long - 2 * R) * i) / (n - 1) + (F.av - F.empattement / 2) * 0, R]);
+    for (let i = 0; i < n; i++) t.push([-F.long / 2 + R + ((F.long - 2 * R) * i) / (n - 1), R, i === n - 1 ? 1 : i ? 0 : -1]);
     return t;
   };
   let CER = null,
     cerPour = null;
-  // Une case pleine qui mord sur la chaussée ne compte pas : les murs sont arrondis au mètre, et une ruelle de 3 m doit rester praticable.
-  const obst = (x, y) => monde.obstacleEn(x, y, e.z) && !monde.routeEn(x, y, e.z, 0, w => w.n < 5);
-  function penetre(cx, cy, R) {
-    // vecteur qui sort le cercle des cases pleines, ou null
-    let px = 0,
-      py = 0,
-      prof = 0,
-      dedans = false;
-    const x0 = Math.floor(cx - R),
-      x1 = Math.floor(cx + R),
-      y0 = Math.floor(cy - R),
-      y1 = Math.floor(cy + R);
-    for (let i = x0; i <= x1; i++)
-      for (let j = y0; j <= y1; j++) {
-        if (!obst(i + 0.5, j + 0.5)) continue;
-        const qx = borne(cx, i, i + 1),
-          qy = borne(cy, j, j + 1),
-          dx = cx - qx,
-          dy = cy - qy,
-          d = Math.hypot(dx, dy);
-        if (d > R) continue;
-        if (d < 1e-6) {
-          dedans = true;
-          const ux = cx - i - 0.5,
-            uy = cy - j - 0.5,
-            u = Math.hypot(ux, uy) || 1;
-          px += ux / u;
-          py += uy / u;
-          prof = Math.max(prof, R);
-          continue;
-        }
-        const w = R - d;
-        px += (dx / d) * w;
-        py += (dy / d) * w;
-        prof = Math.max(prof, w);
-      }
-    if (!prof) return null;
-    const l = Math.hypot(px, py);
-    return l < 1e-6 ? { nx: 0, ny: 0, prof, dedans } : { nx: px / l, ny: py / l, prof, dedans };
-  }
-  function collisions(dt) {
+  const obst = (x, y) => murs.obst(x, y, e.z);
+  function collisions(dt, cmd) {
     if (cerPour !== F) {
       CER = cercles();
       cerPour = F;
     }
-    let touche = false;
+    murs.rafraichit(e.z);
+    let touche = false,
+      nx = 0,
+      ny = 0;
     for (let tour = 0; tour < 2; tour++)
-      for (const [a, R] of CER) {
+      for (const [a, R, bout] of CER) {
         const c = Math.cos(e.cap),
           s = Math.sin(e.cap),
-          p = penetre(e.x + c * a, e.y + s * a, R);
+          p = murs.penetre(e.x + c * a, e.y + s * a, R, e.z);
         if (!p) continue;
         touche = true;
-        if (p.dedans && !p.nx && !p.ny) {
+        if (p.dedans) {
           echappe();
           return;
         }
-        const d = Math.min(p.prof, 0.25);
-        e.x += p.nx * d;
-        e.y += p.ny * d;
-        const vx = c * e.v - s * e.vy - s * e.r * a,
-          vyM = s * e.v + c * e.vy + c * e.r * a,
-          vn = vx * p.nx + vyM * p.ny; // vitesse du point touché
-        if (vn >= 0) continue;
-        const bras = a * (c * p.ny - s * p.nx),
-          Iz = (F.long * F.long) / 10,
-          j = (-1.12 * vn) / (1 + (bras * bras) / Iz); // choc presque mou
-        const wx = c * e.v - s * e.vy + p.nx * j,
-          wy = s * e.v + c * e.vy + p.ny * j;
-        e.v = c * wx + s * wy;
-        e.vy = -s * wx + c * wy;
-        e.r = borne(e.r + (bras * j) / Iz, -2.2, 2.2);
-        e.v *= 1 - Math.min(0.5, 0.3 * dt * 10);
-        if (-vn > 0.8) e.choc = Math.max(e.choc, -vn);
+        // les flancs sont droits : un poteau ou un angle de maison glisse le long, il ne s'accroche pas entre deux cercles
+        const long = c * p.nx + s * p.ny,
+          lat = -s * p.nx + c * p.ny;
+        if ((bout > 0 ? long > 0 : bout < 0 ? long < 0 : true) && Math.abs(lat) > 0.3) {
+          p.nx = -s * Math.sign(lat);
+          p.ny = c * Math.sign(lat);
+        }
+        nx += p.nx;
+        ny += p.ny;
+        heurte(p.nx, p.ny, Math.min(p.prof, 0.3), a, cmd);
       }
+    const l = Math.hypot(nx, ny);
+    if (l > 0.05) Object.assign(e, { nxMur: nx / l, nyMur: ny / l, touche: 0.5 });
+    if (!touche) {
+      sain.x = e.x;
+      sain.y = e.y;
+      sain.cap = e.cap;
+      e.touche = Math.max(0, e.touche - dt);
+    }
+    if (e.touche > 0.3) longe(dt, cmd);
+    else e.face = 0;
     e.contact = touche ? Math.min(1, e.contact + dt * 8) : Math.max(0, e.contact - dt * 1.5);
+  }
+  /** Touché à `a` mètres devant le centre : on ressort de `prof` dans la direction (nx, ny), et seule la vitesse qui va vers l'obstacle est perdue. Sert aussi au trafic. */
+  function heurte(nx, ny, prof, a, cmd) {
+    e.x += nx * prof;
+    e.y += ny * prof;
+    const c = Math.cos(e.cap),
+      s = Math.sin(e.cap),
+      vx = c * e.v - s * e.vy - s * e.r * a,
+      vy = s * e.v + c * e.vy + c * e.r * a,
+      vn = vx * nx + vy * ny; // vitesse du point touché
+    if (vn >= 0) return;
+    const bras = a * (c * ny - s * nx),
+      libre = cmd && bras * cmd.dir * (e.v < 0 ? -1 : 1) < 0, // il braque pour s'éloigner : l'arrière qui frotte ne l'en empêche pas
+      Iz = (F.long * F.long) / 10,
+      j = -vn / (1 + (libre ? 0 : (bras * bras) / Iz)), // choc mou
+      vt = -vx * ny + vy * nx,
+      f = -Math.sign(vt) * Math.min(Math.abs(vt), 0.1 * j); // frottement : presque rien en rasant, davantage si on appuie
+    const wx = c * e.v - s * e.vy + nx * j - ny * f,
+      wy = s * e.v + c * e.vy + ny * j + nx * f;
+    e.v = c * wx + s * wy;
+    e.vy = -s * wx + c * wy;
+    if (!libre) e.r = borne(e.r + (bras * j) / Iz, -2.2, 2.2);
+    if (-vn > 0.8) e.choc = Math.max(e.choc, -vn);
+  }
+  /** Contre un mur et pied sur l'accélérateur : le nez (ou l'arrière en marche arrière) tourne doucement pour longer le mur au lieu de pousser dedans. */
+  function longe(dt, cmd) {
+    const sens = cmd.recule ? -1 : 1,
+      mx = Math.cos(e.cap) * sens,
+      my = Math.sin(e.cap) * sens,
+      face = -(mx * e.nxMur + my * e.nyMur), // 1 : droit dans le mur ; 0 : on le longe
+      cote = Math.sign(mx * e.nyMur - my * e.nxMur) || 1; // de quel côté tourner pour le longer
+    e.face = Math.max(0, face);
+    if (cmd.pivote || (cmd.recule ? cmd.frein : cmd.gaz) < 0.2 || face < -0.03) return;
+    const attaque = Math.asin(borne(face, -1, 1)),
+      vise = attaque > 1.1 ? 0.35 : borne(attaque * 5 + 0.25, 0, 2.1); // nez dans le mur : la marche arrière fera mieux
+    if (e.r * cote < vise) e.r += (vise * cote - e.r) * Math.min(1, dt * 20);
   }
   const libreEn = (x, y, cap) => {
     const c = Math.cos(cap),
       s = Math.sin(cap);
-    return (CER || cercles()).every(([a, R]) => !penetre(x + c * a, y + s * a, R * 0.95));
+    murs.rafraichit(e.z);
+    return (CER || cercles()).every(([a, R]) => !(murs.penetre(x + c * a, y + s * a, R, e.z)?.prof > 0.05));
+  };
+  /** Un cercle de la largeur de la voiture, posé là, touche-t-il un mur ? */
+  const mord = (x, y) => !!murs.penetre(x, y, Math.min(F.larg / 2 + 0.05, 1.1), e.z);
+  /** 0..1 : va-t-on droit dans le mur trouvé en (x, y), ou ne fait-on que le frôler ? */
+  const deFace = (x, y, cap) => {
+    const n = murs.sens(x - Math.cos(cap) * 0.6, y - Math.sin(cap) * 0.6, e.z);
+    return n ? Math.max(0, -(Math.cos(cap) * n[0] + Math.sin(cap) * n[1])) : 1;
   };
   function echappe() {
-    // vraiment dans un mur : place libre la plus proche
+    // vraiment dans un mur : la dernière place sûre si elle est tout près, sinon la place libre la plus proche
+    const pose = (x, y, cap) => Object.assign(e, { x, y, cap, v: 0, vy: 0, r: 0 });
+    if (Math.hypot(sain.x - e.x, sain.y - e.y) < 4 && libreEn(sain.x, sain.y, sain.cap)) return !!pose(sain.x, sain.y, sain.cap);
     for (let r = 0.5; r <= 14; r += 0.5)
       for (let k = 0; k < 16; k++) {
         const a = (k * Math.PI) / 8,
           x = e.x + Math.cos(a) * r,
           y = e.y + Math.sin(a) * r;
-        if (libreEn(x, y, e.cap)) {
-          e.x = x;
-          e.y = y;
-          e.v = 0;
-          e.vy = 0;
-          e.r = 0;
-          return true;
-        }
+        if (libreEn(x, y, e.cap)) return !!pose(x, y, e.cap);
       }
     return false;
   }
@@ -399,7 +424,7 @@ export function creeVoiture(monde) {
     e.y += (s * e.v * ct + c * e.vy) * dt;
     e.cap += e.r * dt;
     e.distance += Math.abs(e.v) * dt;
-    collisions(dt);
+    collisions(dt, cmd);
     if (n & 1) lisSol(false);
     if (n % 6 === 0) lisSurface();
     suspension(dt);
@@ -454,6 +479,9 @@ export function creeVoiture(monde) {
     courbureMax,
     libreEn,
     echappe,
+    heurte,
+    mord,
+    deFace,
     auLarge,
     get fiche() {
       return F;

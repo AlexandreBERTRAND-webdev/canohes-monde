@@ -182,7 +182,7 @@ export function creeModes(J, { V, C, A }) {
     const e = V.etat,
       bloque = C.etat.coince || e.bloque > 1.5,
       p =
-        (bloque && plusLoin(M, C.repere(), libre)) ||
+        (bloque && plusLoin(M, V.etat, libre)) ||
         routeProche(M, S.x, S.y, S.cap, { libre }) ||
         (J.derniereRoute && routeProche(M, J.derniereRoute.x, J.derniereRoute.y, J.derniereRoute.cap, { libre })) || // au large : là où il a quitté la route
         (J.depart && routeProche(M, J.depart.x, J.depart.y, J.depart.cap));
