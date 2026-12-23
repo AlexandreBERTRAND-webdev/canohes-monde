@@ -1,6 +1,7 @@
 // Domaine Nature : matériau du relief. De près, textures de sol mélangées selon la nature (vigne, herbe, sable, roche...) ;
 // de loin et en avion, la photo aérienne corrigée prend le relais en fondu. Rien n'est jamais affiché par carrés de 2 m.
 import * as THREE from 'three';
+import { image, pixels, prepare as prepareImage } from '../noyau/images.js';
 
 const COTE = 2000,
   NB_COUCHES = 12,
@@ -52,22 +53,14 @@ const uni = (r, g, b) => {
   return partage(t);
 };
 
-/** Charge une image et rend ses pixels, réduits si besoin. */
-export async function pixels(url, echelle = 1) {
-  const im = await new THREE.ImageLoader().loadAsync(url),
-    c = document.createElement('canvas');
-  c.width = im.width * echelle;
-  c.height = im.height * echelle;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(im, 0, 0, c.width, c.height);
-  return g.getImageData(0, 0, c.width, c.height);
-}
+const SOLS = ['textures/nature/sols.jpg', 'textures/nature/sols_h.jpg'];
+/** Lecture des images des sols, lancée dès l'ouverture de la page. */
+export const lisAvance = () => SOLS.forEach(u => prepareImage(u));
 
 /** Tableau de textures des sols : couleur (moyenne ramenée à 0,25) et hauteur du grain dans l'alpha. */
 async function tableauSols(J) {
-  const [c, h] = await Promise.all([pixels('textures/nature/sols.jpg'), pixels('textures/nature/sols_h.jpg')]);
-  const d = new Uint8Array(c.data.buffer.slice(0));
+  const [c, h] = await Promise.all(SOLS.map(u => pixels(u))),
+    d = c.data;
   for (let i = 3; i < d.length; i += 4) d[i] = h.data[i - 3];
   const t = new THREE.DataArrayTexture(d, TAILLE, TAILLE, NB_COUCHES);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -324,13 +317,14 @@ export function teinteSol(b, x, y, nature) {
   return dir.map((v, i) => v * (1 - p) + f[i] * k * p);
 }
 
-/** Photo du bloc, lue, réduite et retournée hors du fil principal : son arrivée ne fait pas sauter d'image. Rend [image, renversée]. */
-async function litPhoto(url, cote) {
+/** Photo du bloc, lue, réduite et retournée hors du fil principal : son arrivée ne fait pas sauter d'image. Rend [image, renversée, teintes si on les veut et si elles sont prêtes]. */
+async function litPhoto(url, cote, teintes) {
   const rep = await fetch(url);
   if (!rep.ok) throw new Error('photo ' + rep.status);
   const blob = await rep.blob();
   try {
-    return [await createImageBitmap(blob, { resizeWidth: cote, resizeHeight: cote, resizeQuality: 'high', imageOrientation: 'flipY' }), true];
+    const r = await image(blob, { resizeWidth: cote, resizeHeight: cote, resizeQuality: 'high', imageOrientation: 'flipY' }, teintes && N_TEINTES);
+    return [r.im, true, r.teintes];
   } catch {
     // navigateur ancien, sans ces options : décodage ordinaire
     const lien = URL.createObjectURL(blob);
@@ -342,15 +336,15 @@ async function litPhoto(url, cote) {
   }
 }
 async function chargePhoto(b, cote, u, mat, attente, fini) {
-  let im, renversee;
+  let im, renversee, teintes;
   try {
-    [im, renversee] = await litPhoto(b.url + 'p.jpg', cote);
+    [im, renversee, teintes] = await litPhoto(b.url + 'p.jpg', cote, !!fini);
   } catch {
     if (!b.mort && attente < 3) setTimeout(() => chargePhoto(b, cote, u, mat, attente + 1, fini), 3000 * (attente + 1));
     return;
   }
   if (b.mort) return im.close?.();
-  fini?.(im, renversee);
+  fini?.(im, renversee, teintes);
   const t = new THREE.Texture(im);
   t.colorSpace = THREE.SRGBColorSpace;
   t.flipY = !renversee;
@@ -417,7 +411,11 @@ export async function init(J) {
       m.userData.bois = !!bois;
       if (bois) m.userData.textures.push(bois);
     }
-    chargePhoto(b, b.leger ? (riche ? 512 : 256) : 1024, u, m, 0, b.leger ? null : (im, renversee) => (gardeTeintes(b, im, renversee), J.bus.emet('photo', b)));
+    chargePhoto(b, b.leger ? (riche ? 512 : 256) : 1024, u, m, 0, b.leger ? null : (im, renversee, teintes) => {
+      if (teintes) b.teintes = teintes;
+      else gardeTeintes(b, im, renversee);
+      J.bus.emet('photo', b);
+    });
     m.customProgramCacheKey = () => (b.leger ? 'relief-leger' : 'relief-detail') + riche + !!m.userData.bois;
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u);

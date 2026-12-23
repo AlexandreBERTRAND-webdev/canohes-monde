@@ -1,6 +1,7 @@
 // Le Train jaune de Cerdagne et le TER de la côte : horaires calculés à partir de l'heure, affichés quand on passe à moins de 1,8 km.
 import * as THREE from 'three';
 import { rameDe, matieresTrain } from './wagons.js';
+import { compte } from '../noyau/tranche.js';
 const LIGNES = {
   'Train jaune': { v: 11, espace: 5200, voies: [0], long: 14.2 },
   TER: { v: 30, espace: 9000, voies: [1.9, -1.9], long: 18.5 },
@@ -52,7 +53,6 @@ export function creeTrains(J, R) {
   function rame(l) {
     const G = new THREE.Group();
     G.name = l.nom;
-    l.modeles ??= rameDe(l.nom);
     for (const g of l.modeles) {
       const o = new THREE.Mesh(g, matieresTrain());
       o.castShadow = J.qualite.ombres;
@@ -77,6 +77,7 @@ export function creeTrains(J, R) {
     maj(dt, t) {
       const S = J.joueur,
         heure = t / 1000 + avance;
+      let etabli = false; // une pièce de wagon par image, pas plus
       T.rames.length = 0;
       for (const l of L) {
         let k = 0;
@@ -89,6 +90,13 @@ export function creeTrains(J, R) {
               const s = sens > 0 ? s0 : l.L - s0,
                 q = point(l, s);
               if (Math.hypot(q.x - S.x, q.y - S.y) > 1800 || s < 80 || s > l.L - 80) continue;
+              if (!l.modeles && !etabli) {
+                etabli = true;
+                const t0 = performance.now();
+                l.modeles = rameDe(l.nom);
+                compte(J, t0);
+              }
+              if (!l.modeles) continue; // encore en atelier : le train entrera un instant plus tard
               const G = (l.rames[k] ??= rame(l));
               k++;
               G.visible = true;

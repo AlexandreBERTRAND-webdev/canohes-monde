@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 const MAX = 64;
 const plage = () => ({ n: 0, total: 0, debuts: new Int32Array(MAX), nombres: new Int32Array(MAX), octets: new Int32Array(MAX) });
-const E = { ombres: new Map(), oeil: new THREE.Vector3(), courant: null, J: null, ext: null };
+const E = { ombres: new Map(), oeil: new THREE.Vector3(), courant: null, J: null, ext: null, tout: false, enRevue: false, groupes: [] };
 
 // ── ce qui porte ombre, et jusqu'où : [carte proche, carte lointaine], en m depuis la caméra (0 = jamais) ──
 const OMBRE = [
@@ -30,6 +30,7 @@ const MURS_PRES = [110, 150, 240, 320];
 /** À appeler une fois le moteur créé : les appels de dessin d'une tuile découpée deviennent des appels à plusieurs plages. */
 export function init(J) {
   E.J = J;
+  entreVueEtOmbres(J.renderer);
   const gl = J.renderer.getContext(),
     ext = (E.ext = gl.getExtension('WEBGL_multi_draw')),
     tableaux = gl.drawArrays.bind(gl),
@@ -49,6 +50,51 @@ export function init(J) {
     for (let i = 0; i < p.n; i++) indices(mode, p.nombres[i], type, p.octets[i]);
   };
 }
+// ── blocs entiers hors du champ : la vue et les ombres ne parcourent pas leurs objets (une soixantaine de blocs, un millier d'objets, à chaque image) ──
+const MARGE = 60; // un arbre, un toit ou un câble dépasse un peu de son bloc
+/** Le bloc touche-t-il ce cadre ? Hauteurs : le relief, plus de quoi loger clochers, pylônes et éoliennes. */
+function blocVu(cadre, b) {
+  const { x, z } = b.groupe.position,
+    [bas, haut] = b.hauteurs;
+  return situe(cadre.planes, x - MARGE, bas, z - b.cote - MARGE, x + b.cote + MARGE, haut, z + MARGE) > 0;
+}
+/** Avant le rendu : ce que chaque bloc doit à la vue (cadre) et aux cartes d'ombre à refaire (lumières). */
+export function cadreBlocs(blocs, cadre, lumieres) {
+  const L = E.groupes;
+  L.length = 0;
+  if (E.tout) return;
+  const cartes = lumieres.filter(s => s.castShadow && s.shadow.needsUpdate).map(s => s.shadow.getFrustum(0));
+  for (const T of blocs)
+    for (const b of T.values()) {
+      if (!b.pret || !b.hauteurs || !b.groupe.visible) continue;
+      const vu = blocVu(cadre, b),
+        ombre = !b.leger && cartes.some(c => blocVu(c, b));
+      if (!vu || !ombre) L.push([b.groupe, vu, ombre]);
+    }
+}
+const phase = k => {
+  for (const g of E.groupes) g[0].visible = k ? g[k] : true;
+};
+/** Le rendu passe d'abord en revue la scène pour la vue, puis pour les ombres : les blocs changent de rôle entre les deux. */
+export const revue = f => {
+  phase(1);
+  E.enRevue = true;
+  try {
+    f();
+  } finally {
+    E.enRevue = false;
+    phase(0);
+  }
+};
+function entreVueEtOmbres(r) {
+  const S = r.shadowMap,
+    dessine = S.render;
+  S.render = function (...a) {
+    if (E.enRevue) phase(2); // les autres dessins (lointain, finitions, envois en avance) ne touchent pas aux blocs
+    dessine.apply(this, a);
+  };
+}
+
 /** Déclare les cartes d'ombre : cadre de la caméra de lumière → rang de la cascade. */
 export const cascades = L => {
   E.ombres.clear();
@@ -214,7 +260,11 @@ export function montreTout(scene) {
       }
   };
   vois(scene);
-  return () => L.forEach(([o, cle, v]) => (o[cle] = v));
+  E.tout = true;
+  return () => {
+    E.tout = false;
+    L.forEach(([o, cle, v]) => (o[cle] = v));
+  };
 }
 
 export const CALQUE_LOIN = 5;

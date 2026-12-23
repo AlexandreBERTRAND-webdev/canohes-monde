@@ -204,6 +204,7 @@ function demarre() {
 
 try {
   marque('programme');
+  for (const m of APRES_MONDE) m.lisAvance?.(J); // images décodées à côté, pendant que la scène se prépare
   scene.init(J);
   await initie(APRES_SCENE);
   etape('Chargement du monde', 10);

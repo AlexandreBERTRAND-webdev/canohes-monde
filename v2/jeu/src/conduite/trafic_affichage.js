@@ -3,6 +3,7 @@
 // Les feux stop et les clignotants sont des halos communs à tous (un seul appel de dessin), visibles de loin.
 import * as THREE from 'three';
 import { matiere, vehicule } from './formes.js';
+import { ombrePropre } from '../rendu/ombres.js';
 
 export function creeAffichage(J, genres, places, vue) {
   const lots = new Map(),
@@ -38,6 +39,7 @@ export function creeAffichage(J, genres, places, vue) {
     o.instanceColor.setUsage(THREE.DynamicDrawUsage);
     o.frustumCulled = false; // le tri se fait véhicule par véhicule
     o.castShadow = J.qualite.ombres && !loin;
+    ombrePropre(o);
     o.receiveShadow = false;
     o.count = 0;
     o.visible = false;

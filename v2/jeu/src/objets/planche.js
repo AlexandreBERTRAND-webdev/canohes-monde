@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 
 const BORD = 3,
-  LIMITE = 2048;
+  LIMITE = 2048,
+  BANDE = 128; // lignes relues à la fois
 
 /** Contours des plaques, convexes, dans un carré 0..1 (v vers le bas). */
 const cercle = n => [...Array(n)].map((_, i) => [0.5 + 0.5 * Math.cos((-i * 2 * Math.PI) / n), 0.5 + 0.5 * Math.sin((-i * 2 * Math.PI) / n)]);
@@ -237,10 +238,12 @@ export class Planche {
     const cv = document.createElement('canvas');
     cv.width = W;
     cv.height = HT;
-    const g = cv.getContext('2d');
+    // Une toile confiée à la carte graphique ne fait que noter les dessins, puis les exécute tous à l'envoi de la texture : 30 à 45 ms d'un coup, image figée.
+    // Au processeur, avec un pixel relu après chaque dessin, le travail se fait vraiment dans sa tranche.
+    const g = cv.getContext('2d', { willReadFrequently: true }),
+      relit = g.getContextAttributes?.().willReadFrequently; // vieux navigateur qui l'ignore : relire coûterait un aller-retour à la carte
     g.fillStyle = '#9ba0a3';
     g.fillRect(0, 0, W, HT);
-    let i = 0;
     for (const c of L) {
       g.save();
       g.beginPath();
@@ -250,7 +253,8 @@ export class Planche {
       g.scale((c.w * r) / c.d.l, (c.h * r) / c.d.h);
       c.d.dessine(g);
       g.restore();
-      if (++i % 6 === 0) yield;
+      if (relit) g.getImageData(0, 0, 1, 1);
+      yield;
     }
     for (let k = 0; k < this.plages.length; k += 3) {
       const c = this.plages[k],
@@ -259,18 +263,26 @@ export class Planche {
         m = c === this.metal ? 0.3 : 0;
       for (let q = i0; q < i0 + n; q++) {
         uv.a[q * 2] = (c.x + (m + uv.a[q * 2] * (1 - 2 * m)) * c.w * r) / W;
-        uv.a[q * 2 + 1] = 1 - (c.y + (m + uv.a[q * 2 + 1] * (1 - 2 * m)) * c.h * r) / HT;
+        uv.a[q * 2 + 1] = (c.y + (m + uv.a[q * 2 + 1] * (1 - 2 * m)) * c.h * r) / HT; // v vers le bas : la texture part sans être retournée
       }
     }
     yield;
-    const t = new THREE.CanvasTexture(cv);
+    // la toile est relue par bandes : envoyée telle quelle, le navigateur la convertit et la retourne d'un seul coup (25 ms)
+    const pixels = new Uint8Array(W * HT * 4);
+    for (let y = 0; y < HT; y += BANDE) {
+      pixels.set(g.getImageData(0, y, W, Math.min(BANDE, HT - y)).data, y * W * 4);
+      yield;
+    }
+    cv.width = cv.height = 0;
+    const t = new THREE.DataTexture(pixels, W, HT);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = this.J.qualite.tactile ? 4 : 8;
     t.generateMipmaps = true;
+    t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.needsUpdate = true;
     t.onUpdate = () => {
-      cv.width = cv.height = 0;
+      Object.assign(t.image, { data: null, width: 0, height: 0 }); // partie sur la carte : la copie n'a plus de raison d'être
       t.onUpdate = null;
     };
     return t;

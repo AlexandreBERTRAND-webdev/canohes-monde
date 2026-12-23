@@ -52,7 +52,8 @@ export function creePriorites(J, V) {
       l = A.rayon + B.rayon;
     if (dx * dx + dy * dy > l * l || (a.z !== undefined && b.z !== undefined && Math.abs(a.z - b.z) > 6)) return null;
     const gabarit = (a.larg + b.larg) / 2,
-      large = (gabarit + 0.9) ** 2,
+      portee = gabarit + 0.9,
+      large = portee ** 2,
       juste = (gabarit + 0.1) ** 2; // face à face : on se croise normalement à moins de trois mètres, seul un vrai recouvrement compte
     // chacun entre dans la zone commune à son propre moment : en face à face, le début de l'un est la fin de l'autre
     let ia = -1,
@@ -64,7 +65,12 @@ export function creePriorites(J, V) {
         const u = A.x[i] - B.x[j],
           v = A.y[i] - B.y[j],
           d2 = u * u + v * v;
-        if (d2 >= large) continue;
+        if (d2 >= large) {
+          // l'autre avance de 4,5 m au plus d'un point au suivant : on saute ceux qui ne peuvent pas être assez près
+          const saut = (Math.sqrt(d2) - portee) / 4.5;
+          if (saut > 1) j += Math.floor(saut);
+          continue;
+        }
         const c = Math.cos(A.cap[i] - B.cap[j]);
         if (d2 >= juste && c < -0.85) continue;
         if (ia < 0) {

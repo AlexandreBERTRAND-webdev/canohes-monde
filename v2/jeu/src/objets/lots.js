@@ -3,6 +3,7 @@
 // Usage : const L = lots(J, M) ; L.pose(cle, 'banc', x, y, z, cap, { e, teinte }) (coordonnées absolues) ; L.retire(cle) ; L.maj(t) à chaque image.
 import * as THREE from 'three';
 import { boule, existe, geometrie, oublie, total } from './atelier.js';
+import { ombrePropre } from '../rendu/ombres.js';
 
 const M4 = new THREE.Matrix4(),
   V = new THREE.Vector3(),
@@ -17,6 +18,7 @@ export class LotDessin extends THREE.BatchedMesh {
   constructor(max, sommets, indices, materiau) {
     super(max, sommets, indices, materiau);
     this.sortObjects = false;
+    ombrePropre(this);
     this.frustumCulled = false; // le tri se fait objet par objet
     this.boules = new Float32Array(max * 4); // centre et rayon ; rayon nul : place libre
     this.forme = new Int32Array(max);

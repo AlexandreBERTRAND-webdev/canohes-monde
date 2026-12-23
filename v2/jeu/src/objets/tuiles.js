@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { matieres } from './matieres.js';
 import { Planche } from './planche.js';
+import { finTranche, compte } from '../noyau/tranche.js';
 
 export const COTE = 250;
 const PAR_BLOC = 8,
@@ -228,8 +229,7 @@ export function tuiles(J) {
     indexeurs = [],
     adieux = [],
     M = matieres(J);
-  let prochain = 0,
-    derniere = null;
+  let prochain = 0;
   const api = { M, batisseur: f => batisseurs.push(f), indexeur: f => indexeurs.push(f), surRetrait: f => adieux.push(f), toutes: T, ranger, enAttente: () => file.length, vide };
 
   /** Range un élément du bloc b, situé en (x, y) locaux, dans la liste `cle` de sa tuile. */
@@ -408,8 +408,11 @@ export function tuiles(J) {
       for (const q of T.values()) if (q.prete) montre(q);
     }
     if (!file.length) return;
-    derniere ||= t;
-    const fin = performance.now() + (J.prm.has('essai') ? 400 : t - derniere < 4000 ? 40 : J.qualite.tactile ? 2 : 4); // large au démarrage, puis quelques millisecondes par image
+    // large derrière l'écran d'attente ; en jeu, quelques millisecondes par image, moins si un bloc vient déjà d'en prendre. Un appareil lent garde le même rythme par seconde.
+    const essai = J.prm.has('essai'),
+      lent = Math.min(200, (J.dtReel || 0) * (essai ? 250 : 80)),
+      debut = performance.now(),
+      fin = J.charge || J.fige ? debut + (essai ? 400 : 40) : lent > 5 ? debut + lent : finTranche(J, J.qualite.tactile ? 2 : 4);
     while (file.length && performance.now() < fin) {
       const q = file[0];
       if (q.t.mort) {
@@ -423,6 +426,7 @@ export function tuiles(J) {
         file.shift();
       }
     }
+    compte(J, debut);
   };
   return api;
 }

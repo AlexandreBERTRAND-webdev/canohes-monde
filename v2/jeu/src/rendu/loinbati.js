@@ -1,6 +1,7 @@
 // Domaine Lointain et ciel : bâtiments des blocs légers. l.bin donne des boîtes (voir v2/generateur/leger.py) ; on en fait des murs et des toits.
 // De loin, seuls les plus grands sont dessinés : les boîtes sont rangées de la plus grande à la plus petite.
 import * as THREE from 'three';
+import { finTranche, compte } from '../noyau/tranche.js';
 
 const PALIERS = [
   [3200, 0],
@@ -166,8 +167,12 @@ export function init(J) {
 
 /** Avance les constructions en attente : deux millisecondes par image, davantage quand l'image est déjà lente (la ville lointaine arrive aussi vite). */
 export function construis(J) {
-  const fin = performance.now() + (J.charge ? 30 : Math.min(200, Math.max(2, (J.dtReel || 0) * 60)));
+  if (!attente.length) return;
+  const debut = performance.now(),
+    lent = (J.dtReel || 0) * 60,
+    fin = J.charge ? debut + 30 : lent > 2.5 ? debut + Math.min(200, lent) : finTranche(J, 2);
   while (attente.length && performance.now() < fin) if (attente[0].b.mort || attente[0].it.next().done) attente.shift();
+  compte(J, debut);
 }
 
 /** Relief d'un bloc léger : mailles de 20 m de près, 40 m puis 100 m plus loin. */

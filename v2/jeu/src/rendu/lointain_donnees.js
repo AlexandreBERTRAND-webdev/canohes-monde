@@ -1,5 +1,7 @@
 // Domaine Lointain et ciel : lecture du relief et des images du lointain (écrits par v2/departement/lointain.py), mise en textures.
 import * as THREE from 'three';
+import { aPart } from '../noyau/a_part.js';
+import { image } from '../noyau/images.js';
 
 /** Défait la prédiction du relief écrite par departement/lointain.py. */
 export function decode(z, tab) {
@@ -46,31 +48,47 @@ export function texHauteur(z) {
   return t;
 }
 
-/** Points de la mer : l'eau reliée au bord de la carte. Le reste de l'eau (étangs, lacs) est plus vert. */
-function mer({ nx, ny, H, R }) {
-  const m = new Uint8Array(nx * ny),
-    pile = new Int32Array(nx * ny);
-  let n = 0;
-  const pose = k => {
-    if (m[k] || R[k] <= 0 || H[k] >= 1) return;
-    m[k] = 1;
-    pile[n++] = k;
-  };
-  for (let i = 0; i < nx; i++) pose(i), pose((ny - 1) * nx + i);
-  for (let j = 0; j < ny; j++) pose(j * nx), pose(j * nx + nx - 1);
-  while (n) {
-    const k = pile[--n],
-      i = k % nx;
-    if (i) pose(k - 1);
-    if (i < nx - 1) pose(k + 1);
-    if (k >= nx) pose(k - nx);
-    if (k < nx * (ny - 1)) pose(k + nx);
+/** Se suffit à elle-même (voir a_part.js). Normale (x, z), distance à la rive, et ouverture vers le ciel (creux des vallées plus sombres) ; dans l'eau, ce dernier canal dit mer (0,72) ou étang (0,55). */
+function normales(z) {
+  /** Points de la mer : l'eau reliée au bord de la carte. Le reste de l'eau (étangs, lacs) est plus vert. */
+  function mer({ nx, ny, H, R }) {
+    const m = new Uint8Array(nx * ny),
+      pile = new Int32Array(nx * ny);
+    let n = 0;
+    const pose = k => {
+      if (m[k] || R[k] <= 0 || H[k] >= 1) return;
+      m[k] = 1;
+      pile[n++] = k;
+    };
+    for (let i = 0; i < nx; i++) pose(i), pose((ny - 1) * nx + i);
+    for (let j = 0; j < ny; j++) pose(j * nx), pose(j * nx + nx - 1);
+    while (n) {
+      const k = pile[--n],
+        i = k % nx;
+      if (i) pose(k - 1);
+      if (i < nx - 1) pose(k + 1);
+      if (k >= nx) pose(k - nx);
+      if (k < nx * (ny - 1)) pose(k + nx);
+    }
+    return m;
   }
-  return m;
-}
-
-/** Normale (x, z), distance à la rive, et ouverture vers le ciel (creux des vallées plus sombres) ; dans l'eau, ce dernier canal dit mer (0,72) ou étang (0,55). */
-export function texNormale(z) {
+  /** Moyenne glissante sur (2r + 1)² points, en deux passes. */
+  function moyenne(H, nx, ny, r) {
+    const t = new Float32Array(H.length),
+      s = new Float32Array(H.length);
+    for (let j = 0; j < ny; j++) glisse(H, t, j * nx, 1, nx, r);
+    for (let i = 0; i < nx; i++) glisse(t, s, i, nx, ny, r);
+    return s;
+  }
+  function glisse(src, dst, debut, pas, n, r) {
+    const lu = i => src[debut + Math.min(n - 1, Math.max(0, i)) * pas];
+    let a = 0;
+    for (let i = -r; i <= r; i++) a += lu(i);
+    for (let i = 0; i < n; i++) {
+      dst[debut + i * pas] = a / (2 * r + 1);
+      a += lu(i + r + 1) - lu(i - r);
+    }
+  }
   const { nx, ny, H, R, pas } = z,
     d = new Uint8Array(nx * ny * 4),
     large = mer(z),
@@ -87,6 +105,11 @@ export function texNormale(z) {
       d[o + 2] = R[k] + 128;
       d[o + 3] = 255 * (large[k] ? 0.72 : R[k] > 0 ? 0.55 : Math.min(1, Math.max(0, 0.72 + (H[k] - flou[k]) / 520)));
     }
+  return d;
+}
+const normalesAPart = aPart(normales, d => [d.buffer]);
+export async function texNormale({ nx, ny, H, R, pas }) {
+  const d = await normalesAPart([{ nx, ny, H, R: R.slice(), pas }]);
   const t = new THREE.DataTexture(d, nx, ny);
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
@@ -96,33 +119,15 @@ export function texNormale(z) {
   return t;
 }
 
-/** Moyenne glissante sur (2r + 1)² points, en deux passes. */
-function moyenne(H, nx, ny, r) {
-  const t = new Float32Array(H.length),
-    s = new Float32Array(H.length);
-  for (let j = 0; j < ny; j++) glisse(H, t, j * nx, 1, nx, r);
-  for (let i = 0; i < nx; i++) glisse(t, s, i, nx, ny, r);
-  return s;
-}
-function glisse(src, dst, debut, pas, n, r) {
-  const lu = i => src[debut + Math.min(n - 1, Math.max(0, i)) * pas];
-  let a = 0;
-  for (let i = -r; i <= r; i++) a += lu(i);
-  for (let i = 0; i < n; i++) {
-    dst[debut + i * pas] = a / (2 * r + 1);
-    a += lu(i + r + 1) - lu(i - r);
-  }
-}
-
 /** Image du sol, réduite sur tablette. Décodée hors du fil principal (l'écran d'attente reste vivant), puis oubliée une fois sur la carte graphique. */
-export async function texImage(J, nom, max) {
-  const blob = await (await fetch('donnees/' + nom)).blob(),
+export async function texImage(J, nom, max, avance) {
+  const blob = await ((await avance) || (await fetch('donnees/' + nom))).blob(),
     lien = URL.createObjectURL(blob),
     im = await new THREE.ImageLoader().loadAsync(lien);
   let src = im;
   try {
     const reduit = im.width > max && { resizeWidth: max, resizeHeight: Math.round((im.height * max) / im.width), resizeQuality: 'high' };
-    src = await createImageBitmap(blob, { ...reduit, imageOrientation: 'flipY' });
+    src = (await image(blob, { ...reduit, imageOrientation: 'flipY' })).im;
   } catch {
     /* navigateur ancien : l'image telle quelle */
   }

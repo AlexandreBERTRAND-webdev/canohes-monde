@@ -64,7 +64,7 @@ export function garees(J) {
         mat = f.materiau;
       }
     }
-    lot = new LotDessin(MAX, v, n, mat);
+    lot = new LotDessin(MAX, v, n, J.modeles.matiereGroupee?.() || mat);
     lot.name = 'voitures garées';
     lot.castShadow = lot.receiveShadow = J.qualite.ombres;
     formes = {};

@@ -184,18 +184,20 @@ async function uniformes(J, pres, loin, entete) {
   const p = entete.plaine;
   const max = [1024, 2048, 4096, 4096][J.qualite.niveau],
     v = value => ({ value });
-  const [i1, i2, i3, det] = await Promise.all([
+  const [i1, i2, i3, det, n1, n2] = await Promise.all([
     texImage(J, pres.image, max),
     texImage(J, loin.image, Math.min(max, 2048)),
-    p && J.qualite.niveau > 0 && texImage(J, p.image, max).catch(() => null),
+    p && J.qualite.niveau > 0 && texImage(J, p.image, max, p.image === PLAINE && plaine).catch(() => null),
     texDetail(J, entete.detail),
+    texNormale(pres),
+    texNormale(loin),
   ]);
   const zone = q => v(new THREE.Vector4(0, 0, 1 / (q.x1 - q.x0), 1 / (q.y1 - q.y0)));
   return {
     tH1: v(texHauteur(pres)),
     tH2: v(texHauteur(loin)),
-    tN1: v(texNormale(pres)),
-    tN2: v(texNormale(loin)),
+    tN1: v(n1),
+    tN2: v(n2),
     tI1: v(i1),
     tI2: v(i2),
     tI3: v(i3 || i2),
@@ -212,6 +214,12 @@ async function uniformes(J, pres, loin, entete) {
     uNeige: v(1e5),
     ...uniformesEau(J),
   };
+}
+
+const PLAINE = 'lointain_plaine.webp';
+let plaine = null; // photo fine de la plaine, demandée dès l'ouverture de la page (les petits appareils s'en passent)
+export function lisAvance(J) {
+  if (J.qualite.niveau > 0) plaine = fetch('donnees/' + PLAINE).catch(() => null);
 }
 
 export async function init(J) {

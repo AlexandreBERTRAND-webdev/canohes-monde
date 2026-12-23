@@ -11,7 +11,7 @@ import { chrono, essaie } from './chrono.js';
 import { conseil, estNiveau, surveille } from './perte.js';
 import { matiere, vehicule } from '../conduite/formes.js';
 import { prepareVent } from '../conduite/vent.js';
-import { matieresTrain, rameDe } from '../conduite/wagons.js';
+import { matieresTrain, premierWagon } from '../conduite/wagons.js';
 
 // Réglages par niveau : 0 petite tablette, 1 tablette, 2 ordinateur, 3 ordinateur puissant
 export const NIVEAUX = {
@@ -129,10 +129,11 @@ export function niveauDepart(prm, tactile) {
   if (tactile) return 1;
   try {
     const r = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), powerPreference: 'high-performance' }),
-      ms = essaie(r);
+      ms = essaie(r),
+      perdu = r.getContext().isContextLost(); // le temps d'une carte graphique qui vient d'être relancée ne veut rien dire
     r.dispose();
     r.forceContextLoss();
-    return ms > 90 ? 1 : ms < 4 && (navigator.hardwareConcurrency || 4) >= 8 ? 3 : 2;
+    return perdu ? 2 : ms > 90 ? 1 : ms < 4 && (navigator.hardwareConcurrency || 4) >= 8 ? 3 : 2;
   } catch {
     return 2;
   }
@@ -234,19 +235,25 @@ function conseille(J, duree, retard, charge) {
   }
 }
 
-/** Mémoire de la carte graphique : au-delà de la limite on charge moins loin. Comptée toutes les cinq secondes. */
+/** Mémoire de la carte graphique : au-delà de la limite on charge moins loin. Comptée toutes les cinq secondes, une centaine d'objets par image. */
 function tientLaMemoire(J, dt) {
   D.memoire += dt;
-  if (D.memoire < 5) return;
-  D.memoire = 0;
-  J.mesure.memoire = pese(J);
+  if (!D.pesee) {
+    if (D.memoire < 5) return;
+    D.memoire = 0;
+    D.pesee = pese(J);
+  }
+  const r = D.pesee.next();
+  if (!r.done) return;
+  D.pesee = null;
+  J.mesure.memoire = r.value;
   if (J.mesure.memoire > LIMITE_MEMOIRE[J.qualite.niveau] && D.poids > 0.5) {
     D.poids = Math.max(0.5, D.poids * 0.85);
     D.essaiPoids = Math.min(300, D.essaiPoids * 2);
     portees(J);
   }
 }
-export function pese(J) {
+function* pese(J) {
   const vus = new Set();
   let n = 0;
   const texture = t => {
@@ -265,8 +272,13 @@ export function pese(J) {
       for (const t of [...Object.values(m), ...(m.userData.textures || [])]) texture(t);
     }
   };
-  J.scene.traverse(vois);
-  J.sceneLoin.traverse(vois);
+  const pile = [J.scene, J.sceneLoin];
+  for (let k = 1; pile.length; k++) {
+    const o = pile.pop();
+    vois(o);
+    pile.push(...o.children);
+    if (k % 120 === 0) yield;
+  }
   for (const u of Object.values(J.uniformesBati || {})) texture(u.value);
   const s = J.renderer.getDrawingBufferSize(new THREE.Vector2()),
     ombre = J.soleil.shadow.mapSize.x ** 2 * 4 * (J.cascades || 0);
@@ -321,7 +333,8 @@ export function rends(J, dt) {
   plans(J, c);
   c.updateMatrixWorld();
   plages.oeil(c.position);
-  exemplaires.maj(J, c, ombres.maj(J));
+  const cadre = exemplaires.maj(J, c, ombres.maj(J));
+  if (J.monde) plages.cadreBlocs([J.monde.blocs, J.monde.legers], cadre, ombres.lumieres);
   l.position.copy(c.position);
   l.quaternion.copy(c.quaternion);
   if (l.fov !== c.fov || l.aspect !== c.aspect) {
@@ -338,7 +351,7 @@ export function rends(J, dt) {
   r.render(J.sceneLoin, l);
   r.clearDepth();
   if (cible) cible.resolveDepthBuffer = true;
-  r.render(J.scene, c);
+  plages.revue(() => r.render(J.scene, c));
   if (cible) post.fin(J, dt);
   D.gpu?.fin();
   J.mesure.triangles = r.info.render.triangles;
@@ -405,7 +418,7 @@ function figurants(J) {
     };
   essaie(() => lot(vehicule('moto'), matiere()));
   essaie(() => {
-    const o = new THREE.Mesh(rameDe('TER')[0], matieresTrain());
+    const o = new THREE.Mesh(premierWagon('TER'), matieresTrain());
     o.castShadow = J.qualite.ombres;
     G.add(o);
   });
