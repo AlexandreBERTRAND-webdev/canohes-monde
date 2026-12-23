@@ -8,7 +8,7 @@ const PIVOT = 1.9, // rad/s, quand la voiture tourne plus court que son braquage
 
 export function creeConducteur(monde, voiture) {
   const guide = creeGuide(monde),
-    cmd = { gaz: 0, frein: 0, dir: 0, main: 0, vmax: 90, recule: false, vif: false, pivote: 0, serre: 0, leve: 0 };
+    cmd = { gaz: 0, frein: 0, dir: 0, main: 0, vmax: 90, recule: false, vif: false, elan: false, pivote: 0, serre: 0, leve: 0 };
   const etat = { poids: 0, lache: 9, cote: 0, serie: false, dansAxe: false, place: 0, suit: false, braque: 0, propose: false, cligno: 0, aide: null, manoeuvre: null, repit: 0, epuise: false, coince: false, tarrete: 0, vAide: 99 };
 
   // Un mur dans la trajectoire : on lève le pied avant de le toucher, d'autant moins qu'on ne fera que le frôler. Rend la vitesse conseillée.
@@ -129,7 +129,7 @@ export function creeConducteur(monde, voiture) {
           m.phase = 1;
           m.t = 0;
         }
-      } else if (Math.abs(dir) >= 0.06 && dir * m.cote < 0) m.phase = 0; // il tourne de l'autre côté : à lui
+      } else if (Math.abs(dir) >= 0.06 && dir * m.cote < 0 && (m.essais < 2 || Math.abs(dir - m.dir0) > 0.5)) m.phase = 0; // il tourne de l'autre côté : à lui ; mais au deuxième essai, s'il n'a pas changé de geste, on finit de le sortir de là
       else if (reste > 0.97 || m.t > 1.9) m.phase = 0;
       else if (m.t > 0.8 && e.v < 0.3 && e.contact > 0.6) m.phase = 0; // elle n'a pas la place de tourner ici
       if (m.phase) {
@@ -137,6 +137,7 @@ export function creeConducteur(monde, voiture) {
         cmd.gaz = m.phase < 0 ? 0 : cmd.gaz;
         cmd.frein = m.phase < 0 ? 1 : 0;
         cmd.vif = m.phase < 0;
+        cmd.elan = true;
         cmd.dir = m.cote * m.phase;
         cmd.pivote = m.cote * PIVOT;
         cmd.main = 0;
@@ -173,7 +174,7 @@ export function creeConducteur(monde, voiture) {
     cmd.frein = borne(entrees.frein, 0, 1);
     cmd.dir = borne(entrees.dir, -1, 1);
     cmd.main = entrees.main || 0;
-    cmd.vif = false;
+    cmd.vif = cmd.elan = false;
     cmd.pivote = 0;
     // marche arrière : frein maintenu un instant après l'arrêt
     etat.tarrete = Math.abs(e.v) < 0.35 ? etat.tarrete + dt : 0;
@@ -200,7 +201,7 @@ export function creeConducteur(monde, voiture) {
       if (a && Math.abs(u) >= 0.06) {
         if (e.surRoute && a.sens * u > 0.25) etat.vAide = Math.max(a.vVirage, VTOURNE);
       } else if (a && etat.suit) etat.vAide = a.v;
-      else if (a && etat.dansAxe) etat.vAide = a.vVirage; // il vient de lâcher le volant
+      else if (a && etat.dansAxe) etat.vAide = a.vRoute; // il vient de lâcher le volant : rien ne dit encore qu'il va tourner au carrefour
       if (++etat.n % 4 === 0) {
         etat.mur = murDevant(e, F);
       }

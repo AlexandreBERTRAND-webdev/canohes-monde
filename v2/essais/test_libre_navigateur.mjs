@@ -155,7 +155,7 @@ function outils() {
         if (k % 8 === 0) await new Promise(r => setTimeout(r, 0));
       }
       for (const c in vu) if (typeof vu[c] === 'number') vu[c] = +vu[c].toFixed(1);
-      return { ...vu, x: +S.x.toFixed(1), y: +S.y.toFixed(1), cap: +S.cap.toFixed(3), kmh: Math.round(S.v * 3.6), route: !!M.routeEn(S.x, S.y, S.z, 0), dir: J.entrees.dir, gaz: J.entrees.gaz };
+      return { ...vu, x: +S.x.toFixed(1), y: +S.y.toFixed(1), cap: +S.cap.toFixed(3), kmh: Math.round(S.v * 3.6), route: !!M.routeEn(S.x, S.y, S.z, 0), dir: J.entrees.dir, gaz: J.entrees.gaz, mode: S.mode, auto: J.auto.actif };
     },
     /** La chaussée la plus proche, comptée à la main : distance au bord. */
     routePres() {
@@ -190,10 +190,15 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
   await p.evaluate(() => window.__J.renderer.setPixelRatio(0.5));
   await p.evaluate(outils);
   await p.waitForFunction(() => window.__J.monde.enAttente(600) === 0, null, { timeout: 120000, polling: 500 }).catch(() => {});
-  const L = (f, ...a) => p.evaluate(([f, a]) => window.__L[f](...a), [f, a]),
+  let faux = 0; // l'essai croit tenir un bouton que le jeu ne voit pas (ou l'inverse) : ses mesures ne vaudraient rien
+  const L = async (f, ...a) => {
+      const r = await p.evaluate(([f, a]) => window.__L[f](...a), [f, a]);
+      if (f === 'roule' && r.mode === 'voiture' && !r.auto && (r.gaz !== +tenus.has('gaz') || r.dir !== tenus.has('gauche') - tenus.has('droite'))) (faux++, (faux < 4 && console.log(`      boutons : tenus ${[...tenus]}, vus gaz ${r.gaz} dir ${r.dir}`)));
+      return r;
+    },
     image = async nom => {
       const n = await p.evaluate(() => window.__J.images);
-      await p.waitForFunction(n => window.__J.images > n + 2, n, { timeout: 60000, polling: 200 }).catch(() => {});
+      await p.waitForFunction(n => window.__J.images > n + 7, n, { timeout: 60000, polling: 200 }).catch(() => {});
       await p.screenshot({ path: join(dossier, `libre-${format}-${nom}.png`), timeout: 120000 });
     };
 
@@ -209,33 +214,32 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
     return (milieux[n] = [b.x + b.width / 2, b.y + b.height / 2]);
   };
   const IDS = { gaz: 0, frein: 1, gauche: 2, droite: 3, route: 4 };
-  const doigts = async type => {
-    const pts = [];
-    for (const n of tenus) {
+  /** « touchStart » : tous les doigts posés ; « touchEnd » : seulement ceux qu'on lève (Chrome lève les points qu'on lui donne, et garde les autres). */
+  const doigts = async (type, noms) => {
+    const touchPoints = [];
+    for (const n of noms) {
       const [x, y] = await milieu(n);
-      pts.push({ x, y, id: IDS[n] });
+      touchPoints.push({ x, y, id: IDS[n] });
     }
-    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
   };
   /** Appuie sur ces commandes et lâche toutes les autres. */
   const tient = async (...L) => {
     for (const n of [...tenus])
       if (!L.includes(n)) {
         tenus.delete(n);
-        tactile ? await doigts('touchEnd') : await p.keyboard.up(FLECHES[n]);
+        tactile ? await doigts('touchEnd', [n]) : await p.keyboard.up(FLECHES[n]);
       }
     for (const n of L)
       if (!tenus.has(n)) {
         tenus.add(n);
-        tactile ? await doigts('touchStart') : await p.keyboard.down(FLECHES[n]);
+        tactile ? await doigts('touchStart', tenus) : await p.keyboard.down(FLECHES[n]);
       }
   };
   const toucheRoute = async () => {
     if (tactile) {
-      tenus.add('route');
-      await doigts('touchStart');
-      tenus.delete('route');
-      await doigts('touchEnd');
+      await doigts('touchStart', [...tenus, 'route']); // un doigt de plus, l'accélérateur reste tenu
+      await doigts('touchEnd', ['route']);
     } else {
       const [x, y] = await milieu('route');
       await p.mouse.click(x, y);
@@ -276,12 +280,14 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
       const a = await L('roule', 1.6), // mains lâchées : il est dans le virage
         depart = await L('ou');
       await tient('gaz', cote);
-      const b = await L('roule', 0.9);
+      const b = await L('roule', 0.9),
+        ici = await L('ou');
       await tient('gaz');
       const c = await L('roule', 2.5),
-        lat = -(c.x - depart.x) * Math.sin(depart.cap) + (c.y - depart.y) * Math.cos(depart.cap);
-      dit(`en plein virage (${v.tourne > 0 ? 'à gauche' : 'à droite'}), il sort à ${cote}`, b.dir === sens && !b.retenu && c.hors > 0.5 && lat * sens > 3 && !c.bride, { avant: [a.kmh, a.route], pendant: b, apres: c, ecart: +lat.toFixed(1) });
-      dit(`   et rien ne le ramène`, !c.route || c.horsFin > 0.8, `hors de la route ${c.horsFin} s de suite à la fin, ${c.kmh} km/h`);
+        lat = -(c.x - depart.x) * Math.sin(depart.cap) + (c.y - depart.y) * Math.cos(depart.cap),
+        tourne = Math.abs(Math.atan2(Math.sin(c.cap - ici.cap), Math.cos(c.cap - ici.cap)));
+      dit(`en plein virage (${v.tourne > 0 ? 'à gauche' : 'à droite'}), il sort à ${cote}`, b.dir === sens && !b.retenu && b.hors + c.hors > 0.5 && lat * sens > 3, { avant: [a.kmh, a.route], pendant: b, apres: c, ecart: +lat.toFixed(1) });
+      dit(`   et rien ne le ramène ni ne le freine : il file tout droit`, tourne < 0.25 && !c.bride && c.kmh > b.kmh, `cap changé de ${((tourne * 180) / Math.PI).toFixed(0)}° en 2,5 s, ${c.hors} s hors de la route, de ${b.kmh} à ${c.kmh} km/h`);
       await image('virage-' + cote);
     }
   });
@@ -388,18 +394,20 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
     if (!c) return;
     await L('pose', c, 14);
     let der = null,
-      retenu = 0;
-    for (let n = 0; n < 26; n++) {
+      retenu = 0,
+      lent = 99;
+    for (let n = 0; n < 32; n++) {
       const o = await L('ou'),
         d = Math.atan2(Math.sin(o.cap - c.cap), Math.cos(o.cap - c.cap));
       await tient('gaz', ...(n % 4 === 0 || Math.abs(d) > 0.05 ? [d > 0 ? 'droite' : 'gauche'] : []));
       der = await L('roule', n % 4 === 0 ? 0.05 : 0.15);
       retenu += der.retenu;
+      lent = Math.min(lent, der.vmin);
     }
     await tient('gaz');
     der = await L('roule', 1);
     const au = (der.x - c.fin[0]) * Math.cos(c.cap) + (der.y - c.fin[1]) * Math.sin(c.cap);
-    dit('tout droit au croisement : il continue dans le champ d’en face', au > 6 && !der.route && !retenu && !der.bride, { audela: +au.toFixed(1), ...der });
+    dit('tout droit au croisement : il continue dans le champ d’en face', au > 6 && !der.route && !retenu && !der.bride && lent > 30, { audela: +au.toFixed(1), auPlusLent: lent, ...der });
     await image('croisement');
   });
 
@@ -447,6 +455,7 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
     await L('roule', 0.5);
     dit('   et retour en voiture, sur la route', await p.evaluate(() => !!window.__J.monde.routeEn(window.__J.joueur.x, window.__J.joueur.y, window.__J.joueur.z, 1)));
   });
+  dit('les boutons tenus par l’essai sont bien ceux que le jeu voit', !faux, faux ? faux + ' mesures' : '');
   await ctx.close();
 }
 await nav.close();

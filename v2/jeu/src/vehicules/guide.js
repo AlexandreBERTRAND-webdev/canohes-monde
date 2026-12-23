@@ -273,10 +273,12 @@ export function creeGuide(monde) {
       const p = e.r.p,
         n = p.length / 3,
         d = decalage(e.r, 0, i === 0 ? lat : 0),
-        L = longueur(e.r);
+        L = longueur(e.r),
+        prec = neuf[i - 1],
+        change = !!prec && e.r.n !== 4 && Math.abs(ecartCap(capSortie(e.r, e.sens > 0 ? 0 : 1), capSortie(prec.r, prec.sens > 0 ? 1 : 0) + Math.PI)) > 0.6 && suites(prec.r, prec.sens > 0 ? 1 : 0).length > 1; // on change de rue au carrefour : c'est un choix, pas un virage de la route
       for (let j = 0; j < n; j++) {
         const q = e.sens > 0 ? j : n - 1 - j;
-        P.push([p[q * 3], p[q * 3 + 1], d, e.r.l]);
+        P.push([p[q * 3], p[q * 3 + 1], d, e.r.l, change && j === 0]);
       }
       if (e.r.n === 4 && an) an.tour += L / (Math.PI * 2 * rayonAnneau(e.r));
       avant += L;
@@ -305,7 +307,8 @@ export function creeGuide(monde) {
     const X = [],
       Y = [],
       D = [],
-      W = [];
+      W = [],
+      choix = []; // mètres, le long de la ligne, des carrefours où elle change de rue
     let s = 0,
       vise = Math.max(0, s0 - 8);
     const debut = vise;
@@ -313,6 +316,7 @@ export function creeGuide(monde) {
       const [x, y, d, l] = P[i],
         [x2, y2, d2] = P[i + 1],
         L = Math.hypot(x2 - x, y2 - y);
+      if (P[i][4]) choix.push(s - debut);
       if (L < 1e-6) continue;
       while (vise <= s + L && X.length < 260) {
         const u = (vise - s) / L;
@@ -375,7 +379,7 @@ export function creeGuide(monde) {
         c2 = Math.atan2(V[b] - V[m], U[b] - U[m]);
       K[i] = ecartCap(c2, c1) / (((b - a) / 2) * PASL);
     }
-    return { n, X: U, Y: V, CX: X, CY: Y, K, l: B, fini, longueur: (n - 1) * PASL, depart: s0 - debut };
+    return { n, X: U, Y: V, CX: X, CY: Y, K, l: B, choix, fini, longueur: (n - 1) * PASL, depart: s0 - debut };
   }
 
   // Projection de la voiture sur la ligne : indice réel, écart latéral (positif = à gauche), cap de la ligne.
@@ -450,14 +454,16 @@ export function creeGuide(monde) {
     const lat = q.lat - (suit && place ? place({ ligne: L, i: q.i }) : 0),
       courbure =
         courbureMoyenne(L, q.i + (av * 0.08) / PASL, q.i + (0.6 + av * 0.36) / PASL) - 2 * w * Math.sin(ecart) - w * w * borne(lat, -2.2, 2.2);
-    const vVirage = vitesse(q.i, L);
+    const vVirage = vitesse(q.i, L),
+      sens = sensVirage; // de quel côté tourne le virage qui fait ralentir : 1 gauche, -1 droite
     return {
       courbure,
       lat: q.lat,
       ecart,
       v: Math.max(Math.min(vVirage, 4), Math.min(vVirage, Math.abs(ecart) > 0.3 ? Math.max(3.2, Math.sqrt(4.4 / Math.max(1e-4, Math.abs(courbure)))) : 99)), // très de travers : on ne réaccélère pas
       vVirage,
-      sens: sensVirage, // de quel côté tourne le virage qui fait ralentir : 1 gauche, -1 droite
+      sens,
+      vRoute: L.choix.length ? vitesse(q.i, L, L.choix) : vVirage, // la même, sans les carrefours où l'on peut aller tout droit
       l: L.l[Math.floor(q.i)] || L.route.l,
       i: q.i,
       ligne: L,
@@ -479,13 +485,13 @@ export function creeGuide(monde) {
   }
   // Vitesse conseillée dans les virages (accélération latérale confortable), avec la distance pour ralentir. Une route qui s'arrête ne fait pas ralentir : on continue dans l'herbe.
   let sensVirage = 0;
-  function vitesse(i0, L, ay = 3.9, frein = 3.1) {
+  function vitesse(i0, L, sauf, ay = 3.9, frein = 3.1) {
     let v = 99;
     sensVirage = 0;
     const a = Math.max(1, Math.floor(i0));
     for (let i = a; i < L.n - 1; i++) {
       const k = Math.abs(L.K[i]);
-      if (k < 0.002) continue;
+      if (k < 0.002 || sauf?.some(m => Math.abs(m - i * PASL) < 14)) continue;
       const s = Math.max(0, (i - i0) * PASL - 3),
         w = Math.sqrt(Math.max(7, ay / k) + 2 * frein * s);
       if (w < v) {

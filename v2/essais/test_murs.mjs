@@ -136,7 +136,7 @@ async function joue(k, V, C) {
     for (let s = 0; s < 2; s++) V.pas(cmd, C.aide());
     // traversée : un mur au milieu de la voiture, ou le centre passé d'un côté à l'autre d'une case pleine
     const saut = Math.hypot(e.x - px, e.y - py);
-    let dedans = profondeur(V, e) < 0.7;
+    let dedans = profondeur(V, e) < F.larg / 2 - 0.2; // un deux-roues est étroit : il passe tout près sans rien traverser
     for (let s = 0.25; s < saut && !dedans; s += 0.25) dedans = V.obst(px + ((e.x - px) * s) / saut, py + ((e.y - py) * s) / saut);
     if (dedans) r.traverse++;
     px = e.x;
@@ -151,7 +151,7 @@ async function joue(k, V, C) {
       } else if (n > 60 * 5) return null; // rien touché
       continue;
     }
-    passe.push([e.x, e.y]);
+    passe.push([e.x, e.y, e.cap]);
     const t = passe.length / 60,
       loin = Math.hypot(e.x - choc.x, e.y - choc.y);
     if (loin > 5 && r.repart > 90) r.repart = t;
@@ -160,7 +160,7 @@ async function joue(k, V, C) {
       if (passe.length === s * 60) {
         const [ax, ay] = passe[passe.length - 60];
         r['immobile' + s] = Math.hypot(e.x - ax, e.y - ay) < 0.7;
-        r['la' + s] = r.repart > 90;
+        r['la' + s] = r.repart > 90 && Math.abs(e.cap - passe[passe.length - 150][2]) < 3.5; // volant à fond, un vélo fait des ronds de 2 m : il roule, il n'est pas coincé
       }
     tCoince = C.etat.coince ? tCoince + 1 / 60 : 0;
     if (tCoince > 2.5) r.remise = true;

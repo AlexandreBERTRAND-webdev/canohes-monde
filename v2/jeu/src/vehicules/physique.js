@@ -160,7 +160,7 @@ export function creeVoiture(monde) {
     if (aide && aide.v < cible) cible = Math.max(0, aide.v);
     e.vCible = cible;
     e.frein += (cmd.frein - e.frein) * Math.min(1, dt * (cmd.frein > e.frein ? 9 : 16)); // pédale de frein progressive
-    const pousse = Math.min(F.amax * Math.min(1, s.adh + 0.15), (F.kW * 1000) / (F.masse * Math.max(2.5, Math.abs(e.v)))),
+    const pousse = Math.max(cmd.elan ? 4 : 0, Math.min(F.amax * Math.min(1, s.adh + 0.15), (F.kW * 1000) / (F.masse * Math.max(2.5, Math.abs(e.v))))), // elan : décoller d'un mur, même à vélo ou en tracteur
       adh = F.frein * s.adh;
     let a = 0,
       retient = 0; // a : pousse ; retient : freine sans jamais inverser
@@ -179,7 +179,7 @@ export function creeVoiture(monde) {
       retient += 10 * s.adh * f;
     }
     if (e.v > 0.4 || !cmd.recule) retient += adh * e.frein;
-    else if (cmd.frein > 0.3) a -= Math.max(Math.min(pousse, cmd.vif ? 4.2 : 2.6) * borne((F.vmaxAR / 3.6 + e.v) / 1.2, 0, 1), (1.6 + pente) * grimpe(-e.v)) * cmd.frein;
+    else if (cmd.frein > 0.3) a -= Math.max(Math.min(pousse, cmd.vif ? 4.2 : 2.6) * borne(((cmd.elan ? Math.max(15, F.vmaxAR) : F.vmaxAR) / 3.6 + e.v) / 1.2, 0, 1), (1.6 + pente) * grimpe(-e.v)) * cmd.frein;
     retient += cmd.main * 6.5 * s.adh;
     if (cmd.pivote && e.v * (cmd.recule ? -1 : 1) < 0) retient += 14; // manoeuvre : on change de sens sans attendre
     retient += 0.12 + ((0.5 * 1.2 * F.aireCx) / F.masse) * e.v * e.v;
