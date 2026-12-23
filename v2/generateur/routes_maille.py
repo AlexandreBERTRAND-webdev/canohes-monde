@@ -282,10 +282,8 @@ def _sol_bas(ctx, Q, marge=0.15):
 
 
 def _terre(c):
-    """La photo garde l'ombre des arbres et des maisons : on la rend à la lumière et on lui ôte son bleu."""
-    c = c * np.clip(0.36 / (c.mean(1, keepdims=True) + 1e-3), 1.0, 3.0)
-    c[:, 2] = np.minimum(c[:, 2], 0.86 * np.minimum(c[:, 0], c[:, 1]))
-    return np.clip(c, 0, 0.8)
+    """Couleur de la photo, telle quelle : le jeu lui applique la même correction qu'au relief (routes.js, style 8), les bas-côtés se fondent alors dans le terrain."""
+    return np.clip(c, 0, 0.9)
 
 
 def _contre_bati(ctx, L, marge=0.45):
@@ -358,7 +356,9 @@ def _plateforme(ctx, poly, dz, sty_haut, pente=0.02, jupe=True, fondu=0.0, fins=
             plat = d.max(1) < 0.1                               # triangle dont les trois sommets touchent la bordure
             if plat.any():
                 d[plat] = dist(T[plat].mean(1))[:, None]
-            pose(ctx, "trottoir", leve(T, dessus), _uv_dessus(vo, T, d), [0.5, 0.5, 0.5], sty_haut(T.mean(1)) if callable(sty_haut) else sty_haut)
+            sty = sty_haut(T.mean(1)) if callable(sty_haut) else sty_haut
+            col = _teintes(ctx, T.mean(1))[:len(T)] if np.isscalar(sty) and sty == REV["accotement"] else [0.5, 0.5, 0.5]      # terre-plein de terre et d'herbe sèche : couleur de la photo
+            pose(ctx, "trottoir", leve(T, dessus), _uv_dessus(vo, T, d), col, sty)
     L = np.concatenate([segments(g, 14.0) for g in pieces])
     if len(pieces) > 1:                                         # les coupes intérieures ne font pas de mur
         L = L[Contour(poly)(L.mean(1)) < 0.02]

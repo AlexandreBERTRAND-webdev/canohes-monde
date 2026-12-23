@@ -36,6 +36,10 @@ const SOMMET_PROJETE = `#include <project_vertex>
 const VAR_SOMMET = `uniform vec2 origine; attribute float sty; varying vec3 vMonde; varying vec2 vPlan; varying float vSty;`;
 const VAR_FRAG = `precision highp sampler2DArray; uniform sampler2DArray matieres, sols; varying vec3 vMonde; varying vec2 vPlan; varying float vSty; ${MATIERE}
   vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+  // même correction de la photo et même mélange que le relief (terrain.js) : un bas-côté a la couleur du terrain qu'il touche
+  vec3 teinteTerrain(vec3 c, vec3 propre, float part) { float l = dot(c, vec3(.3, .59, .11)); c = c * (1. + .9 * exp(-l * 14.)) + vec3(.012, .013, .006); l = dot(c, vec3(.3, .59, .11)); c = mix(vec3(l), c, 1.3);
+    c.b = min(c.b, max(c.g * .96, c.r * .9)); c.r = min(c.r, c.g * 1.16); c = clamp(c * vec3(1.04, 1.03, .96), .004, .9);
+    return mix(propre, c * clamp(mix(dot(propre, vec3(.3, .59, .11)) / max(dot(c, vec3(.3, .59, .11)), .01), 1., .55), .6, 1.7), part); }
   vec3 mat(float k, vec2 p) { return texture(matieres, vec3(p, k)).rgb; }
   float gris(float k, vec2 p) { return texture(matieres, vec3(p, k)).r * 2.; }                 // détail autour de 1
   float hach(vec2 p) { vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -218,8 +222,7 @@ const CORPS_MATIERES = `
   } else if (k < 8.5) {                                                                                                                    // accotement : liseré de grave, puis le même sol que le terrain voisin
     float g = gris(GRAVE, p * .5), e = smoothstep(.10, .60, d + (bruit(p * 1.9) - .5) * .7 + (bruit(p * .35) - .5) * .5), maigre = smoothstep(.30, .70, bruit(p * .13 + 7.));
     vec3 fin1 = mix(texture(sols, vec3(p / 4., 1.)).rgb, texture(sols, vec3(p / 5., 9.)).rgb, maigre) * 4., large = texture(sols, vec3(p.yx * vec2(1., -1.) / 20., 1.)).rgb * 4.;
-    vec3 photo = lin(vColor.rgb), propre = mix(vec3(.366, .323, .122), vec3(.274, .262, .098), maigre); photo *= dot(propre, vec3(.3, .59, .11)) / max(dot(photo, vec3(.3, .59, .11)), .02);
-    vec3 herbe = mix(vec3(1.), fin1, .92) * mix(vec3(1.), large, .5) * mix(propre, photo, .45);
+    vec3 herbe = mix(vec3(1.), fin1, .92) * mix(vec3(1.), large, .5) * teinteTerrain(lin(vColor.rgb), mix(vec3(.366, .323, .122), vec3(.274, .262, .098), maigre), .55);
     herbe = mix(herbe, vec3(.31, .25, .165) * mix(.6, 1.2, g * .5), smoothstep(.62, .80, bruit(p * .55 + 3.) * .7 + g * .15) * .7);                       // plaques de terre nue
     teinte = mix(vec3(.58, .545, .475) * mix(.72, 1.15, g * .5), pow(max(herbe, vec3(0.)), vec3(1. / 2.2)), dessus ? e : 1.); }
   else if (k < 9.5) teinte = mat(PIERRE, p * .33) * mix(.85, 1.08, tache);                                                                  // mur de soutènement
