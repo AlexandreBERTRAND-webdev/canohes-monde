@@ -1,5 +1,6 @@
 // Ce que l'enfant voit vraiment : sert à faire naître et disparaître voitures et piétons hors de sa vue, et à ne dessiner que le visible.
 import * as THREE from 'three';
+import { entreCamera } from '../vehicules/entre_camera.js';
 
 const tour = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -49,26 +50,8 @@ export function creeVue(J) {
       const d = oeil.vrai ? Math.hypot(x - oeil.x, y - oeil.y) : Math.hypot(x - S.x, y - S.y);
       return d < portee && dans(x, y, z, 7) && !masque(x, y);
     },
-    /** Un véhicule de hauteur `haut` se trouve-t-il entre l'oeil et la voiture du joueur, ou sur l'oeil lui-même ? (un camion arrêté juste derrière nous) */
-    gene(v, haut) {
-      if (!oeil.vrai || S.mode === 'avion' || v.z === undefined) return false;
-      const dx = S.x - oeil.x,
-        dy = S.y - oeil.y,
-        L = Math.hypot(dx, dy);
-      if (L > 30 || Math.hypot(v.x - oeil.x, v.y - oeil.y) > L + v.long) return false;
-      const c = Math.cos(v.cap),
-        s = Math.sin(v.cap),
-        fin = Math.max(0, L - 2.6), // l'arrière de la voiture du joueur
-        n = Math.ceil(fin / 0.7);
-      for (let i = 0; i <= n; i++) {
-        const u = (i / Math.max(1, n)) * (fin / Math.max(0.1, L)),
-          x = oeil.x + dx * u - v.x,
-          y = oeil.y + dy * u - v.y,
-          z = oeil.z + ((S.z ?? 0) + 0.7 - oeil.z) * u;
-        if (Math.abs(x * c + y * s) < v.long / 2 + 0.5 && Math.abs(y * c - x * s) < v.larg / 2 + 0.35 && z < v.z + haut + 0.35 && z > v.z - 0.5) return true;
-      }
-      return false;
-    },
+    /** Ce véhicule cache-t-il la voiture du joueur à la caméra ? */
+    gene: (v, haut) => oeil.vrai && entreCamera(oeil, S, v, haut),
     /** Distance à l'oeil, en mètres. */
     distance: (x, y) => (oeil.vrai ? Math.hypot(x - oeil.x, y - oeil.y) : Math.hypot(x - S.x, y - S.y)),
   };

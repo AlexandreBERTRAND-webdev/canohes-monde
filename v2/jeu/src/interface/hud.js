@@ -354,6 +354,11 @@ function oublieEtapes() {
   for (let i = attente.length - 1; i >= 0; i--) if (attente[i].type === 'etape') attente.splice(i, 1);
   if (enVue === H.annonce && H.annonce.classList.contains('type-etape') && !H.annonce.classList.contains('part')) retire(suivante);
 }
+/** On part d'un coup ailleurs : le panneau de la commune qu'on quitte n'a plus rien à faire à l'écran. */
+function oublieCommune() {
+  for (let i = attente.length - 1; i >= 0; i--) if (attente[i].commune) attente.splice(i, 1);
+  if (enVue === H.commune && !H.commune.classList.contains('part')) retire(suivante);
+}
 function affiche(e, duree) {
   e.classList.remove('part');
   e.hidden = false;
@@ -433,6 +438,7 @@ export function init(jeu) {
   J.bus.ecoute('mode', majMode);
   J.bus.ecoute('auto', changePilote);
   J.bus.ecoute('arrivee', arrive);
+  J.bus.ecoute('teleport', oublieCommune);
 }
 /** Fin du trajet automatique (ou lieu atteint en avion : l'appareil tourne autour). */
 function arrive({ destination, survol } = {}) {

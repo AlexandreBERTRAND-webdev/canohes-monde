@@ -483,6 +483,14 @@ export function maj(J, dt) {
     v = G.vu;
   U.uT.value = (U.uT.value + (J.dtReel ?? dt)) % 10000;
   U.uOeil.value.copy(J.camera.position);
+  // de l'oeil à l'arrière de la voiture suivie, rien ne doit cacher la vue ; ailleurs (à bord, en vol), le segment se réduit à l'oeil
+  if (J.joueur.mode === 'voiture' && J.vue?.nom === 'poursuite') {
+    const S = J.joueur,
+      v = J.monde.versScene(S.x, S.y, (S.z || 0) + 1, U.uVoiture.value),
+      d = v.distanceTo(J.camera.position);
+    if (d > 40) v.copy(J.camera.position);
+    else if (d > 2.2) v.lerp(J.camera.position, 2.2 / d);
+  } else U.uVoiture.value.copy(J.camera.position);
   J.camera.getWorldDirection(regard);
   if (Math.hypot(x - v.x, y - v.y) > 4 || Math.abs(h - (v.h || 0)) > 6 || regard.dot(v.dir) < 0.9965) {
     Object.assign(v, { x, y, h });

@@ -2,6 +2,7 @@
 // moellons, béton, bois, tuiles...) ou, pour la toile et le feuillage, une petite texture fabriquée au démarrage.
 // Attribut « mat » des sommets : rugosité, métal, lueur de nuit, genre de grain (voir GRAIN, même table que outils/blender/decor_outils.py).
 import * as THREE from 'three';
+import { U as VEGETAL } from '../rendu/arbres_materiaux.js';
 
 export const GRAIN = { lisse: 0, enduit: 20, gratte: 40, moellon: 60, pierre: 80, brique: 100, tole: 120, beton: 140, bois: 160, tuile: 180, toile: 200, feuilles: 220, grain: 240 };
 const T = 256;
@@ -179,6 +180,17 @@ function habille(m, tex, nuit, J, relief, lot) {
           vColor.rgb *= mix(vec3(1.0), getBatchingColor(getIndirectIndex(gl_DrawID)).rgb, color.a);
         #endif`,
       );
+    // une haie entre la caméra et la voiture, ou autour de la caméra (bout d'impasse, virage serré), se tasse dans le sol le temps qu'on la dépasse
+    s.uniforms.uVoiture = VEGETAL.uVoiture;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uVoiture;').replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      if (mat.a > .82 && mat.a < .90) {
+        vec3 vv = (viewMatrix * vec4(uVoiture, 1.)).xyz, pv = mvPosition.xyz;
+        float tasse = 1. - smoothstep(1.1, 2.8, distance(pv, vv * clamp(dot(pv, vv) / max(dot(vv, vv), 1e-4), 0., 1.)));
+        if (tasse > 0.) { mvPosition.xyz -= viewMatrix[1].xyz * 3.2 * tasse; gl_Position = projectionMatrix * mvPosition; }
+      }`,
+    );
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\n' + LIT)
       .replace('#include <color_fragment>', COULEUR.replace('LONG(an, ab)', long_))
