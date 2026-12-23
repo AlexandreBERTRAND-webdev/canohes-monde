@@ -177,6 +177,18 @@ def en_aval(w, z0):
     return w.face != "rue" and w.hsol((w.s0 + w.s1) / 2, z0) > 0.9
 
 
+def seuil(w, z0):
+    """Altitude du rez-de-chaussée de ce mur : celle du plancher, ou celle du trottoir si la rue passe nettement plus bas (sans loger un étage de plus)."""
+    if w.face != "rue" or z0 - w.sol[1] > 2.3:
+        return z0
+    sol = float(np.mean(w.pente if w.sol[1] - w.sol[0] > 0.5 else w.sol))
+    if z0 - sol < 0.9:
+        return z0
+    if w.sol[1] - w.sol[0] <= 0.5:
+        w.pente = (sol, sol)                                     # pied de mur réel, pour les salissures et les seuils
+    return sol + 0.12
+
+
 PORTES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE", "VITRINE", "PFV", "BAIE")
 
 
@@ -431,8 +443,9 @@ def facade(M, b, w, site, details):
     prog = programme(b, n, w.face)
     if k0 == 0:
         types = etage(b, n, w, w.face) if en_aval(w, z0) else rez(b, n, w, w.face)
+        zr = seuil(w, z0)                                        # rue en pente : la porte et la vitrine de ce mur s'ouvrent au ras de son trottoir
         sols = [w.s0 + marge + (k + 0.5) * cw for k in range(n)]
-        bas_ = [z0 - w.hsol(s, z0) > z0 + (0.35 if t in PORTES else 0.75) for s, t in zip(sols, types)]     # terrain plus haut que l'appui ou le seuil
+        bas_ = [-w.hsol(s, zr) > (0.35 if t in PORTES else 0.75) for s, t in zip(sols, types)]     # terrain plus haut que l'appui ou le seuil
         enterre = any(bas_)
         if enterre:
             types = ["AVEUGLE" if v else t for v, t in zip(bas_, types)]
@@ -442,16 +455,18 @@ def facade(M, b, w, site, details):
             nb = max(1, int((z0 - w.sol[1]) / 2.75))
             bande(M, b, w, z0 - nb * 2.75, 2.75, nb, ts, cw, marge, w.zb)
             bas = None
-        abords(b, w, types, cw, marge, z0, h, details)
-        batiments_vie.rez(b, w, types, cw, marge, z0, h, site)
-        tout = prog and not enterre and not (w.face == "rue" and (b.commerces or b.type in ("immeuble", "hlm")))
+        abords(b, w, types, cw, marge, zr, h, details)
+        batiments_vie.rez(b, w, types, cw, marge, zr, h, site)
+        tout = prog and zr == z0 and not enterre and not (w.face == "rue" and (b.commerces or b.type in ("immeuble", "hlm")))
         if tout:                                                 # rez-de-chaussée et étages d'un seul tenant
             dresse(M, b, w, z0, h, 0, 1 if boisage else k1, prog, n, cw, marge, bas)
         else:
             if en_aval(w, z0) and bas is not None:
                 aveugle(M, b, w, w.s0, w.s1, bas, z0)
                 bas = None
-            bande(M, b, w, z0, h, 1, types, cw, marge, bas, int(en_aval(w, z0)))
+            bande(M, b, w, zr, h, 1, types, cw, marge, bas, int(en_aval(w, z0)))
+            if zr < z0:
+                aveugle(M, b, w, w.s0, w.s1, zr + h, z0 + h)
         k0 = 1
         if tout and not boisage:
             types = etage(b, n, w, w.face)

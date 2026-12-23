@@ -57,7 +57,7 @@ def boite(M, b, P, a, l, zh, site):
     deux = not b.plat and l < 20
     d = l * 0.075 if deux else 0.0
     ze, zf = zh - d, zh + d
-    niv = max(1, b.niv)
+    niv = max(1, min(b.niv, int(round((ze - b.z0) / 2.6))))       # une aile basse d'un immeuble n'a pas les étages de l'immeuble
     for i in range(4):
         A, E = P[i], P[(i + 1) % 4]
         L = float(np.hypot(*(E - A)))
