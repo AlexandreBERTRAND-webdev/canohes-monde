@@ -40,5 +40,18 @@ export const PALETTE = {
   lueurjour: { c: 0xf2f4f6, r: 0.3, m: 0, f: 4, e: 0xf2f7ff, lot: F },
   phare: { c: 0xb9c3cb, r: 0.12, m: 0.5, f: 5, e: 0xfff3cf, lot: F },
   lueurgyro: { c: 0x2b5fd8, r: 0.2, m: 0, f: 6, e: 0x2f6bff, lot: F },
+  helice: { c: 0x17191c, r: 0.45, m: 0.2 },
+  orange: { c: 0xe06a1b, r: 0.4, m: 0.05 },
+  cuir: { c: 0x1d1c1c, r: 0.6, m: 0 },
+  veste: { c: 0x23262c, r: 0.7, m: 0, lot: D },
+  veste2: { c: 0xc23a1a, r: 0.65, m: 0, lot: D },
+  jean: { c: 0x2b3c58, r: 0.9, m: 0, lot: D },
+  gant: { c: 0x141416, r: 0.75, m: 0, lot: D },
+  combi: { c: 0xd9641c, r: 0.85, m: 0, lot: D },
+  casque: { c: 0xe9e9e4, r: 0.22, m: 0.05, lot: D },
+  visiere: { c: 0x0b0e12, r: 0.06, m: 0.4, lot: D },
+  lueurnavG: { c: 0x7a1214, r: 0.3, m: 0, f: 7, e: 0xff1a10, lot: F },
+  lueurnavD: { c: 0x12693a, r: 0.3, m: 0, f: 8, e: 0x18ff5a, lot: F },
+  lueurbalise: { c: 0xb0201a, r: 0.25, m: 0, f: 9, e: 0xff2416, lot: F },
 };
 export const LOTS = ['peinture', 'divers', 'dedans', 'feux', 'verre'];

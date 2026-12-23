@@ -5,11 +5,14 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+from vehicules_deux_roues import Moto, Velo  # noqa: E402
 from vehicules_fourgon import Fourgon  # noqa: E402
+from vehicules_lourds import Bus, Pompiers, Tracteur  # noqa: E402
 from vehicules_outils import ecris  # noqa: E402
 from vehicules_voitures import Berline, Police, Voiture  # noqa: E402
+from vehicules_volants import Avion, Canadair, Helico  # noqa: E402
 
-MODELES = {"citadine": Voiture, "berline": Berline, "police": Police, "camionnette": Fourgon}
+MODELES = {"citadine": Voiture, "berline": Berline, "police": Police, "camionnette": Fourgon, "avion": Avion, "canadair": Canadair, "helico": Helico, "bus": Bus, "pompiers": Pompiers, "tracteur": Tracteur, "moto": Moto, "velo": Velo}
 
 if __name__ == "__main__":
     sortie, *ids = sys.argv[1:]

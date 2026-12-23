@@ -1,14 +1,14 @@
 // J.modeles : fabrique des véhicules. fabrique(id, { leger, couleur }) → THREE.Group, avant vers +X, posé à y = 0.
 // userData : roues (chaque roue tourne par rotation.z ; son parent braque par rotation.y si userData.dirige), caisse (partie suspendue), feux(etat), helices, volets, pivot, triangles.
 // Version légère pour le trafic : modeles.geometrieLegere(id) → { geometrie, materiau } prêts pour un InstancedMesh, couleur par instance (setColorAt) appliquée à la peinture seule.
-// Ces maillages viennent de public/vehicules/trafic.bin (outils/vehicules_trafic.mjs) : 2 600 triangles sur bureau, 1 400 sur tablette.
-// Au niveau 0, ou si le fichier manque : version fabriquée sur place, moins de 800.
+// Tous viennent de public/vehicules/<id>.glb (outils/blender/vehicules.py). Trafic : 2 600 triangles sur bureau, 1 400 sur tablette, 800 au loin.
+// Tant qu'un fichier n'est pas lu, une version simple est fabriquée sur place, puis remplacée sans rien recharger.
 import * as THREE from 'three';
 import { Piece } from './forge.js';
 import { ROUTIERS, COULEURS } from './carrosseries.js';
 import { VOLANTS } from './aeronefs.js';
 import { creeMatieres, creeEnvironnement, TEINTES } from './materiaux.js';
-import { litGlb, pourTrafic, creeMatieresGlb, enLots, ombreContact } from './glb.js';
+import { litGlb, pourTrafic, creeMatieresGlb, enLots, ombreContact, ombreDeLot } from './glb.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function creeModeles(renderer, detail = 1, ombres = true) {
@@ -20,27 +20,75 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     glb = new Map(), // modèles Blender déjà lus : id → { fiche, parts }
     MG = creeMatieresGlb(M, detail >= 2);
 
-  // disque flou d'une hélice en rotation
+  // disque flou d'une hélice en rotation : traînées des pales, bout à peine plus clair. Éclairé comme le reste, donc sombre la nuit.
   let texDisque = null;
-  const disque = () => {
-    if (texDisque) return texDisque;
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const k = c.getContext('2d'),
-      g = k.createRadialGradient(64, 64, 8, 64, 64, 63);
-    g.addColorStop(0, 'rgba(40,42,48,.55)');
-    g.addColorStop(0.55, 'rgba(60,64,70,.30)');
-    g.addColorStop(0.9, 'rgba(80,84,90,.34)');
-    g.addColorStop(0.93, 'rgba(240,200,40,.42)');
-    g.addColorStop(0.98, 'rgba(240,200,40,.32)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    k.fillStyle = g;
-    k.fillRect(0, 0, 128, 128);
-    texDisque = new THREE.CanvasTexture(c);
-    texDisque.colorSpace = THREE.SRGBColorSpace;
-    texDisque.userData.partage = true;
-    return texDisque;
-  };
+  function disque(rayon) {
+    if (!texDisque) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const k = c.getContext('2d'),
+        g = k.createRadialGradient(128, 128, 10, 128, 128, 127);
+      g.addColorStop(0, 'rgba(26,28,32,.62)');
+      g.addColorStop(0.3, 'rgba(34,36,41,.4)');
+      g.addColorStop(0.84, 'rgba(48,51,57,.24)');
+      g.addColorStop(0.9, 'rgba(150,152,155,.2)');
+      g.addColorStop(0.965, 'rgba(150,152,155,.14)');
+      g.addColorStop(1, 'rgba(150,152,155,0)');
+      k.fillStyle = g;
+      k.fillRect(0, 0, 256, 256);
+      k.globalCompositeOperation = 'destination-out'; // traînées : le flou n'est jamais uniforme
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * 6.2832 + Math.sin(i * 7.1) * 0.12;
+        k.fillStyle = `rgba(0,0,0,${0.05 + 0.05 * Math.sin(i * 3.7) ** 2})`;
+        for (let j = 1; j < 5; j++) {
+          k.beginPath();
+          k.moveTo(128, 128);
+          k.arc(128, 128, 128, a, a + 0.055 * j);
+          k.fill();
+        }
+      }
+      texDisque = new THREE.CanvasTexture(c);
+      texDisque.colorSpace = THREE.SRGBColorSpace;
+      texDisque.userData.partage = true;
+    }
+    const d = new THREE.Mesh(
+      new THREE.CircleGeometry(rayon, 48),
+      new THREE.MeshLambertMaterial({ map: texDisque, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0 }),
+    );
+    d.visible = false;
+    d.renderOrder = 4;
+    return d;
+  }
+  /** Pales et disque flou d'une hélice, accrochés à la caisse. h : { p, axe, rayon }. */
+  function poseHelice(h, pales, caisse) {
+    const d = disque(h.rayon),
+      s = new THREE.Group();
+    if (h.axe === 'x') {
+      d.rotation.y = Math.PI / 2;
+      d.position.x = 0.02;
+    } else if (h.axe === 'y') d.rotation.x = Math.PI / 2;
+    pales.position.set(...h.p);
+    s.position.set(...h.p);
+    s.add(d);
+    caisse.add(pales, s);
+    return { pales, disque: d, axe: h.axe };
+  }
+  /** Volet hypersustentateur : lame qui s'amincit vers l'arrière, charnière au bord avant. v : { s, l, c }, a : place de la charnière. */
+  function poseVolet({ s, l, c, e = 0.06 }, [x, y, z], materiau, caisse) {
+    const g = new THREE.BoxGeometry(c, e, l).translate(-c / 2, 0, 0),
+      P = g.attributes.position,
+      n = P.count,
+      o = new THREE.Group();
+    for (let i = 0; i < n; i++) if (P.getX(i) < -c / 2) P.setY(i, P.getY(i) * 0.15);
+    g.computeVertexNormals();
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 4).fill(1), 4));
+    g.setAttribute('aspect4', new THREE.BufferAttribute(new Uint8Array(n * 4).map((_, i) => [90, 20, 0, 255][i % 4]), 4));
+    o.position.set(x, y, z + (s * l) / 2);
+    o.add(new THREE.Mesh(g, materiau));
+    o.visible = false;
+    caisse.add(o);
+    return o;
+  }
 
   function complet(id, couleur) {
     const plan = cache.get(id) || PLANS[id]({ leger: false });
@@ -94,33 +142,12 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     }
     for (const h of plan.helices || []) {
       const g = new THREE.Group();
-      g.position.set(...h.p);
       pose(h.P, g, 'helice' + h.rayon);
       tri += h.P.triangles;
-      const d = new THREE.Mesh(
-        new THREE.CircleGeometry(h.rayon, 40),
-        new THREE.MeshBasicMaterial({ map: disque(), transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0 }),
-      );
-      if (h.axe === 'x') d.rotation.y = Math.PI / 2;
-      else if (h.axe === 'y') d.rotation.x = Math.PI / 2;
-      d.visible = false;
-      d.renderOrder = 4;
-      const s = new THREE.Group();
-      s.position.set(...h.p);
-      if (h.axe === 'x') d.position.x = 0.02;
-      s.add(d);
-      caisse.add(g, s);
-      helices.push({ pales: g, disque: d, axe: h.axe });
+      helices.push(poseHelice(h, g, caisse));
     }
     for (const v of plan.volets || []) {
-      const o = new THREE.Mesh(new THREE.BoxGeometry(v.c, 0.05, v.l), mat('peinture'));
-      o.position.x = -v.c / 2;
-      const g = new THREE.Group();
-      g.position.set(v.a.x + 0.02, v.a.y - 0.05, v.a.z + (v.s * v.l) / 2);
-      g.add(o);
-      g.visible = false;
-      caisse.add(g);
-      volets.push(g);
+      volets.push(poseVolet(v, [v.a.x + 0.02, v.a.y - 0.05, v.a.z], mat('peinture'), caisse));
       tri += 12;
     }
     // feux : { stop, recul, gauche, droite, gyro, phares } de 0 à 1
@@ -165,6 +192,10 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     feu.regle(4, 1.5 + (e.phares || 0));
     feu.regle(5, 0.05 + 3 * (e.phares || 0));
     feu.regle(6, 0.15 + 5 * (e.gyro || 0));
+    // appareils volants : feux de bout d'aile, balise rouge
+    feu.regle(7, 0.35 + 3 * (e.phares || 0));
+    feu.regle(8, 0.35 + 3 * (e.phares || 0));
+    feu.regle(9, 0.1 + 6 * (e.gyro || 0));
   }
 
   // ── modèle Blender ──
@@ -188,7 +219,7 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
   const plaques = new Map();
   function geometriePlaques(id, L) {
     if (!plaques.has(id)) {
-      const G = L.map(q => new THREE.PlaneGeometry(0.52, 0.11).rotateY((q.sens * Math.PI) / 2).rotateZ(-(q.inc || 0)).translate(q.x, q.y, q.z || 0)),
+      const G = L.map(q => new THREE.PlaneGeometry(q.l || 0.52, q.h || 0.11).rotateY((q.sens * Math.PI) / 2).rotateZ(-(q.inc || 0)).translate(q.x, q.y, q.z || 0)),
         g = mergeGeometries(G);
       g.userData.partage = true;
       plaques.set(id, g);
@@ -197,9 +228,17 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
   }
   // images collées sur la tôle (bandeau de la police, marquages) : grilles de points relevées par Blender
   const decors = new Map();
-  function geometrieDecor(id, k, { n: [nx, nz], sens, points }) {
-    const cle = id + k;
-    if (decors.has(cle)) return decors.get(cle);
+  /** Toutes les poses d'une même image sur un véhicule : une seule géométrie, un seul appel de dessin. */
+  function geometrieDecors(id, image, L) {
+    const cle = id + image;
+    if (!decors.has(cle)) {
+      const g = mergeGeometries(L.map(geometrieDecor));
+      g.userData.partage = true;
+      decors.set(cle, g);
+    }
+    return decors.get(cle);
+  }
+  function geometrieDecor({ n: [nx, nz], sens, points }) {
     const g = new THREE.BufferGeometry(),
       uv = [],
       ind = [];
@@ -214,8 +253,6 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(ind);
     g.computeVertexNormals();
-    g.userData.partage = true;
-    decors.set(cle, g);
     return g;
   }
   function completGlb(id, couleur) {
@@ -235,7 +272,7 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
         if (!g) continue;
         const o = new THREE.Mesh(g, mats[lot]);
         o.name = lot;
-        o.castShadow = ombres && lot !== 'verre' && lot !== 'dedans' && lot !== 'feux';
+        o.castShadow = ombres && lot !== 'verre' && lot !== 'feux' && (lot !== 'dedans' || !!fiche.cavalier);
         o.receiveShadow = ombres && lot !== 'feux';
         if (lot === 'verre') o.renderOrder = 3;
         dans.add(o);
@@ -248,9 +285,9 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
       o.name = 'image:plaque';
       caisse.add(o);
     }
-    for (const [k, d] of (fiche.decors || []).entries()) {
-      const o = new THREE.Mesh(geometrieDecor(id, k, d), M.commune(d.image));
-      o.name = d.image;
+    for (const image of new Set((fiche.decors || []).map(d => d.image))) {
+      const o = new THREE.Mesh(geometrieDecors(id, image, fiche.decors.filter(d => d.image === image)), M.commune(image));
+      o.name = image;
       o.receiveShadow = ombres;
       caisse.add(o);
     }
@@ -267,13 +304,23 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
       G.add(braque);
       roues.push(r);
     }
-    const b = parts.get('leger').boundingBox;
-    G.add(ombreContact(b.max.x - b.min.x, b.max.z - b.min.z, (b.max.x + b.min.x) / 2));
+    const helices = (fiche.helices || []).map(h => {
+        const pales = new THREE.Group();
+        pose(h.objet, pales);
+        return poseHelice(h, pales, caisse);
+      }),
+      volets = (fiche.volets || []).map(v => poseVolet(v, v.a, mats.peinture, caisse));
+    if (!fiche.vol) G.add(ombreContact(...empreinte(parts.get('leger'), fiche)));
     const feux = e => regleFeux(feu, e);
     feux({});
-    G.userData = { id, blender: true, caisse, roues, feux, helices: [], volets: [], pivot: fiche.pivot || 0, triangles: Math.round(tri), matieres: M.commune, reflets: refletsDe(G) };
+    G.userData = { id, blender: true, caisse, roues, feux, helices, volets, pivot: fiche.pivot || 0, triangles: Math.round(tri), matieres: M.commune, reflets: refletsDe(G) };
     return G;
   }
+  /** Longueur, largeur et milieu de l'ombre au sol. Deux-roues : le guidon est large, mais rien ne fait d'ombre sous lui. */
+  const empreinte = (g, fiche) => {
+    const b = g.boundingBox || (g.computeBoundingBox(), g.boundingBox);
+    return [b.max.x - b.min.x, fiche?.large || b.max.z - b.min.z, (b.max.x + b.min.x) / 2];
+  };
   const refletsDe = G => v => {
     for (const o of new Set(tousMat(G)))
       if (o.envMap) {
@@ -289,14 +336,6 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     return t;
   };
 
-  // Maillages préparés : lus une fois au démarrage.
-  let prepares = null;
-  async function charge(url) {
-    const t = await (await fetch(url)).arrayBuffer(),
-      n = new DataView(t).getUint32(0, true),
-      e = JSON.parse(new TextDecoder().decode(new Uint8Array(t, 4, n)));
-    prepares = { ...e, tampon: t, base: 4 + n };
-  }
   const RUGUEUX = m =>
     /^(pneu|noirmat|habit|peau|bleu|vert|siege)$/.test(m)
       ? 0.95
@@ -307,50 +346,18 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
           : m === 'noir'
             ? 0.5
             : 0.28;
-  function prepare(id, niveau) {
-    const q = prepares && prepares.modeles.find(m => m.id === id && m.niveau === niveau);
-    if (!q) return null;
-    const { tampon: T, base: B, palette } = prepares,
-      S = q.sommets,
-      P = new Uint16Array(T, B + q.p, S * 3),
-      N = new Int8Array(T, B + q.n, S * 4);
-    const pos = new Float32Array(S * 3),
-      nor = new Int8Array(S * 3),
-      col = new Float32Array(S * 3),
-      asp = new Float32Array(S * 2),
-      teintes = palette.map(m => new THREE.Color(TEINTES[m]));
-    for (let i = 0; i < S; i++) {
-      for (let k = 0; k < 3; k++) {
-        pos[i * 3 + k] = q.min[k] + P[i * 3 + k] * q.pas;
-        nor[i * 3 + k] = N[i * 4 + k];
-      }
-      const m = N[i * 4 + 3],
-        c = teintes[m];
-      col[i * 3] = c.r;
-      col[i * 3 + 1] = c.g;
-      col[i * 3 + 2] = c.b;
-      asp[i * 2] = palette[m] === 'peinture' ? 1 : 0;
-      asp[i * 2 + 1] = RUGUEUX(palette[m]);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setAttribute('aspect', new THREE.BufferAttribute(asp, 2));
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(T, B + q.i, q.triangles * 3), 1));
-    return g;
-  }
 
   // Une seule géométrie, couleurs par sommet ; l'attribut « aspect » dit où appliquer la couleur du véhicule et la rugosité de la matière.
   function geometrieLegere(id, niveau = detail >= 2 ? 'moyen' : detail >= 1 ? 'tablette' : 'leger') {
     const cle = id + niveau;
     if (legeres.has(cle)) return legeres.get(cle);
-    const fin = glb.get(id)?.parts.get(niveau),
-      toute = fin ? pourTrafic(fin) : prepare(id, niveau);
-    if (toute) {
-      const r = { geometrie: toute, materiau: matLeger(), triangles: toute.index.count / 3, couleur: COULEURS[id] };
-      toute.userData.partage = true;
-      toute.computeBoundingSphere();
+    const lu = glb.get(id),
+      fin = lu?.parts.get(niveau) || lu?.parts.get('leger'),
+      pres = niveau !== 'leger' || detail < 1; // au loin, l'ombre au sol ne se verrait pas
+    if (fin) {
+      const g = pourTrafic(fin),
+        r = { geometrie: g, materiau: matLeger(), triangles: g.index.count / 3, couleur: COULEURS[id] };
+      if (pres && !lu.fiche.vol) g.userData.ombre = empreinte(fin, lu.fiche);
       legeres.set(cle, r);
       return r;
     }
@@ -384,6 +391,7 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     const r = { geometrie: mergeVertices(g, 1e-4), materiau: matLeger(), triangles: pos.length / 9, roues: plan.roues, couleur: COULEURS[id] };
     r.geometrie.userData.partage = true;
     r.geometrie.computeBoundingSphere();
+    if (pres && !VOLANTS[id]) r.geometrie.userData.ombre = empreinte(r.geometrie, plan.roues.length === 2 ? { large: 0.42 } : null);
     legeres.set(cle, r);
     return r;
   }
@@ -398,6 +406,7 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     M.suit(m);
     m.userData.partage = true;
     m.onBeforeCompile = teintePeinture;
+    m.onBeforeRender = ombreDeLot;
     m.customProgramCacheKey = () => 'vehicule-leger';
     return m;
   }
@@ -443,14 +452,14 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     couleurs: COULEURS,
     env,
     matieres: M,
-    charge,
     chargeGlb,
     matiereLegere: matLeger,
   };
 }
 
 // Modèles faits sous Blender : celui du joueur est attendu au démarrage, les autres arrivent ensuite sans rien bloquer.
-export const BLENDER = ['citadine', 'berline', 'camionnette', 'police'];
+// Ordre d'arrivée : ce qui roule partout, puis l'avion (premier choix en vol), puis le reste.
+export const BLENDER = ['citadine', 'berline', 'camionnette', 'avion', 'bus', 'moto', 'police', 'pompiers', 'tracteur', 'canadair', 'helico', 'velo'];
 const litFichier = async url => {
   const r = await fetch(url);
   if (!r.ok) throw new Error(url + ' : ' + r.status);
@@ -468,10 +477,7 @@ export async function init(J) {
     }
   };
   const premier = BLENDER.includes(J.prm.get('vehicule')) ? J.prm.get('vehicule') : 'citadine';
-  await Promise.all([
-    J.modeles.charge('vehicules/trafic.bin').catch(e => console.warn('véhicules du trafic : version de secours', e.message)),
-    ...(BLENDER.includes(premier) ? [prend(premier)] : []),
-  ]);
+  await prend(premier);
   (async () => {
     for (const id of BLENDER) if (id !== premier) await prend(id);
   })();

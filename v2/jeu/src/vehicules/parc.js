@@ -19,7 +19,7 @@ export function vueDuBord(g, [x, y], larg) {
   vuesDuBord.set(g, v);
   return v;
 }
-const CAVALIER = /^(peau|habit|bleu|jaune|rouge|verrefonce)$/; // cachés quand la caméra prend la place du conducteur
+const CAVALIER = /^(dedans|peau|habit|bleu|jaune|rouge|verrefonce)$/; // cachés quand la caméra prend la place du conducteur
 
 export function creeParc(J) {
   const faits = new Map(),
@@ -167,7 +167,7 @@ export function creeParc(J) {
       if (o.isMesh) {
         o.visible = !(oui && cache(o.name));
         if (oui && P.G.userData.blender && o.name === 'feux') o.visible = false; // se verraient à travers le capot
-        if (!P.G.userData.blender || !/^(peinture|divers)$/.test(o.name)) continue;
+        if (!P.G.userData.blender || f.penche || f.mode === 'avion' || !/^(peinture|divers)$/.test(o.name)) continue;
         o.userData.entiere ||= o.geometry;
         o.geometry = oui ? vueDuBord(o.userData.entiere, oeil(), f.larg) : o.userData.entiere;
       }
