@@ -163,6 +163,7 @@ function poseFond(J, cles) {
     const [i, j] = c.split('_').map(Number);
     o.setMatrixAt(o.count++, m.makeTranslation((i + 0.5) * COTE_BLOC - M.F.x, -FOND, M.F.y - (j + 0.5) * COTE_BLOC));
   }
+  o.userData.n = o.count;
   o.instanceMatrix.needsUpdate = true;
 }
 
@@ -251,6 +252,7 @@ function repere(J) {
     [p, l] = G.zones,
     M = G.masque;
   G.fond.position.set(G.fond.userData.x - F.x, 0, F.y - G.fond.userData.y);
+  if (G.fond.userData.n) G.fond.count = G.fond.userData.n; // le préchauffage des shaders (plages.montreTout) remet le compte d'avant, zéro
   U.uZ1.value.x = p.x0 - F.x;
   U.uZ1.value.y = p.y0 - F.y;
   U.uZ2.value.x = l.x0 - F.x;
