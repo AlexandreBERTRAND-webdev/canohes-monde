@@ -105,6 +105,7 @@ async function partie(pilote, aide) {
   const trace = [];
   let q = true,
     hors = 0,
+    suivie = 0, // depuis quand l'aide suit la route
     vuBout = -9,
     vuMur = -9,
     vuRoute = 0,
@@ -157,6 +158,7 @@ async function partie(pilote, aide) {
     // un trou de quelques centimètres au joint de deux blocs n'est pas une sortie
     const q0 = M.routeEn(e.x, e.y, e.z, 0.3);
     hors = q0 ? 0 : hors + 1;
+    suivie = C.etat.suit ? suivie + 1 / 60 : 0;
     if (q0) q = q0;
     else if (hors > 6) q = null;
     // au bord d'un bloc absent de l'essai, la route s'arrête aussi
@@ -164,7 +166,7 @@ async function partie(pilote, aide) {
     if (e.contact > 0.2) vuMur = t;
     if (q) {
       m.route++;
-      if (C.etat.suit && (CHEMINS || q.r?.n < 5)) vuRoute = t;
+      if (suivie > 1.5 && (CHEMINS || q.r?.n < 5)) vuRoute = t;
     }
     if (Math.abs(e.v) < 0.7) m.immobile++;
     if (DETAIL && m.t % 12 === 0) {
