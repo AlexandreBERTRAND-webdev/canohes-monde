@@ -41,8 +41,10 @@ export async function ouvreMonde(dossiers, options = {}) {
   const { bus } = await import(pathToFileURL(join(JEU, 'noyau/bus.js')).href),
     monde = await import(pathToFileURL(join(JEU, 'noyau/monde.js')).href),
     THREE = await import(pathToFileURL(join(JEU, '../node_modules/three/build/three.module.js')).href);
+  globalThis.HTMLImageElement ??= class {}; // pas de page : aucune image à décoder
   const J = {
     bus: bus(),
+    renderer: new Proxy({ info: { programs: [] }, compileAsync: async () => {} }, { get: (o, k) => o[k] ?? (() => undefined) }), // carte graphique muette : l'envoi des blocs s'y fait dans le vide
     scene: new THREE.Scene(),
     charge: true,
     options: { vmax: 90, aide: true },

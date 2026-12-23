@@ -106,8 +106,31 @@ async function teleporteSecours(J, x, y, cap) {
   J.bus.emet('teleport', { x, y });
 }
 
-/** Fiche d'une destination : grande image, une phrase, trois façons d'y aller. */
+/** Le lieu est-il construit dans cette version du jeu ? (une version d'essai peut ne contenir qu'une partie du département) */
+export const construit = (J, d) => J.monde.existe(J.monde.cle(d.x, d.y));
+const PAS_ENCORE = nom => `${nom} n’est pas encore construit dans cette version d’essai. Choisis un endroit en couleur sur la carte.`;
+const bouton = (icone, texte, click) => el('button', { class: 'simple', on: { click } }, el('span', { class: 'mini-icone', html: dessin(icone) }), texte);
+
+/** Fiche d'une destination : grande image, une phrase, les façons d'y aller. d.village : le village à proposer quand on a touché la nature autour. */
 export function fiche(J, d) {
+  if (!construit(J, d)) {
+    const mots = PAS_ENCORE(d.nom);
+    J.voix?.dit(mots, { priorite: 3 });
+    const f = ouvre(J, {
+      id: 'fiche',
+      titre: d.nom,
+      icone: 'ou',
+      classe: 'fiche',
+      focus: '.simple',
+      contenu: [
+        el('div', { class: 'fiche-image', html: vignette(d.icone) }),
+        el('p', { class: 'phrase' }, mots),
+        d.village && construit(J, d.village) && bouton('ville', 'Aller au village : ' + d.village.nom, () => fiche(J, d.village)),
+        bouton('ou', 'Choisir un autre endroit', () => f?.ferme?.()),
+      ],
+    });
+    return f;
+  }
   const chezMoi = d.id === 'maison';
   const ici =
     chezMoi &&
@@ -143,6 +166,7 @@ export function fiche(J, d) {
         chezMoi && el('small', {}, d.texte),
       ),
       facons(J, d),
+      d.village && bouton('ville', 'Aller plutôt au village : ' + d.village.nom, () => fiche(J, d.village)),
       ici,
     ],
   });
