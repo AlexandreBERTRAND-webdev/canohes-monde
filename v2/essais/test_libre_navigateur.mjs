@@ -401,7 +401,8 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
     let der = null,
       retenu = 0,
       lent = 99;
-    for (let n = 0; n < 32; n++) {
+    const audela = o => (o.x - c.fin[0]) * Math.cos(c.cap) + (o.y - c.fin[1]) * Math.sin(c.cap); // mètres après le carrefour
+    for (let n = 0; n < 60 && !(der && audela(der) > 8); n++) {
       const o = await L('ou'),
         d = Math.atan2(Math.sin(o.cap - c.cap), Math.cos(o.cap - c.cap));
       await tient('gaz', ...(n % 4 === 0 || Math.abs(d) > 0.05 ? [d > 0 ? 'droite' : 'gauche'] : []));
@@ -410,8 +411,8 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
       lent = Math.min(lent, der.vmin);
     }
     await tient('gaz');
-    der = await L('roule', 1);
-    const au = (der.x - c.fin[0]) * Math.cos(c.cap) + (der.y - c.fin[1]) * Math.sin(c.cap);
+    der = await L('roule', 0.5);
+    const au = audela(der);
     dit('tout droit au croisement : il continue dans le champ d’en face', au > 6 && !der.route && !retenu && !der.bride && lent > 30, { audela: +au.toFixed(1), auPlusLent: lent, ...der });
     await image('croisement');
   });
