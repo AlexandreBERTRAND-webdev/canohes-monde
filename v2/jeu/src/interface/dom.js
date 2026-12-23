@@ -24,8 +24,10 @@ export const insecable = t => t.replace(/ ([!?:;»])/g, '\u00a0$1').replace(/« 
 export const memoire = {
   lis(cle, defaut = null) {
     try {
-      const v = localStorage.getItem(cle);
-      return v === null ? defaut : JSON.parse(v);
+      const v = JSON.parse(localStorage.getItem(cle));
+      // valeur absente, abîmée ou d'une ancienne version : une liste reste une liste, un objet reste un objet
+      const genre = q => (Array.isArray(q) ? 'liste' : typeof q);
+      return v === null || (defaut !== null && genre(v) !== genre(defaut)) ? defaut : v;
     } catch {
       return defaut;
     }

@@ -29,7 +29,10 @@ const rond = (id, icone, mot, action, classe_ = '') => {
     el('span', { class: 'disque', html: dessin(icone) }),
     el('span', { class: 'mot' }, mot),
   );
+  let dernier = -1e9;
   b.addEventListener('click', e => {
+    if (e.timeStamp - dernier < 450) return; // double toucher d'un enfant : un seul geste, sinon l'avion redevient voiture aussitôt
+    dernier = e.timeStamp;
     action();
     if (e.detail && !ouverte()) document.getElementById('gl').focus({ preventScroll: true });
   }); // toucher ou souris : le clavier revient à la conduite

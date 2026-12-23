@@ -35,6 +35,7 @@ let volant = 0,
   racine = null,
   B = {},
   vu = '',
+  tenu = '',
   manetteAvant = {};
 
 const FORMES = {
@@ -381,7 +382,9 @@ function montre(J) {
   if (B.secours.hidden === false) racine.classList.add('visible');
   if (etat === vu) return;
   vu = etat;
-  relache();
+  const prise = [oui, vol, auto, mode].join();
+  if (prise !== tenu) relache(); // le pilote rend la main : le doigt déjà posé sur le bouton doit continuer à compter
+  tenu = prise;
   racine.classList.toggle('visible', !!oui);
   racine.classList.toggle('vol', vol);
   racine.classList.toggle('auto', !!J.auto.actif);

@@ -119,7 +119,8 @@ export function versCommune(c) {
 }
 /** Maison du joueur : gardée dans l'appareil seulement ; la mairie de Canohès tant qu'il n'a rien choisi. */
 export function maison() {
-  const m = memoire.lis('maison'),
+  const gardee = memoire.lis('maison'),
+    m = Number.isFinite(gardee?.x) && Number.isFinite(gardee?.y) ? { ...gardee, cap: Number.isFinite(gardee.cap) ? gardee.cap : 0 } : null,
     base = lieuParId('canohes') || CANOHES;
   if (!m)
     return {

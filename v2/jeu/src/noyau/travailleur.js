@@ -87,17 +87,25 @@ function tasse(entete, tab) {
 }
 
 const encours = new Map(); // téléchargements que le jeu peut encore annuler
-self.onmessage = async ({ data: { id, url, cel, annule } }) => {
+const MUET = 20000; // ms sans un seul octet : la connexion est morte, on abandonne et le jeu redemandera
+/** La réponse, avec un œil sur le débit : une connexion lente continue, une connexion muette s'arrête. */
+function surveille(rep, relance) {
+  if (!rep.body || typeof TransformStream === 'undefined') return rep;
+  return new Response(rep.body.pipeThrough(new TransformStream({ transform(morceau, suite) { relance(); suite.enqueue(morceau); } })));
+}
+self.onmessage = async ({ data: { id, url, cel, annule, encore } }) => {
   if (annule) return encours.get(annule)?.abort();
   const arret = new AbortController(); encours.set(id, arret);
+  let garde = 0, muet = false; const relance = () => { clearTimeout(garde); garde = setTimeout(() => { muet = true; arret.abort(); }, MUET); };
   try {
-    const t0 = performance.now(), rep = await fetch(url, { signal: arret.signal }); if (!rep.ok) throw new Error('HTTP ' + rep.status);
-    const brut = await decompresse(rep), t1 = performance.now(); encours.delete(id);
+    relance();
+    const t0 = performance.now(), rep = await fetch(url, { signal: arret.signal, ...(encore && { cache: 'reload' }) }); if (!rep.ok) throw new Error('HTTP ' + rep.status);   // « encore » : le fichier gardé par le navigateur est peut-être abîmé
+    const brut = await decompresse(surveille(rep, relance)), t1 = performance.now(); clearTimeout(garde); encours.delete(id);
     const { entete, tab } = ouvre(brut), ter = entete.ter, transfert = [];
     routes(entete, tab);
     const mor = ter ? relief(ter, tab(ter.h), cel) : []; for (const m of mor) transfert.push(m.pos.buffer, m.nor.buffer);
     const couches = maillages(entete, tab); for (const c of couches) { for (const a of Object.values(c.tab)) transfert.push(a.buffer); for (const a of Object.values(c.cases)) if (a.buffer) transfert.push(a.buffer); }
     const reste = tasse(entete, tab); transfert.push(reste);
     self.postMessage({ id, entete, tampon: reste, relief: mor, couches, poids: brut.byteLength, temps: [t1 - t0, performance.now() - t1] }, transfert);
-  } catch (e) { encours.delete(id); self.postMessage({ id, erreur: arret.signal.aborted ? 'annulé' : String(e && e.message || e) }); }
+  } catch (e) { clearTimeout(garde); encours.delete(id); self.postMessage({ id, erreur: muet ? 'connexion muette' : arret.signal.aborted ? 'annulé' : String(e && e.message || e) }); }
 };

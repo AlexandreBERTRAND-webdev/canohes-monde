@@ -77,7 +77,7 @@ export function montre(jeu) {
   const carte = ([image, mot, sous, id]) =>
     el(
       'button',
-      { class: 'carte-choix ' + id + (id === dernier ? ' dernier' : ''), on: { click: () => pars(id) } },
+      { class: 'carte-choix ' + id + (id === dernier ? ' dernier' : ''), on: { click: () => ecran && pars(id) } },
       el('span', { class: 'carte-image', html: imageChoix(image) }),
       el('span', { class: 'carte-mot' }, mot, el('small', {}, sous)),
       id === dernier && el('span', { class: 'encore' }, el('span', { html: dessin('etoile') }), 'Comme avant'),

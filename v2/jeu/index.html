@@ -106,6 +106,16 @@
     etape.after(b);
   };
 
+  // Le programme n'arrive pas (connexion coupée) ou le navigateur est trop ancien pour le lire : on le dit, au lieu d'attendre sans fin.
+  const panne = mots => {
+    if (window.__J || window.__erreur) return;
+    etape.textContent = window.__erreur = mots;
+  };
+  addEventListener('error', e => {
+    if (e.target.tagName === 'SCRIPT') panne('Internet ne répond pas. Vérifie la connexion, puis touche « Réessayer ».');
+    else if (e.target === window) panne('Ce navigateur est trop ancien pour le jeu. Mets-le à jour, ou essaie sur un autre appareil.');
+  }, true);
+
   const horloge = setInterval(() => {
     if (!document.contains(barre)) return clearInterval(horloge);
     part = Math.max(part, avance());

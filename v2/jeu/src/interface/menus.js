@@ -29,6 +29,19 @@ function demarre() {
   document.getElementById('chargement')?.remove();
 }
 
+/**
+ * Bouton « retour » de la tablette (ou glissement depuis le bord) : il ferme la fenêtre ouverte, sinon il met en pause ; il ne quitte pas le jeu par erreur.
+ * Deux retours de suite sans rien toucher : on quitte. Le cran d'historique se pose dans un geste, sinon le navigateur l'ignore.
+ */
+function gardeRetour() {
+  addEventListener('click', () => { if (J.ui.enJeu && !history.state?.jeu) history.pushState({ jeu: 1 }, ''); }); // prettier-ignore
+  addEventListener('popstate', () => {
+    if (!J.ui.enJeu || history.state?.jeu || document.getElementById('rideau')) return;
+    const dessus = [...document.querySelectorAll('.voile')].at(-1);
+    dessus ? dessus.querySelector('.croix')?.click() : ouvrePause(J);
+  });
+}
+
 export async function init(jeu) {
   J = jeu;
   await charge(J);
@@ -49,6 +62,7 @@ export async function init(jeu) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && J.ui.enJeu && !ouverte() && !J.prm.has('essai')) ouvrePause(J);
   });
+  gardeRetour();
   // pas de zoom par erreur (deux doigts, double toucher), pas de menu au toucher long
   for (const n of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(n, e => e.preventDefault(), { passive: false });
 }

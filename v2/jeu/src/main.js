@@ -34,6 +34,7 @@ const MONDE = [ciel, lointain, terrain, eau, vegetation, routes, batiments, pann
   FIGURANTS = [voiture, trafic, camera];
 
 const prm = new URLSearchParams(location.search),
+  nombre = (cle, sinon) => (Number.isFinite(parseFloat(prm.get(cle))) ? parseFloat(prm.get(cle)) : sinon), // une adresse abîmée ne doit pas envoyer la voiture nulle part
   tactile = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const niveau = scene.niveauDepart(prm, tactile),
   N = scene.NIVEAUX;
@@ -49,10 +50,10 @@ const J = (window.__J = {
   qualite: { niveau, tactile, ombres: niveau > 0, pixel: Math.min(devicePixelRatio || 1, N.pixel[niveau]), rayon: N.rayon[niveau], rayonLeger: N.rayonLeger[niveau] },
   joueur: {
     mode: 'voiture',
-    x: +(prm.get('x') || 686223),
-    y: +(prm.get('y') || 6172821),
+    x: nombre('x', 686223),
+    y: nombre('y', 6172821),
     z: undefined,
-    cap: +(prm.get('cap') || 0),
+    cap: nombre('cap', 0),
     v: 0,
     dir: 0,
     tangage: 0,
@@ -70,15 +71,56 @@ const etape = (t, p) => {
   if (e) e.textContent = t;
   if (b) b.firstElementChild.style.width = p + '%';
 };
+
+// ── solidité : une panne d'un domaine ne fige ni le chargement ni l'image ──
+/** Sans eux, pas de jeu. Les autres peuvent manquer (arbres, panneaux, trafic...) : on joue sans. */
+const ESSENTIELS = new Set([monde, commandes, modeles, voiture, avion, camera, hud, menus]),
+  enPanne = new Set(),
+  pannes = (J.pannes = new Map()); // module ou « image » → nombre d'erreurs
+function note(quoi, e) {
+  const n = (pannes.get(quoi) || 0) + 1;
+  pannes.set(quoi, n);
+  if (n > 1) return; // la même erreur à chaque image ne remplit pas le journal
+  console.error('panne', e);
+  if (prm.has('essai')) setTimeout(() => { throw e; }); // les essais, eux, doivent la voir
+}
 const initie = async liste => {
-  for (const m of liste) if (m.init) await m.init(J);
+  for (const m of liste)
+    try {
+      await m.init?.(J);
+    } catch (e) {
+      if (ESSENTIELS.has(m)) throw e;
+      enPanne.add(m);
+      note(m, e);
+    }
 };
+/** Pendant le chargement, une coupure de quelques secondes ne doit pas tout faire échouer : nos propres fichiers sont redemandés trois fois. */
+const lisFichier = window.fetch.bind(window);
+window.fetch = async (adresse, options) => {
+  const redemande = J.charge && !options && typeof adresse === 'string' && !/^\w+:/.test(adresse);
+  for (let k = 0; ; k++) {
+    try {
+      const r = await lisFichier(adresse, options);
+      if (!redemande || k > 2 || r.status < 500) return r;
+    } catch (e) {
+      if (!redemande || k > 2) throw e;
+    }
+    await souffle(1000 * 2 ** k);
+  }
+};
+/** Ce qu'on dit au grand qui lira l'écran. */
+const motsDe = e =>
+  /webgl/i.test(e.message)
+    ? 'Cet appareil ne peut pas afficher le jeu en 3D (il lui manque WebGL 2). Mets le navigateur à jour, ou essaie sur une tablette ou un ordinateur plus récent.'
+    : navigator.onLine === false || /fetch|network|load failed|http/i.test(e.message)
+      ? 'Internet ne répond pas. Vérifie la connexion, puis touche « Réessayer ».'
+      : 'Le monde n’a pas pu se charger (' + e.message + '). Touche « Réessayer ».';
 
 /** Le bloc du joueur : tout le reste peut attendre. */
 async function attendLeBloc() {
   const S = J.joueur,
     t0 = performance.now();
-  while (!J.monde.pret(S.x, S.y) && performance.now() - t0 < 90000) {
+  while (!J.monde.pret(S.x, S.y) && J.monde.echecs(S.x, S.y) < 4 && performance.now() - t0 < 90000) {
     J.monde.maj(0.016, performance.now());
     etape('Chargement des environs', 15 + Math.min(70, (performance.now() - t0) / 200));
     await souffle(8);
@@ -116,6 +158,7 @@ async function installe() {
     monde.maj(J, 0.016, t);
     for (const m of [...FIGURANTS, ...MONDE])
       try {
+        if (enPanne.has(m)) continue;
         m.maj?.(J, 0.016, t);
       } catch (e) {
         if (!tour) console.error('mise en place', e); // un figurant en panne n'empêche pas de jouer
@@ -132,7 +175,19 @@ async function installe() {
 }
 
 function demarre() {
-  const tous = [...APRES_SCENE, ...APRES_MONDE, ...JEU].filter(m => m.maj);
+  const tous = [...APRES_SCENE, ...APRES_MONDE, ...JEU].filter(m => m.maj && !enPanne.has(m)),
+    essaie = (quoi, f, dt, t) => {
+      try {
+        f(J, dt, t);
+      } catch (e) {
+        note(quoi, e); // le reste du jeu continue, l'image aussi
+      }
+    };
+  const pas = (dt, t) => {
+    essaie(monde, monde.maj, dt, t);
+    for (const m of tous) essaie(m, m.maj, dt, t);
+  };
+  if (prm.has('essai')) J.pas = pas; // les essais font avancer le jeu sans dessiner (essais/test_solidite.mjs)
   let avant = performance.now();
   const boucle = t => {
     requestAnimationFrame(boucle);
@@ -140,11 +195,8 @@ function demarre() {
       dt = Math.min(0.05, dtr);
     avant = t;
     J.dtReel = dtr;
-    if (!J.pause) {
-      monde.maj(J, dt, t);
-      for (const m of tous) m.maj(J, dt, t);
-    }
-    scene.rends(J, dt, t);
+    if (!J.pause) pas(dt, t);
+    essaie('image', scene.rends, dt, t);
     J.images = (J.images || 0) + 1;
   };
   requestAnimationFrame(boucle);
@@ -176,6 +228,6 @@ try {
   window.__pret = true;
 } catch (e) {
   console.error(e);
-  etape('Le monde n’a pas pu se charger (' + e.message + '). Recharge la page.', 100);
+  etape(motsDe(e), 100);
   window.__erreur = String(e);
 }
