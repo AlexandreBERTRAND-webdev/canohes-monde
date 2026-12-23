@@ -164,7 +164,7 @@ function creeMateriauEau(J) {
       .replace('#include <map_fragment>', FRAG_COULEUR)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(OMBRE, 'if ( receiveShadow && gOmbre > 0. ) directLight.color *= mix( 1., ombreSoleil(), gOmbre );'))
       .replace('#include <specularmap_fragment>', 'float specularStrength = gLuit;')
-      // le soleil pile dans l'axe : le reflet scintille, il n'éblouit pas (à Collioure, le Douy devenait un rectangle blanc)
+      // le soleil pile dans l'axe : le reflet scintille, il n'éblouit pas (à Collioure, un bassin devenait un rectangle blanc)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(.4));')
       .replace(
         '#include <normal_fragment_begin>',
