@@ -42,7 +42,7 @@ jobs:
           done
           ls site/blocs | wc -l
           cd v2/jeu && npm ci --no-audit --no-fund && DONNEES_COMMUNES=../../donnees node outils/assembler.mjs ../../site blocs/ ../../site/blocs
-        env: { RUNS: "${{ inputs.run_blocs }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}" }
+        env: { RUNS: "${{ inputs.run_blocs }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", LISIBLE: "${{ contains(inputs.perf, 'coupe') && '1' || '' }}" } # « coupe » : profil par fonction, noms gardés
       - run: mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.66 --no-audit --no-fund && npx playwright install --with-deps chromium
       - run: |
           mkdir -p captures
