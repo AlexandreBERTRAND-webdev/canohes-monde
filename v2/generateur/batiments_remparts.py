@@ -10,7 +10,7 @@ RAIDE, HAUT_MIN = 1.5, 2.6                                     # pente (m par m)
 FENETRE = 2                                                    # m cherchés de part et d'autre pour lire le haut et le bas
 FRUIT = 0.09                                                   # inclinaison du parement
 UNI = T["UNI"]
-TERRE = np.array([0.56, 0.52, 0.36])                          # glacis entre le chemin de ronde et le terrain : terre et herbe sèche, jamais de la pierre
+TERRE = np.array([0.51, 0.48, 0.33])                          # glacis entre le chemin de ronde et le terrain : terre et herbe sèche, jamais de la pierre
 
 
 def zones(ctx):
