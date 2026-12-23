@@ -168,6 +168,7 @@ export function creeNaissances(J, V, vue, hasard = Math.random) {
     return !V.some(o => Math.hypot(o.x - p.x, o.y - p.y) < 14 + o.long / 2);
   }
 
+  const pretEn = (x, y) => !!J.monde.blocEn(x, y)?.pret;
   function nait(premier) {
     for (let essai = 0; essai < 12; essai++) {
       const a = chemin.length && hasard() < 0.55 ? surLaRoute() : autour(premier);
@@ -175,6 +176,7 @@ export function creeNaissances(J, V, vue, hasard = Math.random) {
       const e = a >> 1,
         m = { x: (R.X[R.A[e]] + R.X[R.B[e]]) / 2, y: (R.Y[R.A[e]] + R.Y[R.B[e]]) / 2 };
       if (R.L[e] < 90 && !libre(m, premier)) continue; // tronçon court : son milieu suffit pour l'écarter, sans calculer de trajectoire
+      if (!pretEn(m.x, m.y) && !pretEn(R.X[R.A[e]], R.Y[R.A[e]]) && !pretEn(R.X[R.B[e]], R.Y[R.B[e]])) continue; // le paysage n'y est pas encore : rien ne naîtra, inutile de calculer
       const genre = tire(e),
         gauche = !genre.large && !genre.champs && !presse() && hasard() < 0.35, // sur l'autoroute, un sur trois double par la gauche
         arcs = errance(a, 650, genre.large),
