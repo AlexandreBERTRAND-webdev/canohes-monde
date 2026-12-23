@@ -1,5 +1,7 @@
 // Mesures de fluidité : node perf.mjs <url> [secondes] [x:y:cap] [options]
 //   q=N     niveau de qualité ; avion ; tactile ; ecL_H taille d'écran (ec1180_820) ; glisse=N : le joueur avance tout droit à N m/s, à travers tout
+//   auto=A  pilote automatique, allure A (tortue, lievre, fusee) ; vers=X_Y : destination en Lambert-93
+//   reseau=N  réseau limité à N Mbit/s, 40 ms d'attente : dit si les blocs du trajet arrivent à temps
 //   cpu     les appels de dessin ne font rien : mesure le temps du processeur (jeu, chargement des blocs), seul chiffre utile sans carte graphique (réglages automatiques actifs)
 //   vrai    départ comme chez un joueur (sans le mode essai) : niveau et finesse choisis par le jeu lui-même
 //   lent    fait croire au jeu que chaque image dure 50 ms : la résolution puis les distances doivent baisser
@@ -11,16 +13,44 @@
 // Rend : temps de chargement et de construction par bloc, triangles et appels de dessin, mémoire, image la plus longue, images par seconde.
 // Sans carte graphique (serveur, GitHub Actions) les images par seconde du mode normal ne valent RIEN pour un vrai appareil.
 import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || '/home/alex/projets/customs-toolbox-transport/node_modules/playwright');
 
-const [url, ...A] = process.argv.slice(2);
-const option = (re, defaut) => (A.find(a => re.test(a)) || defaut).replace(/^(q|glisse)=|^ec/, '');
+const [adresse, ...A] = process.argv.slice(2);
+const option = (re, defaut) => (A.find(a => re.test(a)) || defaut).replace(/^(q|glisse|auto|vers|reseau)=|^ec/, '');
 const lieu = option(/^\d+:\d+/, '686576:6172664:0.6').split(':'), duree = +option(/^\d+$/, '60'), q = option(/^q=\d/, '');
 const ec = option(/^ec\d/, 'ec1280_720').split('_').map(Number), glisse = +option(/^glisse=\d/, '0'), tactile = A.includes('tactile');
+const allure = option(/^auto=/, ''), vers = option(/^vers=/, '').split('_').map(Number), debit = +option(/^reseau=\d/, '0'), reseau = { octets: 0, annules: 0 };
+const url = debit ? await ralentit(adresse, debit) : adresse;
+
+/** Sert le jeu à travers un tuyau étroit, partagé entre tous les téléchargements. Un téléchargement annulé par le jeu cesse aussitôt de prendre de la place. */
+async function ralentit(amont, mbits) {
+  let libre = 0;
+  const attends = ms => new Promise(f => setTimeout(f, ms)), parMs = (mbits * 1e6) / 8000;
+  const s = createServer(async (q, r) => {
+    const rep = await fetch(new URL(q.url.slice(1), amont)), b = Buffer.from(await rep.arrayBuffer());
+    await attends(40);
+    r.writeHead(rep.status, { 'content-type': rep.headers.get('content-type') || 'application/octet-stream', 'content-length': b.length });
+    let coupe = false;
+    r.on('close', () => (coupe = !r.writableFinished));
+    for (let i = 0; i < b.length && !coupe; i += 16384) {
+      const m = b.subarray(i, i + 16384);
+      libre = Math.max(libre, performance.now()) + m.length / parMs;
+      await attends(libre - performance.now());
+      if (!coupe) r.write(m);
+      reseau.octets += m.length;
+    }
+    if (coupe) reseau.annules++;
+    r.end();
+  });
+  await new Promise(f => s.listen(0, '127.0.0.1', f));
+  s.unref();
+  return `http://127.0.0.1:${s.address().port}/`;
+}
 
 /** Installé dans la page avant le jeu : chronomètre les images, les blocs et le temps passé dans chaque image. */
 function espion({ cpu, glisse }) {
-  const P = (window.__perf = { images: [], js: [], blocs: {}, pic: { triangles: 0, appels: 0 }, trop: 0, shaders: [], longues: [], debut: 0 }), raf = window.requestAnimationFrame.bind(window);
+  const P = (window.__perf = { images: [], js: [], blocs: {}, pic: { triangles: 0, appels: 0 }, trop: 0, shaders: [], longues: [], debut: 0, trajet: { ou: '', entrees: [], sans: 0, attend: 0, v: [], prets: new Map() } }), raf = window.requestAnimationFrame.bind(window);
   if (cpu) {
     for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[n] = () => {};
     const ext = WebGL2RenderingContext.prototype.getExtension;
@@ -79,6 +109,17 @@ function espion({ cpu, glisse }) {
       connus.set(q.cacheKey, q.name);
     }
   }
+  /** Conduite rapide : le bloc où l'on entre était-il prêt, et depuis combien de temps ? */
+  function suitTrajet(ms) {
+    const J = window.__J, S = J.joueur, T = P.trajet, c = J.monde.cle(S.x, S.y), t = performance.now();
+    if (!J.monde.existe(c)) return;
+    for (const b of J.monde.blocs.values()) if (b.pret && !T.prets.has(b)) T.prets.set(b, t);
+    const b = J.monde.blocs.get(c), la = !!b?.pret;
+    if (!la) T.sans += ms;
+    if (J.auto.attente === 'chargement') T.attend += ms;
+    T.v.push(Math.abs(S.v) * 3.6);
+    if (c !== T.ou) { if (T.ou) T.entrees.push([c, la ? (t - T.prets.get(b)) / 1000 : -1, b?.pres || '']); T.ou = c; }
+  }
   window.requestAnimationFrame = f => raf(t => {
     const a = performance.now();
     if (P.actif && glisse) avance(Math.min(0.1, (a - avant) / 1000));
@@ -88,6 +129,7 @@ function espion({ cpu, glisse }) {
     if (P.actif) {
       P.images.push(a - avant);
       P.js.push(b - a);
+      suitTrajet(a - avant);
       const m = window.__J?.mesure;
       if (m && P.couches && m.triangles > P.pic.triangles) P.pire = [...P.couches].map(([n, c]) => [n, { ...c }]);
       if (m) P.pic = { triangles: Math.max(P.pic.triangles, m.triangles), appels: Math.max(P.pic.appels, m.appels) };
@@ -133,7 +175,7 @@ const ctx = await b.newContext({ viewport: { width: ec[0], height: ec[1] }, hasT
 p.on('pageerror', e => err.push(e.message));
 p.on('console', m => { if (m.type() === 'error') err.push(m.text().slice(0, 200)); });
 ctx.on('requestfinished', async r => {
-  const m = r.url().match(/[^/]+\/[dl]\.bin$/);
+  const m = r.url().match(/[^/]+\/[dln]\.bin$/);
   if (m) recus[m[0]] = { ...r.timing(), fin: Date.now(), ko: Math.round((await r.sizes().catch(() => ({ responseBodySize: 0 }))).responseBodySize / 1024) };
 });
 const outil = await ctx.newCDPSession(p), cdp = A.includes('coupe') ? outil : null;
@@ -169,6 +211,10 @@ await p.evaluate(avion => {
   window.__perf.actif = true;
   window.__perf.debut = performance.now();
 }, A.includes('avion'));
+if (allure) {
+  await p.waitForFunction(() => window.__J.reseau?.pret, null, { timeout: 60000 }).catch(() => console.log('carte des routes pas lue'));
+  console.log('pilote : ' + (await p.evaluate(async ([a, v]) => !!(await window.__J.auto.lance({ allure: a, rapide: a !== 'tortue', ...(v.length > 1 && { destination: { nom: 'essai', x: v[0], y: v[1] } }) })), [allure, vers])));
+}
 await p.waitForTimeout(duree * 1000);
 await profil('en jeu', false);
 
@@ -176,7 +222,7 @@ const r = await p.evaluate(() => {
   const P = window.__perf, J = window.__J, tri = v => [...v].sort((a, c) => a - c), I = tri(P.images), S = tri(P.js), R = J.renderer.info.memory;
   const part = (v, k) => (v.length ? Math.round(v[Math.min(v.length - 1, (v.length * k) | 0)] * 10) / 10 : null);
   return {
-    couches: (P.pire || []).map(([n, c]) => ({ n, d: P.domaine(n), ...c })), etapes: J.etapes || null, shaders: P.shaders, longues: P.longues,
+    couches: (P.pire || []).map(([n, c]) => ({ n, d: P.domaine(n), ...c })), trajet: { ...P.trajet, prets: 0 }, etapes: J.etapes || null, shaders: P.shaders, longues: P.longues,
     pretA: P.blocs,
     mesures: {
       images: I.length, 'images par seconde (médiane)': I.length ? Math.round(10000 / part(I, 0.5)) / 10 : null,
@@ -191,6 +237,12 @@ const r = await p.evaluate(() => {
 for (const [k, v] of Object.entries(r.mesures)) console.log(`${k} : ${v}`);
 await outil.send('HeapProfiler.collectGarbage'); // sans cela on compte aussi ce que le navigateur n'a pas encore ramassé
 console.log('mémoire js après ménage (Mo) : ' + (await p.evaluate(() => (performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null))));
+if (allure || glisse) {
+  const T = r.trajet, v = T.v.sort((a, b) => a - b), E = T.entrees;
+  console.log(`trajet : ${E.length} blocs traversés, vitesse médiane ${Math.round(v[v.length >> 1] || 0)} km/h, pointe ${Math.round(v.at(-1) || 0)} km/h ; bloc sous les roues absent pendant ${(T.sans / 1000).toFixed(1)} s ; pilote en attente du monde ${(T.attend / 1000).toFixed(1)} s`);
+  if (E.length) console.log('  prêts avant d’y entrer (s) : ' + E.map(([c, a, pr]) => `${c} ${a < 0 ? 'EN RETARD' : a.toFixed(1)}${pr ? '/' + pr : ''}`).join(' | '));
+}
+if (debit) console.log(`réseau : ${debit} Mbit/s, ${(reseau.octets / 1e6).toFixed(1)} Mo reçus, ${reseau.annules} téléchargements annulés`);
 if (r.longues.length) console.log('images longues : ' + r.longues.slice(0, 16).join(' | '));
 if (r.shaders.length) console.log(`shaders compilés en pleine partie (${r.shaders.length}) :\n  ` + r.shaders.slice(0, 24).join('\n  '));
 if (r.etapes) console.log('étapes du démarrage (ms) : ' + r.etapes.map(([n, t]) => `${n} ${t}`).join(' | '));

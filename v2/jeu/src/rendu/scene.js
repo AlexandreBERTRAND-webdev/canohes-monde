@@ -347,7 +347,9 @@ export function compile(J, objet, scene = J.scene) {
  * Fin du chargement : shaders compilés, première image dessinée derrière l'écran d'attente, puis, hors essais, trois images chronométrées pour régler la finesse de départ.
  */
 export async function chauffe(J, marque) {
-  const patience = ms => new Promise(f => setTimeout(f, ms));
+  const patience = ms => new Promise(f => setTimeout(f, ms)),
+    modeles = J.monde.echantillons();
+  J.scene.add(modeles);
   await Promise.race([Promise.all([compile(J, J.scene), compile(J, J.sceneLoin, J.sceneLoin), post.compile(J)]), patience(12000)]);
   // chaque shader est terminé ici, même celui d'un objet encore hors du cadre : sinon le jeu se fige quand on tourne la tête
   for (const p of [...J.renderer.info.programs]) {
@@ -366,6 +368,8 @@ export async function chauffe(J, marque) {
   const range = plages.montreTout(J.scene);
   image();
   range();
+  J.scene.remove(modeles);
+  for (const o of modeles.children) o.geometry.dispose();
   marque('première image');
   if (J.prm.has('essai')) return;
   await patience(0);

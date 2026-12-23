@@ -166,6 +166,9 @@ export async function init(J) {
   J.monde.maj = (dt, t) => { const S = J.joueur; if (Math.hypot(S.x - F.x, S.y - F.y) > 900) J.monde.recale(S.x, S.y); if (t > prochain) { prochain = t + 250; planifie(); detailRelief(); } construitTranche(tranche()); };
   // durée de construction par image : quelques millisecondes ; quand l'image est déjà lente, un dixième de sa durée ne se voit pas et le paysage arrive bien plus tôt
   const tranche = () => (J.charge ? 30 : Math.min(400, Math.max((J.qualite.tactile ? 3 : 5) * (Math.abs(J.joueur.v) > 35 && attente.length ? 2 : 1), (J.dtReel || 0) * 100)));   // à plus de 125 km/h, le bloc suivant passe avant
+  // un triangle vide par couche déclarée : de quoi compiler derrière l'écran d'attente les matières qu'aucun bloc de départ ne porte (rail, péage, bordures...)
+  J.monde.echantillons = () => { const G = new THREE.Group(); for (const [nom, inf] of couches) { if (typeof inf.materiau === 'function') continue; const g = new THREE.BufferGeometry(), at = (n, A, t, norm) => g.setAttribute(n, new THREE.BufferAttribute(A, t, norm)); at('position', new Uint16Array(9), 3, true); at('color', new Uint8Array(9), 3, true); at('uv', new Int16Array(6), 2, false); at('sty', new Uint8Array(3), 1, false);
+      const m = new THREE.Mesh(g, inf.materiau); m.name = 'essai ' + nom; m.castShadow = !!(inf.ombre && J.qualite.ombres); m.receiveShadow = !!(inf.recoit && J.qualite.ombres); G.add(m); } return G; };
   J.monde.indexRelief = indexRelief;                                 // sert au domaine Lointain pour simplifier le relief des blocs légers
 }
 export const maj = (J, dt, t) => J.monde.maj(dt, t);
