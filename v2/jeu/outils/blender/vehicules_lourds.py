@@ -407,7 +407,7 @@ class Camion(Pompiers):
         bande(C, lambda V: V[:, 2] - 0.09 * V[:, 0], 1.3, 1.62, "peinture", ["blanc"])
         C.peint(lambda V: V[:, 2] - 1.08, "gris")
         trace_joint(C, lambda V: np.maximum(np.maximum(V[:, 0] + 4.3, np.abs(V[:, 1]) - 1.12), np.maximum(1.12 - V[:, 2], V[:, 2] - 3.5)), ["blanc", "peinture"])
-        trace_joint(C, lambda V: np.maximum(np.maximum(V[:, 0] + 4.3, V[:, 1]), np.maximum(1.12 - V[:, 2], V[:, 2] - 3.5)), ["blanc", "peinture"])
+        trace_joint(C, lambda V: np.maximum(np.maximum(V[:, 0] + 4.3, V[:, 1] - 0.03), np.maximum(1.12 - V[:, 2], V[:, 2] - 3.5)), ["blanc", "peinture"])
         M.fusionne(C)
         M.joints += C.joints
         for s in (1, -1):
