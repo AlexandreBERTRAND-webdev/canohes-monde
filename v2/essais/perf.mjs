@@ -50,7 +50,7 @@ async function ralentit(amont, mbits) {
 
 /** Installé dans la page avant le jeu : chronomètre les images, les blocs et le temps passé dans chaque image. */
 function espion({ cpu, glisse }) {
-  const P = (window.__perf = { images: [], js: [], blocs: {}, pic: { triangles: 0, appels: 0 }, trop: 0, shaders: [], longues: [], rafales: [], debut: 0, trajet: { ou: '', entrees: [], sans: 0, attend: 0, v: [], prets: new Map() } }), raf = window.requestAnimationFrame.bind(window);
+  const P = (window.__perf = { images: [], js: [], blocs: {}, pic: { triangles: 0, appels: 0 }, trop: 0, shaders: [], fautifs: [], longues: [], rafales: [], debut: 0, trajet: { ou: '', entrees: [], sans: 0, attend: 0, v: [], prets: new Map() } }), raf = window.requestAnimationFrame.bind(window);
   if (cpu) {
     for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[n] = () => {};
     const ext = WebGL2RenderingContext.prototype.getExtension;
@@ -75,8 +75,9 @@ function espion({ cpu, glisse }) {
     const r = J.renderer, dessine = r.renderBufferDirect, I = r.info.render;
     P.couches = new Map();
     r.renderBufferDirect = function (cam, scene, geo, mat, o, groupe) {
-      const t0 = I.triangles, a0 = I.calls;
+      const t0 = I.triangles, a0 = I.calls, np = r.info.programs.length;
       dessine.call(r, cam, scene, geo, mat, o, groupe);
+      if (r.info.programs.length > np) P.fautifs.push(`${nomDe(o)}${scene === null ? ' (ombre)' : ''}`);
       const n = nomDe(o), passe = scene === null ? 'ombre' : scene === J.sceneLoin ? 'loin' : 'direct', c = P.couches.get(n) || { direct: 0, ombre: 0, loin: 0, appels: 0, appelsOmbre: 0 };
       c[passe] += I.triangles - t0;
       c[passe === 'ombre' ? 'appelsOmbre' : 'appels'] += I.calls - a0;
@@ -235,7 +236,7 @@ const r = await p.evaluate(() => {
   const P = window.__perf, J = window.__J, tri = v => [...v].sort((a, c) => a - c), I = tri(P.images), S = tri(P.js), R = J.renderer.info.memory;
   const part = (v, k) => (v.length ? Math.round(v[Math.min(v.length - 1, (v.length * k) | 0)] * 10) / 10 : null);
   return {
-    couches: (P.pire || []).map(([n, c]) => ({ n, d: P.domaine(n), ...c })), trajet: { ...P.trajet, prets: 0 }, etapes: J.etapes || null, shaders: P.shaders, longues: P.longues, rafales: P.rafales,
+    couches: (P.pire || []).map(([n, c]) => ({ n, d: P.domaine(n), ...c })), trajet: { ...P.trajet, prets: 0 }, etapes: J.etapes || null, shaders: P.shaders, fautifs: P.fautifs, longues: P.longues, rafales: P.rafales,
     pretA: P.blocs,
     mesures: {
       images: I.length, 'images par seconde (médiane)': I.length ? Math.round(10000 / part(I, 0.5)) / 10 : null,
@@ -259,6 +260,7 @@ if (debit) console.log(`réseau : ${debit} Mbit/s, ${(reseau.octets / 1e6).toFix
 if (r.longues.length) console.log('images longues : ' + r.longues.slice(0, 16).join(' | '));
 if (r.rafales?.length) console.log('géométries envoyées d’un coup :\n  ' + r.rafales.slice(0, 6).join('\n  '));
 if (r.shaders.length) console.log(`shaders compilés en pleine partie (${r.shaders.length}) :\n  ` + r.shaders.slice(0, 24).join('\n  '));
+if (r.fautifs.length) console.log('objets qui les ont demandés : ' + [...new Set(r.fautifs)].slice(0, 24).join(', '));
 if (r.etapes) console.log('étapes du démarrage (ms) : ' + r.etapes.map(([n, t]) => `${n} ${t}`).join(' | '));
 tableau(r.couches);
 for (const [nom, fin] of [['détaillés', 'd.bin'], ['légers', 'l.bin']]) {

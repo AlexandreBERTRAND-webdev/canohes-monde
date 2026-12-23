@@ -100,7 +100,7 @@ export function* envoie(J, racine) {
       textures.set(t, t.version);
       r.initTexture(t);
       poids.image += (t.image.width || 1) * (t.image.height || 1) * 4;
-      yield plein() ? 'attend' : undefined;
+      yield poids.limite < Infinity ? 'attend' : undefined; // une seule texture par image : c'est l'envoi le plus long, mipmaps comprises
     }
   yield* prepareShaders(J, L);
 }

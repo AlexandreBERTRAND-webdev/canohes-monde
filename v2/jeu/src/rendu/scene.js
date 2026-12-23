@@ -358,7 +358,7 @@ export function compile(J, objet, scene = J.scene) {
 }
 
 /**
- * Une ombre de chaque sorte : à une ou deux faces, découpée dans une image ou pleine, seule ou en lot, avec ou sans normales. Le shader d'ombre dépend de tout cela,
+ * Une ombre de chaque sorte : à une ou deux faces, avec ou sans image, découpée ou pleine, seule ou en lot, avec ou sans normales. Le shader d'ombre dépend de tout cela,
  * et les blocs de départ n'ont pas de tout. Sur le calque lointain seulement : ces objets n'entrent que dans les cartes d'ombre.
  */
 function ombresTypes(J) {
@@ -369,7 +369,7 @@ function ombresTypes(J) {
     nu = new THREE.BufferGeometry().setAttribute('position', plan.attributes.position).setIndex(plan.index);
   map.needsUpdate = true;
   for (const side of [THREE.FrontSide, THREE.DoubleSide])
-    for (const [g, o] of [[plan, {}], [plan, { map, alphaTest: 0.5 }], [nu, {}]]) {
+    for (const [g, o] of [[plan, {}], [plan, { map }], [plan, { map, alphaTest: 0.5 }], [nu, {}]]) {
       const m = new THREE.MeshBasicMaterial({ ...o, side });
       for (let k = 0; k < 3; k++) {
         const p = k ? new THREE.InstancedMesh(g, m, 1) : new THREE.Mesh(g, m);
@@ -398,6 +398,7 @@ function figurants(J) {
         const o = new THREE.InstancedMesh(geometrie, materiau, 1);
         o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3).fill(1), 3);
         o.castShadow = ombre;
+        materiau.onBeforeRender?.(J.renderer, J.scene, J.camera, geometrie, o); // l'ombre de contact du lot naît ici : sinon elle n'arriverait qu'avec la première voiture croisée
         G.add(o);
       }
     };

@@ -1,6 +1,6 @@
 // Captures du jeu : node captures.mjs <url> <dossier> temoins | nom:x:y:cap[:actions] ...
 // actions (séparées par des virgules) : avN = avancer N s ; auto = pilote automatique ; rapide = automatique accélérée ; avion ; hN = hauteur de N m en avion ; attN = attendre N s ;
-// oeilH_T = photo à pied : caméra à H m du sol au point demandé, inclinée de T degrés, voiture cachée ; ecW_H = taille d'écran ; qN = niveau de qualité ; tactile ; js=<expression sans « : » ni virgule> ; serieN = N captures toutes les 2 s. Résultat : une image par vue et une ligne de mesures.
+// oeilH_T = photo à pied : caméra à H m du sol au point demandé, inclinée de T degrés, voiture cachée ; ecW_H = taille d'écran ; qN = niveau de qualité ; tactile ; js=<expression sans « : » ni virgule> ; serieN = N captures toutes les 2 s ; sansphotos ou photoslentes = photos aériennes des blocs bloquées, ou en retard de 5 s. Résultat : une image par vue et une ligne de mesures.
 import { createRequire } from 'node:module'; import { readFileSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || '/home/alex/projets/customs-toolbox-transport/node_modules/playwright');
 let [url, dos, ...vues] = process.argv.slice(2); if (vues[0] === 'temoins') vues = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'temoins.json'))).vues.concat(vues.slice(1));
@@ -9,6 +9,7 @@ for (const v of vues) {
   const [nom, x, y, cap, act = ''] = v.split(':'), A = act.split(',').filter(Boolean), ec = (A.find(a => /^ec\d/.test(a)) || 'ec1280_720').slice(2).split('_').map(Number), t0 = Date.now();
   const ctx = await b.newContext({ viewport: { width: ec[0], height: ec[1] }, hasTouch: A.includes('tactile'), isMobile: A.includes('tactile') }), p = await ctx.newPage(), err = [];
   p.on('pageerror', e => err.push(e.message)); p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') err.push(m.text().slice(0, 300)); });
+  if (A.includes('sansphotos')) await p.route('**/p.jpg', r => r.abort()); else if (A.includes('photoslentes')) await p.route('**/p.jpg', r => setTimeout(() => r.continue().catch(() => {}), 5000));
   try {
     await p.goto(`${url}?x=${x}&y=${y}&cap=${cap}&essai=1${A.filter(a => /^q\d$/.test(a)).map(a => '&q=' + a[1])}`, { waitUntil: 'load', timeout: 120000 }); await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 }); const tc = ((Date.now() - t0) / 1000).toFixed(0);
     await p.waitForFunction(() => !window.__J || window.__J.monde.enAttente() === 0, null, { timeout: 180000 }).catch(() => {});
