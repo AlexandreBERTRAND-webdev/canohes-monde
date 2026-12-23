@@ -8,7 +8,8 @@ import { creeMurs } from './murs.js';
 
 export const PAS = 1 / 120;
 const G = 9.81,
-  GUE = 0.7; // m d'eau : au-delà la voiture flotte
+  GUE = 0.7, // m d'eau : au-delà la voiture flotte
+  VSERRE = 8; // m/s : volant tenu à fond, elle ralentit jusque-là pour prendre un angle de rue
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v);
 const versZero = (v, d) => (Math.abs(v) <= d ? 0 : v - Math.sign(v) * d);
 
@@ -51,6 +52,7 @@ export function creeVoiture(monde) {
     face: 0, // attaque de ce mur : 0 on le longe, 1 on est nez dedans
     nxMur: 0, // direction qui en sort
     nyMur: 0,
+    appui: 0, // 0..1 : volant tenu à fond, la voiture mord et tourne court
     recule: 0,
     dureeArret: 0,
     distance: 0,
@@ -71,6 +73,7 @@ export function creeVoiture(monde) {
       vy: 0,
       r: 0,
       dir: 0,
+      appui: 0,
       frein: 0,
       vz: 0,
       tangDyn: 0,
@@ -104,7 +107,7 @@ export function creeVoiture(monde) {
   // Courbure (1/m) obtenue volant à fond à la vitesse v : grande en ville, douce à haute vitesse. L'accélération latérale reste confortable.
   const courbureMax = (v = e.v, adh = e.surface.adh) => {
     const serre = Math.tan(F.braquage) / F.empattement,
-      a = Math.min(F.ay, 0.82 * G * F.adh * adh);
+      a = Math.min(F.ay, 0.82 * G * F.adh * adh) * (1 + 0.55 * e.appui);
     return Math.min(serre, a / Math.max(1, v * v));
   };
 
@@ -165,6 +168,12 @@ export function creeVoiture(monde) {
     }
     if (e.v > cible) retient += Math.min(5.8 * s.adh, 0.3 + (e.v - cible) * 4); // limiteur, terrain mou ou virage annoncé par l'aide
     if (cmd.gaz <= 0.02 && cmd.frein <= 0.02) retient += 1.15 + 0.012 * Math.abs(e.v); // frein moteur
+    if (cmd.leve && e.v > VSERRE) {
+      // il tient le volant à fond : la voiture ralentit d'elle-même, franchement, pour tourner vraiment
+      const f = e.appui * Math.min(1, (e.v - VSERRE) / 3);
+      a *= 1 - f;
+      retient += 10 * s.adh * f;
+    }
     if (e.v > 0.4 || !cmd.recule) retient += adh * e.frein;
     else if (cmd.frein > 0.3) a -= Math.max(Math.min(pousse, cmd.vif ? 4.2 : 2.6) * borne((F.vmaxAR / 3.6 + e.v) / 1.2, 0, 1), (1.6 + pente) * grimpe(-e.v)) * cmd.frein;
     retient += cmd.main * 6.5 * s.adh;
@@ -191,10 +200,11 @@ export function creeVoiture(monde) {
   function lateral(dt, dirVoulue, cmd) {
     const v = e.v,
       av = Math.abs(v),
-      vite = 2.6 - 1.1 * Math.min(1, av / 40); // vitesse de rotation du volant : plus calme quand on roule vite
+      vite = 3.6 - 1.4 * Math.min(1, av / 40); // vitesse de rotation du volant : plus calme quand on roule vite
     const pas = (Math.abs(dirVoulue) < Math.abs(e.dir) || dirVoulue * e.dir < 0 ? 1.7 : 1) * vite * dt;
     e.dir += borne(dirVoulue - e.dir, -pas, pas);
-    const mu = F.adh * e.surface.adh,
+    e.appui += borne((v > 0 ? cmd.serre || 0 : 0) - e.appui, -6 * dt, 4 * dt);
+    const mu = F.adh * e.surface.adh * (1 + 0.55 * e.appui),
       k = e.dir * courbureMax(v),
       a = F.av,
       b = F.empattement - F.av,

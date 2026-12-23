@@ -7,7 +7,7 @@ const PIVOT = 1.9; // rad/s, quand la voiture tourne plus court que son braquage
 
 export function creeConducteur(monde, voiture) {
   const guide = creeGuide(monde),
-    cmd = { gaz: 0, frein: 0, dir: 0, main: 0, vmax: 90, recule: false, vif: false, pivote: 0 };
+    cmd = { gaz: 0, frein: 0, dir: 0, main: 0, vmax: 90, recule: false, vif: false, pivote: 0, serre: 0, leve: false };
   const etat = { poids: 0, mains: 0, suit: false, braque: 0, propose: false, cligno: 0, aide: null, manoeuvre: null, repit: 0, epuise: false, coince: false, tarrete: 0, vAide: 99 };
 
   // Un mur dans la trajectoire : on lève le pied avant de le toucher, d'autant moins qu'on ne fera que le frôler. Rend la vitesse conseillée.
@@ -176,12 +176,14 @@ export function creeConducteur(monde, voiture) {
       etat.aide = a;
     } else guide.oublie();
     if (!auto) cmd.dir = direction(dt, e, cmd.dir, actif ? a : null);
+    // Volant tenu à fond du même côté : la voiture mord davantage et lève le pied, partout pareil. Un petit coup de volant n'y change rien.
+    etat.braque = Math.abs(entrees.dir) > 0.6 && etat.braque * entrees.dir >= 0 ? etat.braque + Math.sign(entrees.dir) * dt : 0;
+    cmd.serre = auto ? 0 : borne((Math.abs(etat.braque) - 0.15) * 6, 0, 1);
+    cmd.leve = actif;
     if (actif) {
-      // Sur sa route : on ralentit avant un virage. Il tourne fort à grande vitesse : on lève le pied, pour que la voiture tourne vraiment. Hors de la route : rien.
+      // Sur sa route : on ralentit avant un virage. Hors de la route : rien.
       const tenu = Math.abs(entrees.dir) >= 0.06;
       if (a && (e.surRoute || etat.suit)) etat.vAide = tenu ? a.vVirage : Math.max(a.v, Math.min(a.vVirage, 4)); // au bout d'une route, on continue doucement dans l'herbe
-      etat.braque = Math.abs(entrees.dir) > 0.6 ? (etat.braque || 0) + dt : 0;
-      if (etat.braque > 0.3 && e.v > 11) etat.vAide = Math.min(etat.vAide, Math.max(11, e.v - 1.2));
       if (++etat.n % 4 === 0) {
         etat.mur = murDevant(e, F);
       }
