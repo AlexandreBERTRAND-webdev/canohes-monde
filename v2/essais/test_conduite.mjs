@@ -102,7 +102,9 @@ async function partie(pilote, aide) {
       sAutre: 0,
     };
   const trace = [];
-  let vuBout = -9,
+  let q = true,
+    hors = 0,
+    vuBout = -9,
     vuMur = -9,
     vuRoute = 0,
     cause = '';
@@ -151,13 +153,17 @@ async function partie(pilote, aide) {
         ].join(''),
       );
     }
-    const q = M.routeEn(e.x, e.y, e.z, 0.3);
+    // un trou de quelques centimètres au joint de deux blocs n'est pas une sortie
+    const q0 = M.routeEn(e.x, e.y, e.z, 0.3);
+    hors = q0 ? 0 : hors + 1;
+    if (q0) q = q0;
+    else if (hors > 6) q = null;
     // au bord d'un bloc absent de l'essai, la route s'arrête aussi
     if (C.etat.aide?.bout < 8 + e.v || [-9, 9].some(d => !M.blocEn(e.x + d, e.y) || !M.blocEn(e.x, e.y + d))) vuBout = t;
     if (e.contact > 0.2) vuMur = t;
     if (q) {
       m.route++;
-      vuRoute = q.r.n === 5 ? vuRoute : t;
+      if (C.etat.suit && q.r?.n < 5) vuRoute = t;
     }
     if (Math.abs(e.v) < 0.7) m.immobile++;
     if (DETAIL && m.t % 12 === 0) {
@@ -166,12 +172,12 @@ async function partie(pilote, aide) {
         `      ${t.toFixed(1)} s ${e.x.toFixed(1)}:${e.y.toFixed(1)} cap ${e.cap.toFixed(2)} ${(e.v * 3.6).toFixed(0)} km/h dir ${cmd.dir.toFixed(2)} suit ${C.etat.suit} conseil ${(C.etat.vAide * 3.6).toFixed(0)}` +
           (a ? ` lat ${a.lat.toFixed(2)} écart ${a.ecart.toFixed(2)} courbure ${a.courbure.toFixed(3)} (max ${V.courbureMax().toFixed(3)}) l ${a.l} n ${a.route.n} bout ${a.bout.toFixed(0)}` : ' sans guide'),
       );
-      if (trace.length > 14) trace.shift();
+      if (trace.length > 24) trace.shift();
     }
     if (!q && !dehors) {
       m.sorties++;
-      // seules les sorties depuis une vraie route tenue depuis un instant comptent ; revenir d'un champ et en ressortir n'en est pas une
-      cause = t - vuMur < 4 ? 'mur' : t - vuBout < 4 ? 'bout' : t - vuRoute > 0.5 ? 'champ' : 'autre';
+      // seules comptent les sorties d'une vraie route que l'aide suivait ; une voiture dans un champ qui traverse une route n'en est pas une
+      cause = t - vuMur < 4 ? 'mur' : t - vuBout < 4 ? 'bout' : t - vuRoute > 1 ? 'champ' : 'autre';
       if (cause === 'mur') m.sMur++;
       else if (cause === 'autre') m.sAutre++;
       else m.sBout++;

@@ -3,6 +3,8 @@
 import { creeGuide } from './guide.js';
 const borne = (v, a, b) => (v < a ? a : v > b ? b : v);
 
+const PIVOT = 1.9; // rad/s, quand la voiture tourne plus court que son braquage
+
 export function creeConducteur(monde, voiture) {
   const guide = creeGuide(monde),
     cmd = { gaz: 0, frein: 0, dir: 0, main: 0, vmax: 90, recule: false, vif: false, pivote: 0 };
@@ -39,7 +41,10 @@ export function creeConducteur(monde, voiture) {
       ecart = aide ? Math.abs(aide.ecart) : 9;
     etat.suit = etat.suit ? dehors < 2.5 && ecart < 1.4 : !etat.mains && e.surRoute && dehors < 0 && ecart < 0.4;
     etat.poids = etat.suit ? Math.min(1, etat.poids + dt * 2.6) : 0;
-    return etat.suit ? borne(aide.courbure / voiture.courbureMax(), -1, 1) * etat.poids : u;
+    if (!etat.suit) return u;
+    const k = aide.courbure;
+    if (Math.abs(k) > voiture.courbureMax() && e.v < 6) cmd.pivote = borne(e.v * borne(k, -0.6, 0.6), -PIVOT, PIVOT); // angle de rue plus serré que son braquage : elle tourne sur place, au pas
+    return borne(k / voiture.courbureMax(), -1, 1) * etat.poids;
   }
   function decalageAxe(a) {
     const L = a.ligne,
@@ -50,7 +55,6 @@ export function creeConducteur(monde, voiture) {
     return ((L.CX[i] - L.X[i]) * -dy + (L.CY[i] - L.Y[i]) * dx) / d;
   }
 
-  const PIVOT = 1.9; // rad/s pendant la manoeuvre
   // ── nez dans un mur : petite marche arrière toute seule vers le côté libre, puis on repart ──
   /** Mètres libres devant la voiture dans la direction `cap`, sur sa largeur. */
   function libreVers(x, y, cap, portee) {
@@ -168,7 +172,7 @@ export function creeConducteur(monde, voiture) {
     const actif = opt.aide !== false && !auto && e.v > -0.3 && !cmd.recule && !e.enLair;
     const envie = Math.abs(cmd.dir) > 0.4 ? Math.sign(cmd.dir) : 0;
     if (actif) {
-      a = guide.maj(dt, e, envie);
+      a = guide.maj(dt, e, envie, etat.suit);
       etat.aide = a;
     } else guide.oublie();
     if (!auto) cmd.dir = direction(dt, e, cmd.dir, actif ? a : null);
