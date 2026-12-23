@@ -2628,6 +2628,7 @@ body:not(.en-jeu) #commandes {
   #plaque.longue #passage {
     display: none;
   }
+  #plaque.longue,
   #plaque.longue #rue {
     font-size: 13px;
   }
@@ -2658,8 +2659,8 @@ body:not(.en-jeu) #commandes {
   #plaque #numero {
     display: none;
   }
-  #plaque #rue,
-  #plaque.longue #rue {
+  #interface #plaque,
+  #interface #rue {
     font-size: 12.5px;
     line-height: 1.1;
   }
