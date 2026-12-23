@@ -117,7 +117,8 @@ export async function init(J) {
   function decharge(b) { (b.leger ? legers : blocs).delete(b.cle); if (!b.donnees) b.demande.arrete?.(); if (b.pres === 'charge') b.demandePres.arrete?.(); racine.remove(b.groupe); if (!b.leger && b.donnees) for (const f of liberateurs) f(b); libere(b.groupe); b.mort = true; }
 
   // distance d'un point au carré d'un bloc
-  const dist = (c, x, y) => { const [i, j] = c.split('_').map(Number), dx = Math.max(i * C - x, 0, x - (i + 1) * C), dy = Math.max(j * C - y, 0, y - (j + 1) * C); return Math.hypot(dx, dy); };
+  const cases = new Map(), lisCle = c => { let q = cases.get(c); if (!q) cases.set(c, (q = c.split('_').map(Number))); return q; };   // relire les coordonnées dans le texte de la clé prenait l'essentiel du temps de planifie
+  const ecart = (q, x, y) => { const dx = Math.max(q[0] * C - x, 0, x - (q[0] + 1) * C), dy = Math.max(q[1] * C - y, 0, y - (q[1] + 1) * C); return Math.sqrt(dx * dx + dy * dy); }, dist = (c, x, y) => ecart(lisCle(c), x, y);
   let nbD = 0, nbL = 0, nbN = 0;
   // la connexion revient : on redemande tout de suite ce qui manquait
   globalThis.addEventListener?.('online', () => { for (const m of manque.values()) m.t = 0; for (const b of blocs.values()) if (b.pres === 'raté') b.pres = null; });
@@ -125,9 +126,9 @@ export async function init(J) {
   function planifie() {
     const S = J.joueur, R = J.qualite.rayon * (S.mode === 'avion' && S.hauteurSol > 400 ? 0.6 : 1), RL = J.qualite.rayonLeger, hx = Math.cos(S.cap), hy = Math.sin(S.cap), av = Math.min(1500, Math.abs(S.v) * 12), px = S.x + hx * av, py = S.y + hy * av, t = performance.now();
     // pilote automatique : J.monde.vise = [[x, y], ...] donne les points du trajet à charger d'avance (du plus proche au plus lointain), à la place du « tout droit devant »
-    const vise = J.monde.vise && J.monde.vise.length ? trajet(S, J.monde.vise) : null, prevus = c => { if (!vise) return dist(c, px, py) + 60; let m = 1e9; for (const [x, y, k] of vise) m = Math.min(m, dist(c, x, y) + 60 + 90 * k); return m; };
+    const vise = J.monde.vise && J.monde.vise.length ? trajet(S, J.monde.vise) : null, prevus = c => { const q = lisCle(c); if (!vise) return ecart(q, px, py) + 60; let m = 1e9; for (const v of vise) m = Math.min(m, ecart(q, v[0], v[1]) + 60 + 90 * v[2]); return m; };
     // à grande vitesse, les blocs que la route traverse passent avant ceux qu'elle longe
-    const vite = Math.abs(S.v) > 25, longe = c => (vite && vise && !vise.some(([x, y]) => dist(c, x, y) === 0) ? Math.min(900, Math.abs(S.v) * 9) : 0);
+    const vite = Math.abs(S.v) > 25, longe = c => (vite && vise && !vise.some(v => dist(c, v[0], v[1]) === 0) ? Math.min(900, Math.abs(S.v) * 9) : 0);
     const ci = Math.floor(S.x / C), cj = Math.floor(S.y / C), n = Math.ceil(RL / C) + 1, vd = [], vl = [];
     for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const c = i + '_' + j; if (!existe(c)) continue; const ici = dist(c, S.x, S.y), d = Math.min(ici, prevus(c)), devant = ((i + .5) * C - S.x) * hx + ((j + .5) * C - S.y) * hy, p = ici ? d - (devant > 0 ? 250 : 0) + longe(c) : -1e4;
       if (d < R && !blocs.has(c)) vd.push([p, c, false]); if (d < RL && d >= 0 && !legers.has(c)) vl.push([p + 600, c, true]); }
