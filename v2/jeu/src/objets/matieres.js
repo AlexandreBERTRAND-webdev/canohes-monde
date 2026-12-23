@@ -149,12 +149,12 @@ const COULEUR = `diffuseColor.rgb *= vColor.rgb;
   }`;
 /** Normale creusée par la matière : repère de la face retrouvé avec les dérivées de l'écran. */
 const RELIEF = `#ifdef RELIEF
-  if (gRelief > 0.0) {
+  {
     vec3 s0 = dFdx(-vViewPosition), s1 = dFdy(-vViewPosition), p1 = cross(s1, normal), p0 = cross(normal, s0);
-    vec2 u0 = dFdx(gUv), u1 = dFdy(gUv);
+    vec2 u0 = dFdx(gUv), u1 = dFdy(gUv);                        // hors du « if » : dedans, une vraie carte graphique rend n'importe quoi à la limite
     vec3 a = p1 * u0.x + p0 * u1.x, b = p1 * u0.y + p0 * u1.y;
     float k = max(dot(a, a), dot(b, b));
-    if (k > 0.0) normal = normalize(normal + (a * gPente.x + b * gPente.y) * inversesqrt(k) * .9);
+    if (gRelief > 0.0 && k > 0.0) normal = normalize(normal + (a * gPente.x + b * gPente.y) * inversesqrt(k) * .9);
   }
 #endif`;
 

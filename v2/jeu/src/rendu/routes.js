@@ -73,8 +73,9 @@ function materiau(J, cle, tex, { corps, fonctions = '', plat = false, options = 
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rugosite;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
       .replace('#include <normal_fragment_maps>', fin ? `{ float pres = 1. - clamp(length(vViewPosition) / 28., 0., 1.);                 // grain en relief, seulement de près
-        if (pres > 0.) { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
-          vec3 g = sign(det) * (dFdx(bosse) * r1 + dFdy(bosse) * r2) * pres; normal = normalize(abs(det) * normal - g); } }` : '');
+        // dérivées calculées hors du « if » : dedans, une vraie carte graphique rend n'importe quoi à la limite (ligne blanche au sol)
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); vec2 db = vec2(dFdx(bosse), dFdy(bosse)); float det = dot(sx, r1) * faceDirection;
+        vec3 nb = abs(det) * normal - sign(det) * (db.x * r1 + db.y * r2) * pres; if (pres > 0. && dot(nb, nb) > 1e-20) normal = normalize(nb); }` : '');
   };
   return m;
 }

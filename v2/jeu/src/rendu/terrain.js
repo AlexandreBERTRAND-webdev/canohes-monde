@@ -194,9 +194,9 @@ const COULEUR_DETAIL = /* glsl */ `
 
 const NORMALE = /* glsl */ `
 #ifdef GRAIN
-if (gRelief > .01) {
-  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
-  vec3 gr = sign(det) * (dFdx(gHaut) * r1 + dFdy(gHaut) * r2) * gRelief * .055; normal = normalize(abs(det) * normal - gr);
+{ // dérivées calculées hors du « if » : dedans, une vraie carte graphique rend n'importe quoi à la limite (ligne blanche au sol)
+  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); vec2 dh = vec2(dFdx(gHaut), dFdy(gHaut)); float det = dot(sx, r1);
+  vec3 nb = abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2) * gRelief * .055; if (gRelief > .01 && dot(nb, nb) > 1e-20) normal = normalize(nb);
 }
 #endif
 `;

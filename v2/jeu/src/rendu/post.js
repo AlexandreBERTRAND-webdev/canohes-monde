@@ -69,7 +69,7 @@ void main() {
 const REDUIT = /* glsl */ `
 uniform sampler2D tIm; uniform vec2 uPas; uniform float uSeuil; varying vec2 vUv;
 vec3 lit(vec2 d) {
-  vec3 c = min(texture2D(tIm, vUv + d * uPas).rgb, vec3(24.));
+  vec3 c = min(texture2D(tIm, vUv + d * uPas).rgb, vec3(24.)); if (!(c.r + c.g + c.b < 80.)) c = vec3(0.);   // un pixel sans valeur ne fait pas de halo
   float l = max(c.r, max(c.g, c.b));
   return c * (uSeuil > 0. ? max(0., l - uSeuil) / max(l, 1e-3) : 1.);
 }
