@@ -1,5 +1,8 @@
 // Petites formes 3D fusionnées en une seule géométrie à couleurs par sommet : véhicules de secours, piétons, wagons.
 import * as THREE from 'three';
+const M = new THREE.Matrix4(),
+  E = new THREE.Euler(),
+  C = new THREE.Color();
 
 export class Forme {
   constructor() {
@@ -10,17 +13,25 @@ export class Forme {
   }
   // geo : géométrie three.js ; couleur : 0xrrggbb ; peint : 1 si la couleur d'instance s'applique
   ajoute(geo, couleur, x = 0, y = 0, z = 0, peint = 0, rot = null) {
-    const g = geo.index ? geo.toNonIndexed() : geo,
-      m = new THREE.Matrix4();
-    if (rot) m.makeRotationFromEuler(new THREE.Euler(...rot));
-    m.setPosition(x, y, z);
-    g.applyMatrix4(m);
-    const c = new THREE.Color(couleur),
-      n = g.attributes.position.count;
-    this.pos.push(...g.attributes.position.array);
-    this.nor.push(...g.attributes.normal.array);
-    for (let i = 0; i < n; i++) {
-      this.col.push(c.r, c.g, c.b);
+    if (rot) M.makeRotationFromEuler(E.set(...rot));
+    else M.identity();
+    const e = M.elements,
+      P = geo.attributes.position.array,
+      N = geo.attributes.normal.array,
+      I = geo.index?.array,
+      n = I ? I.length : P.length / 3,
+      { r, g, b } = C.set(couleur);
+    for (let k = 0; k < n; k++) {
+      const i = (I ? I[k] : k) * 3,
+        a = P[i],
+        c = P[i + 1],
+        d = P[i + 2],
+        u = N[i],
+        v = N[i + 1],
+        w = N[i + 2];
+      this.pos.push(e[0] * a + e[4] * c + e[8] * d + x, e[1] * a + e[5] * c + e[9] * d + y, e[2] * a + e[6] * c + e[10] * d + z);
+      this.nor.push(e[0] * u + e[4] * v + e[8] * w, e[1] * u + e[5] * v + e[9] * w, e[2] * u + e[6] * v + e[10] * w);
+      this.col.push(r, g, b);
       this.peint.push(peint);
     }
     return this;

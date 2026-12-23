@@ -11,7 +11,7 @@ import { chrono, essaie } from './chrono.js';
 import { conseil, estNiveau, surveille } from './perte.js';
 import { matiere, vehicule } from '../conduite/formes.js';
 import { prepareVent } from '../conduite/vent.js';
-import { matieresTrain, rameDe } from '../conduite/wagons.js';
+import { matieresTrain, premierWagon } from '../conduite/wagons.js';
 
 // Réglages par niveau : 0 petite tablette, 1 tablette, 2 ordinateur, 3 ordinateur puissant
 export const NIVEAUX = {
@@ -418,7 +418,7 @@ function figurants(J) {
     };
   essaie(() => lot(vehicule('moto'), matiere()));
   essaie(() => {
-    const o = new THREE.Mesh(rameDe('TER')[0], matieresTrain());
+    const o = new THREE.Mesh(premierWagon('TER'), matieresTrain());
     o.castShadow = J.qualite.ombres;
     G.add(o);
   });

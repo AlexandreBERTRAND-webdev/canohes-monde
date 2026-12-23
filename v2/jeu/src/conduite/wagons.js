@@ -106,7 +106,7 @@ function fini(f, v) {
 // ── Train jaune : jaune et sang, comme le drapeau catalan ; une voiture découverte l'été ──
 const JAUNE = 0xf0b400,
   SANG = 0xb5121b;
-function wagonJaune(genre) {
+function* wagonJaune(genre) {
   const f = new Forme(),
     v = new Forme(),
     l = 14.2,
@@ -128,8 +128,11 @@ function wagonJaune(genre) {
     }
   } else {
     f.ajoute(caisse(section(w, y0, y0 + 2.05, y0 + 2.52), -d, d), JAUNE);
+    yield;
     f.ajoute(caisse(section(w - 0.02, y0 + 2.1, y0 + 2.12, y0 + 2.6), -d - 0.12, d + 0.12), 0xb9bcbb); // toit gris qui déborde
+    yield;
     vitres(f, v, { x0: -d + 1.5, x1: d - 1.5, y: y0 + 1.5, h: 0.86, w, pas: 1.12, montant: 0.17, couleur: JAUNE });
+    yield;
     for (const s of [-1, 1]) {
       f.boite(2 * d + 0.06, 0.2, 0.05, SANG, 0, y0 + 0.86, s * (w / 2));
       f.boite(2 * d + 0.06, 0.34, 0.05, SANG, 0, y0 + 0.2, s * (w / 2));
@@ -147,13 +150,16 @@ function wagonJaune(genre) {
     }
     if (genre === 'moteur') for (const x of [-3, 0, 3]) f.boite(1.4, 0.24, 1.2, 0x8b8e8f, x, y0 + 2.66, 0);
   }
+  yield;
   bogies(f, l, w);
+  yield;
   bouts(f, l, w, 0.95);
+  yield;
   return fini(f, v);
 }
 
 // ── TER : automotrice blanche et grise, bandes de couleur, nez profilé, pantographe ──
-function wagonTER(k, n) {
+function* wagonTER(k, n) {
   const f = new Forme(),
     v = new Forme(),
     l = 18.5,
@@ -162,11 +168,15 @@ function wagonTER(k, n) {
     y0 = 0.55,
     bout = k === 0 ? 1 : k === n - 1 ? -1 : 0,
     nez = bout ? (x, y) => -bout * Math.max(0, (bout * x - d + 2.2) / 2.2) ** 1.4 * Math.max(0, (y - y0 - 0.9) / 2.2) * 2.3 : null;
-  f.ajoute(caisse(section(w, y0, y0 + 2.3, y0 + 2.95), -d, d, nez), 0xe6e8ea);
+  const coque = caisse(section(w, y0, y0 + 2.3, y0 + 2.95), -d, d, nez);
+  yield;
+  f.ajoute(coque, 0xe6e8ea);
+  yield;
   f.boite(l - (bout ? 6.5 : 1.2), 0.34, w * 0.72, 0x74797e, -bout * 2.2, y0 + 2.94, 0);
   const x0 = -d + (bout < 0 ? 3.1 : 0.7),
     x1 = d - (bout > 0 ? 3.1 : 0.7);
   vitres(f, v, { x0, x1, y: y0 + 1.55, h: 0.92, w, pas: 1.75, montant: 0.1, couleur: 0x2a3036 });
+  yield;
   for (const s of [-1, 1]) {
     f.boite(x1 - x0 + 0.1, 0.16, 0.03, 0xc8102e, (x0 + x1) / 2, y0 + 0.86, s * (w / 2 + 0.003));
     f.boite(x1 - x0 + 0.1, 0.1, 0.03, 0xf2b600, (x0 + x1) / 2, y0 + 0.7, s * (w / 2 + 0.003));
@@ -185,7 +195,9 @@ function wagonTER(k, n) {
     f.boite(0.3, 0.5, w - 0.5, 0xc8102e, bout * (d - 0.08), y0 + 0.28, 0);
   }
   if (k === 1) pantographe(f, 2, y0 + 3.1);
+  yield;
   bogies(f, l, w);
+  yield;
   return fini(f, v);
 }
 function pantographe(f, x, y) {
@@ -196,8 +208,35 @@ function pantographe(f, x, y) {
   f.boite(0.1, 0.05, 1.7, NOIR, x + 0.3, y + 2.1, 0);
 }
 
-/** Géométries d'une rame, de la tête à la queue. */
+// ── fabrication étalée : une rame entière prend 75 ms sur un bon ordinateur, on verrait l'image se figer au passage du premier train ──
+const RAMES = {
+    'Train jaune': [() => wagonJaune('moteur'), () => wagonJaune('decouvert'), () => wagonJaune('voiture')],
+    TER: [0, 1, 2, 3].map(k => () => wagonTER(k, 4)),
+  },
+  ateliers = new Map();
+function* fabrique(nom, faits) {
+  for (const f of RAMES[nom] || RAMES.TER) {
+    faits.push(yield* f());
+    yield;
+  }
+  if (nom === 'Train jaune') faits.push(faits[0]); // une motrice à chaque bout
+}
+function atelier(nom) {
+  if (!ateliers.has(nom)) {
+    const faits = [];
+    ateliers.set(nom, { faits, suite: fabrique(nom, faits), pret: false });
+  }
+  return ateliers.get(nom);
+}
+/** Géométries d'une rame, de la tête à la queue. Chaque appel avance d'une pièce : rend null tant que tout n'est pas prêt. */
 export function rameDe(nom) {
-  if (nom === 'Train jaune') return ['moteur', 'decouvert', 'voiture', 'moteur'].map(wagonJaune);
-  return [0, 1, 2, 3].map(k => wagonTER(k, 4));
+  const a = atelier(nom);
+  a.pret ||= a.suite.next().done;
+  return a.pret ? a.faits : null;
+}
+/** Le wagon de tête, tout de suite : derrière l'écran d'attente, pour préparer les shaders. */
+export function premierWagon(nom) {
+  const a = atelier(nom);
+  while (!a.faits.length) a.suite.next();
+  return a.faits[0];
 }
