@@ -131,6 +131,7 @@ const FRAG_COULEUR = /* glsl */ `
     vec3 r = reflect(-v, n); ciel = mix(uHoriz, uHaut, pow(clamp(r.y, 0., 1.), .55));
     // entre deux berges, le regard rasant ne renvoie pas le ciel mais la rive : arbres, murs, herbes hautes
     if (douce) { float jour = dot(uHoriz, vec3(.3, .59, .11)); ciel = mix(vec3(.115, .125, .070) * jour * (.7 + .6 * lit2.z), ciel * vec3(.94, .98, .93), smoothstep(.04, .42, r.y + (c.x - .5) * .25)); }
+    if (douce) gLuit = mix(.34, .07, smoothstep(25., 220., d));   // le soleil fait briller une rivière ; vue de haut ou de loin, elle ne devient pas un ruban blanc
     if (typ == 2) e = smoothstep(.60, .78, c.z * .5 + b.z * .5) * .45 * smoothstep(.45, .12, prof) * smoothstep(0., .1, prof);   // petits remous sur les hauts-fonds
   }
   diffuseColor.rgb = mix(eau, vec3(.86, .9, .9), e);
@@ -163,6 +164,8 @@ function creeMateriauEau(J) {
       .replace('#include <map_fragment>', FRAG_COULEUR)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(OMBRE, 'if ( receiveShadow && gOmbre > 0. ) directLight.color *= mix( 1., ombreSoleil(), gOmbre );'))
       .replace('#include <specularmap_fragment>', 'float specularStrength = gLuit;')
+      // le soleil pile dans l'axe : le reflet scintille, il n'éblouit pas (à Collioure, un bassin devenait un rectangle blanc)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(.4));')
       .replace(
         '#include <normal_fragment_begin>',
         'vec3 normal = normalize((viewMatrix * vec4(gNormEau, 0.)).xyz); float faceDirection = 1.; vec3 nonPerturbedNormal = normal;',
@@ -190,6 +193,23 @@ export function uniformesEau(J) {
 
 export function init(J) {
   J.monde.couche('eau', { materiau: creeMateriauEau(J), ombre: false, recoit: true, ordre: 2 });
+  J.monde.surBloc(function* (b) {
+    for (const o of b.groupe.children.filter(o => o.isMesh && o.name === 'eau')) {
+      poseRuisseaux(J.monde, b, o);
+      yield;
+    }
+  });
+}
+
+/** Les rubans des ruisseaux sont à plat, à la hauteur de leur berge la plus haute : sur un versant ils flottaient à un mètre du sol. On les repose sur le terrain. */
+function poseRuisseaux(M, b, o) {
+  const { position: P, color: C } = o.geometry.attributes,
+    { position: O, scale: E } = o;
+  for (let i = 0; i < P.count; i++) {
+    if (Math.round(C.getZ(i) * 8) !== 4) continue; // 4 : ruisseau ou petit canal
+    const z = M.solEn(b.x0 + O.x + P.getX(i) * E.x, b.y0 - O.z - P.getZ(i) * E.z) + 0.07;
+    if (O.y + P.getY(i) * E.y - z > 0.1) P.setY(i, Math.max(0, Math.min(1, (z - O.y) / E.y)));
+  }
 }
 
 const bleu = new THREE.Color(0x3a78bd);

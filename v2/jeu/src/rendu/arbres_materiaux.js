@@ -1,10 +1,10 @@
 // Matériaux de la végétation : modèles lus dans la texture de sommets (près), imposteurs (loin), atlas de feuillages, photographie des imposteurs au démarrage.
 // Modèles et imposteurs partagent la même lumière (LUMIERE) : rien ne change de ton quand un arbre passe de l'un à l'autre.
 import * as THREE from 'three';
-import { pixels } from './terrain.js';
+import { pixels, prepare as prepareImage } from '../noyau/images.js';
 import { COLONNES, LIGNES, maille } from './arbres_modeles.js';
 
-export const U = { uT: { value: 0 }, uOeil: { value: new THREE.Vector3() }, tModeles: { value: null } };
+export const U = { uT: { value: 0 }, uOeil: { value: new THREE.Vector3() }, uVoiture: { value: new THREE.Vector3() }, tModeles: { value: null } };
 const VUES = 4,
   PAS_VUE = (27 * Math.PI) / 180, // 4 hauteurs de regard : 0, 27, 54 et 81 degrés
   COL = 16,
@@ -68,10 +68,14 @@ const retourne = (d, l, h) => {
   return r;
 };
 
+const FEUILLES = ['textures/nature/feuilles.webp', 'textures/nature/feuilles_a.webp'];
+/** Lecture des images de feuillage, lancée dès l'ouverture de la page. */
+export const prepareFeuilles = fin => FEUILLES.forEach(u => prepareImage(u, { echelle: fin ? 1 : 0.5 }));
+
 /** Atlas de feuillages (couleur et découpe). Rend la texture et la couleur moyenne, en lumière linéaire, de chaque case. */
 export async function atlasFeuilles(fin) {
-  const [c, a] = await Promise.all([pixels('textures/nature/feuilles.webp', fin ? 1 : 0.5), pixels('textures/nature/feuilles_a.webp', fin ? 1 : 0.5)]);
-  let d = new Uint8Array(c.data.buffer),
+  const [c, a] = await Promise.all(FEUILLES.map(u => pixels(u, { echelle: fin ? 1 : 0.5 })));
+  let d = c.data,
     l = c.width,
     h = c.height;
   for (let i = 0; i < d.length; i += 4) d[i + 3] = a.data[i];
@@ -137,7 +141,7 @@ function lumiere(s) {
 }
 
 const COMMUN = /* glsl */ `
-uniform float uT; uniform vec3 uOeil; uniform vec4 uFondu;   // début, largeur du fondu, fin, largeur
+uniform float uT; uniform vec3 uOeil, uVoiture; uniform vec4 uFondu;   // début, largeur du fondu, fin, largeur
 varying vec3 vTeinte;
 // part déjà passée au modèle suivant (0 près, 1 loin)
 float passe(float d, float b, float l) { return smoothstep(b - l, b, d); }
@@ -157,7 +161,13 @@ vec3 rvb(float c) { return vec3(mod(c, 256.), mod(floor(c / 256.), 256.), floor(
 `;
 const POSE = /* glsl */ `
 litModele();
-float ca = cos(aP.w), sa = sin(aP.w), ep = fract(aQ.w) * 8.; mat2 tour = mat2(ca, -sa, sa, ca);
+#ifdef PENTE
+  // herbe : le cap et la pente du sol tiennent dans un seul nombre (voir capPente, semis.js)
+  float cap = mod(aP.w, 256.) * .0245437; vec2 pente = (vec2(mod(floor(aP.w / 256.), 256.), floor(aP.w / 65536.)) - 128.) / 64.;
+#else
+  float cap = aP.w;
+#endif
+float ca = cos(cap), sa = sin(cap), ep = fract(aQ.w) * 8.; mat2 tour = mat2(ca, -sa, sa, ca);
 vec3 pied = (modelMatrix * vec4(aP.xyz, 1.)).xyz; float dOeil = distance(pied, uOeil), rang = floor(mC.w) / 255.; bool plein = mB.x == 0. && mB.y == 0. && mB.z == 0.;
 vec3 centre = vec3(mA.x * aQ.y, mA.y * aQ.x, mA.z * (ep > 0. ? ep : aQ.y));
 // fondus entre modèles : chaque rameau grandit ou rapetisse à son tour, jamais de trame de points
@@ -167,13 +177,18 @@ float taille = 1.;
   taille = plein ? step(.5, f1) * step(f2, FIN_PLEIN) : clamp((f1 * 1.3 - rang) / .3, 0., 1.) * (1. - clamp((f2 * 1.3 - rang) / .3, 0., 1.));
 #endif
 #ifdef EFFACE
-  // un rameau collé à la caméra se replie : la voiture reste visible sous les arbres, sans pointillés
-  if (!plein) { vec3 m = centre; m.xz = tour * m.xz; taille *= smoothstep(EFFACE, EFFACE * 3.4, distance(pied + m, uOeil)); }
+  // entre la caméra et la voiture (ou collé à la caméra), un rameau se replie et un tronc disparaît : la voiture reste visible sous les arbres, sans pointillés
+  vec3 versV = uVoiture - uOeil; float longV = max(dot(versV, versV), 1e-4);
+  if (!plein) { vec3 m = centre; m.xz = tour * m.xz; m += pied - uOeil; taille *= smoothstep(EFFACE, EFFACE * 3.4, length(m)) * smoothstep(EFFACE * .5, EFFACE * 1.25, distance(m, versV * clamp(dot(m, versV) / longV, 0., 1.))); }
+  else { vec2 m = pied.xz - uOeil.xz; if (distance(m, versV.xz * clamp(dot(m, versV.xz) / max(dot(versV.xz, versV.xz), 1e-4), 0., 1.)) < .55 + .05 * aQ.y) taille = 0.; }
 #endif
 bool cache = mA.w < 0. || taille < .02;
 `;
 const PLACE = /* glsl */ `
 vec3 transformed = centre + mB.xyz * sqrt(aQ.x * aQ.y) * taille; transformed.xz = tour * transformed.xz;
+#ifdef PENTE
+  transformed.y += dot(transformed.xz, pente);
+#endif
 float souple = fract(mC.w), phase = pied.x * .11 + pied.z * .07, vent = (sin(uT * 1.1 + phase) + .5 * sin(uT * 2.7 + phase * 2.3)) * .012 * aQ.x + sin(uT * 4.3 + phase * 5. + mA.x * 23. + mA.y * 17.) * .012;
 transformed.x += vent * souple; transformed.z += vent * .6 * souple;
 transformed += aP.xyz; if (cache) transformed = vec3(0., -9999., 0.);
@@ -182,6 +197,8 @@ vFeuille = vec2(mod(mA.w, 4096.), floor(mA.w / 4096.)) / 4095.;
   vTeinte = rvb(mB.w) * rvb(aQ.z);
 #else
   vTeinte = rvb(mB.w) * couleurArbre(aQ.z);
+  // troncs et branches : écorce plus grise que la texture, pied assombri contre le sol, haut dans l'ombre du feuillage
+  if (plein) vTeinte *= vec3(.80, .85, .83) * mix(.55, 1., smoothstep(0., .05, mA.y)) * mix(1., .78, smoothstep(.25, .65, mA.y));
 #endif
 `;
 
@@ -193,6 +210,7 @@ export function materiauModeles(texture, { fondu = null, efface = 0, sol = false
     defs = { FIN_PLEIN: finPlein.toFixed(2) };
   if (fondu) defs.FONDU = '';
   if (teinteSol) defs.TEINTE_SOL = '';
+  if (sol) defs.PENTE = '';
   const m = new THREE.MeshLambertMaterial({ alphaTest: roche ? 0 : 0.5, side: roche ? THREE.FrontSide : THREE.DoubleSide, alphaToCoverage: !roche });
   m.defines = { ...defs, ...(efface ? { EFFACE: efface.toFixed(2) } : {}) };
   m.userData = { partage: true, uFondu };
@@ -204,7 +222,7 @@ export function materiauModeles(texture, { fondu = null, efface = 0, sol = false
       .replace('#include <common>', '#include <common>\n' + COMMUN + LIT_MODELE)
       .replace(
         '#include <beginnormal_vertex>',
-        POSE + 'vec3 objectNormal = vec3(mC.x / aQ.y, mC.y / aQ.x, mC.z / aQ.y); objectNormal.xz = tour * objectNormal.xz; objectNormal = normalize(objectNormal);',
+        POSE + 'vec3 objectNormal = vec3(mC.x / aQ.y, mC.y / aQ.x, mC.z / aQ.y); objectNormal.xz = tour * objectNormal.xz;\n#ifdef PENTE\nobjectNormal.xz -= pente * objectNormal.y;\n#endif\nobjectNormal = normalize(objectNormal);',
       )
       .replace('#include <begin_vertex>', PLACE);
     s.fragmentShader = s.fragmentShader

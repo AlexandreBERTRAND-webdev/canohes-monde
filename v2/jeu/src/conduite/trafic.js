@@ -52,11 +52,12 @@ export function init(J) {
       serre = 0;
     const S = J.joueur,
       demi = (moi ? moi.larg : 1.8) / 2,
+      cc = Math.cos(cap),
+      sc = Math.sin(cap),
       voit = (o, ox, oy, oc, ov, ol, ow) => {
         const dx = ox - x,
-          dy = oy - y,
-          d = Math.hypot(dx, dy);
-        if (d > loin + ol || dx * Math.cos(cap) + dy * Math.sin(cap) < -2) return;
+          dy = oy - y;
+        if (dx * dx + dy * dy > (loin + ol) ** 2 || dx * cc + dy * sc < -2) return;
         const r = projetteFil(F, ox, oy, s + loin / 2, loin / 2 + 6);
         if (r.s < s) return;
         r.lateral -= dep;
@@ -239,7 +240,11 @@ export function init(J) {
       place(o);
       return;
     }
-    let a = accelere(o, dt, t);
+    // loin du joueur, une décision toutes les trois images suffit (le mouvement, lui, est calculé à chaque image)
+    const loin = Math.hypot(o.x - J.joueur.x, o.y - J.joueur.y),
+      tous = loin > 70 && !J.auto.rapide ? 3 : 1;
+    if (o.voulu === undefined || o.passe % tous === 0) o.voulu = accelere(o, dt * tous, t);
+    let a = o.voulu;
     if (o.range > 0) o.range -= dt;
     const bord = decalage(o, lit(F, o.s, r0).arc);
     if (!o.age && J.auto.rapide) o.dep = bord; // né pendant l'accéléré : déjà rangé
@@ -263,8 +268,8 @@ export function init(J) {
     o.cap = capMoyen(F, o.s - o.long * 0.3, o.s + o.long * 0.3) + Math.atan(o.pente);
     o.virage = lit(F, o.s + Math.max(3, o.v * 0.5), r0).k; // courbure à venir : roues braquées et clignotant
     o.age += dt;
-    const pres = Math.hypot(o.x - J.joueur.x, o.y - J.joueur.y) < 160;
-    if (++o.passe % (pres ? 1 : 4) === 0 || o.z === undefined) pose(o, dt);
+    const pas = loin < 60 ? 1 : loin < 160 ? 2 : 4;
+    if (++o.passe % pas === 0 || o.z === undefined) pose(o, pas > 1 ? dt * 2 : dt);
   }
   function place(o) {
     lit(o.F, o.s, r0);
@@ -305,10 +310,12 @@ export function init(J) {
       devant = (o.x - S.x) * Math.cos(S.cap) + (o.y - S.y) * Math.sin(S.cap),
       b = J.monde.blocEn(o.x, o.y);
     if (!b || !b.pret || d > naissances.portee + 60 + S.v * 2.6) return true;
+    const trop = (devant < 0 && d > 150) || d > naissances.rayon() + 60 || (V.length > but && d > 60),
+      auBout = o.F.longueur - o.s < 45;
+    if (!trop && !auBout) return false; // le cas de presque tous : inutile de chercher si on le voit
     const vu = d < naissances.portee && vue.visible(o.x, o.y, o.z);
-    if (!vu && ((devant < 0 && d > 150) || d > naissances.rayon() + 60 || (V.length > but && d > 60))) return true;
-    if (o.F.longueur - o.s < 45 && !naissances.prolonge(o)) return !vu || o.F.longueur - o.s < 3;
-    return false;
+    if (!vu && trop) return true;
+    return auBout && !naissances.prolonge(o) && (!vu || o.F.longueur - o.s < 3);
   }
 
   T.maj = (dt, t) => {
@@ -335,7 +342,7 @@ export function init(J) {
         premier = !V.length && but > 0;
         prochain = t + 200;
       }
-    } else if (t > prochain && V.length < but) {
+    } else if (t > prochain && V.length < but && !(J.travail > 3)) {
       prochain = t + (S.v > 40 ? 50 : 90);
       naissances.nait(false);
     }

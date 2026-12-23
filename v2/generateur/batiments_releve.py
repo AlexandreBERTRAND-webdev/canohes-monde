@@ -164,6 +164,7 @@ def ajuste(ctx, b, sl, lab, i, net):
     """Trouve les volumes et les pans du bâtiment b. net : surface laser adoucie, bords retirés."""
     b.mesure = True
     b.sol = float(np.median(ctx.zsol(np.asarray(b.g.exterior.coords)[:, :2])))
+    F.regle(b.monument, b.sol > 900)
     m = lab[sl] == i
     v = m & net["dedans"][sl]
     if v.sum() < 12:
@@ -188,6 +189,7 @@ def ajuste(ctx, b, sl, lab, i, net):
             if b.p.get("nature") in CRENELES:
                 terrasses(b)
             assagit(b)
+            redresse(b)
             batiments_ornements.ecrete(ctx, b, F.tourne_poly)
             for q in b.modeles:                                  # garde-fou : pas de pan sous le terrain ni de pointe absurde
                 if q.genre == "plat":
@@ -220,6 +222,36 @@ def assagit(b):
     m = F.Modele("plat", [[0, 0, b.sol + float(np.clip(connue or h, 2.4, 3.2 if leger else 30))]], 0, 1)
     m.Q, m.ang = F.tourne_poly(b.g, b.ang), b.ang
     b.modeles = [m]
+
+
+def redresse(b):
+    """Maison ou hangar : un toit très raide, ou un pan qui plonge jusqu'au sol, est adouci autour de sa hauteur moyenne (sinon des tuiles couvrent la façade)."""
+    if b.monument:
+        return
+    for m in b.modeles:
+        if m.genre == "plat":
+            continue
+        droit = m.genre == "squelette"
+        pente = m.aretes[1] if droit else float(np.hypot(m.plans[:, 0], m.plans[:, 1]).max())
+        c = np.asarray(m.Q.exterior.coords)[:-1, :2]
+        bas = m.aretes[0] if droit else float(m.z(c).min())
+        seul = m.genre == "pan"
+        chalet = b.sol > 900 and m.genre == "deux"               # en montagne, deux grands pans qui descendent très bas existent
+        if not (pente > (F.RAIDE if seul else F.FLANCS) or (not chalet and bas < b.sol + 1.8 and pente > 0.55)):
+            continue
+        k = (0.32 if seul else 0.6) / pente
+        x0, y0, x1, y1 = m.Q.bounds
+        g = np.stack(np.meshgrid(np.linspace(x0, x1, 12), np.linspace(y0, y1, 12)), -1).reshape(-1, 2)
+        g = g[shapely.contains_xy(m.Q, g[:, 0], g[:, 1])]
+        if not len(g):
+            g = c
+        zm = float(np.mean(m.aretes[0] + m.aretes[1] * shapely.distance(m.Q.exterior, shapely.points(g)) if droit else m.z(g)))
+        zm = max(zm, b.sol + 2.4)
+        if droit:
+            m.aretes = (zm + k * (m.aretes[0] - zm), k * m.aretes[1])
+            m.plans = np.array([[0.0, 0.0, m.aretes[0]]])
+        else:
+            m.plans = m.plans * k + np.array([0.0, 0.0, (1 - k) * zm])
 
 
 def resume(ctx, b):

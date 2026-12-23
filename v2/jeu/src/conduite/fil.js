@@ -69,11 +69,14 @@ function lisse(v, sig, n) {
     for (let i = 0; i < n; i++) {
       const s = sig[i] / DS,
         k = Math.min(Math.ceil(2.6 * s), i, n - 1 - i),
-        c = -0.5 / (s * s);
+        r1 = Math.exp(-0.5 / (s * s)),
+        r2 = r1 * r1;
       let sw = 1,
-        sv = src[i];
-      for (let j = 1; j <= k; j++) {
-        const w = Math.exp(c * j * j);
+        sv = src[i],
+        w = 1;
+      // w = r1^(j²), de proche en proche : une seule exponentielle par point au lieu d'une trentaine
+      for (let j = 1, q = r1; j <= k; j++, q *= r2) {
+        w *= q;
         sw += 2 * w;
         sv += w * (src[i - j] + src[i + j]);
       }

@@ -6,6 +6,8 @@ const ROUGE = new THREE.Color(1, 0.05, 0.03),
   VERT = new THREE.Color(0.05, 1, 0.42),
   ETEINT = [new THREE.Color(0.09, 0.012, 0.01), new THREE.Color(0.09, 0.05, 0.01), new THREE.Color(0.01, 0.07, 0.035)];
 
+const borne = p => Math.max(-0.4, Math.min(0.4, p)); // un trottoir ou un muret n'est pas une pente
+
 function halo(taille, doux) {
   const c = document.createElement('canvas');
   c.width = c.height = taille;
@@ -39,14 +41,16 @@ export function lumieres(J, M) {
   lent.frustumCulled = false;
   lent.setColorAt(0, ROUGE);
   G.add(lent);
-  const N = J.qualite.niveau < 2 ? 40 : 110,
+  const simple = (J.qualite.finitions ?? J.qualite.niveau) < 2, // sans halo de finition (post.js), la lampe doit rayonner seule
+    N = J.qualite.niveau < 2 ? 40 : 110,
     flaque = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({
         map: halo(128, [
           [0, 0.85],
           [0.25, 0.5],
-          [0.6, 0.14],
+          [0.55, 0.15],
+          [0.8, 0.035],
           [1, 0],
         ]),
         color: 0xffc983,
@@ -65,12 +69,27 @@ export function lumieres(J, M) {
   flaque.renderOrder = 5;
   G.add(flaque);
   const mPoints = new THREE.PointsMaterial({
-    map: halo(64, [
-      [0, 1],
-      [0.12, 0.9],
-      [0.3, 0.28],
-      [1, 0],
-    ]),
+    map: halo(
+      64,
+      simple
+        ? [
+            [0, 1],
+            [0.1, 0.95],
+            [0.22, 0.42],
+            [0.45, 0.14],
+            [0.72, 0.03],
+            [1, 0],
+          ]
+        : [
+            [0, 1],
+            [0.07, 0.9],
+            [0.15, 0.36],
+            [0.3, 0.11],
+            [0.52, 0.03],
+            [0.78, 0.006],
+            [1, 0],
+          ],
+    ),
     color: 0xffd79a,
     size: 2.6,
     sizeAttenuation: true,
@@ -134,8 +153,12 @@ export function lumieres(J, M) {
         const [x0, , r] = TETE[o[0]] || TETE.lamp_lot,
           x = b.x0 + o[1] + Math.cos(o[4]) * (x0 + 1),
           y = b.y0 + o[2] + Math.sin(o[4]) * (x0 + 1);
-        J.monde.versScene(x, y, J.monde.hauteurEn(x, y, o[3]) + 0.06, V);
-        flaque.setMatrixAt(j, M4.compose(V, Q.identity(), S.set(r, 1, r)));
+        // la flaque suit la pente de la rue
+        const h = (u, w) => J.monde.hauteurEn(x + u, y + w, o[3]),
+          px = borne((h(2, 0) - h(-2, 0)) / 4),
+          pz = borne((h(0, -2) - h(0, 2)) / 4);
+        J.monde.versScene(x, y, h(0, 0) + 0.06, V);
+        flaque.setMatrixAt(j, M4.set(r, 0, 0, V.x, px * r, 1, pz * r, V.y, 0, 0, r, V.z, 0, 0, 0, 1));
       });
       flaque.count = T.length;
       flaque.instanceMatrix.needsUpdate = true;
@@ -180,7 +203,7 @@ export function lumieres(J, M) {
       if (Math.abs(n - nuitAvant) > 0.01) {
         nuitAvant = n;
         mPoints.opacity = Math.min(1, n * 1.2);
-        flaque.material.opacity = Math.min(0.42, n * 0.45);
+        flaque.material.opacity = Math.min(1, n * 1.07) * (simple ? 0.8 : 0.42);
         for (const b of L.keys()) if (b.halos) b.halos.visible = n > 0.02;
         sale = true;
       }

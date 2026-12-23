@@ -1,10 +1,11 @@
 // Domaine Nature : arbres du laser (modèles de près, imposteurs au loin), rangs de vigne, herbes, buissons et rochers semés autour du joueur.
 import * as THREE from 'three';
 import { Catalogue, PETITS, chargeArbres, maille } from './arbres_modeles.js';
-import { U, atlasFeuilles, materiauImposteur, materiauModeles, photographie } from './arbres_materiaux.js';
+import { U, atlasFeuilles, materiauImposteur, materiauModeles, photographie, prepareFeuilles } from './arbres_materiaux.js';
 import { LIMITES, phaseRang } from './terrain.js';
 import { SEMIS } from './semis.js';
 import { bilan } from './nature_bilan.js';
+import { finTranche, compte } from '../noyau/tranche.js';
 
 const CASE = 25; // cases de l'index des arbres, en m
 /** Distances par niveau de qualité, en m : modèle fin, modèle simple, vigne fine, vigne simple, gazon, herbes hautes, buissons et rochers,
@@ -115,6 +116,8 @@ function lotOmbre(quads, mat, groupe, combien) {
 }
 
 let G = null; // état du module
+
+export const lisAvance = J => prepareFeuilles(J.qualite.niveau > 1);
 
 export async function init(J) {
   const niv = J.qualite.niveau,
@@ -287,6 +290,36 @@ function lisArbres(b, M) {
   return A;
 }
 
+/** Aucun arbre au milieu d'une route, à travers un pont ni dans un passage souterrain : ceux que le calcul y a laissés sont réduits à rien. */
+function degageChaussee(b, A, debut, ordre, m) {
+  const { x, y, z, h, l } = A;
+  for (const r of b.meta.routes || []) {
+    if (r.n > 4) continue;
+    const p = r.p,
+      marge = r.l / 2 + (r.niv < 0 ? 2.6 : 0.2); // sous terre, les branches traverseraient le mur
+    for (let i = 0; i < p.length - 3; i += 3) {
+      const X = p[i] - b.x0,
+        Y = p[i + 1] - b.y0,
+        dx = p[i + 3] - p[i],
+        dy = p[i + 4] - p[i + 1],
+        L2 = dx * dx + dy * dy || 1e-9,
+        c = v => Math.max(0, Math.min(m - 1, Math.floor(v / CASE)));
+      for (let cj = c(Math.min(Y, Y + dy) - marge); cj <= c(Math.max(Y, Y + dy) + marge); cj++)
+        for (let ci = c(Math.min(X, X + dx) - marge); ci <= c(Math.max(X, X + dx) + marge); ci++)
+          for (let k = debut[cj * m + ci]; k < debut[cj * m + ci + 1]; k++) {
+            const q = ordre[k],
+              ex = x[q] / 8 - X,
+              ey = y[q] / 8 - Y,
+              u = Math.max(0, Math.min(1, (ex * dx + ey * dy) / L2));
+            if (Math.hypot(ex - dx * u, ey - dy * u) > marge) continue;
+            const route = p[i + 2] + (p[i + 5] - p[i + 2]) * u;
+            if (r.niv > 0 ? z[q] + h[q] / 5 < route - 0.3 : r.niv < 0 && z[q] > route + 4) continue; // sous le pont, au-dessus du tunnel : il reste
+            h[q] = l[q] = 0;
+          }
+    }
+  }
+}
+
 /** Altitudes, index par cases de 25 m et imposteurs par tuile de 500 m. */
 function* prepareArbres(J, b) {
   const M = b.meta.arbres;
@@ -302,6 +335,13 @@ function* prepareArbres(J, b) {
     z[i] = J.monde.solEn(b.x0 + x[i] / 8, b.y0 + y[i] / 8) - 0.06;
     if ((i & 2047) === 2047) yield;
   }
+  const cs = i => Math.min(m - 1, (y[i] / 8 / CASE) | 0) * m + Math.min(m - 1, (x[i] / 8 / CASE) | 0);
+  for (let i = 0; i < n; i++) debut[cs(i) + 1]++;
+  for (let k = 0; k < m * m; k++) debut[k + 1] += debut[k];
+  const pos = debut.slice();
+  for (let i = 0; i < n; i++) ordre[pos[cs(i)]++] = i;
+  degageChaussee(b, A, debut, ordre, m);
+  yield;
   for (let t = 0; t < 16; t++) {
     if (M.t[t + 1] <= M.t[t]) continue;
     const q = tuile(rangs(M.t[t], M.t[t + 1], x, y, A.l), A, (t >> 2) * 500, (t & 3) * 500, 500, G.mat.imp);
@@ -311,11 +351,6 @@ function* prepareArbres(J, b) {
     G.tuiles.add(q);
     yield;
   }
-  const cs = i => Math.min(m - 1, (y[i] / 8 / CASE) | 0) * m + Math.min(m - 1, (x[i] / 8 / CASE) | 0);
-  for (let i = 0; i < n; i++) debut[cs(i) + 1]++;
-  for (let k = 0; k < m * m; k++) debut[k + 1] += debut[k];
-  const pos = debut.slice();
-  for (let i = 0; i < n; i++) ordre[pos[cs(i)]++] = i;
   b.arbres = { ...A, debut, ordre, m };
 }
 
@@ -454,7 +489,10 @@ class Semis {
     const T = this.taille;
     if (Math.hypot(x - this.x, y - this.y) > T * 0.35 || actif !== this.actif) this.recense(x, y, actif);
     this.actif = actif;
-    const fin = performance.now() + (this.J.charge ? 20 : 0.9 + Math.min(8, (this.J.dtReel || 0) * 40)); // un appareil lent garde le même rythme par seconde
+    if (!this.file.length && !this.sale) return;
+    const debut = performance.now(),
+      lent = (this.J.dtReel || 0) * 40, // un appareil lent garde le même rythme par seconde
+      fin = this.J.charge ? debut + 20 : lent > 1.5 ? debut + 0.9 + Math.min(8, lent) : finTranche(this.J, 0.9 + lent);
     while (this.file.length && performance.now() < fin) {
       const [, k, i, j] = this.file.shift(),
         c = { x0: i * T, y0: j * T, t: [] };
@@ -469,6 +507,7 @@ class Semis {
       for (const c of this.cases.values()) this.lot.colle(c.t);
       this.lot.fin();
     }
+    compte(this.J, debut);
   }
 }
 
@@ -483,6 +522,14 @@ export function maj(J, dt) {
     v = G.vu;
   U.uT.value = (U.uT.value + (J.dtReel ?? dt)) % 10000;
   U.uOeil.value.copy(J.camera.position);
+  // de l'oeil à l'arrière de la voiture suivie, rien ne doit cacher la vue ; ailleurs (à bord, en vol), le segment se réduit à l'oeil
+  if (J.joueur.mode === 'voiture' && J.vue?.nom === 'poursuite') {
+    const S = J.joueur,
+      v = J.monde.versScene(S.x, S.y, (S.z || 0) + 1, U.uVoiture.value),
+      d = v.distanceTo(J.camera.position);
+    if (d > 40) v.copy(J.camera.position);
+    else if (d > 2.2) v.lerp(J.camera.position, 2.2 / d);
+  } else U.uVoiture.value.copy(J.camera.position);
   J.camera.getWorldDirection(regard);
   if (Math.hypot(x - v.x, y - v.y) > 4 || Math.abs(h - (v.h || 0)) > 6 || regard.dot(v.dir) < 0.9965) {
     Object.assign(v, { x, y, h });

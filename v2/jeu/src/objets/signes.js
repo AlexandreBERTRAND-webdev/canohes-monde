@@ -1,6 +1,7 @@
 // Dessin des panneaux routiers français (instruction interministérielle sur la signalisation routière) : formes, couleurs, listels, proportions.
 // signe([code, ...args], gamme) renvoie { cle, l, h, contour, dessine(g), pxm } ; dessine() travaille en mètres, origine en haut à gauche de la plaque.
 // Police : Overpass (OFL), dessinée d'après les lettres routières américaines, resserrée pour s'approcher des caractères français L1 et L2.
+import { image } from '../noyau/images.js';
 
 export const ROUGE = '#c8141e',
   BLEU = '#0a4d9e',
@@ -31,10 +32,10 @@ export async function chargeSignes() {
       })
       .concat(
         (async () => {
-          const im = new Image();
-          im.src = 'signes/pictos.webp';
-          await im.decode();
-          planche = im;
+          // décodée une fois pour toutes : une balise image peut l'être de nouveau à chaque dessin (10 ms)
+          const r = await fetch('signes/pictos.webp');
+          if (!r.ok) throw new Error('signes/pictos.webp ' + r.status);
+          planche = (await image(await r.blob(), {})).im;
         })(),
       ),
   ).catch(e => console.warn('panneaux :', e.message));

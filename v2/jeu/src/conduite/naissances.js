@@ -169,6 +169,21 @@ export function creeNaissances(J, V, vue, hasard = Math.random) {
   }
 
   const pretEn = (x, y) => !!J.monde.blocEn(x, y)?.pret;
+  /** Point de l'axe de l'arc a, à s mètres de son départ. */
+  function surArc(a, s) {
+    const e = a >> 1,
+      pas = a & 1 ? -1 : 1,
+      bout = a & 1 ? R.D[e] : R.D[e + 1] - 1;
+    let i = a & 1 ? R.D[e + 1] - 1 : R.D[e];
+    for (; i !== bout; i += pas) {
+      const dx = R.PX[i + pas] - R.PX[i],
+        dy = R.PY[i + pas] - R.PY[i],
+        l = Math.hypot(dx, dy);
+      if (l >= s) return { x: R.PX[i] + (dx * s) / (l || 1), y: R.PY[i] + (dy * s) / (l || 1) };
+      s -= l;
+    }
+    return { x: R.PX[bout], y: R.PY[bout] };
+  }
   function nait(premier) {
     for (let essai = 0; essai < 12; essai++) {
       const a = chemin.length && hasard() < 0.55 ? surLaRoute() : autour(premier);
@@ -177,14 +192,22 @@ export function creeNaissances(J, V, vue, hasard = Math.random) {
         m = { x: (R.X[R.A[e]] + R.X[R.B[e]]) / 2, y: (R.Y[R.A[e]] + R.Y[R.B[e]]) / 2 };
       if (R.L[e] < 90 && !libre(m, premier)) continue; // tronçon court : son milieu suffit pour l'écarter, sans calculer de trajectoire
       if (!pretEn(m.x, m.y) && !pretEn(R.X[R.A[e]], R.Y[R.A[e]]) && !pretEn(R.X[R.B[e]], R.Y[R.B[e]])) continue; // le paysage n'y est pas encore : rien ne naîtra, inutile de calculer
+      const part = hasard();
+      if (!libre(surArc(a, part * R.L[e]), premier)) continue; // l'endroit se vérifie sur l'axe de la route, avant la trajectoire : elle seule coûte cher
       const genre = tire(e),
         gauche = !genre.large && !genre.champs && !presse() && hasard() < 0.35, // sur l'autoroute, un sur trois double par la gauche
         arcs = errance(a, 650, genre.large),
         F = arcs && trajet(arcs, debut(a), gauche);
-      if (!F || F.longueur < 60) continue;
-      const s = hasard() * Math.min(R.L[e], F.longueur - 50),
+      if (!F || F.longueur < 60) {
+        if (premier) continue;
+        return false; // une trajectoire calculée par image, pas davantage
+      }
+      const s = part * Math.min(R.L[e], F.longueur - 50),
         p = lit(F, s, {});
-      if (!libre(p, premier)) continue;
+      if (!libre(p, premier)) {
+        if (premier) continue;
+        return false;
+      }
       const zn = R.Z[R.A[e]] + (R.Z[R.B[e]] - R.Z[R.A[e]]) * 0.5;
       V.push(vehicule(genre, F, s, p, gauche, J.monde.hauteurEn(p.x, p.y, R.niv[e] ? zn : undefined)));
       return true;

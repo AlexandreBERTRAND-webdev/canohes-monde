@@ -155,7 +155,7 @@ function rayon() {
     blending: THREE.AdditiveBlending,
     uniforms: { force: { value: 1 } },
     vertexShader: 'varying float h; void main(){ h = position.y / 70.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying float h; uniform float force; void main(){ gl_FragColor = vec4(1.0, 0.8, 0.28, 0.34 * force * pow(1.0 - h, 1.6)); }',
+    fragmentShader: 'varying float h; uniform float force; void main(){ gl_FragColor = vec4(1.0, 0.8, 0.28, 0.34 * force * pow(max(0.0, 1.0 - h), 1.6)); }',
   });
   return new THREE.Mesh(g, m);
 }

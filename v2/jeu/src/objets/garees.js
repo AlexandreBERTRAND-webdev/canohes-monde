@@ -1,6 +1,7 @@
 // Voitures garées : les plus proches du joueur, en un seul maillage groupé (lots.js), avec les modèles du domaine Véhicules (J.modeles.geometrieLegere) à deux niveaux de détail.
 import * as THREE from 'three';
 import { LotDessin } from './lots.js';
+import { HAUTEUR, entreCamera } from '../vehicules/entre_camera.js';
 
 const MODELES = [
   ['citadine', 0.5],
@@ -47,7 +48,9 @@ export function garees(J) {
     formes = null,
     ici = [1e9, 1e9],
     sale = true,
-    prochain = 0;
+    prochain = 0,
+    voisines = [], // les plus proches du joueur : l'une d'elles peut se trouver sur la caméra
+    cachees = '';
 
   /** Le maillage groupé, dès que le domaine Véhicules a chargé ses modèles. */
   function prepare() {
@@ -64,7 +67,7 @@ export function garees(J) {
         mat = f.materiau;
       }
     }
-    lot = new LotDessin(MAX, v, n, mat);
+    lot = new LotDessin(MAX, v, n, J.modeles.matiereGroupee?.() || mat);
     lot.name = 'voitures garées';
     lot.castShadow = lot.receiveShadow = J.qualite.ombres;
     formes = {};
@@ -85,7 +88,15 @@ export function garees(J) {
         }
     L.sort((a, b) => a[0] - b[0]);
     if (L.length > MAX) L.length = MAX;
-    L.forEach(([d, a, i], n) => {
+    voisines = L.slice(0, 12)
+      .filter(([d]) => d < 400)
+      .map(([, a, i]) => {
+        const id = MODELES.find(m => a.v[i + 4] < m[1])?.[0] || 'citadine';
+        return { a, i, haut: HAUTEUR[id] || 1.55, x: a.v[i] + a.x0, y: a.v[i + 1] + a.y0, z: a.v[i + 2], cap: a.v[i + 3], long: id === 'camionnette' ? 5.3 : 4.6, larg: 2 };
+      });
+    cachees = devant();
+    const vues = cachees ? L.filter(([, a, i]) => !cachees.includes(`|${a.x0}_${a.y0}_${i}|`)) : L;
+    vues.forEach(([d, a, i], n) => {
       const h = a.v[i + 4],
         [pres, loin] = formes[MODELES.find(m => h < m[1])?.[0] || 'citadine'];
       J.monde.versScene(a.v[i] + a.x0, a.v[i + 1] + a.y0, a.v[i + 2] + 0.01, V);
@@ -94,7 +105,15 @@ export function garees(J) {
       lot.forme[n] = d < PRES * PRES ? pres : loin;
       lot.formeOmbre[n] = loin;
     });
-    lot.haut = L.length;
+    lot.haut = vues.length;
+  }
+  /** Celles que la caméra a devant elle avant la voiture du joueur : « |bloc_rang| » mis bout à bout. */
+  function devant() {
+    if (!J.camera || !voisines.length) return '';
+    const [x, y, z] = J.monde.deScene(J.camera.position);
+    let r = '';
+    for (const v of voisines) if (entreCamera({ x, y, z }, J.joueur, v, v.haut)) r += `|${v.a.x0}_${v.a.y0}_${v.i}|`;
+    return r;
   }
   J.bus.ecoute('origine', () => {
     sale = true;
@@ -112,6 +131,7 @@ export function garees(J) {
     bilan: () => (lot ? { ...lot.compte } : null),
     maj(t) {
       const S = J.joueur;
+      if (lot && devant() !== cachees) sale = true;
       if (!sale && (t < prochain || Math.hypot(S.x - ici[0], S.y - ici[1]) < 12)) return;
       if (!prepare()) return;
       sale = false;

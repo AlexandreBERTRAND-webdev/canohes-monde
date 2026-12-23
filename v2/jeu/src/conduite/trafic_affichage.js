@@ -3,6 +3,8 @@
 // Les feux stop et les clignotants sont des halos communs à tous (un seul appel de dessin), visibles de loin.
 import * as THREE from 'three';
 import { matiere, vehicule } from './formes.js';
+import { ombrePropre } from '../rendu/ombres.js';
+import { HAUTEUR as HAUTEUR_V } from '../vehicules/entre_camera.js';
 
 export function creeAffichage(J, genres, places, vue) {
   const lots = new Map(),
@@ -38,6 +40,7 @@ export function creeAffichage(J, genres, places, vue) {
     o.instanceColor.setUsage(THREE.DynamicDrawUsage);
     o.frustumCulled = false; // le tri se fait véhicule par véhicule
     o.castShadow = J.qualite.ombres && !loin;
+    ombrePropre(o);
     o.receiveShadow = false;
     o.count = 0;
     o.visible = false;
@@ -54,6 +57,13 @@ export function creeAffichage(J, genres, places, vue) {
       proches.choisit(V);
       for (const v of V) {
         if (v.z === undefined || !vue.dans(v.x, v.y, v.z, v.long / 2 + 7)) {
+          proches.cache(v);
+          continue;
+        }
+        // rien entre l'oeil et la voiture du joueur : le camion qui attend derrière nous n'est pas dessiné, et revient une demi-seconde après
+        if (vue.gene?.(v, (HAUTEUR_V[v.genre.id] || 1.55) * (v.taille?.[1] || 1))) v.gene = 0.5;
+        else if (v.gene > 0) v.gene -= dt || 0;
+        if (v.gene > 0) {
           proches.cache(v);
           continue;
         }

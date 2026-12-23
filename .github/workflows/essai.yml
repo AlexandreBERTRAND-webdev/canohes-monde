@@ -4,17 +4,20 @@ on:
   workflow_dispatch:
     inputs:
       run_blocs:
-        description: "Numéros des calculs « Blocs » (séparés par des espaces, du plus ancien au plus récent) ; vide si url"
+        description: "Numéros des calculs « Blocs » (séparés par des espaces, du plus ancien au plus récent), ou « ligne » : tout le département, lu sur le site d'essai ; vide si url"
         default: ""
       url: { description: "Adresse du jeu en ligne à tester à la place", default: "" }
       vues:
-        description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs), ou « controle [formats] [écrans] » (v2/essais/chevauchements.mjs), ou « comptes », ou « parcours », ou « libre [tablette ordinateur] » (v2/essais/test_libre_navigateur.mjs), ou « solidite [stockage reseau image arrivees appareil longue] » (v2/essais/test_solidite.mjs), ou « villages [--exige-tout] », ou « yetre Village_a Village_b »"
+        description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs), ou « controle [formats] [écrans] » (v2/essais/chevauchements.mjs), ou « comptes », ou « parcours », ou « libre [tablette ordinateur] » (v2/essais/test_libre_navigateur.mjs), ou « solidite [stockage reseau image arrivees appareil longue] » (v2/essais/test_solidite.mjs), ou « villages [--exige-tout] », ou « memoire [minutes] [q=N] » (v2/essais/memoire.mjs), ou « yetre Village_a Village_b »"
         default: "temoins"
       avec:
         description: "Branches d'autres domaines à réunir le temps de l'essai, séparées par des espaces (rien n'est poussé)"
         default: ""
       perf:
         description: "Mesures de fluidité : lieux x:y:cap séparés par des espaces, options collées par + (ex. 686576:6172664:0.6+60+q=1+tactile) ; vide = aucune"
+        default: ""
+      compare:
+        description: "Avant et après : version de départ (branche ou commit), assemblée avec les mêmes blocs. Les vues et les mesures sont faites sur les deux, à tour de rôle, dans la même machine"
         default: ""
 permissions: { contents: read, actions: read }
 jobs:
@@ -35,14 +38,23 @@ jobs:
       - if: inputs.url == ''
         run: |
           mkdir -p site/blocs donnees
+          if [ "$RUNS" = ligne ]; then
+            for f in carte.json carte.webp communes.json lieux.json lointain.bin lointain.webp lointain_detail.webp lointain_loin.webp lointain_plaine.webp reseau.bin; do curl -sfS --retry 4 "$LIGNE/donnees/$f" -o "donnees/$f"; done
+            curl -sfS --retry 4 "$LIGNE/blocs.json" | jq --arg l "${LIGNE%/*}/" '.bases |= map(sub("^\\.\\./"; $l))' > zones.json; RUNS=""
+          fi
           for id in $RUNS; do
             rm -rf t && mkdir t && gh run download "$id" -R "$REPO" -p 'blocs-*' -D t && for d in t/*/; do cp -r "$d". site/blocs/; done
             # le plus récent remplace : « gh run download » refuse d'écraser un fichier, on passe par un dossier vide
             rm -rf t && mkdir t && gh run download "$id" -R "$REPO" -n donnees -D t && cp -r t/. donnees/ || true
           done
           ls site/blocs | wc -l
-          cd v2/jeu && npm ci --no-audit --no-fund && DONNEES_COMMUNES=../../donnees node outils/assembler.mjs ../../site blocs/ ../../site/blocs
-        env: { RUNS: "${{ inputs.run_blocs }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", LISIBLE: "${{ contains(inputs.perf, 'coupe') && '1' || '' }}" } # « coupe » : profil par fonction, noms gardés
+          assemble() { npm ci --no-audit --no-fund && if [ -f "$2/zones.json" ]; then SANS_COMPTE=1 DONNEES_COMMUNES="$2/donnees" node outils/assembler.mjs "$1" --zones "$2/zones.json"; else DONNEES_COMMUNES="$2/donnees" node outils/assembler.mjs "$1" blocs/ "$2/site/blocs"; fi; }
+          ici=$PWD; (cd v2/jeu && assemble "$ici/site" "$ici")
+          if [ -n "$COMPARE" ]; then
+            git fetch -q origin "$COMPARE" && git worktree add -q --detach avant FETCH_HEAD && (cd avant/v2/jeu && assemble "$ici/site_avant" "$ici")
+            [ -f zones.json ] || ln -s ../site/blocs site_avant/blocs
+          fi
+        env: { COMPARE: "${{ inputs.compare }}", LIGNE: "https://alexandrebertrand-webdev.github.io/canohes-monde-essai",  RUNS: "${{ inputs.run_blocs }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", LISIBLE: "${{ contains(inputs.perf, 'coupe') && '1' || '' }}" } # « coupe » : profil par fonction, noms gardés
       - run: mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.66 --no-audit --no-fund && npx playwright install --with-deps chromium
       - run: |
           mkdir -p captures
@@ -60,13 +72,20 @@ jobs:
           case "$VUES" in libre*) set -o pipefail; node v2/essais/test_libre_navigateur.mjs "$URL" captures ${VUES#libre} | tee captures/rapport.txt; exit;; esac
           # « comptes » et « parcours » : essais de l'interface de bout en bout
           case "$VUES" in comptes|parcours) node "v2/essais/test_$VUES.mjs" "$URL" captures | tee captures/rapport.txt; exit;; esac
+          # « memoire [minutes] [q=N] » : longue route en Fusée, mémoire et objets relevés, puis retour au départ (v2/essais/memoire.mjs)
+          case "$VUES" in memoire*) set -o pipefail; node v2/essais/memoire.mjs "$URL" captures ${VUES#memoire} | tee captures/rapport.txt; exit;; aucune) exit;; esac
+          if [ -d site_avant ]; then
+            (cd site_avant && python3 -m http.server 8002 >/dev/null 2>&1 &); mkdir -p captures/avant captures/apres; sleep 1
+            node v2/essais/captures.mjs http://127.0.0.1:8002/ captures/avant $VUES > captures/avant/rapport.txt & node v2/essais/captures.mjs "$URL" captures/apres $VUES | tee captures/apres/rapport.txt; wait; cat captures/avant/rapport.txt; exit
+          fi
           node v2/essais/captures.mjs "$URL" captures $VUES | tee captures/rapport.txt
         env: { VUES: "${{ inputs.vues }}", URL: "${{ inputs.url }}" }
       - if: inputs.perf != ''
         run: |
-          (cd site && python3 -m http.server 8001 >/dev/null 2>&1 &); sleep 2
+          (cd site && python3 -m http.server 8001 >/dev/null 2>&1 &); export PLAYWRIGHT=/tmp/pw/node_modules/playwright; mesure() { echo "== $1 : $2"; node v2/essais/perf.mjs "$3" ${2//+/ } || true; }
+          if [ -d site_avant ]; then (cd site_avant && python3 -m http.server 8003 >/dev/null 2>&1 &); fi; sleep 2
           for p in $PERF; do
-            echo "== $p"; PLAYWRIGHT=/tmp/pw/node_modules/playwright node v2/essais/perf.mjs http://127.0.0.1:8001/ ${p//+/ } || true
+            if [ -d site_avant ]; then for tour in 1 2; do mesure "avant $tour" "$p" http://127.0.0.1:8003/; mesure "après $tour" "$p" http://127.0.0.1:8001/; done; else mesure "ici" "$p" http://127.0.0.1:8001/; fi
           done | tee captures/perf.txt
         env: { PERF: "${{ inputs.perf }}" }
       - uses: actions/upload-artifact@v4

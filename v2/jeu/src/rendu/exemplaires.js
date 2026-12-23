@@ -23,9 +23,14 @@ const parMatrice = o => {
   return {
     lis(i) {
       const A = o.instanceMatrix.array,
-        k = i * 16;
-      p.copy(s.center).applyMatrix4(M.fromArray(A, k)).applyMatrix4(o.matrixWorld);
-      return s.radius * Math.hypot(A[k], A[k + 1], A[k + 2]) * 1.02;
+        k = i * 16,
+        m = o.matrixWorld.elements,
+        { x: a, y: b, z: c } = s.center,
+        x = A[k] * a + A[k + 4] * b + A[k + 8] * c + A[k + 12],
+        y = A[k + 1] * a + A[k + 5] * b + A[k + 9] * c + A[k + 13],
+        z = A[k + 2] * a + A[k + 6] * b + A[k + 10] * c + A[k + 14];
+      p.set(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]);
+      return s.radius * Math.sqrt(A[k] * A[k] + A[k + 1] * A[k + 1] + A[k + 2] * A[k + 2]) * 1.02;
     },
     attributs: () => [o.instanceMatrix, o.instanceColor, ...Object.values(g.attributes).filter(a => a.isInstancedBufferAttribute)].filter(Boolean),
     lisCompte: () => o.count,
@@ -94,8 +99,13 @@ function cherche(J) {
   G.liste = G.liste.filter(T => T.o.parent);
 }
 
-const dedans = (F, r) => {
-  for (const q of F.planes) if (q.distanceToPoint(p) < -r) return false;
+/** Plans d'un cadre à plat : lus des milliers de fois par image. */
+const aPlat = (F, P) => F.planes.forEach((q, i) => P.set([q.normal.x, q.normal.y, q.normal.z, q.constant], i * 4)),
+  plansVue = new Float64Array(24),
+  plansOmbre = new Float64Array(24);
+const dedans = (P, r) => {
+  const { x, y, z } = p;
+  for (let i = 0; i < 24; i += 4) if (P[i] * x + P[i + 1] * y + P[i + 2] * z + P[i + 3] < -r) return false;
   return true;
 };
 
@@ -112,8 +122,8 @@ function trie(T, marge) {
     porte = T.o.castShadow;
   for (let i = 0; i < n; i++) {
     const r = T.lis(i),
-      v = dedans(cadre, r + marge),
-      s = porte && p.distanceTo(oeil) < T.porteeO && dedans(cadreO, r + marge);
+      v = dedans(plansVue, r + marge),
+      s = porte && p.distanceTo(oeil) < T.porteeO && dedans(plansOmbre, r + marge);
     nb[(g[i] = v ? (s ? 0 : 1) : s ? 2 : 3)]++;
   }
   T.vue = nb[0] + nb[1];
@@ -148,7 +158,7 @@ function copie(A, n) {
 }
 const versions = T => T.attributs().reduce((s, a) => s + a.version, 0) + '/' + T.lisCompte();
 
-/** Juste avant le rendu : caméra et cartes d'ombre placées. */
+/** Juste avant le rendu : caméra et cartes d'ombre placées. Rend le cadre de la vue. */
 export function maj(J, camera, ombre) {
   const t = performance.now();
   if (t > G.suivant) {
@@ -165,10 +175,12 @@ export function maj(J, camera, ombre) {
   }
   M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   cadre.setFromProjectionMatrix(M, camera.coordinateSystem, camera.reversedDepth);
+  aPlat(cadre, plansVue);
   if (ombre) {
     const c = ombre.shadow.camera;
     M.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
     cadreO.setFromProjectionMatrix(M, c.coordinateSystem, c.reversedDepth);
+    aPlat(cadreO, plansOmbre);
   }
   for (const T of G.liste) {
     if (!T.o.visible) continue;
@@ -177,4 +189,5 @@ export function maj(J, camera, ombre) {
     trie(T, mobile ? 0.5 : 5);
     T.versions = versions(T);
   }
+  return cadre;
 }

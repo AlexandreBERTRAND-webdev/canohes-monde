@@ -59,24 +59,17 @@ function* dessineBloc(b) {
     px = im.data,
     f = ns / n,
     g = no / n,
-    enMer = merDuBloc(b, n);
+    enMer = merDuBloc(b, n),
+    bati = (x, y) => (occ[(y | 0) * (no >> 3) + (x >> 3)] >> (7 - (x & 7))) & 1; // 750 000 lectures par bloc : aucun objet créé ici
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
       const s = sol[((r * f) | 0) * ns + ((c * f) | 0)];
       let t = TEINTES[s] || TEINTES[0];
       if ((s === 8 || s === 13) && enMer(c, r)) t = EAU;
       else if (occ) {
-        let k = 0;
-        for (const [u, v] of [
-          [0.5, 0.5],
-          [2.5, 1.5],
-          [1.5, 3],
-        ]) {
-          const x = (c * g + u) | 0,
-            y = (r * g + v) | 0;
-          k += (occ[y * (no >> 3) + (x >> 3)] >> (7 - (x & 7))) & 1;
-        }
-        if (k > 1) t = BATI;
+        const x = c * g,
+          y = r * g;
+        if (bati(x + 0.5, y + 0.5) + bati(x + 2.5, y + 1.5) + bati(x + 1.5, y + 3) > 1) t = BATI;
       }
       const i = (r * n + c) * 4;
       px[i] = t[0];
@@ -84,7 +77,7 @@ function* dessineBloc(b) {
       px[i + 2] = t[2];
       px[i + 3] = 255;
     }
-    if (r % 60 === 59) yield;
+    if (r % 25 === 24) yield;
   }
   const brut = document.createElement('canvas');
   brut.width = brut.height = n;

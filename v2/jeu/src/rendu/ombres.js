@@ -26,6 +26,31 @@ const L = [],
 let tour = 0,
   dernierSoleil = new THREE.Vector3();
 
+export { L as lumieres };
+
+const LOTS = new WeakMap();
+/**
+ * Matière d'ombre d'un lot (exemplaires ou maillage groupé), une par matière. Avec celle que three.js prête à tout le monde, le programme change à chaque passage
+ * d'un lot à un objet simple : il est alors recherché de nouveau, texte compris, plusieurs fois par image.
+ */
+export function ombrePropre(o) {
+  const m = o.material;
+  if (o.customDepthMaterial || Array.isArray(m) || m.alphaTest > 0 || m.alphaMap || m.displacementMap) return;
+  if (!LOTS.has(m)) LOTS.set(m, new THREE.MeshDepthMaterial());
+  o.customDepthMaterial = LOTS.get(m);
+}
+/** Copie d'une matière pour un autre genre d'objet (seul, exemplaires, groupé) : une matière partagée entre deux genres change de programme, elle aussi, à chaque image. */
+export function jumelle(m) {
+  const u = m.userData;
+  m.userData = {}; // clone() le recopierait par un texte : ni textures, ni fonctions
+  const c = m.clone();
+  c.userData = { ...(m.userData = u) };
+  if (m.defines) c.defines = { ...m.defines };
+  if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) c.onBeforeCompile = m.onBeforeCompile;
+  if (m.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey) c.customProgramCacheKey = m.customProgramCacheKey;
+  return c;
+}
+
 /** Crée ou refait les cascades pour le niveau de qualité courant. */
 export function regle(J) {
   const niveau = J.qualite.ombres ? (J.qualite.finitions ?? J.qualite.niveau) : 0,

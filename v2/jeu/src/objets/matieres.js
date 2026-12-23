@@ -2,6 +2,7 @@
 // moellons, béton, bois, tuiles...) ou, pour la toile et le feuillage, une petite texture fabriquée au démarrage.
 // Attribut « mat » des sommets : rugosité, métal, lueur de nuit, genre de grain (voir GRAIN, même table que outils/blender/decor_outils.py).
 import * as THREE from 'three';
+import { U as VEGETAL } from '../rendu/arbres_materiaux.js';
 
 export const GRAIN = { lisse: 0, enduit: 20, gratte: 40, moellon: 60, pierre: 80, brique: 100, tole: 120, beton: 140, bois: 160, tuile: 180, toile: 200, feuilles: 220, grain: 240 };
 const T = 256;
@@ -138,7 +139,7 @@ const LIT = `
 const COULEUR = `diffuseColor.rgb *= vColor.rgb;
   {
     int g = int(vMat.a * 255.0 / 20.0 + .5);
-    vec3 lx = dFdx(vLoc), ly = dFdy(vLoc), an = g == 11 ? normalize(cross(lx, ly)) : normalize(vNl), ab = abs(an);
+    vec3 lx = dFdx(vLoc), ly = dFdy(vLoc), lc = cross(lx, ly), an = g == 11 && dot(lc, lc) > 0. ? normalize(lc) : normalize(vNl), ab = abs(an);
     vec2 tg = ab.y > .72 ? vec2(1.0, 0.0) : LONG(an, ab);        // direction horizontale de la face
     vec2 q, qx, qy;
     if (ab.y > .72) { q = vLoc.xz; qx = lx.xz; qy = ly.xz; }
@@ -179,12 +180,32 @@ function habille(m, tex, nuit, J, relief, lot) {
           vColor.rgb *= mix(vec3(1.0), getBatchingColor(getIndirectIndex(gl_DrawID)).rgb, color.a);
         #endif`,
       );
+    // entre la caméra et la voiture, rien. Un poteau ou un panneau du mobilier (objet entier) disparaît. Une haie et les feuilles qui la garnissent s'aplatissent ensemble, le pied restant en place,
+    // le temps qu'on la dépasse ; un pilier de portail, un bout de muret, de même mais de tout près. Rien de ce qui est posé à plat (lignes des terrains) ne bouge. Distances comptées à plat.
+    s.uniforms.uVoiture = VEGETAL.uVoiture;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uVoiture;').replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      vec3 hautV = viewMatrix[1].xyz, versV = (viewMatrix * vec4(uVoiture, 1.)).xyz, aPlat = versV - hautV * dot(versV, hautV), ici = mvPosition.xyz - hautV * dot(mvPosition.xyz, hautV);
+      float dessus = dot(mvPosition.xyz - versV, hautV), long2 = dot(aPlat, aPlat);
+      bool haie = (mat.a > .82 && mat.a < .90) || (mat.a > .01 && mat.a < .03); // coeur de la haie, feuilles posées dessus
+      if (long2 > .25 && ${lot ? 'haie' : '(haie || dessus > -.4)'}) {
+        float loinV = distance(ici, aPlat * clamp(dot(ici, aPlat) / long2, 0., 1.)), tasse = 1. - (haie ? smoothstep(1.1, 2.6, loinV) : smoothstep(.7, 1., loinV));
+        if (tasse > 0.) { mvPosition.xyz -= hautV * max(dessus + 1.2, 0.) * tasse; gl_Position = projectionMatrix * mvPosition; }
+      }
+      ${
+        lot
+          ? `vec3 pied = (modelViewMatrix * batchingMatrix * vec4(0., 0., 0., 1.)).xyz; pied -= hautV * dot(pied, hautV);
+      if (long2 > .25 && distance(pied, aPlat * clamp(dot(pied, aPlat) / long2, 0., 1.)) < 1.15) gl_Position = vec4(0., 0., 2., 1.);`
+          : ''
+      }`,
+    );
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\n' + LIT)
       .replace('#include <color_fragment>', COULEUR.replace('LONG(an, ab)', long_))
       .replace('#include <normal_fragment_maps>', RELIEF)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vMat.r * (.86 + .28 * gGrain), .06, 1.0);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.g;')
+      .replace('#include <roughnessmap_fragment>', 'float finM = smoothstep(50., 240., vViewPosition.z), roughnessFactor = clamp(max(vMat.r * (.86 + .28 * gGrain), .7 * finM), .06, 1.0);' /* au loin, une tôle ou un mât plus fin qu’un pixel cesse de miroiter : ses reflets clignotaient */)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.g * (1. - .85 * finM);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * vMat.b * 6.0 * nuit;');
   };
   m.customProgramCacheKey = () => 'mobilier' + (lot ? 'L' : 'T') + Object.keys(m.defines).join();
@@ -333,8 +354,18 @@ export function matieres(J) {
     nuit = { value: 0 },
     neuf = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }),
     // fondu et non découpé : les fils fins se perdent en voile gris au loin au lieu de clignoter
-    clot = new THREE.MeshStandardMaterial({ map: ajours(), transparent: true, alphaTest: 0.06, depthWrite: false, side: THREE.DoubleSide, roughness: 0.55, metalness: 0.35 });
+    clot = new THREE.MeshStandardMaterial({ map: ajours(), transparent: true, alphaTest: 0.06, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, roughness: 0.55, metalness: 0.35 }); // en une fois : sinon three.js la dessine recto puis verso, et la prépare de nouveau à chaque tuile
   clot.userData.partage = true;
+  // une grille ou un portail entre la caméra et la voiture s'efface en fondu
+  clot.onBeforeCompile = s => {
+    s.uniforms.uVoiture = VEGETAL.uVoiture;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uVoiture;').replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      vec3 versV = (viewMatrix * vec4(uVoiture, 1.)).xyz; float pres = clamp(-dot(vViewPosition, versV) / max(dot(versV, versV), 1e-4), 0., 1.);
+      diffuseColor.a *= max(smoothstep(.6, 1.3, distance(-vViewPosition, versV * pres)), step(.95, pres));`,
+    );
+  };
   const meubles = habille(neuf(), tex, nuit, J, relief, false),
     lot = habille(neuf(), tex, nuit, J, relief, true),
     signes = [];
@@ -344,7 +375,17 @@ export function matieres(J) {
     m.emissiveIntensity = lueur();
     m.onBeforeCompile = s => {
       s.uniforms.nuit = nuit;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lu; varying float vLu;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvLu = lu.x;');
+      s.uniforms.uVoiture = VEGETAL.uVoiture;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec4 lu; varying float vLu; uniform vec3 uVoiture;')
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvLu = lu.x;')
+        // un panneau entre la caméra et la voiture s'efface comme son poteau
+        .replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+          vec3 versV = (viewMatrix * vec4(uVoiture, 1.)).xyz, hautV = viewMatrix[1].xyz, pied = mvPosition.xyz - hautV * dot(mvPosition.xyz, hautV); versV -= hautV * dot(versV, hautV);
+          if (dot(versV, versV) > .25 && distance(pied, versV * clamp(dot(pied, versV) / dot(versV, versV), 0., 1.)) < 1.3) gl_Position = vec4(0., 0., 2., 1.);`,
+        );
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float nuit; varying float vLu;')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 + vLu * nuit * 2.6;');

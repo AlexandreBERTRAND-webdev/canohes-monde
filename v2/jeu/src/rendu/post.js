@@ -69,7 +69,7 @@ void main() {
 const REDUIT = /* glsl */ `
 uniform sampler2D tIm; uniform vec2 uPas; uniform float uSeuil; varying vec2 vUv;
 vec3 lit(vec2 d) {
-  vec3 c = min(texture2D(tIm, vUv + d * uPas).rgb, vec3(24.)); if (!(c.r + c.g + c.b < 80.)) c = vec3(0.);   // un pixel sans valeur ne fait pas de halo
+  vec3 c = texture2D(tIm, vUv + d * uPas).rgb; c = c.r + c.g + c.b < 1e6 ? min(c, vec3(24.)) : vec3(0.);   // un pixel sans valeur ne fait pas de halo
   float l = max(c.r, max(c.g, c.b));
   return c * (uSeuil > 0. ? max(0., l - uSeuil) / max(l, 1e-3) : 1.);
 }
@@ -129,7 +129,7 @@ ${PROFONDEUR}
 uniform sampler2D tIm, tAo, tHalo, tOeil; uniform float toneMappingExposure, uAo;
 ${GLSL_COURBE}
 void main() {
-  vec3 c = texture2D(tIm, vUv).rgb;
+  vec3 c = min(texture2D(tIm, vUv).rgb, vec3(64.));
   float ao = texture2D(tAo, vUv).r, d = dist(vUv), l = dot(c, vec3(.3, .59, .11));
   ao = mix(1., ao, uAo * (1. - smoothstep(90., 210., d)));
   // une surface en plein soleil garde sa lumière directe ; dans les creux, la lumière renvoyée par le sol reste chaude
