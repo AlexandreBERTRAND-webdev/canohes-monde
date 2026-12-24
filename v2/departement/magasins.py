@@ -20,7 +20,7 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 D66 = os.path.join(RACINE, "v2", "generateur", "donnees66")
 DEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 DONNE = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
-VERSION = 1                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
+VERSION = 2                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
 VERSION_OSM = 1
 
 ENSEIGNES = json.load(open(os.path.join(D66, "enseignes.json"), encoding="utf-8"))["enseignes"]
@@ -517,25 +517,53 @@ def acces(parc, rues, services, x, y):
 
 
 def canopee(m, B, toits):
-    """Auvent d'une station : toit OpenStreetMap ou construction légère de la BD TOPO, au plus près des pompes."""
+    """Auvent d'une station et bâtiment de la BD TOPO qu'il remplace : relevé à la main, toit OpenStreetMap, construction légère au plus près des pompes,
+    à défaut petit bâtiment sans logement posé sur le point de la station (la BD TOPO range beaucoup d'auvents dans les bâtiments ordinaires)."""
     p = Point(m["x"], m["y"]); L = []
     for k in toits[0].query(p.buffer(45)) if toits[1] else ():
         g = toits[1][int(k)]
         if 35 < g.area < 1500:
-            L.append((g.distance(p), 0, g, 5.0))
+            L.append((g.distance(p), 0, g, 5.0, None))
     for k in B.T.query(p.buffer(45)):
-        g, b = B.G[int(k)], B.B[int(k)]
-        if 35 < g.area < 1500 and (b.get("construction_legere") or b.get("nature") == "Construction légère") and g.distance(p) < 45:
-            L.append((g.distance(p) + 6, 1, g, min(7.0, max(4.2, b.get("hauteur") or 5.0))))
+        g, b, d = B.G[int(k)], B.B[int(k)], B.G[int(k)].distance(p)
+        h = min(7.0, max(4.2, b.get("hauteur") or 5.0))
+        if 35 < g.area < 1500 and (b.get("construction_legere") or b.get("nature") == "Construction légère") and d < 45:
+            L.append((d + 6, 1, g, h, int(k)))
+        elif 40 < g.area < 900 and d < 3 and not B.loge(int(k)) and (b.get("hauteur") or 5) < 9:
+            L.append((d + 20, 2, g, h, int(k)))
+    if m.get("_canopee"):
+        c = [float(v) for v in m["_canopee"]]; q = Point(c[:2])
+        return c, next((v[4] for v in L if v[4] is not None and v[2].contains(q)), None)
     if not L:
-        return None
-    _, _, g, h = min(L, key=lambda q: q[:2])
+        return None, None
+    _, _, g, h, i = min(L, key=lambda q: q[:2])
     r = np.asarray(g.minimum_rotated_rectangle.exterior.coords)
     a, b = r[1] - r[0], r[2] - r[1]
     if math.hypot(*b) > math.hypot(*a):
         a, b = b, a
     c = r[:4].mean(0)
-    return [round(float(c[0]), 2), round(float(c[1]), 2), round(math.atan2(a[1], a[0]), 3), round(math.hypot(*a), 1), round(math.hypot(*b), 1), round(float(h), 1)]
+    return [round(float(c[0]), 2), round(float(c[1]), 2), round(math.atan2(a[1], a[0]), 3), round(math.hypot(*a), 1), round(math.hypot(*b), 1), round(float(h), 1)], i
+
+
+def stations(R, B, toits):
+    """Auvent de chaque station ; une station dessinée deux fois n'en fait qu'une ; un magasin de la même enseigne posé sur l'auvent est cette station, pas un magasin."""
+    S = [m for m in R if m["nature"] == "station"]
+    for m in S:
+        m["_can"], m["_auvent"] = canopee(m, B, toits)
+    otes = set()
+    for m in sorted(S, key=lambda m: (m["_can"] is None, not m["enseigne"], not m["carb"], m["id"])):
+        if m["id"] not in otes:
+            otes |= {q["id"] for q in S if q is not m and q["id"] not in otes and math.hypot(q["x"] - m["x"], q["y"] - m["y"]) < 45 and (q["enseigne"] == m["enseigne"] or not q["enseigne"])}
+    A = {m["_auvent"]: m for m in S if m["_auvent"] is not None and m["id"] not in otes}
+    for m in R:
+        if m["nature"] != "station" and m["_b"] in A:
+            if m["enseigne"] == A[m["_b"]]["enseigne"]:
+                otes.add(m["id"])
+            else:
+                m["forme"], m["_groupe"], m["entree"], m["sur"], m["_b"] = "pied", set(), None, None, None
+                m.pop("_front", None)
+    print("  stations :", len(S), "; doubles et magasins qui étaient l'auvent :", sorted(otes), flush=True)
+    return [m for m in R if m["id"] not in otes]
 
 
 def corrige(M):
@@ -548,7 +576,7 @@ def corrige(M):
             M.remove(m)
         elif c:
             m.update({k: v for k, v in c.items() if k in ("enseigne", "nom", "genre", "x", "y")})
-            m["_cap"] = c.get("cap"); m["_entree"] = c.get("entree")
+            m["_cap"], m["_entree"], m["_canopee"] = c.get("cap"), c.get("entree"), c.get("canopee")
     return M
 
 
@@ -604,6 +632,7 @@ def main():
                         m["_front"], m["sur"], m["second"] = c[:2], c[2], round(c[3], 2)
             m["_ks"] = ks
         R.append(m)
+    R = stations(R, B, toits)
     aire = lambda i: B.G[i].area
     centres(R, B); partage(R, aire)
     for m in R:
@@ -632,7 +661,7 @@ def main():
         v = min(((math.hypot(q[0] - m["x"], q[1] - m["y"]), q) for q in totems), default=(1e9, None), key=lambda q: q[0])
         f["totem"] = [round(v[1][0], 1), round(v[1][1], 1), round(math.radians(90 - float(v[1][2]["direction"])), 3) if str(v[1][2].get("direction", "")).replace(".", "").isdigit() else None] if grand and v[0] < 160 else None
         if m["nature"] == "station":
-            f["canopee"] = canopee(m, B, toits)
+            f["canopee"] = m["_can"]
             o = min(((math.hypot(q[0] - m["x"], q[1] - m["y"]), q[4]) for q in officielles), default=(1e9, []), key=lambda q: q[0])
             f["carburants"] = (o[1] if o[0] < 200 else []) or m["carb"]
         F.append(f)

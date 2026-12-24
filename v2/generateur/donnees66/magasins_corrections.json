@@ -1,5 +1,5 @@
 {
-"regles": "Relevé à l'oeil sur la photo aérienne IGN (places pour handicapés, passages piétons, abris à chariots, auvents). cap : direction vers laquelle s'ouvre la façade d'entrée, en degrés, 0 = est, 90 = nord. entree : [ax, ay, bx, by] en Lambert-93, dehors à droite. retire : magasin fermé ou mal placé. Clé : identifiant OpenStreetMap (n point, w contour, r relation).",
+"regles": "Relevé à l'oeil sur la photo aérienne IGN (places pour handicapés, passages piétons, abris à chariots, auvents). cap : direction vers laquelle s'ouvre la façade d'entrée, en degrés, 0 = est, 90 = nord. entree : [ax, ay, bx, by] en Lambert-93, dehors à droite. retire : magasin fermé ou mal placé. Clé : identifiant OpenStreetMap (n point, w contour, r relation). canopee : auvent d'une station relevé à l'oeil quand aucune source ne l'a, [x, y, cap en radians, longueur, largeur, hauteur], hauteur 0 = pompes sans auvent.",
 "corrections": {
 "w919870082": {"cap": 303, "note": "McDonald's, Cerdagne : passage piéton vers le parking du sud"},
 "w182997609": {"cap": 110, "note": "Super U, 334_3087 : places bleues et sas au nord"},
@@ -26,7 +26,28 @@
 "n457462410": {"cap": 290, "note": "Utile, 350_3090 : cour et places bleues au sud"},
 "w64059558": {"cap": 285, "note": "Intermarché, 342_3088 : parking au sud"},
 "w147203228": {"cap": 15, "note": "La Foir'Fouille : parking à l'est"},
-"n7948111444": {"cap": 330, "note": "Gémo, 345_3087 : même façade que GiFi, parking à l'est"}
+"n7948111444": {"cap": 330, "note": "Gémo, 345_3087 : même façade que GiFi, parking à l'est"},
+"w459846664": {"canopee": [687521.5, 6179656.7, -0.5, 10.5, 7, 4.8]},
+"w62487149": {"canopee": [696861.9, 6167870.2, 0.45, 16, 8, 4.8]},
+"w62422229": {"canopee": [687384.7, 6179702.3, 0, 8, 6, 4.6]},
+"w80604979": {"canopee": [693703.2, 6167586.8, 1.15, 12, 9, 4.8]},
+"w64234001": {"canopee": [708810.3, 6157145.5, 0.4, 9, 7, 4.6]},
+"n10573408027": {"canopee": [687073.6, 6165757.7, 1.3, 9, 7, 4.6]},
+"n12492793134": {"canopee": [639779.2, 6161795.1, 0.5, 14, 9, 4.8]},
+"n1339397715": {"canopee": [670252.4, 6151547.8, 0.6, 9, 6, 4.6]},
+"n1583223971": {"canopee": [680341.6, 6170275.0, -0.6, 10, 8, 4.6]},
+"n5599011812": {"canopee": [686521.3, 6176757.8, 0.3, 10, 8, 4.6]},
+"n5644317623": {"canopee": [698123.5, 6161360.2, 1.3, 10, 8, 4.6]},
+"n630747172": {"canopee": [649362.9, 6162065.7, -0.3, 12, 10, 4.8]},
+"w542049708": {"canopee": [627852.2, 6156765.6, -1.1, 14, 9, 4.8]},
+"w241766945": {"canopee": [691488.2, 6167323.1, -0.1, 12, 8, 4.8]},
+"w983624208": {"canopee": [698892.7, 6170633.3, -0.3, 8, 6, 4.6]},
+"n1316962919": {"canopee": [713610.1, 6149810.9, 0.1, 10, 5, 0]},
+"n13259922601": {"canopee": [667880.5, 6143155.8, -1.1, 8, 5, 0]},
+"n4308953984": {"canopee": [654309.2, 6181066.4, 0, 8, 5, 0]},
+"w1595130690": {"retire": true, "pourquoi": "cuves dans un enclos, pas une station ouverte"},
+"w873155240": {"retire": true, "pourquoi": "double de w1008971284"},
+"w542049699": {"retire": true, "pourquoi": "double de w542049708"}
 },
 "ajouts": []
 }
