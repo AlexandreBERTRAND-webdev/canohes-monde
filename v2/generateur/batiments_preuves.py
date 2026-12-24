@@ -179,8 +179,24 @@ def pente_probable(ctx, photo, m, lab, s, zm, croupes):
     return modele("pan", [pl], m)
 
 
-def absorbe(b, i, z_bas):
-    """Rend la lamelle i au volume en pente qui la touche le plus. Vrai si c'est fait."""
+def cale(modeles, U, z, z_bas):
+    """Met chaque toit proposé à la hauteur du laser. Renvoie le plus proche des points et son écart (moyenne quadratique écrêtée) ; le premier, le plus probable, a 5 cm d'avance."""
+    res = []
+    for k, m in enumerate(modeles):
+        d = float(np.median(z - m.z(U)))
+        m.plans = m.plans + [0.0, 0.0, max(d, z_bas - float(m.z(np.asarray(m.Q.exterior.coords)[:, :2]).min()))]
+        res.append((ecart(m, U, z) + 0.05 * (k > 0), k, m))
+    e, k, m = min(res, key=lambda t: t[:2])
+    return m, e - 0.05 * (k > 0)
+
+
+def ecart(m, U, z):
+    return float(np.sqrt(np.mean(np.minimum((z - m.z(U)) ** 2, F.ECRETE ** 2))))
+
+
+def absorbe(b, i, z_bas, U, z):
+    """Rend la lamelle i au volume en pente qui la touche le plus ; si le laser (points U, z) la voit nettement plus haut ou plus bas,
+    elle garde sa hauteur et prend sa pente. Renvoie Vrai si elle est rendue, son nouveau toit si elle reste à part, Faux si rien ne convient."""
     m = b.modeles[i]
     q = F.tourne_poly(m.Q, -m.ang)
     mieux = None
@@ -194,6 +210,12 @@ def absorbe(b, i, z_bas):
     if mieux is None:
         return False
     _, t, g = mieux
+    if len(z) >= 6:
+        L = t.dans(m.ang)[0]
+        pl = L[int(np.argmin(L[:, :2] @ np.asarray(m.Q.centroid.coords[0]) + L[:, 2]))]
+        r = z - (U @ pl[:2] + pl[2])
+        if abs(np.median(r)) > 0.35:
+            return modele("pan", [pl + [0.0, 0.0, float(np.median(r))]], m, len(z))
     u = shapely.union_all([g.buffer(0.03, join_style="mitre"), q.buffer(0.03, join_style="mitre")]).buffer(-0.03, join_style="mitre")
     if u.geom_type != "Polygon" or not u.is_valid:
         return False
@@ -248,11 +270,11 @@ def decide(i):
         return None
     part, pente, voisines, croupes = Q.autour(i)
     sl, aire = zones[i], b.g.area
-    garde, retire, notes = list(b.modeles), set(), []
+    garde, retire, notes, zeros = list(b.modeles), set(), [], np.zeros(0)
     seul = all(m.genre == "plat" for m in garde)
     pf_, an = preuve_fichiers(ctx, b, seul)
     connue = float(b.p.get("hauteur") or 0)
-    neuf = not b.mesure or (seul and connue and abs(connue - b.h) > 1.6) or (an or 0) >= 2022
+    neuf = not b.mesure or (seul and connue - b.h > 1.6 and b.h < 2.4) or (an or 0) >= 2022          # le laser a vu le terrain, ou la maison d'avant
     for j in sorted(range(len(garde)), key=lambda k: garde[k].Q.area):
         m = garde[j]
         if m.genre != "plat":
@@ -262,7 +284,6 @@ def decide(i):
         w = min(x1 - x0, y1 - y0, m.Q.area / max(x1 - x0, y1 - y0))      # largeur moyenne
         coul, npx = (m.coul, m.npx) if m.npx >= 40 else (b.coul, b.npx // 2) if seul else (None, 0)
         # 1. laser
-        aveugle = neuf or m.n == 0                               # toit posé après le vol, ou hauteur prise dans les fichiers
         nv, hz, U, z = 0, 0.0, np.zeros((0, 2)), np.zeros(0)
         if sl is not None and not (m.n == 0 and b.mesure):
             X, r, c = R.points(ctx, sl, lab[sl] == i + 1)
@@ -281,6 +302,7 @@ def decide(i):
         if nv >= 8:
             laser += (-6.0 * (hz - 0.5) if hz > 0.5 else 2.0 * (1 - hz / 0.2) if hz < 0.2 else 0.0) * min(1.0, nv / 14)
         horizontal = nv >= 12 and hz > 0.5
+        aveugle = m.n == 0 or neuf and not (horizontal and zm > b.sol + 1.9)          # toit posé après le vol, ou hauteur prise dans les fichiers
         # 2 à 4. photo, fichiers, quartier
         photo_ = preuve_photo(coul, npx, voisines)
         quartier = float(np.clip(0.7 * math.log((part + 0.05) / (1.05 - part)), -1.2, 1.6))
@@ -288,20 +310,27 @@ def decide(i):
         notes.append((round(laser, 1), round(photo_, 1), round(pf_, 1), round(quartier, 1), round(s, 1)))
         b.modeles = [t for k, t in enumerate(garde) if k not in retire]
         taille = not seul and photo_ < -1.0 and npx >= 100 and coul[0] > 58 and m.Q.area > 6              # morceau clair et sans tuiles : terrasse taillée dans le toit
-        if not seul and not taille and not horizontal and s > -1.5 and (w < LAMELLE or m.Q.area < 0.12 * aire) and absorbe(b, b.modeles.index(m), b.sol + 1.7):
-            retire.add(j)
-            notes[-1] += ("lamelle",)
-            continue
+        if not seul and not taille and not horizontal and s > -1.5 and (w < LAMELLE or m.Q.area < 0.12 * aire):
+            fait = absorbe(b, b.modeles.index(m), b.sol + 1.7, U, zeros if aveugle else z)
+            if fait is True:
+                retire.add(j)
+            elif fait:
+                garde[j], _ = cale([fait] + ([modele(relu[1], relu[2], m, len(z))] if relu and relu[1] else []), U, z, b.sol + 1.7)
+            if fait:
+                notes[-1] += ("lamelle",)
+                continue
         if s > 0 and m.Q.area < 900:
-            if relu and relu[0] >= 0.45 and not aveugle:
-                n = modele(relu[1], relu[2], m, len(z))
-                if n.z(np.asarray(m.Q.exterior.coords)[:, :2]).min() > b.sol + 1.7:
-                    garde[j] = n
-                    notes[-1] += ("pente relue",)
-                    continue
-            garde[j] = pente_probable(ctx, photo, m, lab, pente, max(zm, b.sol + 2.3), croupes)
-            notes[-1] += ("pente du quartier",)
-            continue
+            probable, bas = pente_probable(ctx, photo, m, lab, pente, max(zm, b.sol + 2.3), croupes), b.sol + 1.8
+            if aveugle or len(z) < 10:
+                garde[j] = probable
+                notes[-1] += ("pente du quartier",)
+                continue
+            choix = [modele(relu[1], relu[2], m, len(z)), probable] if relu and relu[0] >= 0.45 else [probable] + ([modele(relu[1], relu[2], m, len(z))] if relu and relu[1] else [])
+            n, e = cale(choix, U, z, bas)
+            if s > 2.0 or e < max(0.3, ecart(m, U, z) + 0.06):   # preuves minces et laser qui dit non : on garde le plat, sans parapet
+                garde[j] = n
+                notes[-1] += ("pente du quartier" if n is probable else "pente relue",)
+                continue
         if len(z) >= 10 and relu and p0 >= 0.6 and not aveugle:
             m.plans = np.array([[0.0, 0.0, max(z0, b.sol + 2.0)]])
         m.sur = "laser" if not aveugle and (horizontal or laser < -1.5) else "photo" if photo_ < -1.5 and npx >= 100 else None
