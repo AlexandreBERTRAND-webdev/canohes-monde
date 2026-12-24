@@ -73,7 +73,13 @@ async function mesure(cle) {
   for (const [f, C] of [[d, M.couches || []], [n, (n && n.entete.couches) || []]])
     for (const c of C) if (['chaussee', 'murs', 'ouvrage', 'trottoir', 'bordure'].includes(c.nom)) for (const q of couche(c, f.tab)) {
         const P = triangles(q);
-        if (c.nom !== 'murs' || !q.parLots) (T[c.nom] ||= []).push(P);
+        // la surface des parkings est rangée avec les chaussées (familles 192 et plus) : une clôture au bord d'un parking n'est pas sur la rue
+        if (c.nom === 'chaussee' && q.tab.sty) {
+          const deux = [[], []];
+          for (let k = 0; k < P.length; k += 9) deux[q.tab.sty[k / 3] >= 192 ? 1 : 0].push(...P.subarray(k, k + 9));
+          deux[0].length && (T.chaussee ||= []).push(Float32Array.from(deux[0]));
+          deux[1].length && (T.parking ||= []).push(Float32Array.from(deux[1]));
+        } else if (c.nom !== 'murs' || !q.parLots) (T[c.nom] ||= []).push(P);
         else {
           // chaque lot de bâtiments porte trois paquets : toujours, de près, de loin (une simple boîte, jamais affichée près de la voiture)
           let k = 0;
@@ -140,6 +146,19 @@ async function mesure(cle) {
       const t = P.subarray(k, k + 9);
       W.met(Math.min(t[0], t[3], t[6]), Math.min(t[1], t[4], t[7]), Math.max(t[0], t[3], t[6]), Math.max(t[1], t[4], t[7]), t);
     }
+  const Pk = new Cases(3);
+  for (const P of T.parking || [])
+    for (let k = 0; k < P.length; k += 9) {
+      const t = P.subarray(k, k + 9);
+      Pk.met(Math.min(t[0], t[3], t[6]), Math.min(t[1], t[4], t[7]), Math.max(t[0], t[3], t[6]), Math.max(t[1], t[4], t[7]), t);
+    }
+  const auParking = (x, y) =>
+    Pk.en(x, y).some(t => {
+      const a = (t[3] - t[0]) * (y - t[1]) - (t[4] - t[1]) * (x - t[0]),
+        b = (t[6] - t[3]) * (y - t[4]) - (t[7] - t[4]) * (x - t[3]),
+        c = (t[0] - t[6]) * (y - t[7]) - (t[1] - t[7]) * (x - t[6]);
+      return (a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0);
+    });
   const rue = (x, y) =>
     enrobe(x, y) !== null ||
     W.en(x, y).some(t => {
@@ -175,7 +194,7 @@ async function mesure(cle) {
   };
   // 1. clôtures
   const D = M.decor || {},
-    st = { km: km / 1000, kmc: kmc / 1000, clot: {}, clot_m: {}, bitume_m: 0, bitume_brut_m: 0 },
+    st = { km: km / 1000, kmc: kmc / 1000, clot: {}, clot_m: {}, parking_m: 0, parking_plein_m: 0, bitume_m: 0, bitume_brut_m: 0 },
     surBitume = [], // [x, y, genre, mètres] : clôtures entre deux surfaces goudronnées qui ne sont pas la rue ; à regarder sur l'orthophoto, une vraie clôture entre deux cours en fait partie
     clots = [];
   if (D.clot) {
@@ -200,6 +219,11 @@ async function mesure(cle) {
           nx = -(y1 - y0) / (L || 1),
           ny = (x1 - x0) / (L || 1);
         touche('clôture', G, x, y, zsol(x, y), L / m);
+        // en plein parking : goudron de parking à 2,2 m des deux côtés ; à part, ce qui n'est pas une haie
+        if (auParking(x + nx * 2.2, y + ny * 2.2) && auParking(x - nx * 2.2, y - ny * 2.2)) {
+          st.parking_m += L / m;
+          if (g[i] !== 3 && g[i] !== 6) st.parking_plein_m += L / m;
+        }
         if (nat(x + nx * 2.2, y + ny * 2.2) === 10 && nat(x - nx * 2.2, y - ny * 2.2) === 10) {
           st.bitume_brut_m += L / m;
           if (!rue(x + nx * 2.2, y + ny * 2.2) && !rue(x - nx * 2.2, y - ny * 2.2)) st.bitume_m += L / m;

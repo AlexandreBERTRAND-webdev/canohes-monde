@@ -14,6 +14,7 @@ from scipy import ndimage as ndi
 from shapely.geometry import LineString, Polygon
 import nature_sol_dur as N
 import relief
+import roulable
 from nature_outils import lis, niveau
 
 FAMILLE, HAUT, H_BORDURE, MAX_RANG = 192, 0.03, 0.12, 46
@@ -331,8 +332,8 @@ def _voitures(D, o, u, v, S, total):
 
 def _voiture(D, p, c, t, tir, total):
     ctx = D.ctx
-    if not ctx.dedans(*p):
-        return
+    if not ctx.dedans(*p) or roulable.sur_axe(ctx, [p + np.array([math.cos(c), math.sin(c)]) * a for a in (-2.2, -1.1, 0, 1.1, 2.2)], 0.9).any():
+        return                                                  # jamais dans l'axe d'une rue ou d'une allée
     d = np.array([math.cos(c), math.sin(c)]); r = np.array([d[1], -d[0]]); W = [p + d * a + r * b for a in np.arange(-1.7, 1.8, 0.85) for b in (-0.5, 0.5)]; W = [(int(ctx.COTE - 1 - w[1] // 1), int(w[0])) for w in W if ctx.dedans(*w)]
     if sum(bool(ctx.occ[q]) for q in W) > 3:                      # un arbre, un mur, une autre voiture
         return

@@ -201,8 +201,18 @@ def ajuste(ctx, b, sl, lab, i, net):
             for q in b.modeles:                                  # garde-fou : pas de pan sous le terrain ni de pointe absurde
                 if q.genre == "plat":
                     q.plans[0, 2] = max(q.plans[0, 2], b.sol + 2.0)
+    hausse(ctx, b)
     pose_pans(b)
     resume(ctx, b)
+
+
+def hausse(ctx, b):
+    """Au-dessus d'un passage couvert, un volume lu au ras de la rue (le laser a vu la chaussée au bord du porche) barrerait la voie : il monte au plafond."""
+    for c in b.corridors:
+        z = float(ctx.z([c.centroid.coords[0]])[0])
+        for q in b.modeles:
+            if q.genre == "plat" and q.plans[0, 2] < z + 2.4 and F.tourne_poly(q.Q, -q.ang).intersects(c):
+                q.plans[0, 2] = z + 4.8
 
 
 def terrasses(b):

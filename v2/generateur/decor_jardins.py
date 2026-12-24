@@ -40,7 +40,7 @@ def jardins(D):
         for part in shapely.get_parts(q):
             if preuve[k] == VOISINES and q is not ln and part.length < 2.5:
                 continue                                        # un reste de limite supposée entre deux maisons mitoyennes
-            for ab in _hors_goudron(ctx, part, preuve[k]):
+            for ab in _hors_goudron(ctx, part, preuve[k], int(genre[k]) in (HAIE, MURHAIE)):
                 pose += _pose(D, ab[0], ab[1], int(genre[k]), float(R["hauteur"][k]), teinte[k])
         coupe += ln.length
     n = _portails(D, R["portails"])
@@ -66,9 +66,9 @@ def _teintes(D, G):
     return t
 
 
-def _hors_goudron(ctx, ln, preuve):
+def _hors_goudron(ctx, ln, preuve, haie=False):
     """Morceaux d'une clôture qui ne traversent pas du goudron (des deux côtés, sans que ce soit la rue). Supposée : ni cour ni parking. Vue par le laser : seulement l'intérieur d'un parking connu,
-    où une rangée de voitures passe pour un mur. Tracée par la BD TOPO ou OpenStreetMap : laissée entière."""
+    où une rangée de voitures passe pour un mur (une haie entre deux rangées reste, si le parking dessiné s'arrête à son pied). Tracée par la BD TOPO ou OpenStreetMap : laissée entière."""
     L = ln.length
     if ln.geom_type != "LineString" or L < 0.5:
         return []
@@ -77,12 +77,18 @@ def _hors_goudron(ctx, ln, preuve):
         return [(a, b)]
     n = max(1, int(L / 0.5)); s = (np.arange(n) + 0.5) / n; P = a + (b - a) * s[:, None]; m = np.array([-u[1], u[0]]) * 2.2
     dur = np.ones(n, bool) if preuve == VOISINES else shapely.contains_xy(_parkings(ctx), *P.T)
+    pk = getattr(ctx, "parkings_union", None); plein = np.zeros(n, bool)
+    if pk is not None and not pk.is_empty and not haie and shapely.intersects(pk, ln):      # en plein parking dessiné, à plus de 1,2 m du bord
+        plein = np.all([shapely.contains_xy(pk, *(P + k).T) for k in (m * 0.55, -m * 0.55)], axis=0)
     for q in (P + m, P - m):
         if not dur.any():
-            return [(a, b)]
+            break
         dans = ((q >= 0) & (q < ctx.COTE)).all(1)
         i, j = np.clip(((ctx.COTE - q[:, 1]) / 2).astype(int), 0, ctx.sol.shape[0] - 1), np.clip((q[:, 0] / 2).astype(int), 0, ctx.sol.shape[1] - 1)
         dur &= dans & np.isin(ctx.sol[i, j], GOUDRON) & ~_rue(ctx, q)
+    dur |= plein
+    if not dur.any():
+        return [(a, b)]
     f = np.flatnonzero(np.diff(np.r_[0, (~dur).astype(int), 0]))
     return [(a + (b - a) * i / n, a + (b - a) * j / n) for i, j in zip(f[::2], f[1::2]) if (j - i) * L / n > 0.8]
 
