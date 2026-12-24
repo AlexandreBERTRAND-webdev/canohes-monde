@@ -193,7 +193,7 @@ def lecture(ctx):
     e.bati = plaque([g for g, _ in ctx.couche("batiment")]); rou = plaque([g.buffer(max(float(p.get("largeur_de_chaussee") or 0), 3.5) / 2) for g, p in ctx.couche("troncon_de_route") if p.get("nature") in GOUDRON and niveau(p) == 0])
     ref = e.cl[rou & (e.hm < 0.6) & (e.cl > 0.24)]; ref = float(np.median(ref)) if len(ref) > 300 else 0.56
     e.matiere, e.age, e.sur = np.zeros(len(e.pk), np.int8), np.full(len(e.pk), 0.5), np.zeros(len(e.pk))
-    connus = matieres_connues()
+    connus = matieres_connues(); f = os.path.join(ctx.COM, "parkings_places.json"); lu = json.load(open(f)) if e.pk and os.path.exists(f) else {}
     for i, b in enumerate(ndi.find_objects(e.ids, max_label=len(e.pk))):
         p = e.pk[i][1]; s = SURFACES.get(p.get("surface")); e.matiere[i] = BIT if s is None else s; e.sur[i] = s is not None
         if b is None:
@@ -206,7 +206,8 @@ def lecture(ctx):
         if p["id"] in connus:
             e.matiere[i] = connus[p["id"]]
         elif s is None:
-            e.matiere[i] = int((q * (1.9, 1, 1, .8, .45)).argmax())
+            # des places peintes lues sur la photo : on ne peint que sur du dur
+            peint = min(6.0, sum(len(r[6]) for r in (lu.get(p["id"]) or {}).get("r", []) if r[7] == "p") / 5); e.matiere[i] = int((q * (1.9 + peint, 1 + peint / 3, 1, .8, .45)).argmax())
         P[b] = np.where((e.ids[b] == i + 1)[..., None], P[b] * PARKING[e.matiere[i]], P[b])
     e.votes = None
     # un arbre, une ombrière ou une voiture cache le sol : on lit celui d'autour, et l'arbre reste un arbre posé dessus
