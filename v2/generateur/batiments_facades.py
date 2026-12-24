@@ -184,6 +184,18 @@ def seuil(w, z0):
     return sol + 0.12
 
 
+def au_sol(b, t, h, aval):
+    """Ouverture t d'un rez-de-chaussée dont le plancher est à h au-dessus du terrain (négatif : enterré). Terrain plus haut que le seuil ou que l'appui : une fenêtre, puis un petit jour, puis rien ;
+    pas de porte dans le vide, pas de garde-corps au ras du sol."""
+    if t == "AVEUGLE" or h < -1.15:
+        return "AVEUGLE"
+    if h < -0.75:
+        return "PETITE"
+    if t in PORTES and t != "VITRINE" and (h < -0.35 or h > 2.2 and not aval) or t == "VITRINE" and h < -0.35:
+        return "PETITE" if b.gf in ("annexe", "abri") else b.fenetre
+    return "BAIE" if t == "PFV" and not aval else t
+
+
 def hautes(w, z):
     """Plus longue partie du mur dont le sommet reste au-dessus de z : (début, fin), ou rien."""
     x = np.linspace(w.s0, w.s1, max(5, int((w.s1 - w.s0) / 0.2)))
@@ -295,6 +307,8 @@ def _facade(M, b, w, site, details, entiere=True):
                     voile(M, b, morceau(w, s0, s1), w.zb)
             _facade(M, b, morceau(w, *q), site, details, False)
             return
+    if n and w.face in ("rue", "jardin") and zt - max(w.zb, z0) < 1.9 and zt - w.sol[1] > 2.15:       # côté bas d'une maison en pente, sous un toit qui descend : ce niveau s'ouvre au ras de son sol
+        z0, hf = max(w.sol[1] + 0.1, zt - 2.9), min(2.9, zt - w.sol[1] - 0.1)
     if n == 0 or zt - max(w.zb, z0) < 1.9 or w.face == "aveugle":
         voile(M, b, w, w.zb)
         return
@@ -346,8 +360,7 @@ def _facade(M, b, w, site, details, entiere=True):
             bas, aval = None, True
         else:
             sols = [w.s0 + marge + (k + 0.5) * cw for k in range(n)]
-            types = ["AVEUGLE" if -w.hsol(s, zr) > (0.35 if t in PORTES else 0.75) else b.fenetre if t in PORTES and t != "VITRINE" and not aval and w.hsol(s, zr) > 2.2 else
-                     "BAIE" if t == "PFV" and not aval else t for s, t in zip(sols, types)]     # terrain plus haut que l'appui ou le seuil ; pas de porte dans le vide, pas de garde-corps au ras du sol
+            types = [au_sol(b, t, w.hsol(s, zr), aval) for s, t in zip(sols, types)]
             abords(b, w, types, cw, marge, zr, h, details)
             batiments_vie.rez(b, w, types, cw, marge, zr, h, site)
         if aval and bas is not None:

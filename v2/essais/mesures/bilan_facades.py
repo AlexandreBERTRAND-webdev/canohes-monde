@@ -1,5 +1,6 @@
 """Bilan des relevés de facades.py : python v2/essais/mesures/bilan_facades.py murs_a.csv murs_b.csv ... (sans bibliothèque).
-Une fenêtre est « impossible » si son mur est à moins de 1,90 m d'une parcelle voisine privée (Code civil, art. 678) ou donne sur le toit d'un voisin accolé."""
+Une fenêtre est « impossible » si son mur est à moins de 1,90 m d'une parcelle voisine privée (Code civil, art. 678) ou donne sur le toit d'un voisin accolé.
+Ce compte prend pour un voisin toute parcelle qui n'est pas une rue de la BD TOPO ; « sans terrain public » retire les parcelles des collectivités et des bailleurs (parkings, places, pieds d'immeubles)."""
 import collections, csv, json, os, sys
 F = lambda r, k: float(r[k] or 0)
 FEN = lambda r: F(r, "vraies")
@@ -67,7 +68,7 @@ def bilan(R):
             continue
         lon[e] += lg; tot[e] += FEN(r); avec[e] += lg * (FEN(r) > 0)
     T = sum(tot.values())
-    o["fenêtres des maisons et immeubles"] = dict(total=int(T), impossibles=round(sum(v for k, v in tot.items() if k != "libre") / max(T, 1), 3), part_des_fenetres={k: round(v / max(T, 1), 3) for k, v in tot.most_common()}, murs_perces={k: round(avec[k] / lon[k], 3) for k in lon}, part_du_lineaire={k: round(v / sum(lon.values()), 3) for k, v in lon.most_common()})
+    o["fenêtres des maisons et immeubles"] = dict(total=int(T), impossibles=round(sum(v for k, v in tot.items() if k != "libre") / max(T, 1), 3), impossibles_sans_terrain_public=round(sum(FEN(r) for r in hab if etat(r) != "libre" and (F(r, "limite_jeu") >= 0.6 or r["dessus"] == "1" or F(r, "limite") < 0.6)) / max(T, 1), 3), part_des_fenetres={k: round(v / max(T, 1), 3) for k, v in tot.most_common()}, murs_perces={k: round(avec[k] / lon[k], 3) for k in lon}, part_du_lineaire={k: round(v / sum(lon.values()), 3) for k, v in lon.most_common()})
     rue = [r for r in R if r["type"] in ("ville_ancien", "villa", "pavillon", "contemporain", "montagne_ancien", "montagne_enduit", "chalet", "mas") and F(r, "long") >= 4 and F(r, "haut") >= 2.3 and r["dessus"] == "0" and r["face"] == "rue"]
     o["façades sur rue de 4 m et plus sans aucune ouverture"] = dict(n=len(rue), nues=part(rue, lambda r: F(r, "vraies") + F(r, "petites") + F(r, "porte") + F(r, "garage") == 0))
     m = [b for b in L if b["type"] in ("villa", "pavillon", "contemporain", "ville_ancien", "mas") and int(b["logts"]) > 0]

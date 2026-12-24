@@ -12,8 +12,12 @@ VILLAGE, MAISONS, IMMEUBLES = ("ville_ancien", "mas", "montagne_ancien"), ("vill
 BALCONS = dict(village=[(9999, 0.27)], ville=[(9999, 0.42)], maison=[(1949, 0.16), (1968, 0.21), (1982, 0.25), (2006, 0.29), (2013, 0.26), (9999, 0.21)],
                montagne=[(9999, 0.45)])
 # Part des immeubles qui ont des balcons, selon leur nombre de logements : (moins de, part). Relevé sur les immeubles d'au moins huit diagnostics (v2/essais/mesures/balcons_diagnostics.py) ;
-# au bord de la mer, les quatre fronts de rue vus en photo en ont tous.
+# au bord de la mer, un balcon est déclaré dans 82 à 92 % des 302 immeubles connus, et les quatre vus en photo en ont.
 BALCONS_IMMEUBLE = ((3, 0.15), (6, 0.33), (10, 0.50), (20, 0.68), (60, 0.82), (1 << 30, 0.88))
+BALCONS_LITTORAL = ((3, 0.15), (6, 0.33), (10, 0.85), (1 << 30, 0.95))
+# Garde-corps des balcons saillants : maçonné, à barreaux ou vitré, en parts cumulées. Dix immeubles à balcons vus sur les photos de rue (Sainte-Marie, Saint-Cyprien, Perpignan, 1965 à 2018) :
+# six maçonnés, clairs, quatre à barreaux, aucun vitré ; le verre reste une exception du neuf.
+GARDE_CORPS = dict(moderne=(("plein", 0.55), ("barreaux", 1.0)), recent=(("plein", 0.55), ("barreaux", 1.0)), contemporain=(("plein", 0.45), ("verre", 0.57), ("barreaux", 1.0)))
 LITTORAL = ("66008", "66016", "66017", "66037", "66048", "66053", "66148", "66171", "66180", "66182", "66212")
 ROULANTS = dict(village=[(9999, 0.28)], maison=[(1915, 0.34), (1949, 0.46), (1968, 0.57), (1982, 0.50), (1995, 0.44), (2006, 0.61), (2013, 0.77), (9999, 0.86)])
 
@@ -53,8 +57,7 @@ def balcon_immeuble(b, R, u, haut):
     lg = max(b.logts, R.logements_groupe if R and R.collectif else 0)
     if not lg:
         return False
-    p = next(v for n, v in BALCONS_IMMEUBLE if lg < n)
-    p = min(0.94, p * 1.12) if b.insee in LITTORAL and lg >= 6 else p * 0.9 if haut else p
+    p = next(v for n, v in (BALCONS_LITTORAL if b.insee in LITTORAL else BALCONS_IMMEUBLE) if lg < n) * (0.9 if haut else 1)
     p, k = part(b.v_balcon, p), R.sans_balcon if R else 0
     return u < p * muets(k) / (p * muets(k) + 1 - p)
 
@@ -90,6 +93,8 @@ def reglages(b):
     b.sur = bool(d)                                              # balcon déclaré : il sera posé quoi qu'il arrive (place)
     b.loggias = x[2] < (0.5 if b.insee in LITTORAL else 0.67) and b.type != "chalet"
     b.colonnes = 1 if x[3] < (0.45 if b.insee in LITTORAL else 0.15) and not b.loggias else 2 + int(x[3] * 3), int(x[4] * 4)      # balcon filant, ou une colonne toutes les 2 à 4 travées
+    y = np.random.default_rng([R.groupe if R and R.groupe and R.collectif else b.graine & 0xFFFFFF, 83]).random()
+    b.garde_corps = next(k for k, p in GARDE_CORPS.get(b.epoque, GARDE_CORPS["moderne"]) if y < p)
     b.face_balcon = "rue" if x[5] < (0.8 if g in ("village", "ville") else 0.55) else "jardin"
     # garage au rez-de-chaussée
     ailleurs = b.garage_a_part
