@@ -197,6 +197,15 @@ def parkings():
     return [(shapely.make_valid(shapely.force_2d(shape(q["geometry"]))), q["properties"]["id"]) for q in lis(f)["features"]] if os.path.exists(f) else []
 
 
+def allees(O):
+    """Allées de parking d'OpenStreetMap, élargies à deux rangées de places : elles disent où l'on se gare quand aucun contour de parking n'est connu."""
+    L = [o["l"] for o in O if o["g"] == "allee" and o["t"].get("service") == "parking_aisle"]
+    f = compresse("osm_sols.geojson")
+    if not L and os.path.exists(f):
+        L = [q["geometry"]["coordinates"] for q in lis(f)["features"] if q["properties"].get("service") == "parking_aisle" and q["geometry"]["type"] == "LineString"]
+    return [LineString(l).buffer(7.5) for l in L if len(l) > 1]
+
+
 # ---------------------------------------------------------------- règles
 def surface(o):
     return shapely.unary_union([Polygon(r).buffer(0) for r in o["s"] if len(r) > 3])
@@ -257,6 +266,19 @@ class Bati:
             return n > 0
         return b.get("usage_1") == "Résidentiel" or b.get("usage_2") == "Résidentiel" or (b.get("usage_1") in ("Indifférencié", None) and s.G[i].area < 300 and (b.get("hauteur") or 0) > 6)
 
+    def en_ville(s, i):
+        """Rez-de-chaussée d'un vrai immeuble ou d'une maison de bourg : logements au-dessus, ou bâtiment sans nature commerciale, à étages, haut ou serré entre des maisons."""
+        if s.loge(i):
+            return True
+        b, g = s.B[i], s.G[i]
+        if b.get("nature") == "Industriel, agricole ou commercial":
+            return False
+        h, n = b.get("hauteur") or 0, b.get("nombre_d_etages") or 0
+        if h >= 14 or n >= 2 and h >= 8.5:
+            return True
+        colle = sum(g.exterior.intersection(s.G[int(k)].buffer(0.6)).length for k in s.T.query(g.buffer(0.6)) if int(k) != i and s.loge(int(k)))
+        return h >= 6.5 and g.area < 1000 and colle > 0.08 * g.exterior.length
+
     def rattache(s, m):
         """Bâtiment du magasin : celui qui recouvre le mieux la surface OpenStreetMap, sinon celui qui contient le point, sinon le plus proche à 20 m."""
         if m["g"] is not None and m["g"].area > 40:
@@ -306,9 +328,9 @@ def pans(g):
             yield (a + b) / 2, np.array([b[1] - a[1], a[0] - b[0]]) / l, l, a, b
 
 
-def trouve_entree(B, pris, pk, portes, x, y, rues):
-    """Mur d'entrée du groupe de bâtiments `pris` pour un magasin placé en (x, y). Rend (a, b, sur, second) ou None.
-    1) une porte principale relevée par OpenStreetMap ; 2) le côté qui a devant lui le plus de parking (de 4 à 75 m, sans bâtiment entre les deux), les pans de même direction comptant ensemble ; 3) le côté de la rue."""
+def trouve_entree(B, pris, pk, portes, x, y, rues, cap=None):
+    """Mur d'entrée du groupe de bâtiments `pris` pour un magasin placé en (x, y). Rend (pans du bon côté, normale, sur, second) ou None.
+    1) direction relevée à l'oeil (cap) ; 2) porte principale relevée par OpenStreetMap ; 3) le côté qui a devant lui le plus de parking (de 3 à 75 m, sans bâtiment entre les deux), les pans de même direction comptant ensemble ; 4) le côté de la rue."""
     g = B.contour(pris)
     if g.is_empty:
         return None
@@ -320,7 +342,7 @@ def trouve_entree(B, pris, pk, portes, x, y, rues):
         return None
     if pk is not None:
         shapely.prepare(pk)
-    R = []
+    p0 = Point(x, y); R = []
     for m, n, l, a, b in P:
         s, r, N = 0.0, 0.0, max(3, int(l / 4))
         for k in np.linspace(0.06, 0.94, N):
@@ -332,105 +354,116 @@ def trouve_entree(B, pris, pk, portes, x, y, rues):
                     s += l / N * (1.0 if d < 45 else 0.6)
         if rues is not None:
             q = m + n * 2
-            d = rues.distance(Point(*q))
-            if d < 60:
+            if rues.distance(Point(*q)) < 60:
                 z = shapely.ops.nearest_points(Point(*q), rues)[1]
                 v = np.array([z.x, z.y]) - q
-                c = float(v @ n) / (math.hypot(*v) + 1e-6)
-                r = max(0.0, c) * min(l, 40) / (d + 8) if not LineString([q, z]).intersects(voisins) and not LineString([q, z]).intersects(g) else 0.0
-        R.append((s, r, m, n, l, a, b))
-    memes = lambda n: [k for k, q in enumerate(R) if float(q[3] @ n) > 0.94]
-    note = np.array([sum(R[k][0] for k in memes(q[3])) for q in R])
+                t = LineString([q, z])
+                r = max(0.0, float(v @ n) / (math.hypot(*v) + 1e-6)) * min(l, 40) / (math.hypot(*v) + 8) if not t.intersects(voisins) and not t.intersects(g) else 0.0
+        R.append((s, r, m, n, l, a, b, LineString([a, b]).distance(p0)))
+    cote = lambda n, c=0.9: [k for k, q in enumerate(R) if float(q[3] @ n) > c]
+    # le parking devant la part du magasin compte plein, celui de l'autre bout d'un long bâtiment compte peu
+    note = np.array([sum(R[k][0] / (1 + (R[k][7] / 60) ** 2) for k in cote(q[3])) for q in R])
     porte = None
-    for e in portes:                                               # porte principale relevée sur le contour
+    for e in portes:
         d, k = min((LineString([q[5], q[6]]).distance(Point(*e[:2])), k) for k, q in enumerate(R))
-        if d < 3 and (porte is None or e[2] < porte[0]):
-            porte = (e[2], k)
+        if d < 3 and (porte is None or (e[2], math.hypot(e[0] - x, e[1] - y)) < porte[:2]):
+            porte = (e[2], math.hypot(e[0] - x, e[1] - y), k)
     second = 0.0
-    if porte is not None:
-        k, sur = porte[1], "porte"
+    if cap is not None:
+        n = np.array([math.cos(math.radians(cap)), math.sin(math.radians(cap))])
+        I = cote(n, 0.75)
+        if not I:
+            return None
+        k, sur = min(I, key=lambda j: R[j][7] - 0.35 * min(R[j][4], 60) - 20 * float(R[j][3] @ n)), "main"
+    elif porte is not None and porte[0] == 0:
+        k, sur = porte[2], "porte"
     elif note.max() > 25:
         k, sur = max(range(len(R)), key=lambda k: (round(note[k]), R[k][0])), "parking"
-        autres = [note[j] for j in range(len(R)) if float(R[j][3] @ R[k][3]) < 0.94]
-        second = float(max(autres, default=0) / note[k])
+        second = float(max((note[j] for j in range(len(R)) if float(R[j][3] @ R[k][3]) < 0.7), default=0) / note[k])
+        if porte is not None and note[porte[2]] > 0.5 * note[k]:
+            k, sur = porte[2], "porte"
+    elif porte is not None:
+        k, sur = porte[2], "porte"
     elif max(q[1] for q in R) > 0:
-        k, sur = max(range(len(R)), key=lambda k: R[k][1]), "rue"
+        k, sur = max(range(len(R)), key=lambda k: R[k][1] / (1 + (R[k][7] / 60) ** 2)), "rue"
     else:
         return None
-    # le magasin n'occupe qu'une partie d'un long bâtiment découpé : de ce côté, le pan le plus proche de lui, à longueur suffisante
     n = R[k][3]
-    I = [j for j in memes(n) if j == k or (R[j][0] > 0.08 * note[k] if sur == "parking" else R[j][4] > 6)]
-    if sur != "porte":
-        k = min(I, key=lambda j: LineString([R[j][5], R[j][6]]).distance(Point(x, y)) - 0.35 * min(R[j][4], 60))
-    a, b = R[k][5], R[k][6]
-    # les pans alignés (décrochement de moins de 1,5 m) font un seul mur
-    u = (b - a) / math.hypot(*(b - a)); s0, s1 = 0.0, float((b - a) @ u)
-    for _ in range(3):
-        for j in I:
-            q0, q1 = float((R[j][5] - a) @ u), float((R[j][6] - a) @ u)
-            if abs(float((R[j][2] - a) @ n)) < 1.5 and q0 < s1 + 1 and q1 > s0 - 1:
-                s0, s1 = min(s0, q0), max(s1, q1)
-    return a + u * s0, a + u * s1, sur, second
+    # pans du même côté, devant le parking ou la rue, assez proches du mur choisi : la façade d'un long bâtiment en décrochements
+    I = [j for j in cote(n) if j == k or sur != "parking" or R[j][0] > 0.05 * note[k]]
+    return [(R[j][5], R[j][6]) for j in I], n, sur, second
 
 
-def partage(M):
-    """Plusieurs magasins sur le même mur : chacun a sa part, coupée au milieu entre deux voisins."""
-    for m in M:
-        m["_mur"] = None
-    F = [m for m in M if m.get("entree")]
+def partage(M, aire):
+    """Part de façade de chaque magasin. Seul sur son mur, il en prend le pan le plus proche ; plusieurs magasins du même côté d'un même ensemble se partagent la façade, coupée au milieu entre deux voisins."""
+    F = [m for m in M if m.get("_front")]
+    faits = set()
     for m in F:
-        if m["_mur"] or m["entree"] is None:
+        if m["id"] in faits:
             continue
-        a, b = np.array(m["entree"][:2]), np.array(m["entree"][2:]); l = math.hypot(*(b - a)); u = (b - a) / l; n = np.array([u[1], -u[0]])
-        G = []
-        for q in F:
-            if q["_mur"] or q["entree"] is None:
-                continue
-            c, d = np.array(q["entree"][:2]), np.array(q["entree"][2:])
-            v = (d - c) / math.hypot(*(d - c))
-            s0, s1 = float((c - a) @ u), float((d - a) @ u)
-            if float(v @ u) > 0.98 and abs(float((c - a) @ n)) < 2 and min(l, s1) - max(0, s0) > 0.5 * min(l, s1 - s0) and q["_groupe"] & m["_groupe"]:
-                G.append((float((np.array([q["x"], q["y"]]) - a) @ u), q, s0, s1))
-        if len(G) < 2:
-            m["_mur"] = True
-            continue
-        s0, s1 = min(g[2] for g in G), max(g[3] for g in G)
-        G.sort(key=lambda g: g[0])
-        # à moins de 3,5 m l'un de l'autre, un seul a la façade : l'enseigne connue, puis la plus grande, l'autre est derrière
+        n = m["_front"][1]; u = np.array([-n[1], n[0]])            # u : de a vers b, dehors à droite
+        G = [q for q in F if q["id"] not in faits and q["_groupe"] & m["_groupe"] and float(q["_front"][1] @ n) > 0.9]
+        G = [q for q in G if q is m or {tuple(np.round(p[0], 1)) for p in q["_front"][0]} & {tuple(np.round(p[0], 1)) for p in m["_front"][0]}]
+        faits |= {q["id"] for q in G}
         T = []
-        for g in G:
-            if T and g[0] - T[-1][0] < 3.5:
-                p, r = T[-1][1], g[1]
-                garde, retire = (T[-1], g) if (bool(p["enseigne"]), p["g"] is not None) >= (bool(r["enseigne"]), r["g"] is not None) else (g, T[-1])
-                retire[1]["entree"], retire[1]["forme"], retire[1]["_mur"] = None, "galerie", True
-                T[-1] = garde
+        for q in G:
+            s = float(np.array([q["x"], q["y"]]) @ u)
+            Q = sorted((min(float(a @ u), float(b @ u)), max(float(a @ u), float(b @ u)), a, b) for a, b in q["_front"][0])
+            if q["genre"] == "mall" and len(G) > 1:
+                q["forme"] = "galerie"
+                continue
+            T.append([min(max(s, Q[0][0] + 2), max(p[1] for p in Q) - 2), q, Q])
+        # à moins de 4 m l'un de l'autre : l'enseigne connue passe devant la boutique ; deux enseignes connues sont écartées
+        T.sort(key=lambda t: (not t[1]["enseigne"], t[1]["g"] is None, t[0]))
+        P = []
+        hyper = lambda q: q["genre"] == "supermarche" and q["enseigne"] and aire(q["_b"]) > 2500
+        for t in T:
+            v = min((abs(t[0] - p[0]) - (18 if hyper(p[1]) else 0) for p in P), default=99)
+            if v < 4 and not t[1]["enseigne"]:
+                t[1]["forme"] = "galerie"
             else:
-                T.append(g)
-        C = [min(max(g[0], s0 + 1.7), s1 - 1.7) for g in T]
-        # une surface OpenStreetMap donne la vraie largeur du magasin ; sinon milieu entre voisins
-        E = []
-        for (s, q, *_), c in zip(T, C):
-            if q["g"] is not None:
-                X = (np.asarray(q["g"].exterior.coords if q["g"].geom_type == "Polygon" else q["g"].convex_hull.exterior.coords) - a) @ u
-                E.append((max(s0, float(X.min())), min(s1, float(X.max()))))
-            else:
-                E.append(None)
-        for i, (g, c) in enumerate(zip(T, C)):
-            q = g[1]
-            g0 = s0 if i == 0 else (E[i - 1][1] if E[i - 1] and E[i - 1][1] < c - 2 else (C[i - 1] + c) / 2)
-            g1 = s1 if i == len(T) - 1 else (E[i + 1][0] if E[i + 1] and E[i + 1][0] > c + 2 else (C[i + 1] + c) / 2)
-            if E[i] and E[i][1] - E[i][0] > 3:
-                g0, g1 = max(g0, E[i][0]), min(g1, E[i][1])
-            else:                                                  # une petite boutique au bout d'un long mur n'en prend pas toute la longueur
-                w = 45 if q["enseigne"] and q["genre"] not in PETITS + ("restauration_rapide",) else 24
-                g0, g1 = max(g0, c - w), min(g1, c + w)
-            if g1 - g0 < 3:
-                q["entree"], q["forme"] = None, "galerie"
-            else:
-                p0, p1 = a + u * g0, a + u * g1
-                q["entree"] = [*p0, *p1]
-                q["forme"] = "cellule" if q["forme"] == "boite" else q["forme"]
-            q["_mur"] = True
+                P.append(t)
+        P.sort(key=lambda t: (t[0], t[1]["id"]))
+        if len(P) > 1:
+            s0, s1 = min(p[0] for t in P for p in t[2]), max(p[1] for t in P for p in t[2])
+            e = min(9.0, 0.8 * (s1 - s0) / len(P))
+            for _ in range(30):
+                for a, b in zip(P, P[1:]):
+                    if b[0] - a[0] < e and (a[1]["enseigne"] and b[1]["enseigne"] or b[0] - a[0] < 4):
+                        d = (e - b[0] + a[0]) / 2 + 0.05; a[0] -= d; b[0] += d
+                for t in P:
+                    t[0] = min(max(t[0], s0 + e / 2), s1 - e / 2)
+        for k, (s, q, Q) in enumerate(P):
+            g = q["g"]
+            lim = None
+            if g is not None and g.area > 40:                      # une surface OpenStreetMap donne la vraie largeur du magasin
+                X = shapely.get_coordinates(g) @ u
+                lim = (float(X.min()), float(X.max()))
+            w = 60 if q["enseigne"] and q["genre"] not in PETITS + ("restauration_rapide",) else 24
+            g0 = (P[k - 1][0] + s) / 2 if k else s - w
+            g1 = (P[k + 1][0] + s) / 2 if k + 1 < len(P) else s + w
+            if lim and lim[1] - lim[0] > 4 and lim[0] - 2 < s < lim[1] + 2:
+                g0, g1 = max(g0, lim[0]) if k else lim[0], min(g1, lim[1]) if k + 1 < len(P) else lim[1]
+            # le pan qui offre la plus grande longueur utile près du magasin ; les pans alignés à moins de 1,5 m n'en font qu'un
+            X = []
+            for p0, p1, a, b in Q:
+                L = [(p0, p1, a, b)]
+                for z0, z1, c, d in Q:
+                    if c is not a and abs(float((c - a) @ n)) < 1.5 and abs(float((d - b) @ n)) < 1.5 and (abs(z0 - p1) < 2 or abs(z1 - p0) < 2):
+                        L.append((z0, z1, c, d))
+                c0, c1 = max(g0, min(z[0] for z in L)), min(g1, max(z[1] for z in L))
+                dist = LineString([a, b]).distance(Point(q["x"], q["y"]))
+                X.append((min(c1 - c0, 60) - 0.4 * dist, c0, c1, a, b, p0, p1))
+            _, c0, c1, a, b, p0, p1 = max(X, key=lambda z: z[0])
+            if c1 - c0 < 3:
+                if not q["enseigne"]:
+                    q["forme"] = "galerie"
+                    continue
+                c0, c1 = max(p0, min(s, p1 - 4) - 4), min(p1, max(s, p0 + 4) + 4)
+            f = lambda c: a + (b - a) * ((c - p0) / (p1 - p0))
+            q["entree"] = [*f(c0), *f(c1)]
+            if len(P) > 1 and q["forme"] == "boite":
+                q["forme"] = "cellule"
 
 
 def centres(M, B):
@@ -442,12 +475,15 @@ def centres(M, B):
     for L in G.values():
         if len(L) < 6 or not any(m["genre"] == "mall" or m["_b"] is not None and m["genre"] == "supermarche" and B.G[m["_b"]].area > 2500 for m in L):
             continue
+        gros = {m["_b"] for m in L if m["genre"] == "supermarche" and m["_b"] is not None and B.G[m["_b"]].area > 2500}
         for m in L:
-            if m["genre"] in ("mall", "supermarche") or m["nature"] == "station" or not m.get("entree"):
+            if m["enseigne"] and m["_b"] not in gros:
+                continue                                           # grande enseigne dans son propre morceau de bâtiment : une rangée de magasins, pas une galerie
+            if m["genre"] in ("mall", "supermarche") or m["nature"] == "station" or not m.get("_front"):
                 continue
-            d = LineString([m["entree"][:2], m["entree"][2:]]).distance(Point(m["x"], m["y"]))
+            d = min(LineString(p).distance(Point(m["x"], m["y"])) for p in m["_front"][0])
             if d > 9 and not (m["g"] is not None and m["g"].area > 700):
-                m["entree"], m["forme"] = None, "galerie"
+                m["_front"], m["forme"] = None, "galerie"
 
 
 def acces(parc, rues, services, x, y):
@@ -529,6 +565,7 @@ def main():
     M = corrige(magasins(O))
     B = Bati(batiments([(m["x"], m["y"]) for m in M]))
     PK = parkings(); TP = STRtree([q[0] for q in PK]) if PK else None
+    AL = allees(O); TA = STRtree(AL) if AL else None
     RU = [(h, LineString(l)) for h, l in routes_l93(("trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street"))]
     TR = STRtree([q[1] for q in RU]) if RU else None
     SE = [LineString(l) for _, l in routes_l93(("service",))]
@@ -542,41 +579,37 @@ def main():
     R = []
     for m in M:
         i = B.rattache(m); b = B.B[i] if i is not None else {}
-        aire = B.G[i].area if i is not None else 0.0
-        commercial = i is not None and not B.loge(i) and (b.get("nature") == "Industriel, agricole ou commercial" or b.get("usage_1") in ("Commercial et services", "Industriel") or aire > 300)
-        if not m["sur"] and not (commercial and aire > 180):
+        a = B.G[i].area if i is not None else 0.0
+        commercial = i is not None and not B.loge(i) and (b.get("nature") == "Industriel, agricole ou commercial" or b.get("usage_1") in ("Commercial et services", "Industriel") or a > 300)
+        if not m["sur"] and not (commercial and a > 180):
             continue                                               # boutique de rue : elle garde son enseigne de rue (decor_commerces)
         m["_b"], m["_groupe"] = i, set()
-        m["forme"] = "station" if m["nature"] == "station" else "pied" if i is None or B.loge(i) or (aire < 160 and not (commercial or m["g"] is not None and m["g"].area > 120)) else "boite"
+        m["forme"] = "station" if m["nature"] == "station" else "pied" if i is None or B.en_ville(i) or (a < 160 and not (commercial or m["g"] is not None and m["g"].area > 120)) else "boite"
         m["entree"], m["sur"], m["second"], m["parking"], m["acces"] = None, None, 0.0, None, None
         if i is not None and m["nature"] != "station":
             pris = B.ensemble(i) if m["forme"] == "boite" else {i}
             m["_groupe"] = pris
             g = B.contour(pris) if m["forme"] == "boite" else B.G[i]
             ks = [int(k) for k in TP.query(g.buffer(60)) if PK[int(k)][0].distance(g) < 60] if TP is not None else []
-            pk = shapely.unary_union([PK[k][0] for k in ks]) if ks else None
+            al = [AL[int(k)] for k in TA.query(g.buffer(60))] if TA is not None else []
+            pk = shapely.unary_union([PK[k][0] for k in ks] + al) if ks or al else None
             ru = [RU[int(k)][1] for k in TR.query(g.buffer(60))] if TR is not None else []
             pe = [portes[int(k)] for k in TE.query(Point(m["x"], m["y"]).buffer(60), predicate="intersects")] if TE is not None else []
             if m["forme"] == "boite" or pk is not None and m["enseigne"]:
                 if m.get("_entree"):
                     m["entree"], m["sur"] = [float(v) for v in m["_entree"]], "main"
                 else:
-                    c = None
-                    if m.get("_cap") is not None:                  # direction relevée à l'oeil : le mur de ce côté le plus proche du magasin
-                        n = np.array([math.cos(math.radians(m["_cap"])), math.sin(math.radians(m["_cap"]))])
-                        P = [p for p in pans(g) if float(p[1] @ n) > 0.8]
-                        if P:
-                            p = min(P, key=lambda p: LineString([p[3], p[4]]).distance(Point(m["x"], m["y"])) - 0.35 * min(p[2], 60))
-                            c = (p[3], p[4], "main", 0.0)
-                    c = c or trouve_entree(B, pris, pk, pe if m["enseigne"] else [], m["x"], m["y"], shapely.unary_union(ru) if ru else None)
-                    if c and (m["forme"] == "boite" or c[2] in ("parking", "main")):
-                        m["entree"], m["sur"], m["second"] = [*c[0], *c[1]], c[2], round(c[3], 2)
-            if ks:
-                q = Point((m["entree"][0] + m["entree"][2]) / 2, (m["entree"][1] + m["entree"][3]) / 2) if m["entree"] else Point(m["x"], m["y"])
-                m["_pk"] = min(ks, key=lambda k: PK[k][0].distance(q) - 0.004 * min(PK[k][0].area, 6000)); m["parking"] = PK[m["_pk"]][1]
+                    c = trouve_entree(B, pris, pk, pe if m["enseigne"] else [], m["x"], m["y"], shapely.unary_union(ru) if ru else None, m.get("_cap"))
+                    if c and (m["forme"] == "boite" or c[2] in ("parking", "main", "porte")):
+                        m["_front"], m["sur"], m["second"] = c[:2], c[2], round(c[3], 2)
+            m["_ks"] = ks
         R.append(m)
-    centres(R, B); partage(R)
     aire = lambda i: B.G[i].area
+    centres(R, B); partage(R, aire)
+    for m in R:
+        if m.get("_ks"):
+            q = Point((m["entree"][0] + m["entree"][2]) / 2, (m["entree"][1] + m["entree"][3]) / 2) if m["entree"] else Point(m["x"], m["y"])
+            m["_pk"] = min(m["_ks"], key=lambda k: PK[k][0].distance(q) - 0.004 * min(PK[k][0].area, 6000)); m["parking"] = PK[m["_pk"]][1]
     # annexes : chaque bâtiment collé va au magasin de son groupe dont le bâtiment est le plus proche ; un bâtiment déjà occupé par un autre reste à lui
     occupe = {m["_b"] for m in R if m["_b"] is not None}
     a_qui = {}

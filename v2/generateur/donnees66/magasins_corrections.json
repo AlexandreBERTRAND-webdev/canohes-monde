@@ -1,0 +1,32 @@
+{
+"regles": "Relevé à l'oeil sur la photo aérienne IGN (places pour handicapés, passages piétons, abris à chariots, auvents). cap : direction vers laquelle s'ouvre la façade d'entrée, en degrés, 0 = est, 90 = nord. entree : [ax, ay, bx, by] en Lambert-93, dehors à droite. retire : magasin fermé ou mal placé. Clé : identifiant OpenStreetMap (n point, w contour, r relation).",
+"corrections": {
+"w919870082": {"cap": 303, "note": "McDonald's, Cerdagne : passage piéton vers le parking du sud"},
+"w182997609": {"cap": 110, "note": "Super U, 334_3087 : places bleues et sas au nord"},
+"w32611602": {"cap": 293, "note": "Centrakor : places et place bleue au sud"},
+"w132971197": {"cap": 270, "note": "Intermarché : places bleues et abri à chariots au sud"},
+"w317449116": {"cap": 2, "note": "Lidl, 338_3077 : passage piéton et rangée de places à l'est"},
+"w202214423": {"cap": 145, "note": "Bricomarché : places bleues au nord-ouest"},
+"n12375977948": {"cap": 325, "note": "Action, 343_3079 : terrain du parking au sud-est, bâtiment neuf"},
+"w474539168": {"cap": 10, "note": "Carrefour Contact, 343_3082 : place bleue à l'est"},
+"w81678771": {"cap": 150, "note": "But, 345_3087 : sas et parking au nord-ouest"},
+"n14194540242": {"cap": 5, "note": "But, 345_3090 : place bleue à l'est"},
+"n1313961651": {"cap": 195, "note": "Intermarché de quartier : passage piéton sur l'avenue à l'ouest"},
+"w197194397": {"cap": 145, "note": "Leclerc Sud : galerie et verrière au nord-ouest"},
+"n8069540604": {"cap": 275, "note": "McDonald's Porte d'Espagne : cour ouverte au sud"},
+"n3106591684": {"cap": 345, "note": "B&M, 346_3088 : parking à l'est"},
+"n4341073023": {"cap": 345, "note": "Marie Blachère, 346_3088 : parking à l'est"},
+"n7948111445": {"cap": 330, "note": "GiFi, 345_3087 : parking à l'est"},
+"w81670298": {"cap": 330, "note": "Intersport, 345_3087 : parking au sud-est"},
+"n8355690656": {"cap": 90, "note": "Super U de ville : places bleues au nord"},
+"n10090112452": {"cap": 122, "note": "Aldi, 345_3090 : parking au nord-ouest"},
+"n10293810096": {"cap": 332, "note": "Netto, 345_3090 : parking à l'est"},
+"w63673899": {"cap": 180, "note": "Super U, 347_3090 : parking à l'ouest"},
+"w1249662240": {"cap": 265, "note": "Carrefour City, 346_3095 : parking entre les deux bâtiments, au sud"},
+"n457462410": {"cap": 290, "note": "Utile, 350_3090 : cour et places bleues au sud"},
+"w64059558": {"cap": 285, "note": "Intermarché, 342_3088 : parking au sud"},
+"w147203228": {"cap": 15, "note": "La Foir'Fouille : parking à l'est"},
+"n7948111444": {"cap": 330, "note": "Gémo, 345_3087 : même façade que GiFi, parking à l'est"}
+},
+"ajouts": []
+}
