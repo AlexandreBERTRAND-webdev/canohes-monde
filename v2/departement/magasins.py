@@ -20,7 +20,7 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 D66 = os.path.join(RACINE, "v2", "generateur", "donnees66")
 DEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 DONNE = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
-VERSION = 7                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
+VERSION = 8                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
 VERSION_OSM = 1
 
 ENSEIGNES = json.load(open(os.path.join(D66, "enseignes.json"), encoding="utf-8"))
@@ -530,7 +530,8 @@ def canopee(m, B, toits):
     for k in B.T.query(p.buffer(45)):
         g, b, d = B.G[int(k)], B.B[int(k)], B.G[int(k)].distance(p)
         h = min(7.0, max(4.2, b.get("hauteur") or 5.0))
-        if 35 < g.area < 1500 and (b.get("construction_legere") or b.get("nature") == "Construction légère") and d < 45:
+        r = np.asarray(g.minimum_rotated_rectangle.exterior.coords); r = sorted((math.dist(r[0], r[1]), math.dist(r[1], r[2])))
+        if 35 < g.area < 1500 and (b.get("construction_legere") or b.get("nature") == "Construction légère") and d < 45 and (d < 1 or r[1] < 45 and r[1] < 7 * r[0]):   # un porche long et étroit est celui du magasin
             L.append((d + 6, 1, g, h, int(k)))
         elif 40 < g.area < 900 and d < 3 and not B.loge(int(k)) and (b.get("hauteur") or 5) < 9:
             L.append((d + 20, 2, g, h, int(k)))

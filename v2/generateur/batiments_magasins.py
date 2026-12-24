@@ -415,14 +415,20 @@ def sas(M, b, site, ctx, m):
     """Entrée d'un magasin dont le mur ne peut pas en porter une (rive trop basse, mur caché par un voisin) : un petit sas devant, avec l'enseigne au-dessus de la porte."""
     f, W, texte = m["f"], m["W"], _texte(m)
     un = largeur(texte)
-    for s in (0.5, 0.35, 0.65, 0.2, 0.8):
-        q = m["A"] + m["T"] * W * s + m["N"] * 1.6
-        if site.libre(q):
-            break
-    else:
+    def recul(s):
+        """Distance à laquelle poser le sas : 0 contre le mur, ou de l'autre côté d'une véranda ou d'un auvent fermé collé devant la porte (moins de 12 m)."""
+        P = m["A"] + m["T"] * W * s + np.arange(0.6, 14.0, 0.5)[:, None] * m["N"]
+        d = 0.0
+        for k, v in enumerate(site.voisin(P)[0]):
+            if v and 0.6 + 0.5 * k - d < 2.6:
+                d = 0.6 + 0.5 * k + 0.3
+        return d if d < 12 and site.libre(m["A"] + m["T"] * W * s + m["N"] * (d + 1.6)) else None
+    d, s = min(((r, k, s) for k, s in enumerate((0.5, 0.35, 0.65, 0.2, 0.8)) for r in [recul(s)] if r is not None), default=(None, 0, None))[::2]
+    if s is None:
         return
-    zs = float(ctx.z1(*q))
-    w = FA.Mur(m["A"], m["T"], m["N"], W, [(0, zs + 3.6), (W, zs + 3.6)], 0.0, W)
+    A = m["A"] + m["N"] * d
+    zs = float(ctx.z1(*(A + m["T"] * W * s + m["N"] * 1.6)))
+    w = FA.Mur(A, m["T"], m["N"], W, [(0, zs + 3.6), (W, zs + 3.6)], 0.0, W)
     lw = min(W - 0.2, max(4.2, un * 0.6 * 1.15 + 0.4))
     c = min(max(W * s, lw / 2), W - lw / 2)
     teinte = f["entree"] or f["fond"] or f["accent"] or "#d5d9db"
