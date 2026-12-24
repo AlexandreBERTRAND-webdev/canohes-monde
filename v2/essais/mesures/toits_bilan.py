@@ -59,7 +59,7 @@ def teintes_fausses(V):
     fic, c = np.array([(b["mtoit"] or "")[:1] == "2" and v["aire"] >= 15 for b, v in V]), np.hypot(E[:, 1], E[:, 2])
     k = lambda m: int(m.sum())
     return dict(tuiles=k(t), tuiles_blanches=k(t & (E[:, 0] > 80) & (c < 10)), tuiles_grises=k(t & (c < 8) & (E[:, 2] >= -3)), tuiles_bleues=k(t & (E[:, 2] < -3)), tuiles_violettes=k(t & (E[:, 1] > 2) & (E[:, 2] < 4)),
-                tuiles_pales=k(t & (E[:, 0] > 80) & (c < 18)), montagne=k(haut), montagne_tole=k(haut & tole), montagne_grises=k(haut & np.array([v["mat"] in GRISES for _, v in V])), montagne_blancs=k(haut & (E[:, 0] > 80)),
+                tuiles_vertes=k(t & (E[:, 1] < -4)), tuiles_pales=k(t & (E[:, 0] > 80) & (c < 18)), montagne=k(haut), montagne_tole=k(haut & tole), montagne_grises=k(haut & np.array([v["mat"] in GRISES for _, v in V])), montagne_blancs=k(haut & (E[:, 0] > 80)),
                 ardoise_fichiers=k(haut & fic), ardoise_en_tole=k(haut & fic & tole), ardoise_blanche=k(haut & fic & (E[:, 0] > 80)))
 
 

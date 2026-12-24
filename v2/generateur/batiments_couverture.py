@@ -96,7 +96,7 @@ def affiche(m, mat=None):
         return np.stack([0.95 * L + 7.0, a, b + 0.5], -1)
     if mat in ("dalle", "gravier"):
         return np.stack([0.77 * L + 15.8, 0.68 * a + 0.05 * b + 0.6, 0.91 * b + 2.6], -1)
-    return np.stack([0.931 * L - 0.502 * np.maximum(L - 76, 0) + 5.3, 0.399 * a + 0.155 * b - 0.2007 * L + 0.01418 * a * a + 0.0065 * a * b - 0.01204 * b * b + 16.96, 0.878 * b + 0.134 * a + 0.0007 * b * b + 3.15], -1)
+    return np.stack([0.931 * L - 0.502 * np.maximum(L - 76, 0) + 5.3, 0.399 * a + 0.155 * b - 0.2007 * np.maximum(L, 45) + 0.01418 * a * a + 0.0065 * a * b - 0.01204 * b * b + 16.96, 0.878 * b + 0.134 * a + 0.0007 * b * b + 3.15], -1)
 
 
 def teinte(m, r, mat=None):
@@ -104,7 +104,7 @@ def teinte(m, r, mat=None):
     but = np.array([m[0], m[1], m[2] * (0.8 if mat in GRISES else 1.0) + 0.5])
     c = np.array(m, float)
     for _ in range(14):
-        c += 0.8 * (but - affiche(c, mat))
+        c = np.clip(c + 0.8 * (but - affiche(c, mat)), [20, -30, -40] if mat not in TUILES else [20, -8, -4], [96, 45, 50])          # hors des couleurs mesurées, l'inverse n'a plus de sens
     c[0] = np.clip(c[0], 28, 90) * r.uniform(0.985, 1.015)
     return np.clip(photo20.rvb(c), 0.03, 0.97)
 

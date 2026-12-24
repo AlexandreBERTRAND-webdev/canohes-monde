@@ -51,7 +51,7 @@ def blancs(ctx, photo):
 
 def couleur(photo, q, blanc, plaine, mini=40, lisse=False):
     """photo20.Lecture d'un polygone du bloc sur la photo à 20 cm (npx nul si le toit est à l'ombre ou sous un arbre), None s'il est trop petit.
-    lisse : le laser y a vu un toit net. Une surface unie, même verte ou bleue, y est alors le toit lui-même (hangar vert, panneaux solaires), pas un arbre."""
+    lisse : le laser y a vu un toit net. Une surface unie, même verte ou bleue, y est alors le toit lui-même (hangar vert, panneaux solaires), pas un arbre. « neuf » : grand bâtiment plus récent que le laser."""
     px = photo20.PX
     for d in (0.6, 0.3, 0.0):
         e = q.buffer(-d, join_style="mitre")
@@ -69,7 +69,7 @@ def couleur(photo, q, blanc, plaine, mini=40, lisse=False):
     A[:, 1:] += blanc
     l = photo20.Lecture(A)
     if l.npx < 40 or photo20.ombre(l.coul, plaine):
-        if lisse and l.puni > 0.7 and l.uni[0] > 38:
+        if lisse and l.puni > 0.7 and l.uni[0] > 38 and not (lisse == "neuf" and l.uni[1] < -5 and l.uni[2] > 6):          # pré ou jardin : la photo est d'avant le bâtiment
             l.coul, l.moy, l.npx, l.part = l.uni, l.uni, l.n, l.puni
         else:
             l.npx = 0 if photo20.ombre(l.coul, plaine) else l.npx
@@ -416,7 +416,7 @@ def _paquet(a):
     res = []
     for i in rangs:
         b = L[i]
-        net = b.mesure and b.g.area > 60 and R.erreur_moyenne(b.modeles) < 0.25
+        net = b.g.area > 60 and R.erreur_moyenne(b.modeles) < 0.25 if b.mesure else "neuf" if b.g.area > 100 else False
         c = couleur(photo, b.g, ctx.blancs, b.sol < ARDOISE, lisse=net)
         res.append((i, c, [couleur(photo, F.tourne_poly(m.Q, -m.ang), ctx.blancs, b.sol < ARDOISE, lisse=net and m.Q.area > 40) if len(b.modeles) > 1 else c for m in b.modeles]))
     return res
