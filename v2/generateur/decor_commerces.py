@@ -75,7 +75,7 @@ def _inventaire(D):
 
 
 def commerces(D):
-    from batiments_magasins import fiche
+    from batiments_magasins import fiche, lisible
     B, ctx = D.B, D.ctx
     stores = _stores(ctx)
     V = {int(v[6]): v for v in ctx.meta.get("bati", {}).get("vitrines", []) if v[6] >= 0}
@@ -105,6 +105,7 @@ def commerces(D):
             m = M[r]
             pris.add(r)
             grande(e, "shop:" + SHOP.get(m["genre"], m["genre"]), m["nom"], m["x"], m["y"])
+    attente.sort(key=lambda q: -(q[6]["aire"] if q[6] and q[6]["enseigne"] and q[6]["forme"] == "pied" else 0))   # la supérette de marque prend la façade avant ses voisins
     for k, x, y, t, g, nom, m in attente:
         if g == "amenity:fuel":
             station(D, x, y, nom or t.get("operator", ""), m)
@@ -132,7 +133,8 @@ def commerces(D):
         if ailleurs or any(math.hypot(px - a[0], py - a[1]) < 0.45 * (l + a[4]) and abs(z - a[2]) < 2 for a in D.commerces):
             l = 0.0                                                 # façade déjà prise, ou boutique d'une galerie marchande : le lieu reste connu, sans enseigne dehors
         f = m["f"] if m else fiche(nom or t.get("brand", ""))
-        coul = f"{f['fond'] or f['accent'] or '#ffffff'},{f['lettres']}" if f["marque"] else ""
+        fond = f["fond"] or f["accent"] or "#ffffff"
+        coul = f"{fond},{lisible(f['lettres'], fond)}" if f["marque"] else ""
         D.commerces.append([round(px, 2), round(py, 2), round(z, 2), round(cap, 3), round(l, 2), round(h, 2), g, nom, round(x, 1), round(y, 1), int(bool(v) and stores(px, py, z, cap, l, h)), coul, ""])
         if t.get("amenity") in TERRASSE and t.get("outdoor_seating") != "no":
             terrasse(D, float(px), float(py), float(cap), float(l))
