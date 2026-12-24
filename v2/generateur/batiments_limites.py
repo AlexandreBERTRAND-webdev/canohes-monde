@@ -105,7 +105,7 @@ def cote(w):
 
 
 def seuil(table, larg):
-    return next(p for l, p in table if larg < l)
+    return next((p for l, p in table if larg < l), table[-1][1])          # mur plus long que tout ce qui a été mesuré : le bâtiment entier disparaissait
 
 
 def ferme(b, w, site):

@@ -309,7 +309,7 @@ def _pans(b, aj):
         P = F.pans(m)
         plus = [(w, pa, i) for i, k, w, pa in aj if k == j]
         for w, _, _ in plus:
-            P = [(q2, pl) for q, pl in P for q2 in F.polygones(q.difference(w), 0.05)]
+            P = [(v, pl) for q, pl in P for q2 in F.polygones(q.difference(w), 0.05) for v in F.valides(q2)]
         pans += [(q, pl, j) for q, pl in P] + [(w, pa, i) for w, pa, i in plus]
     return pans
 

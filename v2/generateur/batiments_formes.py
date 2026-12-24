@@ -25,6 +25,11 @@ def polygones(g, aire=1.0):
     return [q for q in getattr(g, "geoms", [g]) if q.geom_type == "Polygon" and q.area > aire] if not g.is_empty else []
 
 
+def valides(g, aire=0.02):
+    """Les morceaux valides d'un polygone : un angle très aigu arrondi au micron peut se croiser, et toute union qui le touche échoue ensuite (bâtiment absent du bloc)."""
+    return [g] if g.is_valid else polygones(shapely.make_valid(g), aire)
+
+
 def direction(poly):
     """Direction dominante des murs (radians, modulo 90 degrés), pondérée par leur longueur."""
     c = np.asarray(poly.exterior.coords)[:, :2]
@@ -440,7 +445,7 @@ def decoupe(P, z, poly, reste, larg_min=1.8, aire_min=9.0, seuil=SEUIL, ang=None
 # ---------- des modèles aux pans ----------
 def pans(m, Q=None):
     """Pans (polygone, plan) d'un modèle, dans le repère du bloc. Q : emprise élargie du débord (repère tourné), par défaut celle du morceau."""
-    return [(tourne_poly(q, -m.ang), vers_local(pl, m.ang)) for q, pl in _pans(m, Q)]
+    return [(v, vers_local(pl, m.ang)) for q, pl in _pans(m, Q) for v in valides(tourne_poly(q, -m.ang))]
 
 
 def _pans(m, Q):
@@ -558,5 +563,5 @@ def noues(modeles):
                     r = coupe(zone, autres + [P - pa] + [pa - A.plans[l] for l in range(len(A.plans)) if l != q])
                     for w in polygones(r, 0.15):
                         if w.buffer(0.05).intersects(A.Q):
-                            ajouts.append((i, j, tourne_poly(w, -A.ang), vers_local(pa, A.ang)))
+                            ajouts += [(i, j, v, vers_local(pa, A.ang)) for v in valides(tourne_poly(w, -A.ang))]
     return ajouts
