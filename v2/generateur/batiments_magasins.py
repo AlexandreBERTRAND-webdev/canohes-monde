@@ -138,7 +138,7 @@ def charge(ctx, L, lab):
             porte[4].hotes.append(m)
     for b in galeries:                                           # porche ou galerie collés à un magasin : habillés comme lui, pas en petite maison
         if not b.mags and (b.p.get("nature") == "Industriel, agricole ou commercial" or b.p.get("construction_legere")) and not int(b.p.get("nombre_de_logements") or 0):
-            v = min((c for c in L if c.mags and c.mag["enseigne"] and not c.annexe and abs(c.x - b.x) + abs(c.y - b.y) < 250), key=lambda c: c.g.distance(b.g), default=None)
+            v = min((c for c in L if c.mags and c.mag["enseigne"] and abs(c.x - b.x) + abs(c.y - b.y) < 250), key=lambda c: (round(c.g.distance(b.g), 1), c.annexe), default=None)
             if v is not None and v.g.distance(b.g) < 1.5:
                 b.mags, b.mag, b.annexe = [v.mag], v.mag, True
                 k += 1
@@ -297,6 +297,22 @@ def tranches(b, w):
         else:
             S.append(list(r))
     return [morceau(w, a, e) for a, e, _, _ in S if e - a > 0.02] or [w]
+
+
+def au_pied(M, b, w, site, details):
+    """Grand immeuble à boutiques (Le Perthus) : le mur est coupé aux marches du toit et le long de la rue en pente ; chaque morceau a ses vitrines au ras de son trottoir et ses étages jusqu'à son toit."""
+    z0, b.pied = b.z0, 0                                         # b.pied à zéro : facade() traite chaque morceau comme un mur ordinaire
+    for v in tranches(b, w):
+        n = max(1, math.ceil((v.s1 - v.s0) / 14)) if v.pente and abs(v.pente[1] - v.pente[0]) > 0.6 else 1
+        for k in range(n):
+            c = morceau(v, v.s0 + (v.s1 - v.s0) * k / n, v.s0 + (v.s1 - v.s0) * (k + 1) / n) if n > 1 else v
+            if c.pente:
+                c.sol = (min(c.pente), max(c.pente))
+                if c.face != "aveugle":
+                    b.z0 = max(z0, c.sol[1] + 0.08)
+            FA.facade(M, b, c, site, details)
+            b.z0 = z0
+    b.pied = 1
 
 
 def plein(M, b, w, zt, za=None, col=None, sou=None, hs=1.0):

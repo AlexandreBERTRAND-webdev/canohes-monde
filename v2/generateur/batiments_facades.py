@@ -392,6 +392,9 @@ def reglages(b):
 # ---------- un mur complet ----------
 def facade(M, b, w, site, details):
     """Habille le mur w (entre s0 et s1, au-dessus de w.zb, sous w.profil)."""
+    if getattr(b, "pied", 0) and b.type == "immeuble" and b.g.area > 1000:       # immeuble à boutiques de l'inventaire des magasins
+        from batiments_magasins import au_pied
+        return au_pied(M, b, w, site, details)
     larg = w.s1 - w.s0
     hts = [w.haut(w.s0), w.haut(w.s1)] + [q[1] for q in w.profil if w.s0 < q[0] < w.s1]
     zt = min(hts)                                                # ligne d'égout : au-dessus, c'est un pignon
