@@ -126,7 +126,7 @@ const CORPS_CHAUSSEE = `
   } else {
     float ax = max(fwidth(x), .004), as = max(fwidth(s), .004), ae = max(fwidth(eb), .004), rue = floor(t * 255. + .5), age = clamp(t, 0., 1.);
     // enrobé : grain du gravier, grandes nuances, traces de roulement claires et polies, filet sombre d'huile au milieu de la voie
-    vec3 neuf = vec3(.300, .286, .264), vieux = vec3(.548, .518, .470);
+    vec3 neuf = vec3(.300, .286, .264), vieux = vec3(.548, .518, .470); if (pl) { neuf = vec3(.282, .274, .262); vieux = vec3(.500, .484, .456); }   // un parking est moins poussiéreux qu'une petite route : plus gris
     float gravier = gris(GRAVE, p * 1.1), gr = (gravier - 1.) * (1. - min(1., loinP * 2.2)), grain = 1. + (gris(ENROBE, p * .37) - 1.) * .30 * (1. - min(1., loinP * 1.9)) + gr * .85 + .16 * smoothstep(.28, .5, gr);
     float ton = age + (tache - .5) * .30; bosse = (1. + gr) * .0035; rugosite = .92 - .10 * tache;
     if (!coeur) {
