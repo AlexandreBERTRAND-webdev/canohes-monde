@@ -259,6 +259,8 @@ def totems(D):
             n += 1
     if n:
         ctx.journal("totems :", n, "; stations :", len(D.stations))
+    from batiments_magasins import bilan
+    bilan(ctx)
 
 
 def _place(D, x, y, cap, but, l):

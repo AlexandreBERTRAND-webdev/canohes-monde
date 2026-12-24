@@ -139,6 +139,22 @@ def charge(ctx, L):
     ctx.journal("magasins :", len(M), "dans le bloc et ses bords,", k, "bâtiments habillés")
 
 
+def bilan(ctx):
+    """Une ligne du journal par bloc, relue par essais/mesures/magasins_bilan.py : pour chaque magasin, le type dessiné de ses bâtiments et l'enseigne posée."""
+    par, E = {}, {e[-1]: e for e in getattr(ctx, "_enseignes", [])}
+    for b in getattr(ctx, "_bati", []):
+        par.setdefault(b.p.get("cleabs"), []).append(b)
+    R = []
+    for m in getattr(ctx, "_magasins", []):
+        if ctx.dedans(m["x"], m["y"]):
+            e, f = E.get(m["rang"]), m["f"]
+            R.append(dict(id=m["id"], enseigne=m["enseigne"], nom=m["nom"], genre=m["genre"], nature=m["nature"], forme=m["forme"], aire=m["aire"], sur=m["sur"], parking=bool(m["parking"]), canopee=bool(m.get("canopee")), marque=f["marque"],
+                          entree=round(math.atan2(m["N"][1], m["N"][0]), 3) if m["W"] else None, large=round(m["W"], 1) if m["W"] else None, types=[sorted({b.type for b in par.get(c, [])}) for c in m["batiments"]],
+                          posee=dict(cap=e[3], l=e[4], h=e[5], pose=e[6], fond=e[7], lettres=e[8], texte=e[9], z=round(e[2] - ctx.z1(e[0], e[1]), 1)) if e else None))
+    if R:
+        ctx.journal("MAGASINS", json.dumps(R, ensure_ascii=False, separators=(",", ":")))
+
+
 def habille(b):
     """Matières d'un magasin ou de son annexe, à la place de celles du genre « commerce »."""
     F = [m["f"] for m in b.mags if m["nature"] != "station" or b.g.area > 60]
