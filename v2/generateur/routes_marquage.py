@@ -4,7 +4,8 @@ Les lignes continues et discontinues longues (axe, voies, rives) sont dessinées
   bits 0-2 : axe     0 rien, 1 T1 (3 m / 10 m), 2 T3 (3 m / 1,33 m), 3 continue, 4 deux voies, 5 trois voies, 6 autoroute 2 voies, 7 autoroute 3 voies
   bits 3-5 : rives   0 rien, 1 deux côtés (T2), 2 gauche, 3 droite, 4 autoroute (continue à gauche, bande d'arrêt d'urgence T4 à droite),
                      5 continue à gauche et T2 à droite, 6 continue à gauche seule, 7 T2 à droite seule
-  bits 6-7 : famille 0 enrobé, 1 enrobé de ville (plaques d'égout, tranchées), 2 autre revêtement (bits 0-2 : 0 grave, 1 terre, 2 piste cyclable, 3 béton)
+  bits 6-7 : famille 0 enrobé, 1 enrobé de ville (plaques d'égout, tranchées), 2 autre revêtement (bits 0-2 : 0 grave, 1 terre, 2 voie sans voitures, 3 béton ;
+             pour la voie sans voitures, bits 3-5 : 0 rue piétonne, 1 piste cyclable en enrobé à ligne blanche, 2 rouge, 3 verte, 4 bleue, comme le dit OpenStreetMap)
 Le reste (lignes d'arrêt, cédez-le-passage, passages piétons ici ; flèches, zébras, stationnement dans routes_peinture) est posé en triangles dans la couche `marquage`."""
 import json
 import math
@@ -20,11 +21,35 @@ BLANC = np.array([0.93, 0.93, 0.91])
 DZ = 0.012                                                      # épaisseur des bandes posées, en m
 
 
-def revetement(v):
+PISTES = {"grave": 0, "terre": 1, "dalles": 2, "beton": 3, "rouge": 2 + 8 * 2, "vert": 2 + 8 * 3, "bleu": 2 + 8 * 4}
+
+
+def _piste(ctx, v):
+    """Revêtement d'une piste cyclable : ce qu'OpenStreetMap en dit (donnees66/pistes_cyclables.json, voir departement/pistes.py), sinon enrobé gris à ligne blanche."""
+    if not hasattr(ctx, "_pistes"):
+        L = [(r, LineString(np.array(c) - [ctx.XO, ctx.YO])) for r, c in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "donnees66", "pistes_cyclables.json")))]
+        L = [q for q in L if q[1].intersects(ctx.cadre_m)]; ctx._pistes = (shapely.STRtree([g for _, g in L]), L)
+    arbre, L = ctx._pistes
+    if L:
+        P = [Point(v.P[int(k)]) for k in np.linspace(0, len(v.P) - 1, 5)]; vote = {}
+        for p in P:
+            k = arbre.query_nearest(p, max_distance=5.0, all_matches=False)
+            r = L[int(k[0])][0] if len(k) else None; vote[r] = vote.get(r, 0) + 1
+        r = max(vote, key=vote.get)
+        if r:
+            return PISTES[r]
+    return 2 + 8
+
+
+def revetement(ctx, v):
     """Code sans aucun trait."""
     if v.n == 5:
         return AUTRE + (1 if v.chemin else 0)
-    return AUTRE + 2 if v.n == 6 else 0
+    if v.n != 6:
+        return 0
+    if not hasattr(v, "_rev"):
+        v._rev = AUTRE + (_piste(ctx, v) if v.p.get("nature_de_la_restriction") in ("Piste cyclable", "Voie verte") else 2)
+    return v._rev
 
 
 def nb_voies(v):
@@ -41,7 +66,7 @@ def plan_bande(ctx, v, a, b):
     st = v.st[(v.st > a) & (v.st < b)]
     if v.n >= 5:
         k = np.unique(np.r_[a, st, b])
-        return k, np.full(len(k) - 1, revetement(v))
+        return k, np.full(len(k) - 1, revetement(ctx, v))
     i = np.arange(a, b)
     peint = _axe(ctx, v, a, b) + 8 * _rives(ctx, v, a, b)
     if v.niv == 0 and not ctx.voirie.esplanade.is_empty:        # devant un péage, plus de voies : seulement les lignes de guidage

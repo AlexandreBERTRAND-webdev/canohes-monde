@@ -2,21 +2,32 @@
 Partagé par facades_photos.py (ouvertures) et couleurs_photos.py (couleurs)."""
 import math
 import numpy as np
-import cv2, pyogrio, shapely
+import cv2, shapely
 from photo_geometrie import Photo
 
 CHAMPS = ["cleabs", "construction_legere", "hauteur", "altitude_minimale_sol", "altitude_minimale_toit", "altitude_maximale_toit", "nombre_d_etages", "usage_1", "nature", "nombre_de_logements", "materiaux_des_murs", "date_d_apparition"]
 
 
+def _wfs(b):
+    import json, urllib.parse, urllib.request
+    q = dict(SERVICE="WFS", VERSION="2.0.0", REQUEST="GetFeature", TYPENAMES="BDTOPO_V3:batiment", SRSNAME="EPSG:2154", OUTPUTFORMAT="application/json", BBOX=",".join(f"{c:.1f}" for c in b) + ",EPSG:2154")
+    F = json.loads(urllib.request.urlopen(urllib.request.Request("https://data.geopf.fr/wfs/ows?" + urllib.parse.urlencode(q), headers={"User-Agent": "mesure-batiments/1.0"}), timeout=60).read())["features"]
+    return np.array([shapely.geometry.shape(f["geometry"]) for f in F], object), {c: [f["properties"].get(c) for f in F] for c in CHAMPS}
+
+
 def murs(gpkg, x, y, r=45):
-    """Bâtiments proches et façades tournées vers le point : (indice du bâtiment, A, B)."""
-    m, _, g, v = pyogrio.raw.read(gpkg, layer="batiment", bbox=(x - r, y - r, x + r, y + r), columns=CHAMPS)
-    v = dict(zip(list(m["fields"]), v)); W, B = [], []
-    for k, w in enumerate(shapely.force_2d(shapely.from_wkb(g))):
-        p = shapely.get_parts(w)[0]; h = v["hauteur"][k]; h = float(h) if h == h and h else 4.0; z = float(v["altitude_minimale_sol"][k] if v["altitude_minimale_sol"][k] == v["altitude_minimale_sol"][k] else 0)
-        zt = v["altitude_minimale_toit"][k]; zt = float(zt) if zt == zt and zt and 2 < zt - z < 40 else z + h; c = p.centroid
-        B.append(dict(cleabs=v["cleabs"][k], h=h, z=z, zt=zt, etages=None if v["nombre_d_etages"][k] != v["nombre_d_etages"][k] else int(v["nombre_d_etages"][k]), usage=v["usage_1"][k], leger=str(v["construction_legere"][k]) in ("True", "1", "true"), aire=p.area,
-                      nature=v["nature"][k], logements=None if v["nombre_de_logements"][k] != v["nombre_de_logements"][k] else int(v["nombre_de_logements"][k]), murs=str(v["materiaux_des_murs"][k] or ""), annee=str(v["date_d_apparition"][k] or "")[:4], x=c.x, y=c.y))
+    """Bâtiments proches et façades tournées vers le point : (indice du bâtiment, A, B). gpkg : la BD TOPO du département, ou « wfs » pour un essai sans elle."""
+    if gpkg == "wfs":
+        g, v = _wfs((x - r, y - r, x + r, y + r))
+    else:
+        import pyogrio
+        m, _, g, v = pyogrio.raw.read(gpkg, layer="batiment", bbox=(x - r, y - r, x + r, y + r), columns=CHAMPS); g = shapely.from_wkb(g); v = dict(zip(list(m["fields"]), v))
+    W, B = [], []; nul = lambda q: q is None or q != q
+    for k, w in enumerate(shapely.force_2d(g)):
+        p = shapely.get_parts(w)[0]; h = v["hauteur"][k]; h = 4.0 if nul(h) or not h else float(h); z = v["altitude_minimale_sol"][k]; z = 0.0 if nul(z) else float(z)
+        zt = v["altitude_minimale_toit"][k]; zt = float(zt) if not nul(zt) and 2 < zt - z < 40 else z + h; c = p.centroid
+        B.append(dict(cleabs=v["cleabs"][k], h=h, z=z, zt=zt, etages=None if nul(v["nombre_d_etages"][k]) else int(v["nombre_d_etages"][k]), usage=v["usage_1"][k], leger=str(v["construction_legere"][k]) in ("True", "1", "true"), aire=p.area,
+                      nature=v["nature"][k], logements=None if nul(v["nombre_de_logements"][k]) else int(v["nombre_de_logements"][k]), murs=str(v["materiaux_des_murs"][k] or ""), annee=str(v["date_d_apparition"][k] or "")[:4], x=c.x, y=c.y))
         co = np.asarray(shapely.geometry.polygon.orient(p.simplify(0.4), 1.0).exterior.coords)
         for a, b in zip(co[:-1], co[1:]):
             n = np.array([b[1] - a[1], a[0] - b[0]])

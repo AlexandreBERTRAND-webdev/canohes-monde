@@ -15,7 +15,9 @@ lieux.json : liste de { "nom", "titre", "x", "y" (Lambert-93), "cap" (degrés, 0
   "panoramax": identifiant de la photo (x, y et cap lus dans le catalogue s'ils manquent), avec "appareil", "angle", "auteur", "sd" remplis par « choisit » ;
   "image": adresse d'une photo libre (Wikimedia Commons), avec "angle" ; "credit" obligatoire ;
   "ciel": largeur en mètres : photo aérienne IGN 20 cm vue d'en haut, nord en haut (toits, cours, parkings), sans photo de rue }
-Facultatif : "tangage" (degrés), "champ" (champ horizontal de la vue droite, 80 par défaut), "oeil" (hauteur de l'objectif, 1.6)."""
+Facultatif : "tangage" (degrés), "champ" (champ horizontal de la vue droite, 80 par défaut), "oeil" (hauteur de l'objectif, 1.6), "territoire".
+"cap_image" : cap réel du milieu de la photo, quand la photo a été recalée sur les bâtiments (couleurs_photos.py) : x, y, oeil, tangage et roulis sont alors ceux de la pose recalée, et les deux vues cadrent la même chose.
+"hors_note" : raison pour laquelle un lieu n'est pas noté."""
 import io, json, math, os, sys, time, urllib.error, urllib.parse, urllib.request
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -63,7 +65,7 @@ def reel(e, dos):
     else:
         b = Image.open(io.BytesIO(lit(e["sd"] if "panoramax" in e else e["image"]))).convert("RGB")
         g, a = optique(e.get("appareil"), e.get("angle"), e.get("auteur"))
-        ph = Photo(np.asarray(b), 0, 0, 0, cap_centre(e.get("cap_photo", e["cap"]), e.get("auteur")), g, a, e.get("tangage", 0), e.get("roulis", 0))
+        ph = Photo(np.asarray(b), 0, 0, 0, e["cap_image"] if "cap_image" in e else cap_centre(e.get("cap_photo", e["cap"]), e.get("auteur")), g, a, e.get("tangage", 0), e.get("roulis", 0))
         im = Image.fromarray(ph.droite(e["cap"], c, L, H)[0])
     im.save(f, quality=90)
 
@@ -116,6 +118,29 @@ def planche(E, dos, sortie, autre=None, col=2, l=600):
 
 
 # ---------- note automatique ----------
+def ab80(c):
+    """Teinte à clarté égale : a et b ramenés à L = 80 (multiplier la lumière d'une surface multiplie L + 16, a et b par le même facteur)."""
+    return np.array(c[1:3]) * 96 / (c[0] + 16)
+
+
+def batiments(e, a, b, ma, mb):
+    """Teinte du mur de chaque bâtiment vu dans les deux images (même pose, mêmes volumes BD TOPO) : [[identifiant, Lab photo, Lab jeu, écart de teinte à clarté égale], ...]."""
+    from couleurs_photos import dominante
+    from photo_recalage import murs, rendu
+    B, W = murs("wfs", e["x"], e["y"], 60); sol = min(B, key=lambda q: math.hypot(q["x"] - e["x"], q["y"] - e["y"]))["z"] if B else 0; R = []
+    if not W:
+        return R
+    Z = rendu(Photo(np.zeros((H, L, 3), np.uint8), e["x"], e["y"], sol + e.get("oeil", 1.6), e["cap"], "droite", e.get("champ", 80)), B, W, L, H)
+    for k in {W[i - 1][0] for i in np.unique(Z) if i}:
+        m = np.isin(Z, [i + 1 for i, w in enumerate(W) if w[0] == k]); p, q = m & ma, m & mb
+        if min(p.sum(), q.sum()) < 1500 or min(p.sum(), q.sum()) < 0.3 * m.sum():
+            continue
+        u, v = dominante(a[p], 1), dominante(b[q], 1)
+        if u and v:
+            R.append([B[k]["cleabs"], u[0][:3], v[0][:3], round(float(np.hypot(*(ab80(u[0]) - ab80(v[0])))), 1)])
+    return R
+
+
 GROUPES = {"bati": ("building",), "mur_cloture": ("wall", "fence", "guard rail"), "vegetation": ("vegetation",), "terrain": ("terrain",), "route": ("road",), "trottoir": ("sidewalk",), "ciel": ("sky",)}
 
 
@@ -133,7 +158,7 @@ def note(E, dos, sortie, jeu="jeu"):
             o = N(**P(images=im, size={"height": 640, "width": 960}, return_tensors="pt")).logits
         c = torch.nn.functional.interpolate(o, size=(H, L), mode="bilinear").argmax(1)[0].numpy(); a = np.asarray(im); m = np.isin(c, ids["bati"]); lab = rgb2lab(a[m][None])[0] if m.sum() > 3000 else None
         mob = ~np.isin(c, sum(ids.values(), []))                  # voitures, piétons, poteaux : hors de la comparaison
-        return {g: float(np.isin(c, i).sum() / max(1, (~mob).sum())) for g, i in ids.items()}, None if lab is None else np.median(lab, 0).tolist()
+        return {g: float(np.isin(c, i).sum() / max(1, (~mob).sum())) for g, i in ids.items()}, None if lab is None else np.median(lab, 0).tolist(), a, m
     R = []
     for e in E:
         if "ciel" in e or "hors_note" in e:                      # vues du dessus : pas une scène de rue ; hors_note : cadrage pas assez sûr
@@ -141,13 +166,22 @@ def note(E, dos, sortie, jeu="jeu"):
         f = next((g for g in (os.path.join(dos, jeu, e["nom"] + s) for s in (".png", ".jpg")) if os.path.exists(g)), None)
         if not f:
             continue
-        (a, ca), (b, cb) = voit(os.path.join(dos, "reel", e["nom"] + ".jpg")), voit(f)
+        (a, ca, ia, ma), (b, cb, ib, mb) = voit(os.path.join(dos, "reel", e["nom"] + ".jpg")), voit(f)
         r = dict(nom=e["nom"], ecart=round(50 * sum(abs(a[g] - b[g]) for g in a), 1), reel={g: round(v * 100, 1) for g, v in a.items()}, jeu={g: round(v * 100, 1) for g, v in b.items()})
         if ca and cb:
-            r["delta_e_facade"] = round(math.dist(ca, cb), 1); r["lab_reel"] = [round(v) for v in ca]; r["lab_jeu"] = [round(v) for v in cb]
+            r["delta_e_facade"] = round(math.dist(ca, cb), 1); r["lab_reel"] = [round(v) for v in ca]; r["lab_jeu"] = [round(v) for v in cb]; r["teinte_facade"] = round(float(np.hypot(*(ab80(ca) - ab80(cb)))), 1)
+        if "territoire" in e:
+            r["territoire"] = e["territoire"]
+        if "cap_image" in e:
+            try:
+                r["batiments"] = batiments(e, ia, ib, ma, mb)
+            except Exception as x:
+                print("bâtiments :", e["nom"], x)
         R.append(r); print(json.dumps(r, ensure_ascii=False), flush=True)
     S = dict(lieux=len(R), ecart_moyen=round(float(np.mean([r["ecart"] for r in R])), 1), delta_e_median=round(float(np.median([r["delta_e_facade"] for r in R if "delta_e_facade" in r])), 1),
              **{f"{g}_reel_jeu": [round(float(np.mean([r["reel"][g] for r in R])), 1), round(float(np.mean([r["jeu"][g] for r in R])), 1)] for g in GROUPES})
+    med = lambda v: round(float(np.median(v)), 1) if len(v) else None; S["teinte_mediane"] = med([r["teinte_facade"] for r in R if "teinte_facade" in r]); T = [(r.get("territoire"), q[3]) for r in R for q in r.get("batiments", [])]; S["batiments_compares"] = len(T); S["teinte_par_batiment"] = med([q for _, q in T])
+    S["par_territoire"] = {t: dict(lieux=sum(r.get("territoire") == t for r in R), ecart=round(float(np.mean([r["ecart"] for r in R if r.get("territoire") == t])), 1), teinte_facade=med([r["teinte_facade"] for r in R if r.get("territoire") == t and "teinte_facade" in r]), batiments=sum(u == t for u, _ in T), teinte_par_batiment=med([q for u, q in T if u == t])) for t in dict.fromkeys(r.get("territoire") for r in R) if t}
     json.dump(dict(resume=S, lieux=R), open(sortie, "w"), ensure_ascii=False, indent=1); print(json.dumps(S, ensure_ascii=False))
 
 

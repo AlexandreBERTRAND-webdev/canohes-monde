@@ -17,10 +17,15 @@ UA = {"User-Agent": "mesure-batiments/1.0"}
 
 def dessein(vues, pano, gpkg):
     """Liste des photos : [id, x, y, cap, angle, appareil, auteur, date, adresse, territoire]."""
-    import duckdb, pyogrio, shapely
+    import duckdb, shapely
     ter = {c: t for t, L in json.load(open(os.path.join(ICI, "..", "..", "departement", "territoires_communes.json"))).items() if t[0] != "_" for c in L}
-    m, _, g, v = pyogrio.raw.read(gpkg, layer="commune", columns=["code_insee"]); g = shapely.force_2d(shapely.from_wkb(g)); insee = [str(c) for c in v[0]]; T = shapely.STRtree(g)
-    C = duckdb.connect()
+    if gpkg == "wfs":                                          # essai court sans la BD TOPO entière : contours des communes en GeoJSON
+        G = json.load(open(os.environ["COMMUNES"]))["features"]; g = [shapely.geometry.shape(f["geometry"]) for f in G]; insee = [f["properties"]["code_insee"] for f in G]
+    else:
+        import pyogrio
+        m, _, g, v = pyogrio.raw.read(gpkg, layer="commune", columns=["code_insee"]); g = shapely.force_2d(shapely.from_wkb(g)); insee = [str(c) for c in v[0]]
+    T = shapely.STRtree(g)
+    C = duckdb.connect(); C.execute("SET memory_limit='600MB'; SET threads=2")
     R = C.execute(f"""SELECT v.cleabs, v.photo, v.x, v.y, v.dist, v.incidence, v.largeur, p.auteur, p.appareil FROM read_parquet('{vues}') v JOIN read_parquet('{pano}') p ON p.id = v.photo
       WHERE v.dist BETWEEN 3.5 AND 20 AND v.incidence < 58 AND v.largeur >= 12 AND v.hauteur >= 2.8 ORDER BY v.cleabs, v.photo""").fetchall()
     B = {r[0]: r for r in R}; ids = list(B); i, j = T.query(shapely.points([B[k][2] for k in ids], [B[k][3] for k in ids]), predicate="intersects"); ou = {ids[a]: ter.get(insee[b]) for a, b in zip(i, j)}
@@ -96,32 +101,29 @@ def grain(I, m):
 
 # ---------- un ouvrier ----------
 def ouvrier(entree, sortie, gpkg, S):
-    import cv2, torch
+    import cv2
     from PIL import Image
-    from transformers import AutoImageProcessor, UperNetForSemanticSegmentation
+    from photo_classes import Classes
     from photo_geometrie import Photo, cap_centre, optique
     from photo_recalage import murs, recale, rendu
-    torch.set_num_threads(1); cv2.setNumThreads(1); M = "openmmlab/upernet-convnext-tiny"; N = UperNetForSemanticSegmentation.from_pretrained(M).eval(); AutoImageProcessor.from_pretrained(M)
-    nom = {i: n.split(",")[0].split(";")[0].strip() for i, n in N.config.id2label.items()}; de = lambda *q: [i for i, n in nom.items() if n in q]
-    BAT, MUR, CIEL, SOL, CLO = de("building", "house", "skyscraper", "hovel", "tower"), de("wall"), de("sky"), de("road", "sidewalk", "path", "earth"), de("fence", "railing"); ROUTE, TROT = de("road"), de("sidewalk")
-    moy, ec = torch.tensor([123.675, 116.28, 103.53]).view(3, 1, 1), torch.tensor([58.395, 57.12, 57.375]).view(3, 1, 1)
+    cv2.setNumThreads(1); modele = os.environ.get("MODELE", "upernet"); C = Classes(modele); vu = C.masque
+    if not C.onnx:
+        C.torch.set_num_threads(1)
     while (e := entree.get()) is not None:
         fiche, octets = e; pid, x, y, cap, angle, app, aut, date, _, ter = fiche; t = time.time(); R = dict(photo=pid, x=x, y=y, territoire=ter, appareil=app, auteur=aut, date=date, facades=[])
         try:
-            im = Image.open(io.BytesIO(octets)).convert("RGB"); A = np.asarray(im); g, champ = optique(app, angle, aut); cap = cap_centre(cap if cap is not None and cap == cap else 0, aut); l = 832 if g == "tour" else 672; h = int(round(l * im.height / im.width / 32)) * 32
-            with torch.no_grad():
-                o = N(pixel_values=((torch.from_numpy(np.asarray(im.resize((l, h), Image.BILINEAR)).copy()).permute(2, 0, 1).float() - moy) / ec)[None]).logits
-            seg = torch.nn.functional.interpolate(o, size=(h // 2, l // 2), mode="bilinear").argmax(1)[0].numpy().astype(np.uint8); R["t_seg"] = round(time.time() - t, 1); B, W = murs(gpkg, x, y)
+            im = Image.open(io.BytesIO(octets)).convert("RGB"); A = np.asarray(im); g, champ = optique(app, angle, aut); cap = cap_centre(cap if cap is not None and cap == cap else 0, aut)
+            seg = C(im, g == "tour"); h, l = (2 * v for v in seg.shape); R["t_seg"] = round(time.time() - t, 1); B, W = murs(gpkg, x, y)
             if not W:
                 raise ValueError("aucun mur")
-            bat = np.isin(seg, BAT); p, zc, av, ap = recale(A.shape, x, y, cap, bat | np.isin(seg, MUR), np.isin(seg, CIEL + SOL), B, W, g, champ); R.update(accord=[round(av, 2), round(ap, 2)], pose=[round(float(v), 1) for v in p], t_cale=round(time.time() - t, 1))
+            p, zc, av, ap = recale(A.shape, x, y, cap, vu(seg, "bati", "mur"), vu(seg, "ciel", "sol"), B, W, g, champ); R.update(accord=[round(av, 2), round(ap, 2)], pose=[round(float(v), 1) for v in p], t_cale=round(time.time() - t, 1))
             pt = np.asarray(im.resize((l // 2, h // 2), Image.BOX)); bas = np.zeros(seg.shape, bool); bas[int(seg.shape[0] * 0.52):] = True
             if g == "tour":
                 bas[int(seg.shape[0] * 0.80):] = False         # toit de la voiture
-            R["route"], R["trottoir"] = dominante(pt[np.isin(seg, ROUTE) & bas]), dominante(pt[np.isin(seg, TROT) & bas], 2)
+            R["route"], R["trottoir"] = dominante(pt[vu(seg, "route") & bas]), dominante(pt[vu(seg, "trottoir") & bas], 2)
             if ap < 0.35:
                 raise ValueError("recalage douteux")
-            P = (x + p[0], y + p[1], zc + p[4], cap + p[2], g, champ, p[3], p[5]); ph = Photo(A, *P); ps = Photo(np.repeat(cv2.resize(seg, (im.width, im.height), interpolation=cv2.INTER_NEAREST)[..., None], 3, 2), *P)
+            P = (x + p[0], y + p[1], zc + p[4], cap + p[2], g, champ, p[3], p[5]); ph = Photo(A, *P); ps = Photo(np.stack([cv2.resize(vu(seg, c).astype(np.uint8) * 255, (im.width, im.height), interpolation=cv2.INTER_LINEAR) for c in ("bati", "mur", "cloture")], -1), *P)
             Z_ = rendu(ph, B, W, 512, 512 * im.height // im.width); nb = np.bincount(Z_.ravel(), minlength=len(W) + 1)[1:]; n = 0
             for i in np.argsort(-nb)[:16]:
                 kb, a, b = W[i]; q = B[kb]; Lg = float(np.hypot(*(b - a)))
@@ -132,17 +134,17 @@ def ouvrier(entree, sortie, gpkg, S):
                     continue
                 inc = math.degrees(math.acos(min(1, dist / max(0.1, float(np.hypot(*mi))))))
                 L0 = min(Lg, 14.0); s0 = min(max(0, s - L0 / 2), Lg - L0); a2, b2 = a + (b - a) * s0 / Lg, a + (b - a) * (s0 + L0) / Lg; z0, z1 = q["z"] - 0.2, min(q["zt"] + 0.3, q["z"] + 12)
-                I, ok = ph.facade(a2, b2, z0, z1, PPM); Z, _ = ps.facade(a2, b2, z0, z1, PPM); Z = Z[..., 0]; ht = np.linspace(z1 - z0, 0, I.shape[0])[:, None] * np.ones((1, I.shape[1])) - 0.2
+                I, ok = ph.facade(a2, b2, z0, z1, PPM); Z, _ = ps.facade(a2, b2, z0, z1, PPM); mb, mu, cl = (Z[..., c] > 127 for c in range(3)); ht = np.linspace(z1 - z0, 0, I.shape[0])[:, None] * np.ones((1, I.shape[1])) - 0.2
                 # devant ce mur, un bâtiment plus proche ? on ne garde que la partie que le rendu donne à cette façade
                 D = np.zeros((*I.shape[:2], 3)); u = (np.arange(I.shape[1]) + .5) / I.shape[1]; D[..., :2] = a2 + (b2 - a2) * u[None, :, None] - ph.p[:2]; D[..., 2] = z0 + ht + 0.2 - ph.p[2]; cx, cy, _ = ph.pixel(D[::8, ::8]); m0 = Z_[np.clip(cy * Z_.shape[0] / im.height, 0, Z_.shape[0] - 1).astype(int), np.clip(np.mod(cx, im.width) * 512 / im.width, 0, 511).astype(int)] == i + 1
-                ok &= cv2.resize(m0.astype(np.uint8), (I.shape[1], I.shape[0]), interpolation=cv2.INTER_NEAREST) > 0; mb = np.isin(Z, BAT); mm = ok & (mb | np.isin(Z, MUR) & (ht > 2.2)); part = float(mm.mean())
+                ok &= cv2.resize(m0.astype(np.uint8), (I.shape[1], I.shape[0]), interpolation=cv2.INTER_NEAREST) > 0; mm = ok & (mb | mu & (ht > 2.2)); part = float(mm.mean())
                 if part < 0.22 or mm.sum() < 1500:
                     continue
                 haut = mm & (ht > 0.9) & (ht < z1 - z0 - 0.8); pied = mm & mb & (ht > 0.05) & (ht < 0.7); T = dominante(I[haut])
                 if not T:
                     continue
                 f = dict(n=n, cleabs=q["cleabs"], cx=round(q["x"], 1), cy=round(q["y"], 1), cap_mur=round(math.degrees(math.atan2(nn[0], nn[1])) % 360, 1), dist=round(dm, 1), incidence=round(inc), longueur=round(Lg, 1), hauteur=round(q["zt"] - q["z"], 1), part=round(part, 2), pixels=int(nb[i]), teintes=T, pied=dominante(I[pied], 2), grain=grain(I, haut),
-                         brule=round(float((I[haut].max(1) >= 252).mean()), 2), clot=round(float((np.isin(Z, CLO + MUR) & ok & (ht < 1.8)).sum() / max(1, (ok & (ht < 1.8)).sum())), 2), aire=round(q["aire"]), h=q["h"], etages=q["etages"], usage=q["usage"], nature=q["nature"], logements=q["logements"], murs=q["murs"], annee=q["annee"], z=round(q["z"]))
+                         brule=round(float((I[haut].max(1) >= 252).mean()), 2), clot=round(float(((cl | mu) & ok & (ht < 1.8)).sum() / max(1, (ok & (ht < 1.8)).sum())), 2), aire=round(q["aire"]), h=q["h"], etages=q["etages"], usage=q["usage"], nature=q["nature"], logements=q["logements"], murs=q["murs"], annee=q["annee"], z=round(q["z"]))
                 R["facades"].append(f); Image.fromarray(I).save(f"{S}/vues/{pid}_{n}.jpg", quality=82); n += 1
         except Exception as ex:
             R["echec"] = f"{type(ex).__name__} {ex}"[:120]
@@ -152,7 +154,10 @@ def ouvrier(entree, sortie, gpkg, S):
 
 if __name__ == "__main__":
     S, vues, pano, gpkg = sys.argv[1:5]; k, n = map(int, sys.argv[5].split("/")); os.makedirs(f"{S}/vues", exist_ok=True); deja = set(open(sys.argv[6]).read().split()) if len(sys.argv) > 6 else set(); t0 = time.time(); limite = float(os.environ.get("MINUTES", 300)) * 60
-    L = dessein(vues, pano, gpkg); print(len(L), "photos au total", dict(collections.Counter(q[9] for q in L)), flush=True); json.dump([[q[0], q[9]] for q in L], open(f"{S}/choix.json", "w")) if k == 0 else None
+    cache = os.environ.get("DESSEIN", ""); L = json.load(open(cache)) if os.path.exists(cache) else dessein(vues, pano, gpkg)
+    if cache and not os.path.exists(cache):
+        json.dump(L, open(cache, "w")); sys.exit("liste écrite")
+    print(len(L), "photos au total", dict(collections.Counter(q[9] for q in L)), flush=True); json.dump([[q[0], q[9]] for q in L], open(f"{S}/choix.json", "w")) if k == 0 else None
     L = [q for q in L[k::n] if q[0] not in deja][:int(os.environ.get("MAX", 10 ** 6))]; print(len(L), "pour cette machine", flush=True)
     c = mp.get_context("spawn"); NW = int(os.environ.get("OUVRIERS", 4)); E, F = c.Queue(NW * 2), c.Queue(); W = [c.Process(target=ouvrier, args=(E, F, gpkg, S)) for _ in range(NW)]; [w.start() for w in W]
     import threading

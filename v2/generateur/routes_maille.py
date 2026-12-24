@@ -232,7 +232,7 @@ def raccords(ctx):
         qui = np.full(len(T), -1); qui[i[pr]] = q[pr]
         voies = vo.haut[niv].voies
         te = np.array([teinte_enrobe(voies[k]) if k >= 0 else 0.5 for k in qui])
-        st = np.array([mq.revetement(voies[k]) if k >= 0 else 0 for k in qui])
+        st = np.array([mq.revetement(ctx, voies[k]) if k >= 0 else 0 for k in qui])
         d, genre = _bord_raccord(ctx, niv, T)
         col = np.repeat(np.column_stack([te, np.ones(len(T)), genre])[:, None], 3, 1)
         pose(ctx, "chaussee", t3, np.dstack([d, np.zeros_like(d)]), col, st)

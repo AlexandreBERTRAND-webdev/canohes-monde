@@ -1,6 +1,6 @@
 // Captures du jeu : node captures.mjs <url> <dossier> temoins | nom:x:y:cap[:actions] ...
 // actions (séparées par des virgules) : avN = avancer N s ; auto = pilote automatique ; rapide = automatique accélérée ; avion ; hN = hauteur de N m en avion ; attN = attendre N s ;
-// oeilH_T = photo à pied : caméra à H m du sol au point demandé, inclinée de T degrés, voiture cachée ; champN = champ vertical de cette photo en degrés ; ecW_H = taille d'écran ; qN = niveau de qualité ; tactile ; js=<expression sans « : » ni virgule> ; serieN = N captures toutes les 2 s ; sansphotos ou photoslentes = photos aériennes des blocs bloquées, ou en retard de 5 s. Résultat : une image par vue et une ligne de mesures.
+// oeilH_T = photo à pied : caméra à H m du sol au point demandé, inclinée de T degrés, voiture et boutons cachés (avecui : boutons gardés) ; champN = champ vertical de cette photo en degrés ; ecW_H = taille d'écran ; qN = niveau de qualité ; tactile ; js=<expression sans « : » ni virgule> ; serieN = N captures toutes les 2 s ; sansphotos ou photoslentes = photos aériennes des blocs bloquées, ou en retard de 5 s. Résultat : une image par vue et une ligne de mesures.
 import { createRequire } from 'node:module'; import { readFileSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || '/home/alex/projets/customs-toolbox-transport/node_modules/playwright');
 let [url, dos, ...vues] = process.argv.slice(2); if (vues[0] === 'temoins') vues = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'temoins.json'))).vues.concat(vues.slice(1));
@@ -24,6 +24,7 @@ for (const v of vues) {
     await p.waitForFunction(() => !window.__J || window.__J.monde.enAttente() === 0, null, { timeout: 120000 }).catch(() => {}); await p.waitForTimeout(2500);
     const oeil = A.map(a => a.match(/^oeil([\d.]+)_?(-?[\d.]+)?/)).find(Boolean);
     const champ = A.map(a => a.match(/^champ([\d.]+)$/)).find(Boolean); // champN = champ vertical de la caméra en degrés, avec oeilH_T : même champ qu'une photo réelle (voir mesures/face_a_face.py)
+    if (oeil && !A.includes('avecui')) await p.addStyleTag({ content: 'body > *:not(#gl) { opacity: 0 !important; }' });
     if (oeil) await p.evaluate(async ([x, y, cap, h, t, f]) => {
       const J = window.__J, c = J.camera, T = J.objets && J.objets.tuiles, a = t * Math.PI / 180;
       for (let k = 0; k < 60 && T && T.enAttente(); k++) await new Promise(r => setTimeout(r, 1000));
