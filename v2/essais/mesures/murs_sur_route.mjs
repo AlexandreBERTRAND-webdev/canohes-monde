@@ -261,7 +261,7 @@ async function mesure(cle) {
       const c = l.find(p => p.coupe) || l[l.length >> 1],
         r = c.r && R[c.r.i],
         cel = new Set(l.map(p => Math.round(p.x * 2) + '_' + Math.round(p.y * 2)));
-      touches.push({ quoi: c.quoi, genre: c.genre, x: +(X0 + c.x).toFixed(1), y: +(Y0 + c.y).toFixed(1), long: +(c.quoi === 'clôture' || c.quoi === 'portail' || c.quoi === 'case' ? l.reduce((s, p) => s + p.w, 0) : cel.size / 2).toFixed(1), coupe: l.some(p => p.coupe), route: r ? { nom: r.nom, num: r.num, n: r.n, l: r.l, niv: r.niv, imp: r.imp, cap: capde(r, c.x, c.y) } : null });
+      touches.push({ quoi: c.quoi, genre: c.genre, x: +(X0 + c.x).toFixed(1), y: +(Y0 + c.y).toFixed(1), long: +(c.quoi === 'clôture' || c.quoi === 'portail' || c.quoi === 'case' ? l.reduce((s, p) => s + p.w, 0) : cel.size / 2).toFixed(1), coupe: l.some(p => p.coupe), ...(c.quoi !== 'case' && { marge: +Math.min(...l.map(p => (p.r ? p.r.e - R[p.r.i].l / 2 : 9))).toFixed(2) }), route: r ? { nom: r.nom, num: r.num, n: r.n, l: r.l, niv: r.niv, imp: r.imp, cap: capde(r, c.x, c.y) } : null });
     }
   }
   return { bloc: cle, stats: st, touches };

@@ -19,7 +19,7 @@ def charge(u, f=None):
     for k in range(6):
         try:
             if f:
-                urllib.request.urlretrieve(u, f); return f
+                subprocess.run(["curl", "-fsS", "--retry", "3", "-o", f, u], check=True); return f   # le service de téléchargement de l'IGN refuse le client Python par défaut, pas curl
             return urllib.request.urlopen(u, timeout=180).read()
         except Exception as e:
             print("nouvel essai", e, flush=True); time.sleep(5 * 2 ** k)

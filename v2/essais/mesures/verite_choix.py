@@ -21,7 +21,7 @@ V = np.array([v[:3] for v in vues])
 def lis(u):
     for k in range(4):
         try:
-            return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=60).read()
+            return urllib.request.urlopen(u, timeout=60).read()
         except Exception as e:
             time.sleep(2 * 2 ** k)
     raise RuntimeError(u)
