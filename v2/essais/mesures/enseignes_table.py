@@ -58,6 +58,19 @@ ENTREE = {"intermarche": "#c23a2e", "leroy_merlin": "#5b5348", "gifi": "#d3202e"
 SEULE = {"casino": ("#00542d", "L"), "8_a_huit": ("#003900", "L"), "monoprix": ("#fb1911", "S"), "ikea": ("#0058a3", "S"), "darty": ("#e30613", "L"), "noz": ("#054da2", "L")}
 ORIGINE = dict(L="logo SVG de Wikimedia Commons (Wikidata P154)", S="Simple Icons (CC0)", P="relevé sur photo, teinte à 15 % près", J="valeur actuelle du jeu, non vérifiée", X="choisie à l'oeil, à confirmer")
 
+# plan type tiré de 216 parkings réels lus sur la photo aérienne (parking_type.py) ; « constaté » = mesuré, « usage » = cote courante à garder comme réglage
+PARKING = {
+    "cotes_d_usage_non_mesurees": ["longueur_place", "allee"], "contour": "surface OpenStreetMap amenity=parking ou BD TOPO equipement_de_transport ; jamais un rectangle inventé si l'une des deux existe",
+    "m2_par_m2_de_magasin": [2.0, 3.2, 6.2], "places_pour_1000_m2": [19, 29, 42], "largeur_place": 2.5, "longueur_place": 5.0, "allee": 6.0,
+    "trame": "sens lu sur la photo ; à défaut, axe de la façade d'entrée (écart médian constaté 1,5 degré, 153 parkings sur 201 à moins de 10 degrés)",
+    "traits": "moitié perpendiculaires à la façade, moitié parallèles : suivre les allées OpenStreetMap (service=parking_aisle), sinon rangées perpendiculaires à la façade",
+    "devant_l_entree": "bande libre de 6 à 8 m (trottoir, passage piéton, places larges marquées en bleu) : usage, à régler",
+    "chariots": "un abri contre la façade d'entrée et un îlot au milieu du parking au-delà de 100 places : usage ; 31 abris seulement sont dans OpenStreetMap",
+    "ombrieres": "seulement où la photo les montre ou building=roof / carport : 22 parkings sur 216 au-dessus de 400 m2",
+    "arbres": "positions lues sur la photo ou le LiDAR, jamais une rangée inventée", "lampadaires": "aux deux bouts des rangées, un tous les 25 à 30 m : usage, aucun relevé",
+    "sol": "bitume gris clair usé (175, 176, 175 sur la photo aérienne), traits blancs, flèches aux accès", "taille_mediane": {"moins de 1000 m2": [90, 4340], "1000 à 3000 m2": [150, 5360], "plus de 3000 m2": [401, 13200]},
+}
+
 f = sys.argv[1]; D = json.load(open(f)); M = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else []
 G = {}
 for m in M:
@@ -84,6 +97,6 @@ for e in D["enseignes"]:
     if L:
         S = [m for m in L if m["nature"] == "magasin"] or L; B = [m["batiment"] for m in S if m.get("batiment")]
         e["dans_le_66"] = {k: v for k, v in dict(nombre=sum(m["nature"] == "magasin" for m in L), stations=sum(m["nature"] == "station" for m in L), aire_mediane=med([b["aire"] for b in B]), hauteur_mediane=med([b["h"] for b in B if b.get("h")]), facade_entree_mediane=med([m["entree"]["l"] for m in S if m.get("entree")]), parking_median=med([m["parking"]["aire"] for m in S if (m.get("parking") or {}).get("aire")])).items() if v}
-D = dict(regles="Nom écrit en toutes lettres dans la police du jeu, couleurs dominantes et forme du bâtiment. Jamais de logo, de personnage ni de dessin de lettres d'une marque. Hauteurs de lettres et tailles de totem estimées à l'oeil sur les photos : à régler une fois dans le jeu.", origine_des_mesures="OpenStreetMap (ODbL) et BD TOPO (Etalab 2.0), mesures du 24/12/2026", enseignes=D["enseignes"])
-open(f, "w").write("{\n" + ",\n".join(f'"{k}": {json.dumps(D[k], ensure_ascii=False)}' for k in ("regles", "origine_des_mesures")) + ',\n"enseignes": [\n' + ",\n".join(json.dumps(e, ensure_ascii=False) for e in D["enseignes"]) + "\n]}\n")
+D = dict(regles="Nom écrit en toutes lettres dans la police du jeu, couleurs dominantes et forme du bâtiment. Jamais de logo, de personnage ni de dessin de lettres d'une marque. Hauteurs de lettres et tailles de totem estimées à l'oeil sur les photos : à régler une fois dans le jeu.", origine_des_mesures="OpenStreetMap (ODbL) et BD TOPO (Etalab 2.0), mesures du 24/12/2026", parking_type=PARKING, enseignes=D["enseignes"])
+open(f, "w").write("{\n" + ",\n".join(f'"{k}": {json.dumps(D[k], ensure_ascii=False)}' for k in ("regles", "origine_des_mesures", "parking_type")) + ',\n"enseignes": [\n' + ",\n".join(json.dumps(e, ensure_ascii=False) for e in D["enseignes"]) + "\n]}\n")
 print(len(D["enseignes"]), "enseignes ;", len(T), "décrites ;", sum(not e["a_confirmer"] for e in D["enseignes"]), "vues sur une photo ;", sum("couleurs" in e for e in D["enseignes"]), "avec une couleur")
