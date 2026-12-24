@@ -33,8 +33,11 @@ def planche(L, sortie, col=6, l=310, h=230, corrige=None):
 
 
 if __name__ == "__main__":
-    a = argparse.ArgumentParser(); a.add_argument("sortie"); a.add_argument("dossiers", nargs="+"); a.add_argument("--par", type=int, default=24); a.add_argument("--page", type=int, default=0); a.add_argument("--territoire"); a.add_argument("--min", type=float, default=0.0); a.add_argument("--liste"); a.add_argument("--corrige"); a = a.parse_args()
-    L = [q for q in lit(a.dossiers) if q["part"] >= a.min and (not a.territoire or q["territoire"] == a.territoire)]; L.sort(key=lambda q: hashlib.md5((q["photo"] + str(q["n"])).encode()).hexdigest()); L = L[a.page * a.par:(a.page + 1) * a.par]
+    a = argparse.ArgumentParser(); a.add_argument("sortie"); a.add_argument("dossiers", nargs="+"); a.add_argument("--par", type=int, default=24); a.add_argument("--page", type=int, default=0); a.add_argument("--territoire"); a.add_argument("--min", type=float, default=0.0); a.add_argument("--volets", action="store_true", help="seulement des façades de logement entières, nettes et vues de face, une par bâtiment"); a.add_argument("--liste"); a.add_argument("--corrige"); a = a.parse_args()
+    L = [q for q in lit(a.dossiers) if q["part"] >= a.min and (not a.territoire or q["territoire"] == a.territoire)];
+    if a.volets:
+        vus = set(); L = [q for q in L if q["part"] >= 0.58 and q["longueur"] >= 4.5 and q["hauteur"] >= 3 and q["accord"][1] >= 0.66 and q["incidence"] <= 48 and q["dist"] >= 5.5 and q["aire"] >= 40 and (q["usage"] or "") in ("Résidentiel", "Indifférencié", "Commercial et services") and q["clot"] < 0.5 and max(t[0] for t in q["teintes"]) > 26 and not (q["cleabs"] in vus or vus.add(q["cleabs"]))]
+    L.sort(key=lambda q: hashlib.md5((q["photo"] + str(q["n"])).encode()).hexdigest()); L = L[a.page * a.par:(a.page + 1) * a.par]
     planche(L, a.sortie, corrige=json.load(open(a.corrige)) if a.corrige else None)
     if a.liste:
         json.dump([[k, q["photo"], q["n"], q["cleabs"], q["territoire"], q["annee"]] for k, q in enumerate(L)], open(a.liste, "w"))

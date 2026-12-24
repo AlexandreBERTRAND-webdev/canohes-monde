@@ -83,7 +83,7 @@ def table(dossiers):
                     continue
                 vus.add(r["photo"]); k = len(P); rt = sorted((t for t in r.get("route") or [] if t[3] > 0.1), key=lambda t: -t[0]); deux = len(rt) > 1 and rt[0][0] - rt[-1][0] > 14     # chaussée au soleil et chaussée à l'ombre
                 rt = rt if deux else sorted(rt, key=lambda t: -t[3])[:1]
-                P.append([r["photo"], r["appareil"] or "", r["auteur"] or "", r["date"], r["x"], r["y"], r["territoire"], r["accord"][1], _t(rt[0]) if rt else "", _t(rt[-1]) if deux else "", _t(r["trottoir"][0]) if r.get("trottoir") else ""])
+                P.append([r["photo"], r["appareil"] or "", (r["auteur"] or "").split("@")[0], r["date"], r["x"], r["y"], r["territoire"], r["accord"][1], _t(rt[0]) if rt else "", _t(rt[-1]) if deux else "", _t(r["trottoir"][0]) if r.get("trottoir") else ""])
                 for q in r["facades"]:
                     haut = max(v[0] for v in q["teintes"] if v[3] > 0.1 or v is q["teintes"][0]); t = sorted(q["teintes"], key=lambda v: -v[3] * min(1.0, max(0.15, (v[0] + 4) / max(24.0, 0.75 * haut))))      # un feuillage ou un porche sombre peut couvrir plus de façade que le mur
                     F.append([k, "".join(c for c in q["cleabs"] if c.isdigit()), q["cx"], q["cy"], q["cap_mur"], q["dist"], q["incidence"], q["part"], q["brule"], q["grain"] or "", q["clot"], _t(t[0]), _t(t[1]) if len(t) > 1 else "",

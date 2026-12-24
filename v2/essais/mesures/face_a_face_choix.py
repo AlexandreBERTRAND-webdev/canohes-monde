@@ -13,7 +13,7 @@ from photo_recalage import murs, rendu  # noqa: E402
 F, des, S = [json.loads(l) for g in sys.argv[1].split(",") for f in sorted(glob.glob(g)) for l in open(f)], {q[0]: q for q in json.load(open(sys.argv[2]))}, sys.argv[3]; N = int(sys.argv[4]) if len(sys.argv) > 4 else 12
 os.makedirs(S + "/sd", exist_ok=True); par = collections.defaultdict(list); veut = sys.argv[5].split(",") if len(sys.argv) > 5 else None
 for r in F:
-    if r.get("pose") and r["accord"][1] >= 0.55 and r["photo"] in des and (not veut or r["territoire"] in veut):
+    if r.get("pose") and r["accord"][1] >= float(os.environ.get("ACCORD", 0.62)) and r["photo"] in des and (not veut or r["territoire"] in veut):
         par[r["territoire"]].append(r)
 for t, P in par.items():
     P.sort(key=lambda r: -(r["accord"][1] + 0.05 * min(len(r["facades"]), 6) + 0.02 * np.mean([f["dist"] for f in r["facades"]] or [0]))); G = []; essais = 0
