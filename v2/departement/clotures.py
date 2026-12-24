@@ -8,7 +8,7 @@
 3. python v2/departement/clotures.py assemble <jugés> [<jugés> ...]
    Un seul fichier compact, v2/departement/releves/clotures.npz, versionné : personne n'a besoin de relire le laser.
 
-communs.py appelle `prepare(<communs>)`, qui pose communs/clotures.npz ; decor_jardins.py le lit avec `lis(communs, ix, iy)`.
+communs.py lance `python v2/departement/clotures.py <communs>`, qui pose communs/clotures.npz ; decor_jardins.py le lit avec `lis(communs, ix, iy)`, d'abord dans le dépôt.
 
 Format de clotures.npz : blocs (n, 2) i16, puis par bloc une tranche (`deb_s`, `deb_p`) de
 - s : segments (x0, y0, x1, y1) u16 en 1/30 m, décalés de 20 m comme decor.clot ; g : genre (GENRES) + 16 * preuve (PREUVES) ; h : hauteur u8 en 1/20 m ; r : 1 côté rue ;
@@ -36,7 +36,7 @@ def prepare(communs):
 def lis(communs, ix, iy):
     """Clôtures et portails relevés d'un bloc, en mètres dans le repère du bloc ; None si le bloc n'a pas été relevé.
     {segments (n, 4), genre, preuve, hauteur, rue, portails (m, 5) : x, y, cap, largeur, sorte}"""
-    for f in (os.path.join(communs, "clotures.npz"), COMPACT):
+    for f in (COMPACT, os.path.join(communs, "clotures.npz")):       # le dépôt d'abord : les données communes peuvent venir d'un vieux calcul
         if os.path.exists(f):
             if f not in _lu:
                 with np.load(f) as z:
@@ -81,7 +81,9 @@ def assemble(dossiers):
 
 if __name__ == "__main__":
     quoi, reste = sys.argv[1], sys.argv[2:]
-    if quoi == "releve":
+    if not reste and os.path.isdir(quoi):
+        prepare(quoi)
+    elif quoi == "releve":
         import clotures_releve
         clotures_releve.tout(reste[0], reste[1:])
     elif quoi == "juge":

@@ -1,7 +1,7 @@
 """Note le relevé des clôtures (v2/departement/clotures_juge.py) contre les limites relevées à l'oeil (verite_clotures.csv) : présence, genre, hauteur.
 Usage : python clotures_note.py <dossier des relevés <bloc>.npz> [--detail]
-Une limite est « posée » si au moins 45 % de sa longueur a une clôture à moins de 1,5 m et à peu près parallèle ; son genre est celui qui la couvre le plus."""
-import collections, csv, glob, json, math, os, sys
+Une limite est « posée » si au moins 45 % de sa longueur a une clôture à moins de 2,2 m et à peu près parallèle (le cadastre se décale parfois de 2 m) ; son genre est celui qui la couvre le plus."""
+import collections, csv, glob, json, math, os, pickle, sys
 import numpy as np
 import shapely
 
@@ -30,9 +30,9 @@ def couvert(res, v):
         return 0.0, None, None
     d = S[:, 2:] - S[:, :2]; l = np.maximum(0.01, np.hypot(*d.T)); par = np.abs(d @ u) / l > 0.9
     G = shapely.linestrings(S.reshape(-1, 2, 2)); n = max(2, int(L / 0.5)); P = shapely.points(a + (b - a) * ((np.arange(n) + 0.5) / n)[:, None])
-    k = np.flatnonzero(par & (shapely.distance(G, shapely.LineString([a, b])) < 1.5)); c = collections.Counter(); h = collections.defaultdict(list); vu = 0
+    k = np.flatnonzero(par & (shapely.distance(G, shapely.LineString([a, b])) < 2.2)); c = collections.Counter(); h = collections.defaultdict(list); vu = 0
     for p in P:
-        q = k[shapely.distance(G[k], p) < 1.5]
+        q = k[shapely.distance(G[k], p) < 2.2]
         if len(q):
             i = q[np.argmin(shapely.distance(G[q], p))]; vu += 1; c[res["g"][i] & 15] += 1; h[res["g"][i] & 15].append(res["h"][i])
     if not vu:
@@ -52,7 +52,10 @@ def bilan(R, titre):
 def main():
     F = {os.path.basename(f)[:-4]: f for f in glob.glob(sys.argv[1] + "/**/*_*.npz", recursive=True)}; V = [v for v in verite() if v["bloc"] in F]
     for b in sorted({v["bloc"] for v in V}):
-        z = dict(np.load(F[b])); res, d = J.juge(z); print(b, d["st"], flush=True)
+        z = dict(np.load(F[b])); cache = F[b][:-4] + ".traits"      # lecture des lignes gardée d'un essai à l'autre : l'effacer quand trace() change
+        if not os.path.exists(cache):
+            pickle.dump(J.lignes(z), open(cache, "wb"))
+        res, d = J.juge(z, pickle.load(open(cache, "rb"))); print(b, d["st"], flush=True)
         for v in V:
             if v["bloc"] == b:
                 v["part"], v["gj"], v["hj"] = couvert(res, v); v["pose"] = v["part"] >= 0.45

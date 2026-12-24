@@ -65,12 +65,12 @@ def _teintes(D, G):
 
 
 def _hors_goudron(ctx, ln, preuve):
-    """Morceaux d'une ligne qui ne traversent pas une cour ou un parking goudronné : goudron des deux côtés, et ni l'un ni l'autre n'est la rue."""
+    """Morceaux d'une clôture supposée (jamais vue par le laser) qui ne traversent pas une cour ou un parking goudronné : goudron des deux côtés, et ni l'un ni l'autre n'est la rue."""
     L = ln.length
     if ln.geom_type != "LineString" or L < 0.5:
         return []
     a, b = (np.array(c) for c in (ln.coords[0], ln.coords[-1])); u = (b - a) / L
-    if preuve == OSM:
+    if preuve != VOISINES:
         return [(a, b)]
     n = max(1, int(L / 0.5)); s = (np.arange(n) + 0.5) / n; P = a + (b - a) * s[:, None]; m = np.array([-u[1], u[0]]) * 2.2
     dur = np.ones(n, bool)
