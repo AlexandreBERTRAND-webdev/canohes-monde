@@ -231,20 +231,24 @@ class Releve:
             dit(f"clarté : {k.sum()} façades au soleil, rapport médian {m:.2f}, au blanc {h:.2f}, pente {pente:.2f}, clarté médiane {np.median(self.L[k]):.0f}")
 
     def batiments(self, garde=None):
-        """Un enregistrement par bâtiment : clé, x, y, territoire, classe, matière, uv, clarté (nan si jamais vue au soleil), sûreté, nombre de vues."""
+        """Un enregistrement par bâtiment : clé, x, y, territoire, classe, matière, uv, clarté (nan si jamais vue au soleil), sûreté, nombre de vues, écart du soubassement, part de chance que le mur soit de pierre (nan si on ne sait pas)."""
         k = np.arange(len(self.cle)) if garde is None else np.nonzero(garde)[0]; k = k[self.poids[k] > 1e-3]; o = k[np.argsort(self.cle[k], kind="stable")]; u, d = np.unique(self.cle[o], return_index=True); R = []
         for j in np.split(o, d[1:]):
             p = self.poids[j] * np.where(self.ombre[j] > 0, 0.6, 1.0); m = np.array([_mediane(self.uv[j, v], p) for v in range(2)]); L = self.L[j]; f = np.isfinite(L); g = self.grain[j][np.isfinite(self.grain[j])]; i = j[np.argmax(p)]
             pied = [chroma(self.pied[q, :3]) - chroma(self.t1[q, :3]) for q in j if np.isfinite(self.pied[q, 0]) and self.pied[q, 3] > 0.3]
-            R.append((int(self.cle[i]), self.x[i], self.y[i], self.ter[i], self.classe[i], _matiere(self.pierre[j], p, g), m[0], m[1], float(np.median(L[f])) if f.any() else np.nan, float(p.sum()), len(j), float(np.hypot(*np.median(pied, 0))) if pied else np.nan))
+            R.append((int(self.cle[i]), self.x[i], self.y[i], self.ter[i], self.classe[i], _matiere(self.pierre[j], p, g), m[0], m[1], float(np.median(L[f])) if f.any() else np.nan, float(p.sum()), len(j), float(np.hypot(*np.median(pied, 0))) if pied else np.nan, _pierre(self.pierre[j], p)))
         return R
+
+
+def _pierre(pierre, poids):
+    k = np.isfinite(pierre); return float((pierre[k] * poids[k]).sum() / poids[k].sum()) if k.any() else np.nan
 
 
 def _matiere(pierre, poids, grain):
     """Matière d'un mur : l'avis des empreintes (commande « matieres »), sinon le grain de la façade."""
-    k = np.isfinite(pierre)
-    if k.any():
-        return "pierre" if float((pierre[k] * poids[k]).sum() / poids[k].sum()) > 0.5 else "enduit"
+    q = _pierre(pierre, poids)
+    if np.isfinite(q):
+        return "pierre" if q > 0.5 else "enduit"
     return "pierre" if len(grain) and np.median(grain) > GRAIN_PIERRE else "enduit"
 
 
@@ -317,7 +321,7 @@ def clartes(R):
 def teintes_murs(R):
     """Lab de chaque bâtiment : teinte vraisemblable, clarté mesurée ou tirée. Un jaune franc n'est jamais sombre (ce serait un brun, qu'on ne voit pas dans les rues), un rouge franc jamais clair (ce serait un rose)."""
     t = vraisemblable(teinte(np.array([(r[6], r[7]) for r in R]))); a, b = t[:, 1], t[:, 2]; L = clartes(R); jaune = np.clip(1 - np.clip(a, 0, None) / np.maximum(0.45 * b, 1e-3), 0, 1)
-    L = np.maximum(L, np.where(b > 18, 60 + 0.32 * (b - 18), 0) * np.sqrt(jaune)); L = np.minimum(L, np.where(a > 22, 64 - 0.5 * (a - 22), 99)); k = (L + 16) / 96
+    L = np.maximum(L, np.where(b > 18, 62 + 0.4 * (b - 18), 0) * np.sqrt(jaune)); L = np.minimum(L, np.where(a > 22, 64 - 0.5 * (a - 22), 99)); k = (L + 16) / 96
     return np.column_stack([L, a * k, b * k])
 
 
@@ -437,7 +441,7 @@ def ecrit(R, communs):
     """<communs>/couleurs_murs.npz, trié par clé : une teinte par bâtiment vu."""
     R = [r for r in R if r[9] > 0.2]; lab = teintes_murs(R); o = np.argsort([r[0] for r in R])
     np.savez_compressed(os.path.join(communs, "couleurs_murs.npz"), cle=np.array([r[0] for r in R], np.uint64)[o], lab=np.round(lab[o] * 2).astype(np.int16), x=np.array([r[1] for r in R], np.float32)[o], y=np.array([r[2] for r in R], np.float32)[o],
-                        classe=np.array([CLASSES.index(r[4]) if r[4] else 255 for r in R], np.uint8)[o], matiere=np.array([MATIERES.index(r[5]) for r in R], np.uint8)[o], surete=np.clip([r[9] * 50 for r in R], 0, 255).astype(np.uint8)[o], pied=np.nan_to_num(np.clip(np.array([r[11] for r in R]) * 200, 0, 255)).astype(np.uint8)[o]); return len(R)
+                        classe=np.array([CLASSES.index(r[4]) if r[4] else 255 for r in R], np.uint8)[o], matiere=np.array([MATIERES.index(r[5]) for r in R], np.uint8)[o], pierre=np.nan_to_num(np.array([r[12] for r in R]) * 100, nan=255).astype(np.uint8)[o], surete=np.clip([r[9] * 50 for r in R], 0, 255).astype(np.uint8)[o], pied=np.nan_to_num(np.clip(np.array([r[11] for r in R]) * 200, 0, 255)).astype(np.uint8)[o]); return len(R)
 
 
 def principal(communs):

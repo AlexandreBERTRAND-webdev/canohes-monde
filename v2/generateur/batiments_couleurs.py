@@ -7,6 +7,7 @@ couleur(b, ctx) -> Couleur(mur, soubassement, volets, menuiseries, source, arrie
   menuiseries   nom de la couleur des portes et fenêtres
   arriere       couleur sRGB des pignons et des murs de derrière (matière b.mur2)
   source        « releve » : ce bâtiment a été vu ; « voisin » : teinte d'une maison du même âge vue à côté ; « palette » : tirée des fréquences du territoire ; None : rien à dire (église, fort)
+matiere(b, ctx, pays) -> (mur, mur2) : pierre ou enduit, quand une photo le montre.
 Ne touche pas au hasard de b.r : les autres tirages du bâtiment ne changent pas."""
 import collections, json, os
 import numpy as np
@@ -22,6 +23,7 @@ ANCIENS = ("ville_ancien", "mas", "montagne_ancien", "grange", "grange_plaine")
 PIERRES = ("pierre", "cayrou", "brique")
 MATIERES = ("enduit", "pierre")                                # même ordre que dans couleurs_murs.py
 RIEN = Couleur(None, None, None, None, None, None)
+SEUIL_PIERRE = 35, 65                                          # chances sur cent que le mur soit nu : en dessous il est enduit, au-dessus il est de pierre
 RAYON = 220                                                    # m : maisons vues qui renseignent sur leurs voisines
 
 
@@ -65,7 +67,7 @@ class Table:
         from scipy.spatial import cKDTree
         f = os.path.join(communs, "couleurs_murs.npz"); self.n = 0
         if os.path.exists(f):
-            d = np.load(f); self.cle, self.lab, self.cl, self.ma, self.sur, self.pied = d["cle"], d["lab"] / 2.0, d["classe"], d["matiere"], d["surete"], d["pied"] / 200.0; self.n = len(self.cle)
+            d = np.load(f); self.cle, self.lab, self.cl, self.ma, self.sur, self.pied = d["cle"], d["lab"] / 2.0, d["classe"], d["matiere"], d["surete"], d["pied"] / 200.0; self.n = len(self.cle); self.pierre = d["pierre"] if "pierre" in d else np.full(self.n, 255)
             self.arbre = {}
             for c in range(len(CLASSES)):
                 k = np.nonzero((self.cl == c) & (self.sur >= 12))[0]
@@ -120,15 +122,31 @@ def mediane(T):
     return np.array(m)
 
 
+def table(ctx):
+    if getattr(ctx, "_murs_vus", None) is None:
+        ctx._murs_vus = Table(ctx.COM)
+    return ctx._murs_vus
+
+
+def matiere(b, ctx, pays):
+    """(façade sur rue, arrières) d'un vieux bâtiment vu en rue : la pierre du pays là où la photo montre un mur nu, l'enduit là où elle montre un enduit. Sinon ce qui était déjà choisi."""
+    T = table(ctx); k = T.vu(b.p.get("cleabs")) if b.epoque == "ancien" and b.type in ANCIENS + ("immeuble", "annexe", "public", "ecole") else None
+    if k is None or T.sur[k] < 15 or T.pierre[k] == 255:
+        return b.mur, b.mur2
+    if T.pierre[k] >= SEUIL_PIERRE[1] and b.mur in ("enduit", "rustique"):
+        return pays, pays
+    if T.pierre[k] <= SEUIL_PIERRE[0] and b.mur in PIERRES:
+        return "enduit", b.mur2
+    return b.mur, b.mur2
+
+
 def couleur(b, ctx):
     if getattr(b, "_couleur", None):
         return b._couleur
     c = classe(b)
     if c is None or b.mur == "bois":
         return RIEN
-    T = getattr(ctx, "_murs_vus", None)
-    if T is None:
-        T = ctx._murs_vus = Table(ctx.COM)
+    T = table(ctx)
     r = np.random.default_rng([b.graine, 66]); ter = TER.get(b.insee or "", "plaine"); vol, men = volets(ter, c, r); k = T.vu(b.p.get("cleabs")); u, g, h = r.random(), r.normal(size=3), r.random(2)
 
     def mur(matiere, i):

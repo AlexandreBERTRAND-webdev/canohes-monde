@@ -337,6 +337,7 @@ def habille(ctx, b):
     t = S["types"].get(b.type) or S["types"]["hangar"]
     com = S["communes"].get(b.insee or "", {}) if b.type in ("ville_ancien", "montagne_ancien") else {}
     b.mur, b.mur2 = matiere_mur(b, t, com.get("matieres"), r)
+    b.mur, b.mur2 = batiments_couleurs.matiere(b, ctx, PIERRES[b.pays][0])        # ce que la photo de rue montre
     pal = com.get("facades") or t["facades"]
     b.col = hexa(pal[r.integers(len(pal))])
     mon = S["monuments"].get(b.insee or "") if b.type in ("fort", "eglise") else None
