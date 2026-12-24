@@ -1,17 +1,15 @@
 """Relevé des toits d'un ou plusieurs blocs : ce que le générateur a choisi, et ce que disent le laser, les fichiers fonciers et la photo à 20 cm.
-Usage : python v2/essais/mesures/toits_releve.py <communs> <sortie> ix_iy [ix_iy ...]
+Usage : python v2/essais/mesures/toits_releve.py <communs> <sortie> ix_iy [ix_iy ...]     (TOITS_DONNEES=dossier : données gardées ou reprises dans <dossier>/d_<bloc>)
 Écrit <sortie>/toits_<bloc>.json.gz : une fiche par bâtiment (emprise, attributs, volumes choisis, pentes laser, échantillons de couleur).
 Aucune décision n'est prise ici : voir toits_bilan.py et toits_regle.py. Une seule requête à la fois vers l'IGN."""
-import gzip, io, json, os, subprocess, sys, time, urllib.parse
+import gzip, json, os, subprocess, sys, time
 import numpy as np
 import shapely
 from scipy import ndimage as ndi
-from PIL import Image
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 GEN = os.path.join(os.path.dirname(os.path.dirname(ICI)), "generateur")
 sys.path[:0] = [GEN, os.path.dirname(os.path.dirname(os.path.dirname(ICI)))]
-import fetch  # noqa: E402
 import batiments_formes as F, batiments_loin as LO, batiments_releve as R, batiments_styles as ST, leger  # noqa: E402
 import batiments as B  # noqa: E402
 from contexte import Ctx  # noqa: E402
@@ -21,23 +19,12 @@ NE = 150                                                       # couleurs gardé
 NV = 60                                                        # et par volume
 
 
-def ortho(ctx, couche="ORTHOIMAGERY.ORTHOPHOTOS"):
-    """Photo aérienne du bloc à 20 cm (marge comprise), par carrés de 460 m."""
-    n = int((ctx.COTE + 2 * ctx.MARGE) / PX)
-    A, t = np.zeros((n, n, 3), np.uint8), 2300
-    for r in range(0, n, t):
-        for c in range(0, n, t):
-            x0, y1 = ctx.XO - ctx.MARGE + c * PX, ctx.YO + ctx.COTE + ctx.MARGE - r * PX
-            p = dict(SERVICE="WMS", VERSION="1.3.0", REQUEST="GetMap", LAYERS=couche, STYLES="", CRS="EPSG:2154", BBOX=f"{x0},{y1 - t * PX},{x0 + t * PX},{y1}", WIDTH=t, HEIGHT=t, FORMAT="image/jpeg")
-            for essai in range(6):
-                try:
-                    A[r:r + t, c:c + t] = np.asarray(Image.open(io.BytesIO(fetch.get(fetch.WMSR + "?" + urllib.parse.urlencode(p)))).convert("RGB"))
-                    break
-                except Exception as e:
-                    print("photo : nouvel essai", essai, e, file=sys.stderr); time.sleep(4 * 2 ** essai)
-            else:
-                raise RuntimeError("photo à 20 cm indisponible")
-    return A
+def ortho(ctx):
+    """Photo aérienne du bloc à 20 cm (marge comprise), d'après les images de photo20.py."""
+    import photo20
+    photo20.telecharge(ctx.D, ctx.XO, ctx.YO)
+    C, M = ctx.COTE, ctx.MARGE
+    return photo20.Photo(ctx.D).fenetre(-M, -M, C + M, C + M)[0]
 
 
 def pentes_laser(ctx, lab, k=2):
@@ -146,9 +133,10 @@ def main():
     os.makedirs(sortie, exist_ok=True)
     for bl in blocs:
         ix, iy = bl.split("_")
-        d = os.path.join(os.environ.get("RUNNER_TEMP", sortie), "d_" + bl)
+        garde = os.environ.get("TOITS_DONNEES")
+        d = os.path.join(garde or os.environ.get("RUNNER_TEMP", sortie), "d_" + bl)
         t = time.time()
-        for essai in range(3):
+        for essai in range(0 if os.path.exists(os.path.join(d, "v_photo20", "2_2.jpg")) else 3):
             if subprocess.run([sys.executable, os.path.join(GEN, "donnees.py"), com, d, ix, iy]).returncode == 0:
                 break
         try:
@@ -160,7 +148,8 @@ def main():
             import traceback
             traceback.print_exc()
             print(bl, "ECHEC", flush=True)
-        subprocess.run(["rm", "-rf", d])
+        if not garde:
+            subprocess.run(["rm", "-rf", d])
 
 
 if __name__ == "__main__":
