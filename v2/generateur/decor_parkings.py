@@ -328,6 +328,8 @@ def voitures_seules(D):
             h = ctx.alea(x - ctx.XO, y - ctx.YO, 17); _voiture(D, np.array([x - ctx.XO, y - ctx.YO]), a + (math.pi if h.random() < 0.5 else 0), t, h.random(), total)
         if p["id"] not in durs:                                    # sol souple : les voitures des rangées, sans les traits
             for x, y, cr, cp, l, L, s, src in q.get("r", []):
+                if s.count("o") < 3 or s.count("o") < 0.5 * sum(not c.isdigit() for c in s):      # sur la terre, des buissons et des ombres font aussi des taches régulières : il faut une vraie file de voitures
+                    continue
                 u, v = np.array([math.cos(cr), math.sin(cr)]) * l, np.array([math.cos(cp), math.sin(cp)]) * L; _voitures(D, np.array([x - ctx.XO, y - ctx.YO]) - u / 2, u, v, _signes(s), total)
     if total["voitures"]:
         ctx.journal("voitures vues hors des places :", total["voitures"])
