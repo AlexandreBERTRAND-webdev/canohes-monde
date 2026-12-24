@@ -137,7 +137,7 @@ def main():
             ctx = Ctx(d, com, ix, iy)
             f, lg = fiches(ctx)
             with gzip.open(os.path.join(sortie, f"toits_{bl}.json.gz"), "wt") as s:
-                json.dump(dict(bloc=bl, blancs=ctx.blancs.round(2).tolist(), batiments=f, leger=lg), s, ensure_ascii=False)
+                json.dump(dict(bloc=bl, blancs=ctx.blancs.round(2).tolist(), expo=round(ctx.expo, 2), batiments=f, leger=lg), s, ensure_ascii=False)
             print(bl, len(f), "bâtiments,", round(time.time() - t), "s", flush=True)
         except Exception:
             import traceback

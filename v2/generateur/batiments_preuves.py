@@ -9,7 +9,8 @@ batiments_releve ajuste des volumes sur le laser. Là où il ne trouve pas de pe
 Puis la géométrie : pente relue au laser si elle y est, sinon lamelle rendue au pan voisin, sinon pente du quartier. Un toit plat gardé dit s'il est prouvé (Modele.sur) :
 seul un plat prouvé reçoit un parapet (batiments_toits).
 
-Pose aussi sur chaque bâtiment et chaque volume sa couleur dominante (coul, npx), et ctx.blancs, l'écart de teinte de la photo du bloc lu sur le bitume des routes."""
+Pose aussi sur chaque bâtiment et chaque volume ce que la photo en montre (lu : photo20.Lecture, et ses raccourcis coul et npx), ctx.blancs, l'écart de teinte de la photo du bloc lu sur le bitume
+des routes, et ctx.expo, sa clarté en trop."""
 import math, os
 import numpy as np
 import shapely
@@ -17,10 +18,12 @@ from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 import batiments_formes as F, batiments_releve as R
 import photo20
+from batiments_couverture import ARDOISES, terre_cuite
 from batiments_styles import S, annee
 
 INTOUCHABLES = ("Serre", "Château", "Fort, blockhaus, casemate", "Tour, donjon", "Tour, donjon, moulin", "Monument", "Arène ou théâtre antique", "Arc de triomphe", "Moulin à vent")
 BITUME = np.array([0.0, 1.0])                                  # teinte (a*, b*) d'un enrobé usé, à laquelle on ramène la photo
+ROUTE = 60                                                     # clarté d'un enrobé usé sur une photo bien exposée : au-delà, toute la photo est trop claire (toits de tuiles à 66 de clarté à Perpignan, route à 55 ; à 82 à Banyuls, route à 75)
 ARDOISE = 350                                                  # m : plus bas, un toit gris bleu très sombre est un toit à l'ombre
 LAMELLE = 2.6                                                  # m : plus étroit, un volume plat est un reste de découpe
 # couleurs des vrais toits plats (Lab corrigé) : poids, centre, écarts types. Mesurées sur 717 volumes plats au laser, dans 19 blocs : dalle ou gravier clair, membrane blanche, béton rosé, étanchéité grise, carrelage ou enduit ocre, étanchéité sombre
@@ -30,39 +33,46 @@ _G = None
 
 # ---------- lecture de la photo ----------
 def blancs(ctx, photo):
-    """Correction de teinte (a*, b*) de la photo du bloc, lue sur le milieu des chaussées : dominante bleue en plaine, presque nulle en Cerdagne."""
+    """(correction de teinte (a*, b*), clarté en trop) de la photo du bloc, lues sur le milieu des chaussées : dominante bleue en plaine, presque nulle en Cerdagne ; photo pâle sur la côte sud."""
     P = []
     for ln, demi, niv, nat in R.axes_routes(ctx):
         if niv == 0 and nat != 5 and demi >= 2.4:
             s = np.arange(2, ln.length, 4.0)
             P += [np.asarray(q.coords[0]) for q in shapely.line_interpolate_point(ln, s)] if len(s) else []
-    if len(P) < 60:
-        return np.array([0.0, 3.0])                              # presque pas de route : correction moyenne du département
-    P = np.array(P)
-    A = photo20.lab(photo.points(P[:, 0], P[:, 1]) / 255.0)
-    A = A[(A[:, 0] > 40) & (np.hypot(A[:, 1], A[:, 2]) < 12)]
-    return np.clip(BITUME - np.median(A[:, 1:], 0), [-3, -3], [3, 8]) if len(A) > 40 else np.array([0.0, 3.0])
+    if len(P) >= 60:
+        P = np.array(P)
+        A = photo20.lab(photo.points(P[:, 0], P[:, 1]) / 255.0)
+        A = A[(A[:, 0] > 40) & (np.hypot(A[:, 1], A[:, 2]) < 12)]
+        if len(A) > 40:
+            return np.clip(BITUME - np.median(A[:, 1:], 0), [-3, -3], [3, 8]), float(np.clip(0.4 * (np.median(A[:, 0]) - ROUTE), 0, 6))
+    return np.array([0.0, 3.0]), 0.0                             # presque pas de route : correction moyenne du département
 
 
-def couleur(photo, q, blanc, plaine, mini=40):
-    """(dominante Lab corrigée, nombre de pixels francs, 0 si le toit est à l'ombre) d'un polygone du bloc sur la photo à 20 cm."""
+def couleur(photo, q, blanc, plaine, mini=40, lisse=False):
+    """photo20.Lecture d'un polygone du bloc sur la photo à 20 cm (npx nul si le toit est à l'ombre ou sous un arbre), None s'il est trop petit.
+    lisse : le laser y a vu un toit net. Une surface unie, même verte ou bleue, y est alors le toit lui-même (hangar vert, panneaux solaires), pas un arbre."""
     px = photo20.PX
     for d in (0.6, 0.3, 0.0):
         e = q.buffer(-d, join_style="mitre")
         if e.area > mini * px * px * 1.5:
             break
     if e.is_empty:
-        return None, 0
+        return None
     x0, y0, x1, y1 = e.bounds
     pas = px * max(1.0, math.sqrt(e.area / (1500 * px * px)))
     X, Y = (a.ravel() for a in np.meshgrid(np.arange(x0 + pas / 2, x1, pas), np.arange(y0 + pas / 2, y1, pas)))
     k = shapely.contains_xy(e, X, Y)
     if k.sum() < 8:
-        return None, 0
+        return None
     A = photo20.lab(photo.points(X[k], Y[k]) / 255.0)
     A[:, 1:] += blanc
-    m, n = photo20.dominante(A)
-    return m, 0 if photo20.ombre(m, plaine) else n
+    l = photo20.Lecture(A)
+    if l.npx < 40 or photo20.ombre(l.coul, plaine):
+        if lisse and l.puni > 0.7 and l.uni[0] > 38:
+            l.coul, l.moy, l.npx, l.part = l.uni, l.uni, l.n, l.puni
+        else:
+            l.npx = 0 if photo20.ombre(l.coul, plaine) else l.npx
+    return l
 
 
 def pentes_laser(ctx, lab, k=2):
@@ -120,7 +130,7 @@ def relit(U, z):
 # ---------- géométries de remplacement ----------
 def modele(genre, plans, m, n=0):
     r = F.Modele(genre, plans, 0.02, 1)
-    r.Q, r.ang, r.n, r.coul, r.npx = m.Q, m.ang, n, m.coul, m.npx
+    r.Q, r.ang, r.n, r.coul, r.npx, r.lu = m.Q, m.ang, n, m.coul, m.npx, m.lu
     return r
 
 
@@ -321,6 +331,9 @@ def decide(i):
                 notes[-1] += ("lamelle",)
                 continue
         terrasse = horizontal and not aveugle and laser < -3.3 and zm > b.sol + 4 and s < 3.0          # le laser l'a vue horizontale, en hauteur : carrelage rouge ou étanchéité brique, pas des tuiles
+        l = m.lu if m.npx >= 40 else b.lu
+        if horizontal and not aveugle and b.sol < ARDOISES and npx >= 60 and not terre_cuite(coul) and l.pcuit < 0.35:
+            terrasse = True                                      # petite terrasse : horizontale au laser et sans une tuile sur la photo
         if s > 0 and not terrasse and m.Q.area < 900:
             probable, bas = pente_probable(ctx, photo, m, lab, pente, max(zm, b.sol + 2.3), croupes), b.sol + 1.8
             if aveugle or len(z) < 10:
@@ -400,8 +413,9 @@ def _paquet(a):
     res = []
     for i in rangs:
         b = L[i]
-        c = couleur(photo, b.g, ctx.blancs, b.sol < ARDOISE)
-        res.append((i, c, [couleur(photo, F.tourne_poly(m.Q, -m.ang), ctx.blancs, b.sol < ARDOISE) if len(b.modeles) > 1 else c for m in b.modeles]))
+        net = b.mesure and b.g.area > 60 and R.erreur_moyenne(b.modeles) < 0.25
+        c = couleur(photo, b.g, ctx.blancs, b.sol < ARDOISE, lisse=net)
+        res.append((i, c, [couleur(photo, F.tourne_poly(m.Q, -m.ang), ctx.blancs, b.sol < ARDOISE, lisse=net and m.Q.area > 40) if len(b.modeles) > 1 else c for m in b.modeles]))
     return res
 
 
@@ -417,23 +431,45 @@ def _partout(quoi, rangs):
 
 def colore(ctx, L, rangs):
     """Couleur dominante de chaque bâtiment et de chaque volume."""
-    for i, (c, n), V in _partout("couleur", rangs):
-        L[i].coul, L[i].npx = c, n
-        for m, (cm, nm) in zip(L[i].modeles, V):
-            m.coul, m.npx = cm, nm
+    for i, c, V in _partout("couleur", rangs):
+        for o, l in [(L[i], c), *zip(L[i].modeles, V)]:
+            o.lu, o.coul, o.npx = l, l.coul if l else None, l.npx if l else 0
+
+
+def rabaisse(ctx, L, lab, zones, net):
+    """Remise sous un arbre, ou au pied d'une tour : le laser a mesuré le feuillage ou le voisin. Bien plus haut que la BD TOPO et sans aucun plan net, le bâtiment reprend la hauteur de la BD TOPO ;
+    sa forme et sa couleur viennent alors du quartier. Renvoie le nombre de bâtiments corrigés."""
+    n = 0
+    for i, b in enumerate(L):
+        h = float(b.p.get("hauteur") or 0)
+        if not b.mesure or b.monument or h <= 0 or b.h < h + 2.5 or b.h < 1.6 * h or b.p.get("cleabs") in S["particuliers"] or b.p.get("cleabs") in S["hauteurs"] or zones[i] is None:
+            continue
+        X, r, c = R.points(ctx, zones[i], lab[zones[i]] == i + 1)
+        d = net["z"][r, c] - b.z_toit(X)
+        d = d[np.isfinite(d)]
+        if len(d) and math.sqrt(np.mean(np.minimum(d * d, F.ECRETE ** 2))) < (0.33 if b.h > h + 4 else 0.45):
+            continue                                             # toit net : c'est la BD TOPO qui se trompe
+        b.modeles, b.libre = R.sans_mesure(ctx, b), False
+        R.pose_pans(b)
+        R.resume(ctx, b)
+        if b.lu is None or b.lu.vert > 0.3 or not terre_cuite(b.coul):
+            b.lu, b.coul, b.npx = None, None, 0
+        b.modeles[0].lu, b.modeles[0].coul, b.modeles[0].npx = b.lu, b.coul, b.npx
+        n += 1
+    return n
 
 
 def prouve(ctx, L, lab):
     """Couleurs, puis forme de tous les toits du bloc. Appelé juste après batiments_releve.releve."""
     global _G
     for b in L:
-        b.coul, b.npx = None, 0
-    ctx.blancs = np.zeros(2)
+        b.lu, b.coul, b.npx = None, None, 0
+    ctx.blancs, ctx.expo = np.zeros(2), 0.0
     if not L:
         return
     photo20.telecharge(ctx.D, ctx.XO, ctx.YO)
     photo = photo20.Photo(ctx.D)
-    ctx.blancs = blancs(ctx, photo)
+    ctx.blancs, ctx.expo = blancs(ctx, photo)
     ctx.reel({})                                                 # tables communes lues une fois, avant les processus fils
     t = lambda v: ((v + ctx.MARGE) / (photo20.T * photo20.PX)).astype(int)
     xy = np.array([[b.x, b.y] for b in L])
@@ -441,7 +477,9 @@ def prouve(ctx, L, lab):
     _G = (ctx, L, lab, photo)
     colore(ctx, L, ordre)
     pentes, plan = pentes_laser(ctx, lab)
-    _G = (ctx, L, lab, photo, R.surface_laser(ctx, lab), pentes, plan, ndi.find_objects(lab, max_label=len(L)), Quartier(L))
+    zones, net = ndi.find_objects(lab, max_label=len(L)), R.surface_laser(ctx, lab)
+    bas = rabaisse(ctx, L, lab, zones, net)
+    _G = (ctx, L, lab, photo, net, pentes, plan, zones, Quartier(L))
     compte, change = {}, []
     for i, r in _partout("decide", [i for i in ordre if any(m.genre == "plat" for m in L[i].modeles)]):
         if r is None:
@@ -460,4 +498,4 @@ def prouve(ctx, L, lab):
     _G = (ctx, L, lab, photo)
     colore(ctx, L, [i for i in change if len(L[i].modeles) > 1])          # un volume agrandi d'une lamelle a changé d'emprise
     _G = None
-    ctx.journal("toits : photo corrigée de (a*, b*) =", ctx.blancs.round(1).tolist(), "; décisions :", dict(sorted(compte.items(), key=lambda t: -t[1])))
+    ctx.journal("toits : photo corrigée de (a*, b*) =", ctx.blancs.round(1).tolist(), "; clarté en trop :", round(ctx.expo, 1), "; hauteurs ramenées à la BD TOPO :", bas, "; décisions :", dict(sorted(compte.items(), key=lambda t: -t[1])))

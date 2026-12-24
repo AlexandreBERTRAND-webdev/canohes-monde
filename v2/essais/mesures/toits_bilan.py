@@ -1,14 +1,16 @@
 """Bilan des toits : part rendue à plat, preuves contraires (fichiers fonciers, couleur terre cuite de la photo, pente laser), pente, couleur, vues de loin.
 Usage : python v2/essais/mesures/toits_bilan.py toits_<bloc>.json.gz [...]   (fichiers de toits_releve.py)
         TOITS_BLANCS=<dossier de relevés plus récents> donne la correction de teinte de la photo aux relevés d'avant le 24/12/2026, qui ne l'ont pas.
-Écart de couleur : couleur de base du toit, telle que le jeu l'affiche au soleil (batiments_couverture.affiche, mesuré sur captures), contre la dominante de la photo à 20 cm corrigée sur le bitume.
+Écart de couleur : couleur de base du toit, telle que le jeu l'affiche au soleil (batiments_couverture.affiche, mesuré sur captures), contre la dominante de la photo à 20 cm corrigée sur le bitume
+(teinte et clarté en trop, « blancs » et « expo » du relevé) ; ecart_lab_brut : sans retirer la clarté en trop.
+loin_plat_a_tort : bâtiments en pente dont la version lointaine montre au moins un quart de toit plat de plus que la version proche (avant le 24/12/2026 au soir, il comptait tout toit mixte).
 Terre cuite : saturation > 12, a* > 3 et b* > 4 (Lab, dominante du toit), étalonnée sur 16 418 volumes de tuiles en pente (90 % reconnus) contre 243 toits plats sûrs (6 %)."""
 import gzip, json, math, os, sys
 import numpy as np
 from shapely import Point, STRtree, from_wkt
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "generateur"))
-from batiments_couverture import affiche  # noqa: E402
+from batiments_couverture import GRISES, TUILES, affiche  # noqa: E402
 
 
 
@@ -37,6 +39,28 @@ def dominante(A):
         d = np.sqrt((((A - m) * [0.5, 1, 1]) ** 2).sum(1))
         m = np.median(A[d <= max(6, np.percentile(d, 60))], 0)
     return m
+
+
+def ecran(V):
+    """Couleur Lab de chaque volume (ou bâtiment : (couleur, matière)) telle que l'écran la montre au soleil."""
+    C, M = lab([c for c, _ in V]), np.array([m for _, m in V])
+    for m in set(M.tolist()):
+        C[M == m] = affiche(C[M == m], m)
+    return C
+
+
+def teintes_fausses(V):
+    """Défauts de matière ou de teinte relevés par la contre-expertise du 24/12/2026 : tuiles sans couleur de tuile, ardoise rendue en tôle ou blanche."""
+    V = [(b, v) for b, v in V if v["genre"] != "plat" and v["aire"] >= 8]
+    if not V:
+        return {}
+    E, t = ecran([(v["col"], v["mat"]) for _, v in V]), np.array([v["mat"] in TUILES for _, v in V])
+    haut, tole = np.array([b["sol"] > 850 for b, _ in V]), np.array([v["mat"] == "bac" for _, v in V])
+    fic, c = np.array([(b["mtoit"] or "")[:1] == "2" and v["aire"] >= 15 for b, v in V]), np.hypot(E[:, 1], E[:, 2])
+    k = lambda m: int(m.sum())
+    return dict(tuiles=k(t), tuiles_blanches=k(t & (E[:, 0] > 80) & (c < 10)), tuiles_grises=k(t & (c < 8) & (E[:, 2] >= -3)), tuiles_bleues=k(t & (E[:, 2] < -3)), tuiles_violettes=k(t & (E[:, 1] > 2) & (E[:, 2] < 4)),
+                tuiles_pales=k(t & (E[:, 0] > 80) & (c < 18)), montagne=k(haut), montagne_tole=k(haut & tole), montagne_grises=k(haut & np.array([v["mat"] in GRISES for _, v in V])), montagne_blancs=k(haut & (E[:, 0] > 80)),
+                ardoise_fichiers=k(haut & fic), ardoise_en_tole=k(haut & fic & tole), ardoise_blanche=k(haut & fic & (E[:, 0] > 80)))
 
 
 def terre_cuite(m):
@@ -114,15 +138,22 @@ def bilan(d):
     r["erreur_pente_deg"] = [round(float(np.degrees(np.arctan(t))), 1) for t in np.percentile(e, [5, 50, 95])] if e else None
     # version simplifiée (au-delà de 60 à 250 m) et version légère (au-delà du détail)
     petits = [b for b in B if not b["toujours"] and not b["plat"] and b["loin"]]
-    r["loin_plat_a_tort"] = sum(any(not p for _, p in b["loin"]) for b in petits)
+    part = lambda b: sum(a for a, p in b["loin"] if not p) / sum(a for a, _ in b["loin"]) - sum(v["aire"] for v in b["volumes"] if v["genre"] == "plat") / (sum(v["aire"] for v in b["volumes"]) or 1)
+    r["loin_plat_a_tort"] = sum(part(b) > 0.25 for b in petits)
+    r["trop_hauts"] = N(lambda b: b["mesure"] and b["hbd"] and b["h"] > b["hbd"] + 4 and b["h"] > 1.7 * b["hbd"])
+    r["terrasses_en_pente"] = sum(v["genre"] != "plat" and v["laser"][0] >= 12 and v["laser"][3] > 0.6 and v["npx"] >= 60 and v["mat"] in TUILES and not terre_cuite(v["coul"] + [0, *d["blancs"]]) for b, v in V)
+    r |= teintes_fausses(V)
     r["loin_surface_fausse"], r["loin_surface"] = (round(v) for v in loin_faux(d))
     r["leger"] = len(d["leger"])
     m = [b["err"] for b in B if b["mesure"]]
     r |= dict(mesures=len(m), sous_40cm=sum(e <= 0.4 for e in m))
     # couleur
-    J, R = affiche(lab([b["col"] for b in B])), np.array([b["coul"] for b in B]) + [0, *d["blancs"]]
+    J, R = ecran([(b["col"], b["toit"]) for b in B]), np.array([b["coul"] for b in B]) + [0, *d["blancs"]]
     q = lambda v: [round(float(t), 1) for t in np.percentile(v, [10, 50, 90])]
     vu, k = np.array([b["npx"] > 60 for b in B]), np.array([tc(b) and b["npx"] > 60 for b in B])
+    r["ecart_lab_brut"] = q(np.sqrt(((J - R)[vu] ** 2).sum(1))) if vu.any() else None
+    r["expo"] = d.get("expo", 0.0)
+    R[:, 0] -= r["expo"]
     r["ecart_lab"] = q(np.sqrt(((J - R)[vu] ** 2).sum(1))) if vu.any() else None
     if k.any():
         r |= dict(tc_ecart_lab=q(np.sqrt(((J - R)[k] ** 2).sum(1))), tc_ecart_ab=q(np.hypot(*(J - R)[k][:, 1:].T)), tc_reel=np.median(R[k], 0).round(1).tolist(), tc_jeu=np.median(J[k], 0).round(1).tolist(),

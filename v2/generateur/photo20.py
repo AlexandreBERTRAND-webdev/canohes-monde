@@ -110,6 +110,16 @@ def ombre(m, plaine):
     return m[0] < 50 and (m[1] > 4 and m[2] < 3 or plaine and m[2] < -4 or m[1] < -4)
 
 
+def cuites(A):
+    """Pixels Lab de tuile ou de carreau de terre cuite."""
+    return (A[:, 0] > 35) & (A[:, 1] > 4) & (A[:, 2] > 6) & (np.hypot(A[:, 1], A[:, 2]) > 11)
+
+
+def ecarts(A, m):
+    """Distance de chaque pixel à la couleur m, la clarté comptant pour moitié (un même toit a un pan clair et un pan sombre)."""
+    return np.sqrt((((A - m) * [0.5, 1, 1]) ** 2).sum(1))
+
+
 def dominante(A):
     """Couleur dominante (Lab) et nombre de pixels francs, ni à l'ombre ni verts (0 si le toit est presque tout à l'ombre ou sous un arbre) : on écarte l'ombre et le vert,
     puis on garde le paquet le plus serré autour de la médiane."""
@@ -128,6 +138,31 @@ def dominante(A):
         n = 0
     m = np.median(A, 0)
     for _ in range(3):
-        d = np.sqrt((((A - m) * [0.5, 1, 1]) ** 2).sum(1))
+        d = ecarts(A, m)
         m = np.median(A[d <= max(6, np.percentile(d, 60))], 0)
     return m, n
+
+
+class Lecture:
+    """Ce que la photo dit d'un toit (Lab corrigé). coul : dominante au soleil ; npx : pixels francs, 0 si rien n'est sûr ; moy : moyenne, versants à l'ombre compris, sans la végétation ; bas : clarté du cinquième le plus sombre ;
+    part : part du toit qui a la couleur dominante ; cuit, pcuit : dominante des seuls pixels de terre cuite, et leur part ; vert : part de végétation ; uni, puni : médiane de tout, et sa part."""
+    __slots__ = ("coul", "npx", "moy", "bas", "part", "cuit", "pcuit", "vert", "uni", "puni", "n")
+
+    def __init__(self, A):
+        A = np.asarray(A, float).reshape(-1, 3)
+        self.coul, self.npx = dominante(A)
+        v = (A[:, 1] < -4) & (A[:, 2] > 4)
+        self.n, self.vert, self.uni = len(A), float(v.mean()), np.median(A, 0)
+        self.puni = float((ecarts(A, self.uni) < 8).mean())
+        B = A[~v] if (~v).sum() >= 8 else A
+        self.moy, self.bas, self.part = B.mean(0), float(np.percentile(B[:, 0], 20)), float((ecarts(B, self.coul) < 8).mean())
+        c = cuites(B)
+        self.pcuit = float(c.mean())
+        self.cuit = dominante(B[c])[0] if c.sum() >= 8 else None
+
+    @classmethod
+    def supposee(cls, m, moy):
+        """Lecture d'un toit que la photo ne montre pas, d'après ses voisins."""
+        l = cls(np.tile(np.asarray(m, float), (8, 1)))
+        l.npx, l.n, l.moy = 0, 0, np.asarray(moy, float)
+        return l
