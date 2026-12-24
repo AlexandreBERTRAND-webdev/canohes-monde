@@ -128,9 +128,9 @@ def charge(ctx, L):
                 if b.mag is None or (i == 0 and (b.annexe or m["aire"] > b.mag["aire"])):
                     b.mag, b.annexe = m, i > 0
                 k += 1
-        porte = max(((*_porte(m, b), -i, b) for i, c in enumerate(q["batiments"]) for b in par.get(c, [])), key=lambda v: v[:3], default=None)
-        if porte and porte[1] > 0:                               # un seul bâtiment porte l'entrée et l'enseigne
-            porte[3].hotes.append(m)
+        porte = max(((*_porte(m, b), -i, b) for i, c in enumerate(q["batiments"]) for b in par.get(c, [])), key=lambda v: v[:4], default=None)
+        if porte and porte[2] > 0:                               # un seul bâtiment porte l'entrée et l'enseigne
+            porte[4].hotes.append(m)
     for m in M:                                                  # l'auvent d'une station est dessiné avec ses pompes (decor_commerces.py) : pas de murs à sa place
         if m["nature"] == "station" and m.get("canopee"):
             x, y, cap, l, g, _ = m["canopee"]
@@ -180,17 +180,18 @@ def habille(b):
 
 # ---------- façade d'entrée ----------
 def _porte(m, b):
-    """(vrai si le milieu de la façade du magasin est sur ce bâtiment, longueur commune la plus grande)."""
+    """(vrai si le milieu de la façade du magasin est sur ce bâtiment, vrai si le mur est bien là et pas derrière celui d'un voisin, longueur commune la plus grande)."""
     from shapely.geometry.polygon import orient
     c = np.asarray(orient(b.g, 1.0).exterior.coords)[:, :2]
-    best = (False, 0.0)
+    best = (False, False, 0.0)
     for a, e in zip(c[:-1], c[1:]):
         L = float(np.hypot(*(e - a)))
         if L > 1.2:
             t = (e - a) / L
             r = recouvre(m, a, t, np.array([t[1], -t[0]]), L)
             if r:
-                best = max(best, (r[0] <= r[2] + m["W"] / 2 <= r[1], r[1] - r[0]))
+                p = a + t * (r[0] + r[1]) / 2
+                best = max(best, (r[0] <= r[2] + m["W"] / 2 <= r[1], abs(float((p - m["A"]) @ m["N"])) < 1.2, r[1] - r[0]))
     return best
 
 
@@ -242,24 +243,33 @@ def morceau(w, sa, sb):
 
 
 def tranches(b, w):
-    """Le mur w coupé là où son sommet plonge sous 2,4 m (petit pan bas au bout d'un toit) : le reste de la façade garde sa hauteur, ses baies et son enseigne."""
+    """Le mur w coupé aux marches de son sommet (auvent bas au bout d'une galerie haute) et là où il plonge sous 2,4 m : chaque morceau garde sa hauteur, ses baies et son enseigne."""
     bas = b.z0 + 2.4
-    S = sorted({w.s0, w.s1, *(q[0] for q in w.profil if w.s0 < q[0] < w.s1)})
-    if min(w.haut(s) for s in S) >= bas or max(w.haut(s) for s in S) < bas or w.s1 - w.s0 < 3:
+    V = [(w.s0, w.haut(w.s0 + 0.005)), *(q for q in w.profil if w.s0 < q[0] < w.s1), (w.s1, w.haut(w.s1 - 0.005))]
+    if w.s1 - w.s0 < 3 or max(z for _, z in V) - min(z for _, z in V) < 1.2:
         return [w]
-    R = []
-    for s0, s1 in zip(S[:-1], S[1:]):
+    R = []                                                       # [début, fin, sous 2,4 m, sommet le plus bas]
+    for (s0, za), (s1, ze) in zip(V[:-1], V[1:]):
         if s1 - s0 < 0.02:
+            if abs(ze - za) > 1.2 and R:
+                R.append([s0, s0, None, 1e9])                    # une marche : morceau suivant
             continue
-        za, ze = w.haut(s0 + 0.01), w.haut(s1 - 0.01)
-        c = [s0, s1] if (za < bas) == (ze < bas) else [s0, s0 + (s1 - s0) * (bas - za) / (ze - za), s1]
-        for a, e in zip(c[:-1], c[1:]):
-            k = w.haut((a + e) / 2) < bas
-            if R and R[-1][2] == k:
-                R[-1][1] = e
+        c = [(s0, za), (s1, ze)]
+        if (za < bas) != (ze < bas):
+            c.insert(1, (s0 + (s1 - s0) * (bas - za) / (ze - za), bas))
+        for (a, x), (e, y) in zip(c[:-1], c[1:]):
+            k = (x + y) / 2 < bas
+            if R and R[-1][2] in (k, None):
+                R[-1][1:] = [e, k, min(R[-1][3], x, y)]
             else:
-                R.append([a, e, k])
-    return [morceau(w, a, e) for a, e, _ in R if e - a > 0.02]
+                R.append([a, e, k, min(x, y)])
+    S = []                                                       # un ressaut de moins de 1,5 m de large ne coupe pas la façade
+    for r in R:
+        if S and (r[1] - r[0] < 1.5 and not r[2] or S[-1][2] == r[2] and abs(S[-1][3] - r[3]) < 1.2):
+            S[-1][1], S[-1][3] = r[1], min(S[-1][3], r[3])
+        else:
+            S.append(list(r))
+    return [morceau(w, a, e) for a, e, _, _ in S if e - a > 0.02] or [w]
 
 
 def plein(M, b, w, zt, za=None, col=None, sou=None, hs=1.0):
@@ -396,15 +406,15 @@ def finit(M, b, site, ctx):
     for note, m, w, c, g0, g1, hb, zt, vol, col in sorted(b.fronts.values(), key=lambda v: (-v[1]["W"], v[1]["rang"])):
         facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris)
     for m in b.hotes:
-        if m["rang"] not in b.fronts and m["nature"] == "magasin":
+        if m["rang"] not in b.fronts and _texte(m):
             sas(M, b, site, ctx, m)
     toiture(M, b, ctx)
 
 
 def sas(M, b, site, ctx, m):
     """Entrée d'un magasin dont le mur ne peut pas en porter une (rive trop basse, mur caché par un voisin) : un petit sas devant, avec l'enseigne au-dessus de la porte."""
-    f, W = m["f"], m["W"]
-    un = largeur(f["nom"])
+    f, W, texte = m["f"], m["W"], _texte(m)
+    un = largeur(texte)
     for s in (0.5, 0.35, 0.65, 0.2, 0.8):
         q = m["A"] + m["T"] * W * s + m["N"] * 1.6
         if site.libre(q):
@@ -421,14 +431,19 @@ def sas(M, b, site, ctx, m):
     _boite(M, w, c, 0.45, 0.52, zs + 0.02, zs + 2.35, min(lw - 1.0, 3.2), "#1f262b", "enduit", 12)
     b.saillies.append(_emprise(w, c, lw, 0.0, 0.45))
     p = np.array(w.p(c, 0)[:2]) + w.n * 0.47
-    b.enseignes.append([round(float(p[0]), 2), round(float(p[1]), 2), round(zs + 2.97 - H / 2, 2), round(math.atan2(w.n[1], w.n[0]), 3), round(un * H, 2), round(H, 2), "panneau", teinte, lisible(f["lettres"], teinte), f["nom"], m["rang"]])
+    b.enseignes.append([round(float(p[0]), 2), round(float(p[1]), 2), round(zs + 2.97 - H / 2, 2), round(math.atan2(w.n[1], w.n[0]), 3), round(un * H, 2), round(H, 2), "panneau", teinte, lisible(f["lettres"], teinte), texte, m["rang"]])
+
+
+def _texte(m):
+    """Ce qui est écrit sur la façade : le nom de l'enseigne ; un retrait de commandes ajoute « Drive », une station porte le sien sur l'auvent."""
+    return {"magasin": m["f"]["nom"], "drive": m["f"]["nom"] + ("" if "drive" in m["f"]["nom"].lower() else " Drive")}.get(m["nature"], "")
 
 
 def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
     f, z0 = m["f"], b.z0
     haut = min(w.haut(s) for s in (max(w.s0, c - 2), c, min(w.s1, c + 2)))
     L, za = w.s1 - w.s0, z0 + hb                                 # largeur de la façade sur ce mur, dessus des baies
-    texte = f["nom"] if m["nature"] == "magasin" else ""
+    texte = _texte(m)
     un = largeur(texte) if texte else 0
     H = min(H_MAX, max(H_MIN, f["hl"] * min(1.35, max(0.55, math.sqrt(m["W"] / 35)))))
     place = L - 0.6

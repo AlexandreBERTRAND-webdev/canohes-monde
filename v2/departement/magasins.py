@@ -20,7 +20,7 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 D66 = os.path.join(RACINE, "v2", "generateur", "donnees66")
 DEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 DONNE = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
-VERSION = 4                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
+VERSION = 5                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
 VERSION_OSM = 1
 
 ENSEIGNES = json.load(open(os.path.join(D66, "enseignes.json"), encoding="utf-8"))
@@ -674,6 +674,13 @@ def main():
         f = {k: m[k] for k in ("id", "enseigne", "nom", "genre", "nature", "forme")}
         f["x"], f["y"] = round(m["x"], 1), round(m["y"], 1)
         f["batiments"] = [] if i is None else [B.B[i]["id"], *sorted(B.B[k]["id"] for k, v in a_qui.items() if v[1] == m["id"])]
+        if m["entree"] and i is not None:                           # le mur d'entrée peut être celui d'un sas, d'un auvent ou d'un voisin du même ensemble : ce bâtiment est cité aussi
+            u, v = np.array(m["entree"][:2]), np.array(m["entree"][2:])
+            for q in (0.5, 0.25, 0.75):
+                p = Point(*(u + (v - u) * q))
+                k = min((int(k) for k in B.T.query(p.buffer(1.5)) if not B.loge(int(k))), key=lambda k: B.G[k].exterior.distance(p), default=None)
+                if k is not None and B.G[k].exterior.distance(p) < 1.5 and B.B[k]["id"] not in f["batiments"]:
+                    f["batiments"].append(B.B[k]["id"])
         f["aire"], f["h"] = round(aire(i)) if i is not None else 0, (B.B[i].get("hauteur") if i is not None else None)
         f["entree"] = [round(float(v), 2) for v in m["entree"]] if m["entree"] else None
         f["sur"], f["second"], f["parking"] = m["sur"], m["second"], m["parking"]
