@@ -65,6 +65,43 @@ def coupe(ctx, geom, marge=0.45):
     return geom if g.is_empty or not shapely.intersects(g, geom) else geom.difference(g)
 
 
+def _bord(ctx, marge):
+    """Bord de la surface élargie, en segments : (extrémités (n, 2, 2), arbre)."""
+    r = ctx.__dict__.setdefault("_roulable_bord", {})
+    if marge not in r:
+        S = []
+        for q in shapely.get_parts(surface(ctx, marge)):
+            for an in [q.exterior, *q.interiors]:
+                c = shapely.get_coordinates(an); S.append(np.stack([c[:-1], c[1:]], 1))
+        S = np.concatenate(S) if S else np.zeros((0, 2, 2)); r[marge] = (S, shapely.STRtree(shapely.linestrings(S)) if len(S) else None)
+    return r[marge]
+
+
+def longe(ctx, p0, p1, marge=0.5, maxi=1.8, pas=1.0):
+    """Clôture de p0 à p1, en segments : ce qui mord sur la voie sans la traverser est rangé au bord (les axes de la BD TOPO sont justes à un ou deux mètres près,
+    le mur vu par le laser est vrai, la rue du jeu est posée un peu à côté) ; ce qui la traverse est retiré. Jamais dans une maison, jamais sur une autre voie."""
+    g = surface(ctx, marge); ln = LineString([p0, p1])
+    if g.is_empty or not shapely.intersects(g, ln):
+        return [(np.asarray(p0, float), np.asarray(p1, float))]
+    droit = lambda q: [(np.array(c.coords[0]), np.array(c.coords[-1])) for c in shapely.get_parts(q) if c.geom_type == "LineString" and c.length > 0.05]
+    out = droit(ln.difference(g)); S, arbre = _bord(ctx, marge); G, mur = maisons(ctx)
+    for a, b in droit(ln.intersection(g)):
+        L = float(np.hypot(*(b - a))); u = (b - a) / L
+        if L < 0.6:
+            continue
+        P = a + (b - a) * np.linspace(0, 1, max(2, int(np.ceil(L / pas)) + 1))[:, None]; k = arbre.nearest(shapely.points(P)); A, d = S[k, 0], S[k, 1] - S[k, 0]
+        Q = A + d * np.clip(((P - A) * d).sum(1) / np.maximum((d * d).sum(1), 1e-9), 0, 1)[:, None]; e = Q - P; n = np.hypot(*e.T); cote = e @ np.array([-u[1], u[0]])
+        if n.max() > maxi or (np.abs(e @ u) > 0.5 * n + 0.15).any() or cote.min() < -0.25 and cote.max() > 0.25:
+            continue                                            # trop loin du bord, ou en travers
+        M = shapely.linestrings(np.stack([Q[:-1], Q[1:]], 1)); l = shapely.length(M); ok = (l < 2.5 * pas) & ~dedans(ctx, (Q[:-1] + Q[1:]) / 2, marge - 0.12)
+        if mur is not None:
+            ok[mur.query(M, predicate="dwithin", distance=0.25)[0]] = False
+        f = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0]))
+        for i, j in zip(f[::2], f[1::2]):
+            c = shapely.get_coordinates(LineString(Q[i:j + 1]).simplify(0.06)); out += [(p, q) for p, q in zip(c[:-1], c[1:]) if np.hypot(*(q - p)) > 0.1]
+    return out
+
+
 def cases(ctx, marge=-0.45):
     """Cases de 1 m dont le centre est à plus de -marge dans la surface roulable (ou à moins de marge de son bord) : un obstacle inscrit là arrêterait une voiture en pleine rue."""
     r = ctx.__dict__.setdefault("_roulable_cases", {})

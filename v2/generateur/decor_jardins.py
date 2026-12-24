@@ -131,11 +131,11 @@ def _pose(D, p0, p1, genre, ha, teinte):
     if math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 0.3:
         return 0.0
     loin = roulable.cases(D.ctx, 0.35)                          # une case d'un mètre ne déborde pas sur la rue
-    for ln in shapely.get_parts(roulable.coupe(D.ctx, LineString([p0, p1]), 0.5)):
-        L = ln.length
-        if ln.geom_type != "LineString" or L < 0.6:
+    for a, b in roulable.longe(D.ctx, p0, p1):
+        L = float(np.hypot(*(b - a)))
+        if L < 0.3:
             continue
-        a, b = (np.array(c) for c in (ln.coords[0], ln.coords[-1])); u = (b - a) / L
+        u = (b - a) / L
         n = max(1, int(math.ceil(L / 6)))
         for k in range(n):
             D.cloture(a + (b - a) * k / n, a + (b - a) * (k + 1) / n, genre, ha, teinte)
@@ -155,6 +155,9 @@ def _portails(D, P):
     bu = shapely.STRtree(D.B.bati) if D.B.bati else None
     for x, y, cap, larg, sorte in P:
         h = ctx.alea(x, y, 23)
+        for r in (0, 0.4, 0.8, 1.2, 1.6):                       # la rue du jeu déborde un peu : le portail recule avec son mur
+            if not roulable.gene_portail(ctx, x - math.cos(cap) * r, y - math.sin(cap) * r, cap):
+                x, y = x - math.cos(cap) * r, y - math.sin(cap) * r; break
         if not D.pose("piliers" if sorte else "portail", x, y, None, cap, int(h.integers(6))):
             continue
         n += 1

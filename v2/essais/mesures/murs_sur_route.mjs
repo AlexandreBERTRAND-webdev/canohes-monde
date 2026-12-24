@@ -114,7 +114,7 @@ async function mesure(cle) {
         e = Math.hypot(x - x0 - t * dx, y - y0 - t * dy),
         zr = z0 + t * (z1 - z0);
       if (e > R[i].l / 2 + 1 || (z !== undefined && Math.abs(z - zr) > 2.5)) continue;
-      if (!b || e < b.e) b = { i, e, z: zr, n: R[i].n, niv: R[i].niv };
+      if (!b || e < b.e) b = { i, e, t, z: zr, n: R[i].n, niv: R[i].niv };
     }
     return b;
   };
@@ -188,8 +188,9 @@ async function mesure(cle) {
   const pts = []; // { quoi, genre, x, y, w (m représentés), coupe, r }
   const touche = (quoi, genre, x, y, z, w) => {
     if (x < 0 || y < 0 || x >= 2000 || y >= 2000) return;
-    if (dedans(x, y, z) === null) return;
     const r = route(x, y, z);
+    // une allée de parking est dessinée avec le parking : là, seul compte ce qui est dans son axe
+    if (dedans(x, y, z) === null && !((quoi === 'clôture' || quoi === 'portail') && r && r.t > 0 && r.t < 1 && r.e < Math.min(1, R[r.i].l * 0.25) && auParking(x, y))) return;
     pts.push({ quoi, genre, x, y, w, coupe: !!r && r.e < Math.min(1, R[r.i].l * 0.25), r });
   };
   // 1. clôtures
