@@ -23,8 +23,8 @@ INTOUCHABLES = ("Serre", "Château", "Fort, blockhaus, casemate", "Tour, donjon"
 BITUME = np.array([0.0, 1.0])                                  # teinte (a*, b*) d'un enrobé usé, à laquelle on ramène la photo
 ARDOISE = 350                                                  # m : plus bas, un toit gris bleu très sombre est un toit à l'ombre
 LAMELLE = 2.6                                                  # m : plus étroit, un volume plat est un reste de découpe
-# couleurs des vrais toits plats (Lab corrigé) : poids, centre, écarts types. Membrane blanche, dalle claire, gravier, étanchéité sombre, carrelage
-PLATS = [(0.17, (96, 0, 2), (4, 2, 3)), (0.33, (82, 1, 5), (7, 3, 4)), (0.25, (66, 1, 4), (8, 3, 4)), (0.10, (45, 0, 0), (9, 3, 5)), (0.15, (72, 10, 15), (10, 5, 6))]
+# couleurs des vrais toits plats (Lab corrigé) : poids, centre, écarts types. Mesurées sur 717 volumes plats au laser, dans 19 blocs : dalle ou gravier clair, membrane blanche, béton rosé, étanchéité grise, carrelage ou enduit ocre, étanchéité sombre
+PLATS = [(0.43, (79, 0, 6), (7.5, 2.5, 3.2)), (0.19, (92, 1, 7), (4.5, 2.5, 3.8)), (0.13, (64, 6, 8), (5.5, 4.8, 4.2)), (0.11, (60, 0, 2), (8.5, 2.5, 5.7)), (0.10, (80, 9, 17), (5.5, 4.2, 6.0)), (0.04, (45, 0, 0), (8.0, 3.0, 5.0))]
 _G = None
 
 
