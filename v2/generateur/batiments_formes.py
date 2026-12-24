@@ -349,6 +349,25 @@ def essaie_coupe(U, z, Q, forme, aire_min):
     return (ma.err * n + mb.err * (len(z) - n)) / len(z), A, B
 
 
+def naves(U, z, Q):
+    """Grand toit à plusieurs faîtages parallèles (halle, cave, usine) : bandes coupées aux noues, lues sur le profil moyen. Une seule coupe n'y gagne presque rien, il les faut toutes. [] si ce n'en est pas un."""
+    from scipy import ndimage as ndi, signal
+    x0, y0, x1, y1 = Q.bounds
+    mieux = (0.0, [])
+    for axe, a, b in ((0, x0, x1), (1, y0, y1)):
+        n = int((b - a) / 0.5)
+        if n < 24:
+            continue
+        k = np.clip(((U[:, axe] - a) * 2).astype(int), 0, n - 1)
+        p = np.asarray(ndi.median(z, k, np.arange(n)), float)
+        p = ndi.gaussian_filter1d(np.interp(np.arange(n), np.flatnonzero(np.isfinite(p)), p[np.isfinite(p)]), 1.2)
+        c, d = signal.find_peaks(-p, prominence=0.45, distance=8)
+        if len(c) and d["prominences"].sum() > mieux[0]:
+            t = [a - 1, *(a + (c + 0.5) * 0.5), b + 1]
+            mieux = (d["prominences"].sum(), [box(u, y0 - 1, v, y1 + 1) if axe == 0 else box(x0 - 1, u, x1 + 1, v) for u, v in zip(t[:-1], t[1:])])
+    return [q for f in mieux[1] for q in polygones(Q.intersection(f), 0.5)]
+
+
 def decoupe(P, z, poly, reste, larg_min=1.8, aire_min=9.0, seuil=SEUIL, ang=None):
     """Liste de modèles simples couvrant l'emprise `poly` (repère du bloc). `reste` : nombre de volumes encore permis.
     On coupe tant que l'erreur est forte, puis on élague : une coupe qui n'a pas assez servi est annulée."""
@@ -371,9 +390,13 @@ def decoupe(P, z, poly, reste, larg_min=1.8, aire_min=9.0, seuil=SEUIL, ang=None
     essais = [e for e in (essaie_coupe(Us, zs, Q, f, aire_min) for f in formes) if e]
     mieux = min(essais, key=lambda e: e[0]) if essais else None
     if mieux is None or mieux[0] > (0.97 if m.err > 0.05 else 0.8) * m.err:
-        return [m]
+        parts = naves(U, z, Q) if Q.area > 250 else []
+        if not parts:
+            return [m]
+    else:
+        parts = mieux[1] + mieux[2]
     res = []
-    for q in mieux[1] + mieux[2]:
+    for q in parts:
         d = shapely.contains_xy(q, U[:, 0], U[:, 1])
         n, qp = int(d.sum()), tourne_poly(q, -ang)
         if n < 6:
@@ -386,7 +409,7 @@ def decoupe(P, z, poly, reste, larg_min=1.8, aire_min=9.0, seuil=SEUIL, ang=None
     e = sum(r.err * r.n for r in res) / max(1, sum(r.n for r in res))
     # élagage : chaque volume de plus doit gagner assez
     k = len(res) - 1
-    if e > m.err * 0.93 ** k * 0.88 or math.sqrt(m.err) - math.sqrt(e) < 0.03 + 0.004 * k:
+    if e > m.err * 0.93 ** min(k, 6) * 0.88 or math.sqrt(m.err) - math.sqrt(e) < 0.03 + 0.004 * k:
         return [m]
     return res
 

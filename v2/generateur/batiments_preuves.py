@@ -21,6 +21,7 @@ from batiments_styles import S, annee
 
 INTOUCHABLES = ("Serre", "Château", "Fort, blockhaus, casemate", "Tour, donjon", "Tour, donjon, moulin", "Monument", "Arène ou théâtre antique", "Arc de triomphe", "Moulin à vent")
 BITUME = np.array([0.0, 1.0])                                  # teinte (a*, b*) d'un enrobé usé, à laquelle on ramène la photo
+ARDOISE = 350                                                  # m : plus bas, un toit gris bleu très sombre est un toit à l'ombre
 LAMELLE = 2.6                                                  # m : plus étroit, un volume plat est un reste de découpe
 # couleurs des vrais toits plats (Lab corrigé) : poids, centre, écarts types. Membrane blanche, dalle claire, gravier, étanchéité sombre, carrelage
 PLATS = [(0.17, (96, 0, 2), (4, 2, 3)), (0.33, (82, 1, 5), (7, 3, 4)), (0.25, (66, 1, 4), (8, 3, 4)), (0.10, (45, 0, 0), (9, 3, 5)), (0.15, (72, 10, 15), (10, 5, 6))]
@@ -43,8 +44,8 @@ def blancs(ctx, photo):
     return np.clip(BITUME - np.median(A[:, 1:], 0), [-3, -3], [3, 8]) if len(A) > 40 else np.array([0.0, 3.0])
 
 
-def couleur(photo, q, blanc, mini=40):
-    """(dominante Lab corrigée, nombre de pixels francs) d'un polygone du bloc sur la photo à 20 cm."""
+def couleur(photo, q, blanc, plaine, mini=40):
+    """(dominante Lab corrigée, nombre de pixels francs, 0 si le toit est à l'ombre) d'un polygone du bloc sur la photo à 20 cm."""
     px = photo20.PX
     for d in (0.6, 0.3, 0.0):
         e = q.buffer(-d, join_style="mitre")
@@ -61,7 +62,7 @@ def couleur(photo, q, blanc, mini=40):
     A = photo20.lab(photo.points(X[k], Y[k]) / 255.0)
     A[:, 1:] += blanc
     m, n = photo20.dominante(A)
-    return m, n
+    return m, 0 if photo20.ombre(m, plaine) else n
 
 
 def pentes_laser(ctx, lab, k=2):
@@ -385,8 +386,8 @@ def _paquet(a):
     res = []
     for i in rangs:
         b = L[i]
-        c = couleur(photo, b.g, ctx.blancs)
-        res.append((i, c, [couleur(photo, F.tourne_poly(m.Q, -m.ang), ctx.blancs) if len(b.modeles) > 1 else c for m in b.modeles]))
+        c = couleur(photo, b.g, ctx.blancs, b.sol < ARDOISE)
+        res.append((i, c, [couleur(photo, F.tourne_poly(m.Q, -m.ang), ctx.blancs, b.sol < ARDOISE) if len(b.modeles) > 1 else c for m in b.modeles]))
     return res
 
 

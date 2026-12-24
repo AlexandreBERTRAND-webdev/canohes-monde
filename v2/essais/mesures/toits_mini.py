@@ -69,7 +69,7 @@ def dessine(ctx, L, px, zone, mode="toits"):
                 continue
             m = b.modeles[j]
             n = np.array([-pl[0], -pl[1], 1.0])
-            k = 0.45 + 0.78 * max(0, float(n @ s) / np.linalg.norm(n))
+            k = 0.60 + 0.42 * max(0, float(n @ s) / np.linalg.norm(n))
             c = tuple(int(255 * v) for v in np.clip(np.asarray(m.col) * k, 0, 1))
             if mode == "preuves" and m.genre == "plat":
                 c = couleurs[m.sur]

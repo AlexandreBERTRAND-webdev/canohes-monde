@@ -105,8 +105,13 @@ def francs(A):
     return (A[:, 0] > 35) & ~((A[:, 1] < -4) & (A[:, 2] > 4))
 
 
+def ombre(m, plaine):
+    """Dominante corrigée qui n'est que de l'ombre ou un arbre : sombre et bleue. Une tuile à l'ombre garde du rouge ; en montagne, un gris bleu sombre sans rouge est de l'ardoise."""
+    return m[0] < 50 and (m[1] > 4 and m[2] < 3 or plaine and m[2] < -4 or m[1] < -4)
+
+
 def dominante(A):
-    """Couleur dominante (Lab) et nombre de pixels francs (0 si le toit est presque tout à l'ombre ou sous un arbre) : on écarte l'ombre et le vert,
+    """Couleur dominante (Lab) et nombre de pixels francs, ni à l'ombre ni verts (0 si le toit est presque tout à l'ombre ou sous un arbre) : on écarte l'ombre et le vert,
     puis on garde le paquet le plus serré autour de la médiane."""
     A = np.asarray(A, float).reshape(-1, 3)
     if not len(A):
@@ -115,6 +120,10 @@ def dominante(A):
     n = int(k.sum())
     if n >= max(8, 0.15 * len(A)):
         A = A[k]
+        h = np.percentile(A[:, 0], 85)
+        k = A[:, 0] > h - 28                                     # moitié à l'ombre d'un voisin : la partie au soleil fait foi
+        if k.sum() >= max(8, 0.2 * len(A)):
+            A = A[k]
     else:
         n = 0
     m = np.median(A, 0)
