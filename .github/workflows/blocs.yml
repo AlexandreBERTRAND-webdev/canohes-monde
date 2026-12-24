@@ -20,6 +20,9 @@ on:
       avec:
         description: "Branches d'autres domaines à réunir le temps de l'essai, séparées par des espaces (rien n'est poussé)"
         default: ""
+      commande:
+        description: "Mesure au lieu d'un calcul : commande lancée sur chaque machine (données communes dans communs/, blocs de la machine dans $PAQUET, résultats à écrire dans sortie/)"
+        default: ""
 permissions: { contents: read, actions: read }
 jobs:
   communs:
@@ -103,7 +106,13 @@ jobs:
       - run: pip install -r requirements.txt
       - uses: actions/download-artifact@v4
         with: { name: communs, path: communs }
+      - name: Mesure
+        if: inputs.commande != ''
+        timeout-minutes: 330
+        run: mkdir -p sortie journaux && bash -c "$COMMANDE" 2>&1 | tee journaux/mesure.txt; exit ${PIPESTATUS[0]}
+        env: { PAQUET: "${{ matrix.paquet }}", COMMANDE: "${{ inputs.commande }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}" }
       - name: Blocs
+        if: inputs.commande == ''
         timeout-minutes: 330
         run: bash v2/generateur/lot.sh communs sortie journaux $PAQUET
         env: { PAQUET: "${{ matrix.paquet }}" }
@@ -121,7 +130,7 @@ jobs:
         with: { name: "blocs-${{ steps.nom.outputs.n }}", path: sortie, retention-days: 30 }
   controle:
     needs: [communs, calcul]
-    if: always() && needs.communs.result == 'success'
+    if: always() && needs.communs.result == 'success' && inputs.commande == ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
