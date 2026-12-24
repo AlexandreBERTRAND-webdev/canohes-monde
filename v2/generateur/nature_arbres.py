@@ -5,6 +5,7 @@ import numpy as np
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 from contexte import COTE, MARGE, TS
+import nature_sol_dur
 from nature_outils import lis, niveau, plaque, routes
 from nature_sol import BATTUE, SPORT, VERGER, VIGNE, vegetation
 
@@ -20,6 +21,7 @@ def sommets(ctx):
     H = ctx.mnh.copy()
     exclu = plaque([g.buffer(0.9) for g, _ in ctx.couche("batiment")], 0.5) | plaque(routes(ctx, 0.5, 1) + routes(ctx, 0.5, 2), 0.5) | plaque(routes(ctx, -0.8, 0), 0.5)
     exclu |= plaque([g.buffer(5) for g, _ in ctx.couche("troncon_de_voie_ferree", True)], 0.5)
+    exclu |= plaque([o[3].buffer(1) for L in nature_sol_dur.ombrieres(ctx).values() for o in L], 0.5)      # les arbres du relevé laser ont laissé la place aux ombrières
     H[exclu] = 0
     S = ndi.gaussian_filter(H, 1.3)
     pic = (S == ndi.maximum_filter(S, 5)) & (H > 1.25) & (S > 0.8)
