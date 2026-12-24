@@ -141,3 +141,14 @@ Mots d'alex : « l'option pour aller vite, je veux que ça aille encore plus vit
 - Une toile 2D qui devient une texture en pleine partie : `willReadFrequently`, un pixel relu après chaque dessin, puis les pixels relus par bandes dans une `DataTexture` sans retournement (`objets/planche.js`). Envoyée telle quelle, une toile de 2048 × 1024 fige l'image 45 à 60 ms.
 - `createImageBitmap` avec réduction ou retournement travaille sur le fil qui l'appelle (16 ms par photo) : passer par `image()` de `noyau/images.js`.
 - Dans un shader, pas de `discard` avant un `dFdx`, un `fwidth` ou une lecture de texture : retenir le trou dans une variable et le percer à la fin (traits noirs et halos blancs sous OpenGL, invisibles ailleurs).
+
+## Réalité d'abord (alex, 24/12/2026) : prime sur les règles de style plus anciennes
+Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les toits », trop de toits plats, de terrasses et de gros balcons modernes ; pas de goudron sur des parkings ; supermarchés pas reconnaissables ; murets au milieu de la route ou au mauvais endroit ; clôtures et fenêtres là où il n'y en a pas. « Tout le département, pas que Canohès. »
+- Rien n'est tiré au sort quand une donnée publique dit la réalité. Ordre des preuves : relevé (laser, orthophoto 20 cm et infrarouge, photos de rue), fichier (fonciers, BDNB, BD TOPO, OCS GE, OpenStreetMap), voisins, puis habitude du territoire. Le tirage ne sert plus qu'aux petites variations de teinte.
+- Une règle doit tenir dans les neuf territoires de `v2/essais/territoires.json` (25 communes), pas seulement en plaine : lauze et ardoise en montagne, vrais immeubles à balcons dans les stations.
+- Aucun objet haut sur une surface roulable (route, rond-point, bretelle, pont, chemin) : `v2/generateur/roulable.py` le dit, tout le monde s'en sert.
+- Données communes : un module par sujet dans `v2/departement/` (`parkings.py`, `magasins.py`, `clotures.py`, `batiments_reels.py`), lancé par `communs.py`, un fichier par sujet dans `communs/`.
+  `parkings.geojson` : EPSG:2154, une surface par parking, propriétés `id, source, surface (étiquette OSM ou null), capacite, nom, acces, magasin (id ou null)` ; `parkings_places.json` : places peintes calculées.
+  `magasins.json` : `id, enseigne (clé de donnees66/enseignes.json), nom, x, y, batiments [cleabs], entree [ax, ay, bx, by] (mur d'entrée), parking (id ou null)`.
+- Nature du sol : deux codes de plus, 18 béton, 19 dallage ; 9 reste cour et gravier.
+- Enseignes : nom en toutes lettres dans une police libre et couleurs dominantes. Aucun logo, aucun dessin protégé recopié.
