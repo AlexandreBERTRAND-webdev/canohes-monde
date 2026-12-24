@@ -15,7 +15,11 @@
   "licence": "CC-BY-SA-4.0",
   "credit": "rainerU, Panoramax, CC-BY-SA 4.0, 2023-03-31",
   "tangage": 6,
-  "territoire": "plaine"
+  "territoire": "plaine",
+  "balance": [
+   0.049,
+   0.028
+  ]
  },
  {
   "nom": "c_ecole",
@@ -33,7 +37,11 @@
   "licence": "CC-BY-SA-4.0",
   "credit": "rainerU, Panoramax, CC-BY-SA 4.0, 2023-03-31",
   "tangage": 6,
-  "territoire": "plaine"
+  "territoire": "plaine",
+  "balance": [
+   0.049,
+   0.028
+  ]
  },
  {
   "nom": "c_villas",
@@ -51,7 +59,11 @@
   "licence": "CC-BY-SA-4.0",
   "credit": "rainerU, Panoramax, CC-BY-SA 4.0, 2023-03-31",
   "tangage": 6,
-  "territoire": "plaine"
+  "territoire": "plaine",
+  "balance": [
+   0.049,
+   0.028
+  ]
  },
  {
   "nom": "c_hangar",
@@ -69,7 +81,11 @@
   "licence": "CC-BY-SA-4.0",
   "credit": "rainerU, Panoramax, CC-BY-SA 4.0, 2023-03-31",
   "tangage": 6,
-  "territoire": "plaine"
+  "territoire": "plaine",
+  "balance": [
+   0.049,
+   0.028
+  ]
  },
  {
   "nom": "v_centre",
@@ -109,7 +125,11 @@
   "auteur": "rainerU",
   "date": "2026-03-18",
   "accord": 0.83,
-  "credit": "rainerU, Panoramax, 2026-03-18"
+  "credit": "rainerU, Panoramax, 2026-03-18",
+  "balance": [
+   0.014,
+   0.03
+  ]
  },
  {
   "nom": "plai_1",
@@ -131,7 +151,11 @@
   "auteur": "rainerU",
   "date": "2026-10-02",
   "accord": 0.9,
-  "credit": "rainerU, Panoramax, 2026-10-02"
+  "credit": "rainerU, Panoramax, 2026-10-02",
+  "balance": [
+   0.043,
+   0.02
+  ]
  },
  {
   "nom": "plai_4",
@@ -153,7 +177,11 @@
   "auteur": "rainerU",
   "date": "2026-03-07",
   "accord": 0.85,
-  "credit": "rainerU, Panoramax, 2026-03-07"
+  "credit": "rainerU, Panoramax, 2026-03-07",
+  "balance": [
+   0.004,
+   0.033
+  ]
  },
  {
   "nom": "plai_7",
@@ -175,7 +203,11 @@
   "auteur": "rainerU",
   "date": "2023-03-31",
   "accord": 0.87,
-  "credit": "rainerU, Panoramax, 2023-03-31"
+  "credit": "rainerU, Panoramax, 2023-03-31",
+  "balance": [
+   0.041,
+   0.028
+  ]
  },
  {
   "nom": "plai_11",
@@ -197,7 +229,11 @@
   "auteur": "Guibrou",
   "date": "2026-04-03",
   "accord": 0.91,
-  "credit": "Guibrou, Panoramax, 2026-04-03"
+  "credit": "Guibrou, Panoramax, 2026-04-03",
+  "balance": [
+   0.029,
+   -0.177
+  ]
  },
  {
   "nom": "perp_0",
@@ -219,7 +255,11 @@
   "auteur": "rainerU",
   "date": "2025-10-10",
   "accord": 0.87,
-  "credit": "rainerU, Panoramax, 2025-10-10"
+  "credit": "rainerU, Panoramax, 2025-10-10",
+  "balance": [
+   0.049,
+   0.028
+  ]
  },
  {
   "nom": "perp_3",
@@ -241,7 +281,11 @@
   "auteur": "serge.herviou",
   "date": "2026-12-16",
   "accord": 0.84,
-  "credit": "serge.herviou, Panoramax, 2026-12-16"
+  "credit": "serge.herviou, Panoramax, 2026-12-16",
+  "balance": [
+   0.005,
+   -0.126
+  ]
  },
  {
   "nom": "perp_6",
@@ -263,7 +307,11 @@
   "auteur": "rainerU",
   "date": "2025-10-12",
   "accord": 0.91,
-  "credit": "rainerU, Panoramax, 2025-10-12"
+  "credit": "rainerU, Panoramax, 2025-10-12",
+  "balance": [
+   0.042,
+   0.019
+  ]
  },
  {
   "nom": "perp_9",
@@ -285,7 +333,11 @@
   "auteur": "rainerU",
   "date": "2025-10-12",
   "accord": 0.82,
-  "credit": "rainerU, Panoramax, 2025-10-12"
+  "credit": "rainerU, Panoramax, 2025-10-12",
+  "balance": [
+   0.019,
+   0.026
+  ]
  },
  {
   "nom": "perp_10",
@@ -307,7 +359,11 @@
   "auteur": "serge.herviou",
   "date": "2026-12-16",
   "accord": 0.85,
-  "credit": "serge.herviou, Panoramax, 2026-12-16"
+  "credit": "serge.herviou, Panoramax, 2026-12-16",
+  "balance": [
+   0.008,
+   -0.126
+  ]
  },
  {
   "nom": "baln_0",
@@ -329,7 +385,11 @@
   "auteur": "sogefi sig",
   "date": "2022-07-15",
   "accord": 0.79,
-  "credit": "sogefi sig, Panoramax, 2022-07-15"
+  "credit": "sogefi sig, Panoramax, 2022-07-15",
+  "balance": [
+   -0.15,
+   0.312
+  ]
  },
  {
   "nom": "baln_1",
@@ -351,7 +411,11 @@
   "auteur": "sogefi sig",
   "date": "2022-07-15",
   "accord": 0.88,
-  "credit": "sogefi sig, Panoramax, 2022-07-15"
+  "credit": "sogefi sig, Panoramax, 2022-07-15",
+  "balance": [
+   -0.158,
+   0.318
+  ]
  },
  {
   "nom": "baln_6",
@@ -373,7 +437,11 @@
   "auteur": "sogefi sig",
   "date": "2022-07-15",
   "accord": 0.77,
-  "credit": "sogefi sig, Panoramax, 2022-07-15"
+  "credit": "sogefi sig, Panoramax, 2022-07-15",
+  "balance": [
+   -0.145,
+   0.31
+  ]
  },
  {
   "nom": "baln_9",
@@ -395,7 +463,11 @@
   "auteur": "Yod4z",
   "date": "2025-07-28",
   "accord": 0.68,
-  "credit": "Yod4z, Panoramax, 2025-07-28"
+  "credit": "Yod4z, Panoramax, 2025-07-28",
+  "balance": [
+   0.003,
+   -0.054
+  ]
  },
  {
   "nom": "cote_0",
@@ -417,21 +489,25 @@
   "auteur": "ign_majec_aix-en-provence",
   "date": "2025-07-31",
   "accord": 0.73,
-  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-31"
+  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-31",
+  "balance": [
+   0.048,
+   -0.222
+  ]
  },
  {
   "nom": "cote_1",
   "titre": "Collioure, Place du 18 Juin",
   "panoramax": "1b3f7400-4832-4cb7-971d-082f1bd65007",
   "territoire": "cote_vermeille",
-  "x": 706956.5,
+  "x": 706961.0,
   "y": 6158586.0,
-  "cap": 323,
-  "cap_image": 323.0,
+  "cap": 329,
+  "cap_image": 329.0,
   "cap_photo": 321,
   "tangage": -5.2,
   "roulis": 6.0,
-  "oeil": 3.2,
+  "oeil": 1.6,
   "champ": 59,
   "sd": "https://panoramax.openstreetmap.fr/derivates/1b/3f/74/00/4832-4cb7-971d-082f1bd65007/sd.jpg",
   "appareil": "24115RA8EG",
@@ -439,21 +515,25 @@
   "auteur": "Đuro Jiří",
   "date": "2026-02-15",
   "accord": 0.89,
-  "credit": "Đuro Jiří, Panoramax, 2026-02-15"
+  "credit": "Đuro Jiří, Panoramax, 2026-02-15",
+  "balance": [
+   0.025,
+   -0.036
+  ]
  },
  {
   "nom": "cote_2",
   "titre": "Cerbère, Rue du Riberal",
   "panoramax": "7408982f-39e2-44a9-a47c-6686a8456f1c",
   "territoire": "cote_vermeille",
-  "x": 713578.4,
-  "y": 6149092.8,
-  "cap": 295,
-  "cap_image": 225.0,
+  "x": 713580.9,
+  "y": 6149090.0,
+  "cap": 25,
+  "cap_image": 315.0,
   "cap_photo": 315,
   "tangage": -6.0,
   "roulis": 0.0,
-  "oeil": 3.2,
+  "oeil": 2.4,
   "champ": 80,
   "sd": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/74/08/98/2f/39e2-44a9-a47c-6686a8456f1c/sd.jpg",
   "appareil": "QooCam 3 Ultra",
@@ -461,7 +541,11 @@
   "auteur": "ign_majec_aix-en-provence",
   "date": "2025-07-30",
   "accord": 0.46,
-  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-30"
+  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-30",
+  "balance": [
+   0.022,
+   -0.199
+  ]
  },
  {
   "nom": "vall_1",
@@ -483,7 +567,11 @@
   "auteur": "ign_majec_aix-en-provence",
   "date": "2025-07-29",
   "accord": 0.9,
-  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-29"
+  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-29",
+  "balance": [
+   0.023,
+   -0.197
+  ]
  },
  {
   "nom": "vall_4",
@@ -505,7 +593,11 @@
   "auteur": "ign_majec_aix-en-provence",
   "date": "2025-07-29",
   "accord": 0.85,
-  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-29"
+  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-29",
+  "balance": [
+   0.02,
+   -0.2
+  ]
  },
  {
   "nom": "vall_5",
@@ -527,7 +619,11 @@
   "auteur": "ign_majec_aix-en-provence",
   "date": "2025-07-29",
   "accord": 0.81,
-  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-29"
+  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-29",
+  "balance": [
+   -0.007,
+   -0.194
+  ]
  },
  {
   "nom": "vall_8",
@@ -549,7 +645,11 @@
   "auteur": "Guibrou",
   "date": "2025-10-30",
   "accord": 0.76,
-  "credit": "Guibrou, Panoramax, 2025-10-30"
+  "credit": "Guibrou, Panoramax, 2025-10-30",
+  "balance": [
+   -0.056,
+   -0.146
+  ]
  },
  {
   "nom": "conf_0",
@@ -571,7 +671,11 @@
   "auteur": "ign_majec_aix-en-provence",
   "date": "2025-09-23",
   "accord": 0.81,
-  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23"
+  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23",
+  "balance": [
+   -0.015,
+   -0.193
+  ]
  },
  {
   "nom": "conf_1",
@@ -593,7 +697,11 @@
   "auteur": "ign_majec_aix-en-provence",
   "date": "2025-09-23",
   "accord": 0.75,
-  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23"
+  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23",
+  "balance": [
+   -0.003,
+   -0.197
+  ]
  },
  {
   "nom": "conf_2",
@@ -615,7 +723,11 @@
   "auteur": "rainerU",
   "date": "2026-09-26",
   "accord": 0.85,
-  "credit": "rainerU, Panoramax, 2026-09-26"
+  "credit": "rainerU, Panoramax, 2026-09-26",
+  "balance": [
+   0.051,
+   0.023
+  ]
  },
  {
   "nom": "conf_3",
@@ -637,7 +749,11 @@
   "auteur": "ign_majec_aix-en-provence",
   "date": "2025-09-23",
   "accord": 0.76,
-  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23"
+  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23",
+  "balance": [
+   -0.011,
+   -0.192
+  ]
  },
  {
   "nom": "cerd_1",
@@ -659,7 +775,11 @@
   "auteur": "ign_majec_aix-en-provence",
   "date": "2025-09-24",
   "accord": 0.64,
-  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-24"
+  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-24",
+  "balance": [
+   0.0,
+   -0.194
+  ]
  },
  {
   "nom": "cerd_2",
@@ -681,15 +801,19 @@
   "auteur": "ign_majec_aix-en-provence",
   "date": "2025-09-24",
   "accord": 0.73,
-  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-24"
+  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-24",
+  "balance": [
+   0.002,
+   -0.199
+  ]
  },
  {
   "nom": "cerd_4",
   "titre": "La Cabanasse, Avenue du Haut Conflent",
   "panoramax": "ff2afbb2-06e2-423d-bcdc-6287735697b6",
   "territoire": "cerdagne_capcir",
-  "x": 627512.6,
-  "y": 6156728.5,
+  "x": 627515.6,
+  "y": 6156731.0,
   "cap": 240,
   "cap_image": 355.0,
   "cap_photo": 85,
@@ -703,7 +827,11 @@
   "auteur": "ign_majec_aix-en-provence",
   "date": "2025-09-24",
   "accord": 0.64,
-  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-24"
+  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-24",
+  "balance": [
+   0.055,
+   -0.213
+  ]
  },
  {
   "nom": "feno_0",
@@ -725,7 +853,11 @@
   "auteur": "rainerU",
   "date": "2023-04-08",
   "accord": 0.82,
-  "credit": "rainerU, Panoramax, 2023-04-08"
+  "credit": "rainerU, Panoramax, 2023-04-08",
+  "balance": [
+   0.049,
+   0.021
+  ]
  },
  {
   "nom": "feno_1",
@@ -747,7 +879,11 @@
   "auteur": "rainerU",
   "date": "2023-09-25",
   "accord": 0.9,
-  "credit": "rainerU, Panoramax, 2023-09-25"
+  "credit": "rainerU, Panoramax, 2023-09-25",
+  "balance": [
+   0.054,
+   0.02
+  ]
  },
  {
   "nom": "feno_3",
@@ -769,7 +905,11 @@
   "auteur": "ign_majec_aix-en-provence",
   "date": "2025-09-23",
   "accord": 0.83,
-  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23"
+  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23",
+  "balance": [
+   0.034,
+   -0.226
+  ]
  },
  {
   "nom": "feno_5",
@@ -791,7 +931,11 @@
   "auteur": "rainerU",
   "date": "2025-10-24",
   "accord": 0.81,
-  "credit": "rainerU, Panoramax, 2025-10-24"
+  "credit": "rainerU, Panoramax, 2025-10-24",
+  "balance": [
+   0.042,
+   0.01
+  ]
  },
  {
   "nom": "aspr_0",
@@ -813,7 +957,11 @@
   "auteur": "rainerU",
   "date": "2023-04-09",
   "accord": 0.83,
-  "credit": "rainerU, Panoramax, 2023-04-09"
+  "credit": "rainerU, Panoramax, 2023-04-09",
+  "balance": [
+   0.045,
+   0.022
+  ]
  },
  {
   "nom": "aspr_2",
@@ -835,7 +983,11 @@
   "auteur": "rainerU",
   "date": "2023-03-31",
   "accord": 0.81,
-  "credit": "rainerU, Panoramax, 2023-03-31"
+  "credit": "rainerU, Panoramax, 2023-03-31",
+  "balance": [
+   0.041,
+   0.028
+  ]
  },
  {
   "nom": "aspr_5",
@@ -857,7 +1009,11 @@
   "auteur": "ign_majec_aix-en-provence",
   "date": "2025-09-23",
   "accord": 0.79,
-  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23"
+  "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23",
+  "balance": [
+   0.068,
+   -0.222
+  ]
  },
  {
   "nom": "aspr_6",
@@ -879,6 +1035,10 @@
   "auteur": "rainerU",
   "date": "2024-03-17",
   "accord": 0.92,
-  "credit": "rainerU, Panoramax, 2024-03-17"
+  "credit": "rainerU, Panoramax, 2024-03-17",
+  "balance": [
+   0.055,
+   0.026
+  ]
  }
 ]

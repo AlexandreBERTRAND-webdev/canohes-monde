@@ -39,8 +39,13 @@ for i in range(0, len(blocs), 6):
 R = []
 for cle, L in P.items():
     r = B[cle]; g = C.ab80(C.srgb2lab(np.array(max(L, key=lambda q: q[1])[0]) / 255)); e = np.array([E["a0"] + E["ka"] * g[0], E["b0"] + E["kb"] * g[1]]); v = C.teinte(np.array([r[6], r[7]]))[1:]; R.append(dict(cle=str(cle), territoire=r[3], classe=r[4], matiere=r[5], hors=C.hors(cle), jeu=[round(float(q), 1) for q in e], vrai=[round(float(q), 1) for q in v], ecart=round(float(np.hypot(*(e - v))), 1)))
-S = {}
+S = {}; br = C.bruit(X)
+def eventail(L):
+    """Écart moyen, rang par rang, entre les teintes du jeu et les teintes vraies d'un territoire (bruit de lecture ôté) : dit si le jeu a la bonne part de murs pâles et de murs colorés."""
+    if len(L) < 15:
+        return None
+    G, V = (np.array([r[k] for r in L]) for k in ("jeu", "vrai")); return round(float(np.mean([np.mean(abs(np.sort(G[:, j]) - np.sort(C._debruit(V[:, j], br[j])))) for j in (0, 1)])), 1)
 for t in list(C.TERRITOIRES) + ["tout"]:
     L = [r for r in R if t in ("tout", r["territoire"])]; m = lambda q, f: round(float(np.median([f(r) for r in q])), 1) if q else None; H = [r for r in L if r["hors"]]
-    S[t] = dict(batiments=len(L), ecart=m(L, lambda r: r["ecart"]), hors=len(H), ecart_hors=m(H, lambda r: r["ecart"]), jeu_ab=[m(L, lambda r: r["jeu"][j]) for j in (0, 1)], vrai_ab=[m(L, lambda r: r["vrai"][j]) for j in (0, 1)]); print(t, json.dumps(S[t]))
+    S[t] = dict(batiments=len(L), ecart=m(L, lambda r: r["ecart"]), hors=len(H), ecart_hors=m(H, lambda r: r["ecart"]), eventail=eventail(L), eventail_hors=eventail(H), jeu_ab=[m(L, lambda r: r["jeu"][j]) for j in (0, 1)], vrai_ab=[m(L, lambda r: r["vrai"][j]) for j in (0, 1)]); print(t, json.dumps(S[t]))
 json.dump(dict(resume=S, batiments=R), open(sortie, "w"), ensure_ascii=False)
