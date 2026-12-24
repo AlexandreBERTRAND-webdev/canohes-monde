@@ -17,7 +17,7 @@ import numpy as np
 ICI = os.path.dirname(os.path.abspath(__file__))
 REL = os.path.join(ICI, "releves"); DON = os.path.join(ICI, "..", "generateur", "donnees66")
 ENROBE = (0.040, -0.075)                                       # ln(R/G), ln(B/G) linéaires d'un enrobé vieilli : sRGB (103, 101, 97)
-SUR_CLARTE = 0.77                                              # part vraie d'un écart de clarté : 11 points d'écart-type mesurés, dont 7 de bruit (murs vus deux fois au soleil)
+SUR_CLARTE = 0.75                                              # part vraie d'un écart de clarté : 7,3 points d'écart-type mesurés, dont 4,8 de bruit (murs vus deux fois au soleil)
 RHO_ROUTE, RHO_BLANC = 0.15, 0.85                              # part de lumière renvoyée par un enrobé vieilli et par un mur blanc
 CLASSES = ("ancien", "moderne", "recent", "contemporain", "immeuble", "activite", "annexe")
 MATIERES = ("enduit", "pierre")
@@ -221,8 +221,8 @@ class Releve:
         Y = lambda L: ((np.clip(L, 1, 100) + 16) / 116) ** 3; s = np.sin(np.radians(np.clip(self.haut, 4, 80)))[self.photo]; self.L = np.full(len(self.cle), np.nan)
         k = sur[self.photo] & (self.cos > 0.2) & (self.t1[:, 0] > 35) & (self.route[self.photo, 0] > 22) & (self.brule < 0.4); Em, Er = 0.80 * np.maximum(self.cos, 0) + 0.10, 0.80 * s + 0.20     # soleil direct + ciel (un mur en voit la moitié)
         q = np.log(Y(self.t1[:, 0]) / Y(self.route[self.photo, 0]) * Er / Em)
-        # chaussée à l'ombre d'une maison alors que le mur est au soleil : rapport trop grand, écarté
-        k &= np.isfinite(q) & (q < math.log(14)) & (q > 0)
+        # chaussée à l'ombre d'une maison alors que le mur est au soleil : rapport trop grand, écarté ; mur à peine plus clair que la chaussée : il est à l'ombre d'un voisin, écarté aussi (ce serait un mur plus sombre que tous les enduits du nuancier)
+        k &= np.isfinite(q) & (q < math.log(14)) & (q > 0.5)
         if k.sum() < 50:
             return
         # le rapport médian donne la clarté médiane (chaussée vieillie) ; de part et d'autre, l'écart est resserré (chaussées plus ou moins sombres) pour que les murs les plus clairs soient blancs
