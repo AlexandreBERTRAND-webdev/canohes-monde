@@ -5,7 +5,7 @@ Un commerce exporté : [x, y, z, cap, largeur, hauteur, genre, nom, x réel, y r
 - pose vide : enseigne de rue, un bandeau peint par le jeu dans les couleurs de la marque si on les connaît ;
 - pose « toit », « haut », « panneau » ou « bandeau » : lettres en relief de `hauteur` m, posées en z (bas des lettres) ; le panneau de fond est déjà dans le bâtiment.
 Totems : D.totems = [[x, y, z, cap, hauteur, largeur, [[nom, fond, lettres], ...], [carburants]], ...].
-Stations : D.stations = [[x, y, z, cap, longueur, largeur, hauteur sous auvent, fond, lettres, nom], ...]."""
+Stations : D.stations = [[x, y, z, cap, longueur, largeur, hauteur sous auvent, fond, lettres, nom, [[le long, en travers] de chaque îlot de pompes]], ...]."""
 import math, re, unicodedata
 import numpy as np
 import shapely
@@ -219,13 +219,29 @@ def station(D, x, y, nom, m=None):
             h = 0.0                                                 # un bâtiment est déjà là : les pompes seules, sans auvent
     if not ctx.dedans(*p):
         return
-    D.stations.append([round(float(p[0]), 2), round(float(p[1]), 2), round(ctx.z1(*p), 2), round(float(cap), 3), round(float(l), 1), round(float(larg), 1), round(float(h), 1), fond, lettres, f["nom"] if f["marque"] else (nom or "Station-service")[:24]])
+    D.stations.append([round(float(p[0]), 2), round(float(p[1]), 2), round(ctx.z1(*p), 2), round(float(cap), 3), round(float(l), 1), round(float(larg), 1), round(float(h), 1), fond, lettres, f["nom"] if f["marque"] else (nom or "Station-service")[:24], _pompes(D, p, cap, l, larg, h)])
     if m:
         D.stations_faites.add(m["rang"])
     else:
         D.totems_seuls.append((x, y, cap, f, nom))
     # le lieu, pour la fiche affichée au joueur ; son enseigne est sur l'auvent
     D.commerces.append([round(float(p[0]), 2), round(float(p[1]), 2), round(ctx.z1(*p), 2), round(float(cap), 3), 0.0, 4.2, "amenity:fuel", nom or "Station-service", round(x, 1), round(y, 1), 1, "", ""])
+
+
+def _pompes(D, p, cap, l, larg, h):
+    """Îlots de pompes sous l'auvent, dans son repère [[le long, en travers], ...] : une ou deux rangées, glissées ensemble pour qu'aucune ne soit sur une voie ni dans un bâtiment ; celle qui n'a pas de place n'est pas posée."""
+    L = l if h else 12.0
+    n, rangs = max(1, min(6, round(L / 7))), (-larg / 4, larg / 4) if larg > 15 else (0.0,)
+    u, v = np.array([math.cos(cap), math.sin(cap)]), np.array([-math.sin(cap), math.cos(cap)])
+    mieux = []
+    for dv in (0, 1, -1, 2, -2, 3, -3) if larg > 7 or not h else (0, 1, -1):
+        for du in (0, 1.2, -1.2, 2.4, -2.4):
+            I = [((i + 0.5) / n * L - L / 2 + du, d + dv) for d in rangs for i in range(n)]
+            I = [(a, b) for a, b in I if (lambda q: not shapely.intersects(_voies(D.ctx), q) and not _dans_bati(D.B, q))(_emprise(p + u * a + v * b, cap, 1.3, 3.2))]
+            if len(I) == n * len(rangs):
+                return [[round(a, 1), round(b, 1)] for a, b in I]
+            mieux = max(mieux, I, key=len)
+    return [[round(a, 1), round(b, 1)] for a, b in mieux]
 
 
 def totems(D):
@@ -238,10 +254,11 @@ def totems(D):
         gaz = m["nature"] == "station"
         if not (m.get("acces") or m.get("totem")) or not (gaz or f["totem"] or f["marque"] and m["aire"] > 600) or m["forme"] in ("pied", "galerie") or m["nature"] == "drive":
             continue
-        a = m.get("totem") if m.get("totem") and m["totem"][2] is not None else m["acces"] or [*m["totem"][:2], 0.0]
+        t = m.get("totem")
+        a = [*t[:2], t[2] if t[2] is not None else _cap_rue(B, t, m["acces"])] if t else m["acces"]
         g = next((g for g in G if math.hypot(g["a"][0] - a[0], g["a"][1] - a[1]) < 28), None)
         if g is None:
-            g = dict(a=a, vrai=bool(m.get("totem")), L=[], gaz=[], but=np.array([m["x"], m["y"]]))
+            g = dict(a=a, vrai=bool(t), L=[], gaz=[], but=np.array([m["x"], m["y"]]))
             G.append(g)
         if not gaz and f["nom"] not in [q["nom"] for q in g["L"]] and len(g["L"]) < 6:
             g["L"].append(f)
@@ -255,7 +272,8 @@ def totems(D):
         f = g["L"][0]
         t = f["totem"] or dict(h=5, l=1.6, fond=f["fond"] or f["accent"], lettres=f["lettres"])
         h, l = float(t["h"]) + 0.5 * (len(g["L"]) - 1), float(t["l"]) + (0.4 if len(g["L"]) > 1 else 0)
-        p = _place(D, x, y, cap, g["but"], l) if not g["vrai"] else np.array([x, y])
+        p = _pres(D, x, y, cap, l) if g["vrai"] else None               # relevé par OpenStreetMap : à sa place, au mètre près
+        p = _place(D, x, y, cap, g["but"], l) if p is None else p
         if p is None or not ctx.dedans(*p):
             continue
         B.occupe(*p)
@@ -275,8 +293,49 @@ def totems(D):
     bilan(ctx)
 
 
+def _cap_rue(B, t, acces):
+    """Cap de la rue la plus proche d'un totem dont la direction n'est pas relevée : il fait face aux voitures qui passent."""
+    q = B.route(t[0], t[1], r=30)
+    return float(B.cap(q[0], q[1])) if q else acces[2] if acces else 0.0
+
+
+def _voies(ctx):
+    """Tout ce qui se roule, au niveau du sol ou sur un pont : ni totem ni pompe dessus ou dessous."""
+    if not hasattr(ctx, "_voies_magasins"):
+        vo = getattr(ctx, "voirie", None)
+        ctx._voies_magasins = shapely.union_all([g for n, g in vo.E.items() if n >= 0 and not g.is_empty] + [vo.E0]) if vo is not None else shapely.Polygon()
+        shapely.prepare(ctx._voies_magasins)
+    return ctx._voies_magasins
+
+
+def _emprise(p, cap, long_, larg):
+    """Rectangle centré en p : `long_` m dans la direction cap, `larg` m en travers."""
+    u, n = np.array([math.cos(cap), math.sin(cap)]) * long_ / 2, np.array([-math.sin(cap), math.cos(cap)]) * larg / 2
+    return shapely.Polygon([p - u - n, p + u - n, p + u + n, p - u + n])
+
+
+def _dans_bati(B, g, marge=0.0):
+    return B.arbre_b is not None and any(B.bati[i].distance(g) <= marge for i in B.arbre_b.query(g.buffer(marge)))
+
+
+def _libre(D, q):
+    """Vrai si l'emprise q d'un totem n'est ni à moins de 50 cm d'une chaussée, ni sous un pont, ni contre un bâtiment ou sous l'auvent d'une station."""
+    return not shapely.dwithin(_voies(D.ctx), q, 0.5) and not _dans_bati(D.B, q, 0.3) and not any(s[6] and _emprise(np.array(s[:2]), s[3], s[4], s[5]).distance(q) < 0.3 for s in D.stations)
+
+
+def _pres(D, x, y, cap, l):
+    """Place d'un totem relevé : la sienne, sinon la plus proche à moins de 7 m qui n'est ni sur une chaussée, ni sous un pont, ni dans un bâtiment."""
+    for r in (0, 0.6, 1.2, 1.8, 2.5, 3.5, 4.5, 5.5, 7.0):
+        for k in range(1 if r == 0 else 16):
+            p = np.array([x + r * math.cos(k * math.pi / 8), y + r * math.sin(k * math.pi / 8)])
+            q = _emprise(p, cap, 0.5, l)
+            if D.ctx.dedans(*p) and _libre(D, q):
+                return p
+    return None
+
+
 def _place(D, x, y, cap, but, l):
-    """Place libre pour un totem près de l'accès (x, y) : du côté du magasin, hors chaussée, trottoir, places de parking et bâtiments."""
+    """Place libre pour un totem près de l'accès (x, y) : du côté du magasin, hors chaussée, trottoir, places de parking et bâtiments. Le panneau fait face à la rue : sa largeur est en travers du cap."""
     B, ctx = D.B, D.ctx
     u, n = np.array([math.cos(cap), math.sin(cap)]), np.array([-math.sin(cap), math.cos(cap)])
     if (but - [x, y]) @ n < 0:
@@ -287,12 +346,12 @@ def _place(D, x, y, cap, but, l):
     for d in (4.5, 5.5, 6.5, 8.0, 10.0, 3.6, 12.0, 15.0):
         for s in (6, -6, 8, -8, 11, -11, 15, -15, 4.5, -4.5, 20, -20):
             p = np.array([x, y]) + n * d + u * s
-            bouts = [p + u * e * l / 2 for e in (-1, 0, 1)]
-            if not all(ctx.dedans(*b) and B.libre(b[0], b[1], 0.8, 0.8, 1.6) and not B.sur_enrobe(b[0], b[1], 0.5) for b in bouts):
+            q = _emprise(p, cap, 0.5, l)
+            if not all(ctx.dedans(*b) and B.libre(b[0], b[1], 0.8, 0.8, 1.6) for b in (p - n * l / 2, p, p + n * l / 2)) or not _libre(D, q):
                 continue
-            if trot is not None and shapely.dwithin(trot, Point(*p), 0.3):
+            if trot is not None and shapely.dwithin(trot, q, 0.1):
                 continue
-            if pk is None or not shapely.dwithin(pk, Point(*p), 0.4):
+            if pk is None or not shapely.dwithin(pk, q, 0.3):
                 return p
             mieux = p if mieux is None else mieux                   # à défaut, un coin de parking
     return mieux

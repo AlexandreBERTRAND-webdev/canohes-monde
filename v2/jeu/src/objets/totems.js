@@ -77,39 +77,38 @@ function totem(t, [x, y, z, cap, h, l, noms, gaz]) {
 }
 
 /** Auvent de station aux vraies dimensions, une ou deux rangées de pompes dessous, le nom sur les deux longs côtés. Sans auvent (h = 0) : les pompes seules. */
-function station(t, [x, y, z, cap, l, larg, h, fond, encre, nom]) {
+function station(t, [x, y, z, cap, l, larg, h, fond, encre, nom, ilots = [[0, 0]]]) {
   x -= t.u0;
   y -= t.v0;
   const c = Math.cos(cap),
     s = Math.sin(cap),
     en = (a, d) => [x + c * a - s * d, y + s * a + c * d],
     teinte = rvb(fond),
-    n = Math.max(1, Math.min(6, Math.round((h ? l : 12) / 7))),
+    n = Math.max(1, Math.min(6, Math.round(l / 7))),
     rangs = larg > 15 ? [-larg / 4, larg / 4] : [0],
     M = t.meubles;
-  for (const d of rangs)
-    for (let i = 0; i < n; i++) {
-      const [a, b] = en(((i + 0.5) / n - 0.5) * (h ? l : 12), d);
-      M.morceau(
-        a,
-        b,
-        () => M.ajoute(F.pompe, a, b, z, cap, { teinte }),
-        () => M.ajoute(F.pompeLoin, a, b, z, cap),
-      );
-      if (h) {
-        const e = { e: [1, h + 0.1, 1] };
-        for (const q of larg > 6 ? [-1, 1] : [0]) {
-          const [u, v] = en(((i + 0.5) / n - 0.5) * l, d + q * Math.min(3.2, larg / 2 - 0.8));
-          M.morceau(
-            u,
-            v,
-            () => M.ajoute(F.poteau, u, v, z, cap, e),
-            () => M.ajoute(F.poteauLoin, u, v, z, cap, e),
-          );
-        }
-      }
-    }
+  for (const [q, d] of ilots) {
+    const [a, b] = en(q, d);
+    M.morceau(
+      a,
+      b,
+      () => M.ajoute(F.pompe, a, b, z, cap, { teinte }),
+      () => M.ajoute(F.pompeLoin, a, b, z, cap),
+    );
+  }
   if (!h) return;
+  for (const d of rangs)
+    for (let i = 0; i < n; i++)
+      for (const q of larg > 6 ? [-1, 1] : [0]) {
+        const e = { e: [1, h + 0.1, 1] },
+          [u, v] = en(((i + 0.5) / n - 0.5) * l, d + q * Math.min(3.2, larg / 2 - 0.8));
+        M.morceau(
+          u,
+          v,
+          () => M.ajoute(F.poteau, u, v, z, cap, e),
+          () => M.ajoute(F.poteauLoin, u, v, z, cap, e),
+        );
+      }
   M.ajoute(F.dalle, x, y, z + h, cap, { e: [l, 0.86, larg] });
   M.ajoute(F.rive, x, y, z + h + 0.12, cap, { e: [l + 0.08, 0.62, larg + 0.08], teinte });
   M.ajoute(F.plafond, x, y, z + h - 0.02, cap, { e: [l - 0.8, 1, larg - 0.8] });

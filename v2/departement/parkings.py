@@ -1,7 +1,8 @@
 """Tous les parkings du département, une surface par parking. Usage : python v2/departement/parkings.py <communs>
 Écrit parkings.geojson (EPSG:2154) : id, source, surface (étiquette OpenStreetMap ou null), capacite, pmr, nom, acces, genre, aire, magasin (null ici : magasins.py donne le lien dans l'autre sens).
 Trois sources, sans doublon : parkings de plus de 500 m2 de l'IGN (contour), OpenStreetMap (contour des petits, et étiquettes), BD TOPO (ce qui manque aux deux autres).
-Écrit aussi parkings_places.json (places peintes, voir parkings_places.py).
+Quatrième source : parkings_magasins.geojson, livré avec le code (parkings_magasins.py) : le goudron devant les magasins dont aucune des trois ne connaît le parking, lu sur la photo aérienne.
+Écrit aussi parkings_places.json (places peintes, voir parkings_places.py ; celles des parkings de magasins y sont ajoutées).
 Un parking couvert, souterrain ou sur un toit n'est pas un sol : il est écarté."""
 import collections, gzip, json, os, sys
 import shapely
@@ -11,7 +12,7 @@ from shapely.strtree import STRtree
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.dirname(os.path.dirname(ICI))
 DEST = os.path.abspath(sys.argv[1])
-VERSION = 1                                                        # à augmenter quand le contenu change : un fichier plus ancien est refait
+VERSION = 2                                                        # à augmenter quand le contenu change : un fichier plus ancien est refait
 COUVERT = ("underground", "multi-storey", "rooftop", "garage_boxes", "carports", "sheds")
 
 
@@ -38,8 +39,17 @@ def places():
             s.write(q.read())
     f = os.path.join(ICI, "parkings_places.json.gz")
     if os.path.exists(f):
-        with gzip.open(f) as q, open(os.path.join(DEST, "parkings_places.json"), "wb") as s:
-            s.write(q.read())
+        with gzip.open(f) as q:
+            P = json.load(q)
+        P.update({q["properties"]["id"]: q["properties"]["places"] for q in de_magasins()})
+        with open(os.path.join(DEST, "parkings_places.json"), "w") as s:
+            json.dump(P, s, separators=(",", ":"))
+
+
+def de_magasins():
+    """Parkings lus sur la photo devant les magasins que les autres sources laissaient sans parking (parkings_magasins.py)."""
+    f = os.path.join(ICI, "parkings_magasins.geojson")
+    return json.load(open(f))["features"] if os.path.exists(f) else []
 
 
 def main():
@@ -92,6 +102,7 @@ def main():
             i += f"_{vus[i]}"
         F.append({"type": "Feature", "geometry": json.loads(shapely.to_geojson(shapely.set_precision(g, 0.05, mode="pointwise"))),
                   "properties": dict(id=i, source=s, surface=p.get("surface"), capacite=ent(p.get("capacity")), pmr=ent(p.get("capacity:disabled")), nom=p.get("name") or None, acces=p.get("access"), genre=p.get("parking"), aire=round(g.area), magasin=None)})
+    F += [{**o, "properties": {**{k: v for k, v in o["properties"].items() if k not in ("places", "enseigne")}, "magasin": None}} for o in de_magasins()]
     json.dump({"type": "FeatureCollection", "version": VERSION, "features": F}, open(sortie, "w"), ensure_ascii=False)
     P = [f["properties"] for f in F]
     print("parkings :", len(P), dict(collections.Counter(p["source"] for p in P)), f"{sum(p['aire'] for p in P) / 1e4:.0f} ha ; surface notée {sum(bool(p['surface']) for p in P)}, capacité {sum(bool(p['capacite']) for p in P)}", flush=True)

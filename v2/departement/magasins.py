@@ -20,7 +20,7 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 D66 = os.path.join(RACINE, "v2", "generateur", "donnees66")
 DEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 DONNE = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
-VERSION = 10                                                       # à augmenter quand la règle change : un fichier plus ancien est refait
+VERSION = 11                                                       # à augmenter quand la règle change : un fichier plus ancien est refait
 VERSION_OSM = 1
 
 ENSEIGNES = json.load(open(os.path.join(D66, "enseignes.json"), encoding="utf-8"))
@@ -337,9 +337,9 @@ def pans(g):
             yield (a + b) / 2, np.array([b[1] - a[1], a[0] - b[0]]) / l, l, a, b
 
 
-def trouve_entree(B, pris, pk, portes, x, y, rues, cap=None):
+def trouve_entree(B, pris, pk, portes, x, y, rues, cap=None, sert=None):
     """Mur d'entrée du groupe de bâtiments `pris` pour un magasin placé en (x, y). Rend (pans du bon côté, normale, sur, second) ou None.
-    1) direction relevée à l'oeil (cap) ; 2) porte principale relevée par OpenStreetMap ; 3) le côté qui a devant lui le plus de parking (de 3 à 75 m, sans bâtiment entre les deux), les pans de même direction comptant ensemble ; 4) le côté de la rue."""
+    1) direction relevée à l'oeil (cap) ; 2) porte principale relevée par OpenStreetMap ; 3) le côté qui a devant lui le plus de parking (de 3 à 75 m, sans bâtiment entre les deux), les pans de même direction comptant ensemble ; 4) le côté de la rue ; 5) le côté de la voie de desserte (`sert`) la plus proche, sinon celui qui a le plus de place libre devant lui : un magasin a toujours une façade."""
     g = B.contour(pris)
     if g.is_empty:
         return None
@@ -395,8 +395,20 @@ def trouve_entree(B, pris, pk, portes, x, y, rues, cap=None):
         k, sur = porte[2], "porte"
     elif max(q[1] for q in R) > 0:
         k, sur = max(range(len(R)), key=lambda k: R[k][1] / (1 + (R[k][7] / 60) ** 2)), "rue"
-    else:
-        return None
+    else:                                                          # ni parking, ni porte, ni rue : aucune boîte aveugle pour autant
+        def libre(q):
+            v = 0
+            for d in range(3, 40, 4):
+                if shapely.contains_xy(voisins, *(q[2] + q[3] * d)) or shapely.contains_xy(g, *(q[2] + q[3] * d)):
+                    break
+                v = d
+            return v
+        def desserte(q):
+            if sert is None:
+                return 0.0
+            z = shapely.ops.nearest_points(Point(*q[2]), sert)[1]; v = np.array([z.x, z.y]) - q[2]
+            return max(0.0, float(v @ q[3])) / (math.hypot(*v) + 1e-6) / (math.hypot(*v) + 12)
+        k, sur = max(range(len(R)), key=lambda k: (desserte(R[k]) * min(R[k][4], 40) * (libre(R[k]) > 2), libre(R[k]) * min(R[k][4], 40)) ), "libre"
     n = R[k][3]
     # pans du même côté, devant le parking ou la rue, assez proches du mur choisi : la façade d'un long bâtiment en décrochements
     I = [j for j in cote(n) if j == k or sur != "parking" or R[j][0] > 0.05 * note[k]]
@@ -605,7 +617,7 @@ def vraie_boite(m, b):
         return True
     if b.get("nature") == "Industriel, agricole ou commercial":
         return m["genre"] not in ("restaurant", "cafe", "bar") or (b.get("hauteur") or 5) < 9
-    if (b.get("hauteur") or 5) > 9 or not m["entree"]:
+    if (b.get("hauteur") or 5) > 9 or not m["entree"] or m["sur"] == "libre":
         return False
     return m["genre"] not in ("restaurant", "cafe", "bar", "hairdresser", "beauty", "laundry") or m["forme"] == "cellule" and m["sur"] in ("parking", "main", "porte")
 
@@ -652,12 +664,13 @@ def main():
             al = [AL[int(k)] for k in TA.query(g.buffer(60))] if TA is not None else []
             pk = shapely.unary_union([PK[k][0] for k in ks] + al) if ks or al else None
             ru = [RU[int(k)][1] for k in TR.query(g.buffer(60))] if TR is not None else []
+            se = [SE[int(k)] for k in TS.query(g.buffer(60))] if TS is not None else []
             pe = [portes[int(k)] for k in TE.query(Point(m["x"], m["y"]).buffer(60), predicate="intersects")] if TE is not None else []
             if m["forme"] == "boite" or pk is not None and m["enseigne"]:
                 if m.get("_entree"):
                     m["entree"], m["sur"] = [float(v) for v in m["_entree"]], "main"
                 else:
-                    c = trouve_entree(B, pris, pk, pe if m["enseigne"] else [], m["x"], m["y"], shapely.unary_union(ru) if ru else None, m.get("_cap"))
+                    c = trouve_entree(B, pris, pk, pe if m["enseigne"] else [], m["x"], m["y"], shapely.unary_union(ru) if ru else None, m.get("_cap"), shapely.unary_union(se) if se else None)
                     if c and (m["forme"] == "boite" or c[2] in ("parking", "main", "porte")):
                         m["_front"], m["sur"], m["second"] = c[:2], c[2], round(c[3], 2)
             m["_ks"] = ks
