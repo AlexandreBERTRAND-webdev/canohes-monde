@@ -137,18 +137,29 @@ def bandes(ctx):
             _bande(ctx, v, k, sty)
 
 
+def _parking(ctx, Q):
+    """Âge de l'enrobé du parking goudronné qui contient chaque point (decor_parkings), -1 ailleurs : un chemin y devient une allée goudronnée."""
+    r = np.full(len(Q), -1.0)
+    for q in getattr(ctx, "parkings", None) or ():
+        if q["mat"] == 0:
+            r[shapely.contains_xy(q["g"], *Q.T)] = q["age"]
+    return r
+
+
 def _bande(ctx, v, k, sty):
     P, N, hw, Z, dv, S = v.P[k], v.N[k], v.hw[k], v.Z[k], v.dv[k], v.S[k]
     G = np.column_stack([P + N * hw[:, None], Z + hw * dv]); D = np.column_stack([P - N * hw[:, None], Z - hw * dv])
     s0 = np.floor(S[:-1] / PERIODE) * PERIODE
-    t = teinte_enrobe(v)
+    t = np.full(len(k) - 1, teinte_enrobe(v))
+    if v.n == 5 and v.niv == 0:
+        pk = _parking(ctx, (P[:-1] + P[1:]) / 2); t = np.where(pk < 0, t, pk); sty = np.where(pk < 0, sty, 0)
     sale = {sg: _genre_bord(ctx, v.niv, P + N * (sg * (hw + 0.35))[:, None]) for sg in (1, -1)}
     sg_ = -1.0 if v.sens < 0 else 1.0                           # latéral positif à gauche dans le sens de la circulation
     def attr(sg, i, base):
         return np.column_stack([sg_ * sg * hw[i], S[i] - base])
     i, j = np.arange(len(k) - 1), np.arange(1, len(k))
     uv = np.concatenate([np.stack([attr(-1, i, s0), attr(-1, j, s0), attr(1, j, s0)], 1), np.stack([attr(-1, i, s0), attr(1, j, s0), attr(1, i, s0)], 1)])
-    c = lambda n, sg: np.column_stack([np.full(len(n), t), hw[n] / 20.0, sale[sg][n]])
+    c = lambda n, sg: np.column_stack([t, hw[n] / 20.0, sale[sg][n]])
     col = np.concatenate([np.stack([c(i, -1), c(j, -1), c(j, 1)], 1), np.stack([c(i, -1), c(j, 1), c(i, 1)], 1)])
     pose(ctx, "chaussee", quads(D[:-1], D[1:], G[1:], G[:-1]), uv, col, np.r_[sty, sty])
 
@@ -235,6 +246,9 @@ def raccords(ctx):
         voies = vo.haut[niv].voies
         te = np.array([teinte_enrobe(voies[k]) if k >= 0 else 0.5 for k in qui])
         st = np.array([mq.revetement(voies[k]) if k >= 0 else 0 for k in qui])
+        ch = np.flatnonzero([k >= 0 and voies[k].n == 5 for k in qui]) if niv == 0 else []
+        if len(ch):
+            pk = _parking(ctx, c[ch]); te[ch], st[ch] = np.where(pk < 0, te[ch], pk), np.where(pk < 0, st[ch], 0)
         d, genre = _bord_raccord(ctx, niv, T)
         col = np.repeat(np.column_stack([te, np.ones(len(T)), genre])[:, None], 3, 1)
         pose(ctx, "chaussee", t3, np.dstack([d, np.zeros_like(d)]), col, st)

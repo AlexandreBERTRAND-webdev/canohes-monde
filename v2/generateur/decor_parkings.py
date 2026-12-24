@@ -247,7 +247,7 @@ def surfaces(D):
                     sty[m] = _code(sorte, q["mat"], q["p"].get("surface")); lar = abs(u[0] * v[1] - u[1] * v[0]) / np.hypot(*v); col[m, 1] = min(1.0, lar / 10); col[m, 2] = min(1.0, float(np.hypot(*v)) / 10)
                     total["pmr" if sorte == 2 else "places"] += n
             pose(ctx, "chaussee", leve(T, lambda w: hauteur(ctx, w)), uv, np.repeat(col[:, None], 3, 1), sty); total["tri"] += len(T)
-        ctx.peint_sol(q["S"].buffer(-0.5), 10 if q["mat"] == N.BIT else 18)
+        ctx.peint_sol([q["S"].buffer(-0.5)] + ([q["g"].buffer(-0.5).intersection(ctx.voirie.E0)] if q["mat"] == N.BIT else []), 10 if q["mat"] == N.BIT else 18)
         _bordures(ctx, e, q)
     for g in getattr(ctx, "peint_dalles", []):
         ctx.peint_sol(g, 18)
