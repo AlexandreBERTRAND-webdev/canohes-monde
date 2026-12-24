@@ -51,7 +51,9 @@ def sur_la_route(dossier):
         j = json.load(open(f))
     n, ou = collections.Counter({k: 0 for k in COMPTEURS}), []
     for q in j["touches"]:
-        if q["coupe"] and q["quoi"] != "case":
+        if q["coupe"] and q["quoi"].startswith("maison"):       # vue de loin seulement : comptée, jamais heurtée
+            n["maison simplifiée du lointain"] += 1
+        elif q["coupe"] and q["quoi"] != "case":
             k = q["quoi"] if q["quoi"] != "clôture" else "clôture sur chemin" if q["route"]["n"] >= 5 else "clôture sur route"
             n["talus ou trottoir" if k == "muret de bord" else k] += 1; ou.append(f"{k} {q['x']} {q['y']}")
     n["clôture en travers du goudron"] = round(j["stats"]["bitume_m"])
