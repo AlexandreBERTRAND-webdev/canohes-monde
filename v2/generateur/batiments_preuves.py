@@ -267,7 +267,7 @@ def decide(i):
     """Relit les volumes plats du bâtiment i. Renvoie (modeles, décisions) ou None si rien ne change."""
     ctx, L, lab, photo, net, pentes, plan, zones, Q = _G
     b = L[i]
-    if b.monument or b.libre or b.p.get("nature") in INTOUCHABLES or b.p.get("cleabs") in S["particuliers"] or b.p.get("cleabs") in S["hauteurs"] or not any(m.genre == "plat" for m in b.modeles):
+    if b.monument or b.p.get("nature") in INTOUCHABLES or b.p.get("cleabs") in S["particuliers"] or b.p.get("cleabs") in S["hauteurs"] or not any(m.genre == "plat" for m in b.modeles):
         return None
     part, pente, voisines, croupes = Q.autour(i)
     sl, aire = zones[i], b.g.area

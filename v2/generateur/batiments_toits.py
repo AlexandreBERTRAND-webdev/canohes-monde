@@ -78,7 +78,7 @@ def aretes_libres(b, m, site):
 def terrasse(b, m, sobre):
     """Volume plat bordé d'un parapet. Un parapet ne se suppose pas : le toit plat doit être prouvé."""
     petit = b.type in ("ville_ancien", "annexe", "abri", "villa", "pavillon", "mas") and m.Q.area < (120 if sobre else 40)
-    prouve = m.sur or b.monument or getattr(b, "creneaux", False) or b.libre or b.type in ("fort", "eglise")
+    prouve = m.sur or b.monument or getattr(b, "creneaux", False) or b.type in ("fort", "eglise")
     return m.genre == "plat" and prouve and b.type != "serre" and not petit and (m.Q.area > 22 or b.libre)
 
 
