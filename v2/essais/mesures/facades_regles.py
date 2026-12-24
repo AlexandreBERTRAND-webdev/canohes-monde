@@ -4,7 +4,8 @@
    d'un vieux village est ancienne, quelle que soit la date de sa dernière rénovation.
 2. Murs aveugles : à moins de 1,90 m d'une parcelle voisine privée (Code civil, art. 678), ou collé à moins de 1,90 m d'un autre bâtiment. Un mur qui donne sur sa propre annexe garde ses fenêtres.
 3. Façades sans vitrage d'après le diagnostic ; sinon un pignon de maison sur deux est aveugle (part réglée sur les diagnostics du département).
-4. Balcons et garde-corps : d'après le diagnostic quand il existe, sinon tirés avec la fréquence relevée dans les diagnostics, par époque et par type ; un seul par façade de maison.
+4. Balcons et garde-corps : d'après le diagnostic quand il existe, sinon tirés avec la fréquence relevée dans les diagnostics, par époque et par type ; un seul par façade de maison. En ville
+   (trois niveaux et plusieurs logements, avant 1949), garde-corps en fer à toutes les travées de la rue une fois sur deux.
 5. Loggias et balcons d'immeuble seulement s'il y a des logements.
 Usage pour des blocs entiers : python v2/essais/mesures/facades_regles.py <communs> <données> <sortie> ix iy <tables> (même chose que bloc.py, avec les règles)."""
 import csv, os, sys
@@ -130,6 +131,10 @@ def applique(ctx, infos):
         logts = int(b.p.get("nombre_de_logements") or 0)
         x = r.random()
         b.balcon = d > 0 if d is not None else x < PART_BALCON.get((famille(b), b.epoque), 0.2)
+        if b.epoque == "ancien" and famille(b) != "maison" and not b.balcon:
+            # les photos montrent plus de garde-corps en fer que les diagnostics, qui ne voient que ce qui dépasse et fait de l'ombre : un par façade au village, à toutes les travées en ville
+            b.balcon = r.random() < (0.55 if b.niv >= 4 or (b.niv == 3 and logts >= 3) else 0.20)
+        b.urbain = b.epoque == "ancien" and (b.niv >= 4 or (b.niv == 3 and logts >= 3))
         if b.type in ("immeuble", "hlm") and b.epoque != "ancien" and logts == 0 and b.p.get("usage_1") != "Résidentiel":
             b.balcon = False                                     # bureaux, administrations, salles
         v = [nombre(i.get(c)) or 0 for c in COTES]
@@ -171,7 +176,7 @@ def applique(ctx, infos):
             t = [fen] * n
             t[j] = "BAIE" if b.type in FA.MODERNES else "PORTE_A"
         elif k > 0 and b.balcon and (face == "rue") == (b.graine % 4 != 0):
-            t[b.sig // 13 % n] = "PFV"
+            t = ["PFV"] * n if b.urbain and face == "rue" else [*t[:b.sig // 13 % n], "PFV", *t[b.sig // 13 % n + 1:]]
         return t
 
     FA.ouvertures = ouvertures
@@ -180,7 +185,7 @@ def applique(ctx, infos):
     def etage(b, n, w, face):
         if b.type in ("immeuble", "hlm"):
             if b.epoque == "ancien":
-                return ["PFV" if b.balcon and face == "rue" and (k + b.sig) % 2 == 0 else "FVB" for k in range(n)]
+                return ["PFV" if b.balcon and face == "rue" and (b.urbain or k == b.sig // 13 % n) else "FVB" for k in range(n)]
             if not b.balcon:
                 return FA.melange(b, n, "IMM", 13, 0.55, 0.3) if face == "cote" and n <= 4 else ["IMM"] * n
         return et0(b, n, w, face)
