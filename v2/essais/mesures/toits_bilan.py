@@ -1,13 +1,15 @@
 """Bilan des toits : part rendue à plat, preuves contraires (fichiers fonciers, couleur terre cuite de la photo, pente laser), pente, couleur, vues de loin.
 Usage : python v2/essais/mesures/toits_bilan.py toits_<bloc>.json.gz [...]   (fichiers de toits_releve.py)
         TOITS_BLANCS=<dossier de relevés plus récents> donne la correction de teinte de la photo aux relevés d'avant le 24/12/2026, qui ne l'ont pas.
-Écart de couleur : couleur de base du toit, telle que le jeu l'affiche au soleil (AFFICHAGE, mesuré sur captures), contre la dominante de la photo à 20 cm corrigée sur le bitume.
+Écart de couleur : couleur de base du toit, telle que le jeu l'affiche au soleil (batiments_couverture.affiche, mesuré sur captures), contre la dominante de la photo à 20 cm corrigée sur le bitume.
 Terre cuite : saturation > 12, a* > 3 et b* > 4 (Lab, dominante du toit), étalonnée sur 16 418 volumes de tuiles en pente (90 % reconnus) contre 243 toits plats sûrs (6 %)."""
 import gzip, json, math, os, sys
 import numpy as np
 from shapely import Point, STRtree, from_wkt
 
-AFFICHAGE = np.array([5.0, 0.0, 4.0])                          # Lab affiché au soleil moins Lab de la couleur de base : toits_teinte.py
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "generateur"))
+from batiments_couverture import affiche  # noqa: E402
+
 
 
 def lab(rvb):
@@ -118,7 +120,7 @@ def bilan(d):
     m = [b["err"] for b in B if b["mesure"]]
     r |= dict(mesures=len(m), sous_40cm=sum(e <= 0.4 for e in m))
     # couleur
-    J, R = lab([b["col"] for b in B]) + AFFICHAGE, np.array([b["coul"] for b in B]) + [0, *d["blancs"]]
+    J, R = affiche(lab([b["col"] for b in B])), np.array([b["coul"] for b in B]) + [0, *d["blancs"]]
     q = lambda v: [round(float(t), 1) for t in np.percentile(v, [10, 50, 90])]
     vu, k = np.array([b["npx"] > 60 for b in B]), np.array([tc(b) and b["npx"] > 60 for b in B])
     r["ecart_lab"] = q(np.sqrt(((J - R)[vu] ** 2).sum(1))) if vu.any() else None

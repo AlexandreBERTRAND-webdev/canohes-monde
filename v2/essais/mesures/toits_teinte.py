@@ -1,4 +1,4 @@
-"""Teinte des toits de terre cuite vus en jeu, contre la photo aérienne du même endroit. Sert à régler batiments_couverture.GAIN et toits_bilan.AFFICHAGE.
+"""Teinte des toits de terre cuite vus en jeu, contre la photo aérienne du même endroit. Sert à régler batiments_couverture.affiche.
 Capture vue de haut au-dessus d'un village (v2/essais/captures.mjs, action oeil150_-75), en plein soleil.
 Usage : python v2/essais/mesures/toits_teinte.py <capture.png> <données d'un bloc> X Y RAYON [da,db]
 X, Y : centre de la zone de la photo à comparer (Lambert-93) ; da,db : correction de teinte de la photo, écrite dans le journal du bloc (« photo corrigée de »).

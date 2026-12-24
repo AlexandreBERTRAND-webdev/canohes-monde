@@ -4,8 +4,7 @@ import math
 import numpy as np
 import photo20
 
-# De la photo à la couleur de base du jeu, qui l'éclaire ensuite : facteur de clarté, décalages de a* et de b*. Réglé sur captures : v2/essais/mesures/toits_teinte.py.
-GAIN = (1.0, 0.0, -1.0)
+TUILES = ("canal", "mecanique")
 VERRE = np.array([0.80, 0.88, 0.88])
 VIEUX = ("grange", "montagne_ancien", "eglise", "fort", "grange_plaine", "ville_ancien")
 
@@ -35,9 +34,22 @@ def matiere(b, m, plat, sur, toit):
     return "canal" if b.annee < 1960 or b.graine % 100 < 50 else "mecanique"
 
 
+def affiche(m):
+    """Ce que l'écran montre, au soleil, d'une couleur de base Lab (n, 3) : moins de rouge, plus de jaune. Mesuré sur 340 toits de trois captures, plaine, Conflent et Cerdagne (v2/essais/mesures/toits_ecran.py)."""
+    m = np.asarray(m, float)
+    return np.stack([0.87 * m[..., 0] + 10.5, 0.9 * m[..., 1] - 0.15 * m[..., 2] + 0.8, 1.03 * m[..., 2] + 2.7], -1)
+
+
 def teinte(m, r):
-    """Couleur de base sRGB d'une dominante Lab."""
-    return np.clip(photo20.rvb(np.array([float(np.clip(GAIN[0] * m[0], 30, 90)) * r.uniform(0.985, 1.015), m[1] + GAIN[1], m[2] + GAIN[2]])), 0.03, 0.97)
+    """Couleur de base sRGB d'une dominante Lab : celle que l'écran montrera comme la photo (inverse d'affiche)."""
+    b = (m[2] - 2.7) / 1.03
+    return np.clip(photo20.rvb(np.array([float(np.clip((m[0] - 10.5) / 0.87, 28, 90)) * r.uniform(0.985, 1.015), (m[1] - 0.8 + 0.15 * b) / 0.9, b])), 0.03, 0.97)
+
+
+def de_loin(m):
+    """Couleur moyenne d'un toit une fois sa matière posée (toitB, rendu/batiments_fs.glsl) : ce que doit porter une boîte lointaine, sans matière."""
+    c = np.asarray(m.col, float)
+    return np.clip((c ** 2.2 * [0.975, 0.965, 0.92]) ** (1 / 2.2), 0, 1) if getattr(m, "mat", None) in TUILES else c
 
 
 def sans_photo(L):

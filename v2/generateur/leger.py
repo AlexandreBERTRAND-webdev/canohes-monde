@@ -10,6 +10,7 @@ import numpy as np
 import shapely
 from shapely.geometry import Polygon, box
 
+import batiments_couverture as CO
 import batiments_loin as LO
 import export
 from contexte import quads, triangule
@@ -94,13 +95,13 @@ def batiments(ctx):
             ze, zf = LO.versants(c, a, l)
             m = murs(P, zb, np.array([ze, ze, zf, zf]) if c.genre == "pan" else np.full(4, ze))
             vus = visibles(m, V, arbre, k).reshape(2, 4).any(0)      # quads() range les premiers triangles, puis les seconds
-            B.append((P.mean(0), P[1] - P[0], a, l, zb, ze, zf, int(vus @ [1, 2, 4, 8]) | FORMES[c.genre], c.m.col, mur))
+            B.append((P.mean(0), P[1] - P[0], a, l, zb, ze, zf, int(vus @ [1, 2, 4, 8]) | FORMES[c.genre], CO.de_loin(c.m), mur))
         else:
             t, estmur = extrusion(q, zb, c)
             garde = np.ones(len(t), bool)
             garde[estmur] = visibles(t[estmur], V, arbre, k)
             T.append(t[garde])
-            coul = np.where(estmur[garde][:, None], np.asarray(mur, float), np.asarray(c.m.col, float))
+            coul = np.where(estmur[garde][:, None], np.asarray(mur, float), CO.de_loin(c.m))
             C.append(np.repeat(coul[:, None, :], 3, 1))
     return code_boites(B), (np.concatenate(T), np.concatenate(C)) if T else vide
 
