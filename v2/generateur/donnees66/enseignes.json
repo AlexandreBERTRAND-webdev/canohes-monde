@@ -122,6 +122,12 @@
 {"motif": "^avia\\b", "nom": "Avia", "fond": "#d8232a", "lettres": "#ffffff", "origine": "choisie à l'oeil, à confirmer"},
 {"motif": "^agip|^eni\\b", "nom": "Eni", "fond": "#ffd100", "lettres": "#1a1a1a", "origine": "choisie à l'oeil, à confirmer"},
 {"motif": "^oil!", "nom": "OIL!", "fond": "#691e79", "lettres": "#ffffff", "origine": "logo SVG de Wikimedia Commons (Wikidata P154)"},
+{"motif": "banque postale", "nom": "La Banque Postale", "fond": "#1b3a7a", "lettres": "#ffffff", "origine": "valeur actuelle du jeu, non vérifiée"},
+{"motif": "^cic\\b", "nom": "CIC", "fond": "#0a6a9f", "lettres": "#ffffff", "origine": "valeur actuelle du jeu, non vérifiée"},
+{"motif": "optic 2000", "nom": "Optic 2000", "fond": "#0b2e6f", "lettres": "#ffffff", "origine": "valeur actuelle du jeu, non vérifiée"},
+{"motif": "^krys", "nom": "Krys", "fond": "#d8101c", "lettres": "#ffffff", "origine": "valeur actuelle du jeu, non vérifiée"},
+{"motif": "basic.?fit", "nom": "Basic-Fit", "fond": "#ff7a00", "lettres": "#1a1a1a", "origine": "valeur actuelle du jeu, non vérifiée"},
+{"motif": "orange bleue", "nom": "L'Orange Bleue", "fond": "#ef7d17", "lettres": "#ffffff", "origine": "valeur actuelle du jeu, non vérifiée"},
 {"motif": "^repsol", "nom": "Repsol", "fond": "#ff8200", "lettres": "#ffffff", "origine": "choisie à l'oeil, à confirmer"},
 {"motif": "^cepsa", "nom": "Cepsa", "fond": "#d8232a", "lettres": "#ffffff", "origine": "choisie à l'oeil, à confirmer"},
 {"motif": "^elan\\b", "nom": "Elan", "fond": "#f2f2f2", "lettres": "#d8232a", "origine": "choisie à l'oeil, à confirmer"}

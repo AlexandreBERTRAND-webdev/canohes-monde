@@ -1,9 +1,11 @@
 // Domaine Panneaux et décor : commerces et lieux publics (b.meta.decor.commerces). Bandeau sur la façade, store, enseigne en drapeau, croix de pharmacie animée, carotte de tabac, drapeaux.
 // J.objets.lieuProche(x, y) → { nom, type, couleur, lien, x, y } : lieu à moins de 22 m, avec sa fiche Google Maps (avis), comme dans la version 1.
 import * as THREE from 'three';
-import { bandeau, couleurs, drapeau, genreDe, plaquePublique, PLAQUES, totem } from './enseignes.js';
+import { bandeau, couleurs, drapeau, genreDe, plaquePublique, PLAQUES } from './enseignes.js';
 import { forme, boite, latte, profil, tube, fil } from './formes.js';
+import { pose, rvb } from './lettres.js';
 import { flotte } from './monuments.js';
+import { branche } from './totems.js';
 
 const F = {};
 function formes() {
@@ -65,18 +67,14 @@ function formes() {
     [tube(0.05, 0.02, 0.09, 8), { x: 0.34, y: -0.06, col: 0x2a2d30, m: 0.4 }],
     [tube(0.035, 0.035, 0.012, 8), { x: 0.34, y: -0.07, col: 0xffe6b8, lu: 1 }],
   ]);
-  F.socle = forme([[boite(0.62, 0.9, 1.95, 0.05), { col: 0xb9b6ae, r: 0.9 }]]); // pied de béton du totem, enterré à moitié
   F.mat = forme([[tube(0.022, 0.016, 1.7, 8), { rz: -0.85, col: 0xf0efe8 }]]);
 }
-const rvb = c => {
-  const n = parseInt(c.slice(1), 16);
-  return [n >> 16, (n >> 8) & 255, n & 255];
-};
 
 export function init(J) {
   const T = J.objets && J.objets.tuiles;
   if (!T) return;
   formes();
+  branche(T); // totems et stations-service
   const lieux = new Map(),
     croix = croixAnimees(J);
   T.indexeur(b => {
@@ -88,7 +86,7 @@ export function init(J) {
       const [g, nom] = [c[6], c[7]],
         t = genreDe(g);
       // seulement les lieux qui ont une façade et une enseigne dans le jeu : les autres ne se voient pas
-      if (c[4]) L.push({ nom: nom || t[0], type: t[0], couleur: couleurs(g, nom)[0], x: b.x0 + c[0], y: b.y0 + c[1], z: c[2], cap: c[3] });
+      if (c[4] || g === 'amenity:fuel') L.push({ nom: nom || t[0], type: t[0], couleur: couleurs(g, nom, c[11])[0], x: b.x0 + c[0], y: b.y0 + c[1], z: c[2], cap: c[3], grand: !!c[12], partout: g === 'amenity:fuel' });
       if (g === 'amenity:pharmacy' && c[4]) croix.ajoute(b, c);
     }
     lieux.set(b, L);
@@ -120,7 +118,7 @@ export function init(J) {
     for (let k = 2; k < e - 1.5; k++) if (J.monde.obstacleEn(x + (dx * k) / e, y + (dy * k) / e) && ++n > 2) return true;
     return false;
   };
-  /** Lieu que le joueur a sous les yeux : à moins de r mètres, vu du côté de sa façade, au même niveau, et devant lui (ou tout contre). */
+  /** Lieu que le joueur a sous les yeux : à moins de r mètres (22 de plus pour une grande enseigne, qui se lit du parking), vu du côté de sa façade, au même niveau, et devant lui (ou tout contre). */
   J.objets.lieuProche = (x, y, r = 22) => {
     const b = J.monde.blocEn(x, y),
       S = J.joueur;
@@ -129,13 +127,14 @@ export function init(J) {
     for (const l of (b && lieux.get(b)) || []) {
       const dx = l.x - x,
         dy = l.y - y,
-        e = Math.hypot(dx, dy);
-      if (e >= d) continue;
-      if (-dx * Math.cos(l.cap) - dy * Math.sin(l.cap) < 0.25 * e) continue; // derrière la façade, ou trop de biais pour lire
-      if (Math.abs(l.z - 2.6 - J.monde.solEn(x, y)) > 5) continue; // autre rue, plus haut ou plus bas
+        e = Math.hypot(dx, dy),
+        w = l.grand ? Math.max(0.5, e - 22) : e;
+      if (w >= d) continue;
+      if (!l.partout && -dx * Math.cos(l.cap) - dy * Math.sin(l.cap) < 0.25 * e) continue; // derrière la façade, ou trop de biais pour lire
+      if (Math.abs(l.z - (l.grand ? 6 : 2.6) - J.monde.solEn(x, y)) > (l.grand ? 9 : 5)) continue; // autre rue, plus haut ou plus bas
       if (e > 7 && S && dx * Math.cos(S.cap) + dy * Math.sin(S.cap) < -0.35 * e) continue; // dans le dos
       if (cache(x, y, dx, dy, e)) continue;
-      d = e;
+      d = w;
       m = l;
     }
     if (!m) return null;
@@ -147,21 +146,18 @@ export function init(J) {
   };
 }
 
-/** Un commerce : bandeau, store si Bâtiments n'en a pas tendu un, enseigne en drapeau, carotte des tabacs. `tendu` : store déjà présent. */
-function commerce(t, [x, y, z, cap, l, h, g, nom, , , tendu]) {
+/** Un commerce : bandeau, store si Bâtiments n'en a pas tendu un, enseigne en drapeau, carotte des tabacs. `tendu` : store déjà présent.
+ *  genrePose non vide : grand magasin, lettres en relief de h mètres à l'endroit choisi par Bâtiments, qui a déjà dessiné le panneau. */
+function commerce(t, [x, y, z, cap, l, h, g, nom, , , tendu, marque, genrePose, mot]) {
   if (!l) return;
   x -= t.u0;
   y -= t.v0;
+  if (genrePose) return pose(t, mot, x, y, z, cap, h, marque.split(',')[1], genrePose === 'toit');
   const k = g.split(':')[1],
     c = Math.cos(cap),
     s = Math.sin(cap),
     en = (d, a) => [x + c * d - s * a, y + s * d + c * a],
-    [fond, encre, store] = couleurs(g, nom);
-  if (k === 'fuel') {
-    const d = totem(nom, fond, encre);
-    t.meubles.ajoute(F.socle, x, y, z, cap);
-    return t.plaque(d, x, y, z + 0.4, cap, { dos: 'dessin', ep: 0.3 });
-  }
+    [fond, encre, store] = couleurs(g, nom, marque);
   h = Math.max(0.38, Math.min(0.8, h));
   const large = Math.min(l, k === 'supermarket' || l > 14 ? 9 : 6.4);
   if (PLAQUES.has(k)) {
@@ -169,7 +165,7 @@ function commerce(t, [x, y, z, cap, l, h, g, nom, , , tendu]) {
       p = plaquePublique(nom, genreDe(g)[0], L, 0.42);
     return t.plaque(p, ...en(0.05, 0), z, cap, { ep: 0.05, dos: false });
   }
-  t.plaque(bandeau(g, nom, large, h), ...en(0.06, 0), z, cap, { ep: 0.08, dos: false });
+  t.plaque(bandeau(g, nom, large, h, marque), ...en(0.06, 0), z, cap, { ep: 0.08, dos: false });
   if (store && !tendu && l < 9) t.meubles.ajoute(F.store, ...en(0.04, 0), z - 0.02, cap, { e: [1, 1, large * 0.96], teinte: rvb(store) });
   else if (!tendu) for (const a of [-0.3, 0.3]) t.meubles.ajoute(F.rampe, ...en(0.06, a * large), z + h + 0.02, cap);
   if (['tobacco', 'newsagent'].includes(k) || /tabac/i.test(nom)) {

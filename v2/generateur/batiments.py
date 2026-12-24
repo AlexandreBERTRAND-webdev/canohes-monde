@@ -426,7 +426,7 @@ def construire(ctx):
     ouvrages, ctx._enseignes = {}, []
     for i, d, suite in en_parallele(R.processus(), len(tous), _paquet):
         b = tous[i]
-        if not ctx.dedans(b.x, b.y):
+        if not ctx.dedans(b.x, b.y) or b.efface:
             continue
         L.append(b)
         b.objets, b.rangs = suite["objets"], suite["rangs"]

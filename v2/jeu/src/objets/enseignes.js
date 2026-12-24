@@ -95,56 +95,6 @@ const T = {
   fitness_centre: ['Salle de sport', '#22262b', '#ff8a2b', null],
   bowling_alley: ['Bowling', '#22306b', '#fff', null],
 };
-// couleurs d'enseigne des marques présentes dans le département : [motif, fond, texte]
-const MARQUES = [
-  [/la poste/i, '#ffcb05', '#1b3a7a'],
-  [/banque postale/i, '#1b3a7a', '#fff'],
-  [/cr[ée]dit agricole/i, '#007d8f', '#fff'],
-  [/intermarch|netto/i, '#d8101c', '#fff'],
-  [/carrefour city|carrefour contact|carrefour express/i, '#1f7a45', '#fff'],
-  [/carrefour/i, '#1e5bc6', '#fff'],
-  [/leclerc/i, '#0066b3', '#fff'],
-  [/super u|hyper u|u express|utile/i, '#e3001b', '#fff'],
-  [/lidl/i, '#0050aa', '#ffe500'],
-  [/aldi/i, '#0b1f63', '#fff'],
-  [/caisse d.?[ée]pargne/i, '#c8102e', '#fff'],
-  [/banque populaire/i, '#0a3a7a', '#fff'],
-  [/soci[ée]t[ée] g[ée]n[ée]rale|^sg$/i, '#1a1a1a', '#fff'],
-  [/bnp/i, '#00915a', '#fff'],
-  [/^lcl|cr[ée]dit lyonnais/i, '#14306f', '#fff'],
-  [/^cic/i, '#0a6a9f', '#fff'],
-  [/cr[ée]dit mutuel/i, '#d5202a', '#fff'],
-  [/total/i, '#e1322b', '#fff'],
-  [/dyneff/i, '#1a3f8a', '#fff'],
-  [/esso/i, '#1b4aa0', '#fff'],
-  [/mcdonald/i, '#27482f', '#ffc72c'],
-  [/burger king/i, '#d62300', '#fff'],
-  [/^kfc/i, '#b01a24', '#fff'],
-  [/spar/i, '#1f7a3a', '#fff'],
-  [/vival|petit casino|casino shop/i, '#1c7a47', '#fff'],
-  [/proxi/i, '#c4161c', '#fff'],
-  [/picard/i, '#1a4c9a', '#fff'],
-  [/biocoop/i, '#4a7a2a', '#fff'],
-  [/marie blach/i, '#4a2a1a', '#f6e0bd'],
-  [/renault/i, '#1c1c1c', '#ffd800'],
-  [/peugeot/i, '#111418', '#fff'],
-  [/citro/i, '#b3202a', '#fff'],
-  [/feu vert/i, '#1d8a3c', '#fff'],
-  [/norauto/i, '#143e8c', '#ffd200'],
-  [/optic 2000/i, '#0b2e6f', '#fff'],
-  [/krys/i, '#d8101c', '#fff'],
-  [/intersport/i, '#0b4ea2', '#fff'],
-  [/sport 2000/i, '#0a4aa0', '#fff'],
-  [/action/i, '#0f57a5', '#fff'],
-  [/gifi/i, '#d8101c', '#fff'],
-  [/basic.?fit/i, '#ff7a00', '#1a1a1a'],
-  [/orange bleue/i, '#ef7d17', '#fff'],
-  [/weldom/i, '#c4161c', '#fff'],
-  [/mr.?bricolage/i, '#e2001a', '#fff'],
-  [/bricomarch/i, '#c9101c', '#fff'],
-  [/grand frais/i, '#3a7a2a', '#fff'],
-  [/tabac/i, '#7c1a1c', '#fff'],
-];
 export const PLAQUES = new Set(Object.keys(T).filter(k => T[k][1] === 'plaque'));
 
 export function genreDe(g) {
@@ -154,18 +104,22 @@ export function genreDe(g) {
   const l = k === 'yes' ? 'Commerce' : k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
   return [l, '#46505c', '#fff', null];
 }
-export function couleurs(g, nom) {
-  const t = genreDe(g),
-    m = MARQUES.find(([re]) => re.test(nom));
-  if (m) return [m[1], m[2], t[3] ? m[1] : null];
+/** [fond, lettres, store ou null]. marque : « fond,lettres » donné par le générateur quand la marque est connue (donnees66/enseignes.json). */
+export function couleurs(g, nom, marque) {
+  const t = genreDe(g);
+  if (marque) {
+    const [fond, encre] = marque.split(',');
+    return [fond, encre, t[3] ? fond : null];
+  }
   if (t[1] === 'plaque') return ['#1f4f8f', '#fff', null];
+  if (/tabac/i.test(nom)) return ['#7c1a1c', '#fff', t[3] ? '#7c1a1c' : null];
   return [t[1], t[2], t[3]];
 }
 
 /** Lettrage d'un bandeau de façade : nom au centre, métier plus petit si le nom ne le dit pas déjà. */
-export function bandeau(g, nom, l, h) {
+export function bandeau(g, nom, l, h, marque) {
   const t = genreDe(g),
-    [fond, encre] = couleurs(g, nom),
+    [fond, encre] = couleurs(g, nom, marque),
     titre = nom || t[0],
     redit = titre.toLowerCase().includes(t[0].toLowerCase().slice(0, 5)),
     cap = h * (redit || h < 0.42 ? 0.5 : 0.42),
@@ -243,33 +197,6 @@ export function drapeau(texte, fond, encre) {
     },
   };
 }
-/** Totem de station-service avec les noms des carburants (sans prix : on n'invente rien). */
-export function totem(nom, fond, encre) {
-  const l = 1.7,
-    h = 4.2;
-  return {
-    lueur: 1,
-    cle: 'tot' + nom,
-    l,
-    h,
-    contour: 'rect',
-    pxm: 90,
-    dessine(k) {
-      k.fillStyle = '#f2f3f2';
-      k.fillRect(0, 0, l, h);
-      k.fillStyle = fond;
-      k.fillRect(0, 0, l, 1.25);
-      ecrit(k, nom, l / 2, 0.74, 0.2, encre, { al: 'center', maxi: 1.5 });
-      ['Gazole', 'SP95-E10', 'SP98', 'E85'].forEach((t, i) => {
-        k.fillStyle = '#1b2329';
-        k.fillRect(0.1, 1.42 + i * 0.66, 1.5, 0.54);
-        ecrit(k, t, l / 2, 1.42 + i * 0.66 + 0.36, 0.17, '#f4c430', { al: 'center' });
-      });
-    },
-  };
-}
-
-
 /** Affiches de trottoir : sorties et produits du pays, dessinés ici, sans marque. */
 const AFFICHES = [
   ['Marché', 'samedi matin', '#f2b632', '#7a2b16', 'fruits'],

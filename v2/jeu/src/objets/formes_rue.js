@@ -920,21 +920,6 @@ export const RUE = {
         { col: 0xffffff, r: 0.85, teinte: true },
       ],
     ]),
-  // ── station-service ──
-  pompes: () => forme([...[-3, 3].flatMap(x => pompe(x))]),
-  station: () =>
-    forme([
-      [boite(13, 0.75, 8.5, 0.1), { y: 5.05, ...peint(0xf3f4f3) }],
-      [boite(13.06, 0.34, 8.56, 0.06), { y: 5.05, col: 0xffffff, r: 0.45, teinte: true }],
-      ...[
-        [-4, -2.6],
-        [-4, 2.6],
-        [4, -2.6],
-        [4, 2.6],
-      ].map(([x, z]) => [tube(0.17, 0.17, 4.75, 14), { x, z, ...peint(0xdfe2e2) }]),
-      [latte(11, 0.04, 6.5), { y: 4.66, ...peint(0xf6f8f8, { lu: 0.8 }) }],
-      ...[-4, 4].flatMap(x => pompe(x)),
-    ]),
 };
 /** Chaise de terrasse, tournée vers le centre de la table. */
 function chaise(a, d) {
@@ -954,7 +939,7 @@ function chaise(a, d) {
   ];
 }
 /** Îlot avec un distributeur de carburant, en long selon Z. */
-function pompe(x) {
+export function pompe(x) {
   return [
     [boite(1.3, 0.16, 5.2, 0.06), { x, y: 0.08, ...beton(0xcfcac0) }],
     ...[-1.2, 1.2].flatMap(z => [

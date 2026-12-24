@@ -99,7 +99,8 @@ AUTRES = [
 ("soci[ée]t[ée] g[ée]n[ée]rale|^sg\\b", "Société Générale", "#1a1a1a", "#e60028", "X"), ("^orange$", "Orange", "#ff7900", "#1a1a1a", "X"), ("^sfr\\b", "SFR", "#e2001a", "#ffffff", "X"), ("^bouygues", "Bouygues Telecom", "#109dba", "#ffffff", "X"),
 ("^zeeman", "Zeeman", "#ffd500", "#0a3a7a", "X"), ("^subway", "Subway", "#00573d", "#ffc20d", "X"), ("^foot locker", "Foot Locker", "#1a1a1a", "#e52935", "L"), ("^b ?& ?b h[oô]tel", "B&B Hotels", "#081c19", "#b1d600", "L"),
 ("^(bp|b\\.p\\.)\\b", "BP", "#007f3e", "#ffe500", "X"), ("^shell", "Shell", "#ffd500", "#dd1d21", "X"), ("^avia\\b", "Avia", "#d8232a", "#ffffff", "X"), ("^agip|^eni\\b", "Eni", "#ffd100", "#1a1a1a", "X"), ("^oil!", "OIL!", "#691e79", "#ffffff", "L"),
-("^repsol", "Repsol", "#ff8200", "#ffffff", "X"), ("^cepsa", "Cepsa", "#d8232a", "#ffffff", "X"), ("^elan\\b", "Elan", "#f2f2f2", "#d8232a", "X"),
+("banque postale", "La Banque Postale", "#1b3a7a", "#ffffff", "J"), ("^cic\\b", "CIC", "#0a6a9f", "#ffffff", "J"), ("optic 2000", "Optic 2000", "#0b2e6f", "#ffffff", "J"), ("^krys", "Krys", "#d8101c", "#ffffff", "J"),
+("basic.?fit", "Basic-Fit", "#ff7a00", "#1a1a1a", "J"), ("orange bleue", "L'Orange Bleue", "#ef7d17", "#ffffff", "J"), ("^repsol", "Repsol", "#ff8200", "#ffffff", "X"), ("^cepsa", "Cepsa", "#d8232a", "#ffffff", "X"), ("^elan\\b", "Elan", "#f2f2f2", "#d8232a", "X"),
 ]
 ENTREE = {"intermarche": "#c23a2e", "leroy_merlin": "#5b5348", "gifi": "#d3202e", "but": "#ed1c24", "kfc": "#c8102e", "super_u": "#4b5a63", "grand_frais": "#565c61", "leclerc": "#9fb2bd", "auchan": "#d8c9a8", "carrefour": "#b7bcc0"}   # teinte du portique ou de la tour
 # enseignes dont seule la couleur a une source : même modèle que leur genre, dans cette couleur

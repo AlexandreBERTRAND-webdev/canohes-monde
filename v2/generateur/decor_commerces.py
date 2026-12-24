@@ -1,5 +1,12 @@
-"""Commerces et lieux publics : bandeau d'enseigne posé sur la façade (emplacements calculés par Bâtiments quand ils existent), terrasses, pharmacies, tabacs, stations-service."""
-import math
+"""Commerces et lieux publics : bandeau d'enseigne posé sur la façade (emplacements calculés par Bâtiments quand ils existent), terrasses, pharmacies, tabacs.
+Grands magasins, totems et stations-service viennent de l'inventaire départemental (ctx._magasins, batiments_magasins.py).
+
+Un commerce exporté : [x, y, z, cap, largeur, hauteur, genre, nom, x réel, y réel, store déjà tendu, "fond,lettres" ou "", pose ou ""].
+- pose vide : enseigne de rue, un bandeau peint par le jeu dans les couleurs de la marque si on les connaît ;
+- pose « toit », « haut », « panneau » ou « bandeau » : lettres en relief de `hauteur` m, posées en z (bas des lettres) ; le panneau de fond est déjà dans le bâtiment.
+Totems : D.totems = [[x, y, z, cap, hauteur, largeur, [[nom, fond, lettres], ...], [carburants]], ...].
+Stations : D.stations = [[x, y, z, cap, longueur, largeur, hauteur sous auvent, fond, lettres, nom], ...]."""
+import math, re, unicodedata
 import numpy as np
 import shapely
 from shapely.geometry import Point
@@ -40,23 +47,78 @@ def genre(t):
     return None
 
 
+# genre de l'inventaire -> valeur « shop » d'OpenStreetMap, pour les magasins absents des lieux du bloc
+SHOP = {"supermarche": "supermarket", "superette": "convenience", "surgeles": "frozen_food", "bricolage": "doityourself", "materiaux": "trade", "jardinerie": "garden_centre", "meubles": "furniture", "electromenager": "electronics",
+        "sport": "sports", "bazar": "variety_store", "vetements": "clothes", "boulangerie": "bakery", "auto": "car_repair", "gros": "wholesale"}
+CARBURANTS = {"diesel": "Gazole", "e10": "SP95-E10", "octane_95": "SP95", "octane_98": "SP98", "e85": "E85", "lpg": "GPL"}
+
+
+def _cle(nom):
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFD", (nom or "").lower()))
+
+
+def _inventaire(D):
+    """Fonction qui retrouve le magasin de l'inventaire d'un lieu OpenStreetMap du bloc, par le nom ou l'enseigne et la distance."""
+    from batiments_magasins import fiche
+    M = [(m, _cle(m["nom"]), m["f"]["id"]) for m in getattr(D.ctx, "_magasins", [])]
+    pris = set()
+
+    def cherche(x, y, nom, marque, station):
+        a, b = {_cle(nom), _cle(marque)} - {""}, {fiche(nom)["id"], fiche(marque)["id"]} - {None}
+        L = [(math.hypot(m["x"] - x, m["y"] - y), m["rang"], m) for m, c, i in M if m["rang"] not in pris and (m["nature"] == "station") == station and (station or c in a or i in b)]
+        d, r, m = min(L, key=lambda q: q[:2], default=(1e9, 0, None))
+        if d > (70 if station else 90):
+            return None
+        pris.add(r)
+        return m
+    return cherche, pris
+
+
 def commerces(D):
+    from batiments_magasins import fiche
     B, ctx = D.B, D.ctx
     stores = _stores(ctx)
     V = {int(v[6]): v for v in ctx.meta.get("bati", {}).get("vitrines", []) if v[6] >= 0}
+    poses, M = {e[-1]: e for e in getattr(ctx, "_enseignes", [])}, getattr(ctx, "_magasins", [])
+    cherche, pris = _inventaire(D)
+    ici = {b.p.get("cleabs") for b in getattr(ctx, "_bati", [])}
+    D.stations_faites = set()
+
+    def grande(e, g, nom, x, y):
+        """Enseigne d'un grand magasin : lettres placées par Bâtiments."""
+        D.commerces.append([*e[:6], g, nom or e[9], round(x, 1), round(y, 1), 1, f"{e[7]},{e[8]}", e[6], e[9]])
+
+    # les grands magasins d'abord : leurs façades sont prises
+    attente = []
     for k, (x, y, t) in enumerate(D.osm):
         g = genre(t)
         if not g or not ctx.dedans(x, y) or t.get("disused") == "yes":
             continue
         nom = (t.get("name") or t.get("brand") or "").strip()[:42]
+        m = cherche(x, y, t.get("name"), t.get("brand"), g == "amenity:fuel")
+        if m and m["rang"] in poses:
+            grande(poses[m["rang"]], g, nom, x, y)
+        else:
+            attente.append((k, x, y, t, g, nom, m))
+    for r, e in poses.items():
+        if r not in pris:
+            m = M[r]
+            pris.add(r)
+            grande(e, "shop:" + SHOP.get(m["genre"], m["genre"]), m["nom"], m["x"], m["y"])
+    for k, x, y, t, g, nom, m in attente:
         if g == "amenity:fuel":
-            station(D, x, y, nom or t.get("operator", ""))
+            station(D, x, y, nom or t.get("operator", ""), m)
             continue
         if not nom and g.split(":")[1] not in ("pharmacy", "tobacco", "townhall", "post_office", "school", "bakery"):
             continue
         v = V.get(k)
+        ailleurs = m and (m["forme"] == "galerie" or m["forme"] in ("boite", "cellule") and m["batiments"] and not ici & set(m["batiments"]))
         if v:
             px, py, z, cap, l, h = v[:6]
+        elif m and m["W"] and m["forme"] in ("boite", "cellule") and not ailleurs:      # l'entrée est connue mais aucun mur ne la porte : bandeau simple à sa place
+            p = m["A"] + m["T"] * m["W"] / 2 + m["N"] * 0.3
+            px, py, cap, l, h = p[0], p[1], math.atan2(m["N"][1], m["N"][0]), min(9.0, 0.7 * m["W"]), 0.8
+            z = ctx.z1(*(p + m["N"])) + 3.3
         else:
             f = _facade(B, x, y)
             if not f:
@@ -67,11 +129,16 @@ def commerces(D):
             if l < 1.2:
                 continue
         px, py, z, cap, l, h = map(float, (px, py, z, cap, l, h))
-        if any(math.hypot(px - a[0], py - a[1]) < 0.45 * (l + a[4]) and abs(z - a[2]) < 2 for a in D.commerces):
-            l = 0.0                                                 # façade déjà prise (galerie marchande) : le lieu reste connu, sans enseigne
-        D.commerces.append([round(px, 2), round(py, 2), round(z, 2), round(cap, 3), round(l, 2), round(h, 2), g, nom, round(x, 1), round(y, 1), int(bool(v) and stores(px, py, z, cap, l, h))])
+        if ailleurs or any(math.hypot(px - a[0], py - a[1]) < 0.45 * (l + a[4]) and abs(z - a[2]) < 2 for a in D.commerces):
+            l = 0.0                                                 # façade déjà prise, ou boutique d'une galerie marchande : le lieu reste connu, sans enseigne dehors
+        f = m["f"] if m else fiche(nom or t.get("brand", ""))
+        coul = f"{f['fond'] or f['accent'] or '#ffffff'},{f['lettres']}" if f["marque"] else ""
+        D.commerces.append([round(px, 2), round(py, 2), round(z, 2), round(cap, 3), round(l, 2), round(h, 2), g, nom, round(x, 1), round(y, 1), int(bool(v) and stores(px, py, z, cap, l, h)), coul, ""])
         if t.get("amenity") in TERRASSE and t.get("outdoor_seating") != "no":
             terrasse(D, float(px), float(py), float(cap), float(l))
+    for m in M:                                                     # stations de l'inventaire que le bloc n'a pas dans ses lieux
+        if m["nature"] == "station" and m["rang"] not in pris and ctx.dedans(m["x"], m["y"]):
+            station(D, m["x"], m["y"], m["nom"], m)
 
 
 def _stores(ctx):
@@ -116,27 +183,105 @@ def terrasse(D, x, y, cap, l):
                 k += 1
 
 
-def station(D, x, y, nom):
-    """Station-service : auvent, pompes et totem, dans l'axe de la route la plus proche."""
+def station(D, x, y, nom, m=None):
+    """Station-service : auvent aux couleurs de l'enseigne à la place relevée, sinon dans l'axe de la route la plus proche ; pompes dessous. Le totem est posé par `totems`."""
+    from batiments_magasins import fiche
     B, ctx = D.B, D.ctx
+    f = fiche(nom, "station", m and m.get("enseigne"))
+    fond, lettres = (f["fond"] or f["accent"], f["lettres"]) if f["marque"] else ("#e9ebec", "#2f3438")
     q = B.route(x, y, r=60)
-    cap = B.cap(q[0], q[1]) if q else 0.0
-    n = np.array([math.sin(cap), -math.cos(cap)])
-    a = B.lignes[q[0]].interpolate(q[1]) if q else Point(x, y)
-    s = 1 if (np.array([x - a.x, y - a.y]) @ n) > 0 else -1
-    for d in (0, 4, 8, 12, 16):
-        p = np.array([x, y]) + n * s * d
-        r = Point(*p).buffer(6.0)
-        if not any(B.bati[i].area > 90 and B.bati[i].intersects(r) for i in (B.arbre_b.query(r) if B.arbre_b else [])) and (not q or Point(*p).distance(B.lignes[q[0]]) > 8 + B.R[q[0]]["l"] / 2):
-            break
-    abri = any(B.bati[i].intersects(Point(*p).buffer(5)) for i in (B.arbre_b.query(Point(*p).buffer(5)) if B.arbre_b else []))
-    D.pose("pompes" if abri else "station", p[0], p[1], None, cap, 0)
-    tr = getattr(getattr(ctx, "voirie", None), "trottoirs", None)
-    for d in (2.6, 3.4, 4.2, 5.0, 5.8, 2.6):                        # totem au bord de la route, derrière le trottoir s'il y en a un
-        t = np.array([a.x, a.y]) + n * s * ((B.R[q[0]]["l"] / 2 + d) if q else 8)
-        if B.libre(t[0], t[1], 1.2, 0.9) and (tr is None or not shapely.contains_xy(tr, *t)):
-            break
-    D.commerces.append([round(float(t[0]), 2), round(float(t[1]), 2), round(ctx.z1(*t), 2), round(cap, 3), 1.6, 4.2, "amenity:fuel", nom or "Station-service", round(x, 1), round(y, 1), 1])
+    if m and m.get("canopee"):
+        px, py, cap, l, larg, h = m["canopee"]
+        p = np.array([px, py])
+    else:
+        cap = B.cap(q[0], q[1]) if q else 0.0
+        n = np.array([math.sin(cap), -math.cos(cap)])
+        a = B.lignes[q[0]].interpolate(q[1]) if q else Point(x, y)
+        s = 1 if (np.array([x - a.x, y - a.y]) @ n) > 0 else -1
+        for d in (0, 4, 8, 12, 16):
+            p = np.array([x, y]) + n * s * d
+            r = Point(*p).buffer(6.0)
+            if not any(B.bati[i].area > 90 and B.bati[i].intersects(r) for i in (B.arbre_b.query(r) if B.arbre_b else [])) and (not q or Point(*p).distance(B.lignes[q[0]]) > 8 + B.R[q[0]]["l"] / 2):
+                break
+        l, larg, h = 13.0, 8.5, 4.7
+        if any(B.bati[i].intersects(Point(*p).buffer(5)) for i in (B.arbre_b.query(Point(*p).buffer(5)) if B.arbre_b else [])):
+            h = 0.0                                                 # un bâtiment est déjà là : les pompes seules, sans auvent
+    if not ctx.dedans(*p):
+        return
+    D.stations.append([round(float(p[0]), 2), round(float(p[1]), 2), round(ctx.z1(*p), 2), round(float(cap), 3), round(float(l), 1), round(float(larg), 1), round(float(h), 1), fond, lettres, f["nom"] if f["marque"] else (nom or "Station-service")[:24]])
+    if m:
+        D.stations_faites.add(m["rang"])
+    else:
+        D.totems_seuls.append((x, y, cap, f, nom))
+    # le lieu, pour la fiche affichée au joueur ; son enseigne est sur l'auvent
+    D.commerces.append([round(float(p[0]), 2), round(float(p[1]), 2), round(ctx.z1(*p), 2), round(float(cap), 3), 0.0, 4.2, "amenity:fuel", nom or "Station-service", round(x, 1), round(y, 1), 1, "", ""])
+
+
+def totems(D):
+    """Totems à l'entrée des parkings : un seul mât pour les magasins qui partagent la même entrée, les noms l'un sous l'autre."""
+    B, ctx = D.B, D.ctx
+    G = []
+    for m in sorted(getattr(ctx, "_magasins", []), key=lambda m: -m["aire"]):
+        f = m["f"]
+        gaz = m["nature"] == "station"
+        if not (m.get("acces") or m.get("totem")) or not (gaz or f["totem"] or f["marque"] and m["aire"] > 600) or m["forme"] in ("pied", "galerie") or m["nature"] == "drive":
+            continue
+        a = m.get("totem") if m.get("totem") and m["totem"][2] is not None else m["acces"] or [*m["totem"][:2], 0.0]
+        g = next((g for g in G if math.hypot(g["a"][0] - a[0], g["a"][1] - a[1]) < 28), None)
+        if g is None:
+            g = dict(a=a, vrai=bool(m.get("totem")), L=[], gaz=[], but=np.array([m["x"], m["y"]]))
+            G.append(g)
+        if not gaz and f["nom"] not in [q["nom"] for q in g["L"]] and len(g["L"]) < 6:
+            g["L"].append(f)
+        elif gaz:
+            g["gaz"] = g["gaz"] or [CARBURANTS[c] for c in CARBURANTS if c in m["carburants"]]
+            if not any(q["nom"] == f["nom"] for q in g["L"]):
+                g["L"].append(f)
+    n = 0
+    for g in G:
+        x, y, cap = g["a"]
+        f = g["L"][0]
+        t = f["totem"] or dict(h=5, l=1.6, fond=f["fond"] or f["accent"], lettres=f["lettres"])
+        h, l = float(t["h"]) + 0.5 * (len(g["L"]) - 1), float(t["l"]) + (0.4 if len(g["L"]) > 1 else 0)
+        p = _place(D, x, y, cap, g["but"], l) if not g["vrai"] else np.array([x, y])
+        if p is None or not ctx.dedans(*p):
+            continue
+        B.occupe(*p)
+        n += 1
+        noms = [[q["nom"], (q["totem"] or {}).get("fond") or q["fond"] or q["accent"] or "#ffffff", (q["totem"] or {}).get("lettres") or q["lettres"]] for q in g["L"]]
+        D.totems.append([round(float(p[0]), 2), round(float(p[1]), 2), round(ctx.z1(*p), 2), round(float(cap), 3), h, l, noms, g["gaz"][:5]])
+    for x, y, cap, f, nom in D.totems_seuls:                        # station absente de l'inventaire : totem au bord de la route
+        q = B.route(x, y, r=60)
+        a = B.lignes[q[0]].interpolate(q[1]) if q else Point(x, y)
+        p = _place(D, a.x, a.y, cap, np.array([x, y]), 1.6)
+        if p is not None and ctx.dedans(*p):
+            D.totems.append([round(float(p[0]), 2), round(float(p[1]), 2), round(ctx.z1(*p), 2), round(float(cap), 3), 4.5, 1.6, [[f["nom"] or nom or "Station-service", f["fond"] or "#e9ebec", f["lettres"]]], []])
+            n += 1
+    if n:
+        ctx.journal("totems :", n, "; stations :", len(D.stations))
+
+
+def _place(D, x, y, cap, but, l):
+    """Place libre pour un totem près de l'accès (x, y) : du côté du magasin, hors chaussée, trottoir, places de parking et bâtiments."""
+    B, ctx = D.B, D.ctx
+    u, n = np.array([math.cos(cap), math.sin(cap)]), np.array([-math.sin(cap), math.cos(cap)])
+    if (but - [x, y]) @ n < 0:
+        n = -n
+    vo, pk = getattr(ctx, "voirie", None), getattr(ctx, "parkings_union", None)
+    trot = getattr(vo, "trottoirs", None)
+    mieux = None
+    for d in (4.5, 5.5, 6.5, 8.0, 10.0, 3.6, 12.0, 15.0):
+        for s in (6, -6, 8, -8, 11, -11, 15, -15, 4.5, -4.5, 20, -20):
+            p = np.array([x, y]) + n * d + u * s
+            bouts = [p + u * e * l / 2 for e in (-1, 0, 1)]
+            if not all(ctx.dedans(*b) and B.libre(b[0], b[1], 0.8, 0.8, 1.6) and not B.sur_enrobe(b[0], b[1], 0.5) for b in bouts):
+                continue
+            if trot is not None and shapely.dwithin(trot, Point(*p), 0.3):
+                continue
+            if pk is None or not shapely.dwithin(pk, Point(*p), 0.4):
+                return p
+            mieux = p if mieux is None else mieux                   # à défaut, un coin de parking
+    return mieux
 
 
 def drapeaux(D):
@@ -148,4 +293,4 @@ def drapeaux(D):
             D.pose("mairie" if g == 0 else "ecole", x, y, z, cap)
 
 
-ETAPES = [commerces, drapeaux]
+ETAPES = [commerces, totems, drapeaux]

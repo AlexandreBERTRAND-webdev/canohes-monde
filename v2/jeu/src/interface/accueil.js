@@ -135,7 +135,7 @@ export function montre(jeu) {
     el(
       'footer',
       {},
-      'Projet personnel non officiel créé par Alexandre BERTRAND. Données : IGN, RPG, cadastre, Copernicus, Sentinel-2 cloudless par EOX, © contributeurs OpenStreetMap.',
+      'Projet personnel non officiel créé par Alexandre BERTRAND. Données : IGN, RPG, cadastre, Copernicus, Sentinel-2 cloudless par EOX, © contributeurs OpenStreetMap. Les marques appartiennent à leurs propriétaires.',
     ),
   );
   // les touches ne conduisent pas la voiture derrière l'accueil

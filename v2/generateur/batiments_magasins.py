@@ -3,7 +3,7 @@
 Données : communs/magasins.json (v2/departement/magasins.py : bâtiment, annexes, mur d'entrée, accès de chaque magasin du département) et donnees66/enseignes.json
 (couleurs, forme et pose de l'enseigne de chaque marque, sans aucun logo). Rien n'est tiré au sort : un magasin sans fiche reçoit une enseigne neutre, blanche à lettres sombres.
 
-- charge(ctx, L) : rattache chaque magasin à ses bâtiments : b.mags (magasins dont l'entrée est peut-être sur ce bâtiment), b.mag (celui qui l'habille) ;
+- charge(ctx, L) : rattache chaque magasin à ses bâtiments : b.mags (tous ses magasins), b.mag (celui qui l'habille), b.hotes (ceux dont la façade d'entrée est sur ce bâtiment) ;
 - habille(b) : bardage, soubassement, couverture ;
 - faces(b, P) : façade d'entrée = le mur relevé par l'inventaire, quai à l'opposé ;
 - mur(M, b, w, zt) : un mur entier, façade d'entrée comprise ;
@@ -13,6 +13,7 @@ b.enseignes : [[x, y, z du bas des lettres, cap, largeur du texte, hauteur des c
 import functools, json, math, os, re
 import numpy as np
 import shapely
+import shapely.affinity
 from scipy import ndimage as ndi
 from batiments_maille import T
 from batiments_styles import MUR
@@ -92,7 +93,7 @@ def largeur(texte):
 # ---------- rattachement ----------
 def charge(ctx, L):
     for b in L:
-        b.mags, b.mag, b.annexe = [], None, False
+        b.mags, b.mag, b.annexe, b.hotes, b.efface = [], None, False, [], False
     ctx._magasins = M = []
     f = os.path.join(ctx.COM, "magasins.json")
     if not os.path.exists(f):
@@ -125,6 +126,16 @@ def charge(ctx, L):
                 if b.mag is None or (i == 0 and (b.annexe or m["aire"] > b.mag["aire"])):
                     b.mag, b.annexe = m, i > 0
                 k += 1
+        porte = max(((*_porte(m, b), -i, b) for i, c in enumerate(q["batiments"]) for b in par.get(c, [])), key=lambda v: v[:3], default=None)
+        if porte and porte[1] > 0:                               # un seul bâtiment porte l'entrée et l'enseigne
+            porte[3].hotes.append(m)
+    for m in M:                                                  # l'auvent d'une station est dessiné avec ses pompes (decor_commerces.py) : pas de murs à sa place
+        if m["nature"] == "station" and m.get("canopee"):
+            x, y, cap, l, g, _ = m["canopee"]
+            q = shapely.affinity.rotate(shapely.box(x - l / 2, y - g / 2, x + l / 2, y + g / 2), cap, use_radians=True)
+            for b in L:
+                if abs(b.x - x) + abs(b.y - y) < 40 and b.g.intersection(q).area > max(0.6 * b.g.area, 0.45 * q.area):
+                    b.efface = True
     ctx.journal("magasins :", len(M), "dans le bloc et ses bords,", k, "bâtiments habillés")
 
 
@@ -150,6 +161,21 @@ def habille(b):
 
 
 # ---------- façade d'entrée ----------
+def _porte(m, b):
+    """(vrai si le milieu de la façade du magasin est sur ce bâtiment, longueur commune la plus grande)."""
+    from shapely.geometry.polygon import orient
+    c = np.asarray(orient(b.g, 1.0).exterior.coords)[:, :2]
+    best = (False, 0.0)
+    for a, e in zip(c[:-1], c[1:]):
+        L = float(np.hypot(*(e - a)))
+        if L > 1.2:
+            t = (e - a) / L
+            r = recouvre(m, a, t, np.array([t[1], -t[0]]), L)
+            if r:
+                best = max(best, (r[0] <= r[2] + m["W"] / 2 <= r[1], r[1] - r[0]))
+    return best
+
+
 def recouvre(m, a, t, n, L, s0=0.0, s1=None):
     """Morceau du mur (a, t, n, L) où se trouve l'entrée du magasin m : (début, fin, abscisse du bout gauche de la façade du magasin) ou None."""
     if not m["W"] or t @ m["T"] < 0.85:
@@ -163,24 +189,25 @@ def recouvre(m, a, t, n, L, s0=0.0, s1=None):
 
 def faces(b, P):
     """Rôle de chaque mur d'un magasin (rue = entrée, jardin = quai, cote), ou None si l'inventaire n'a pas donné l'entrée de ce bâtiment."""
-    S = [m for m in b.mags if m["W"]]
-    if not S:
+    S = b.hotes
+    if not S and not b.annexe:
         return None
     dedans = [any(recouvre(m, a, t, n, L) for m in S) for a, t, n, L, _ in P]
     if not any(dedans) and not b.annexe:
         return None
-    N = b.mag["N"] if b.mag["W"] else S[0]["N"]
+    if not S and not b.mag["W"]:
+        return None
+    N = S[0]["N"] if S else b.mag["N"]
     k = dedans.index(True) if any(dedans) else int(np.argmax([n @ N for _, _, n, _, _ in P]))
     b.rue = (P[k][0] + P[k][1] * P[k][3] / 2, P[k][2])
-    return ["rue" if d else "jardin" if n @ N < -0.6 and not b.annexe else "cote" for d, (_, _, n, _, _) in zip(dedans, P)]
+    return ["rue" if d else "jardin" if n @ N < -0.6 and not (b.annexe and not S) else "cote" for d, (_, _, n, _, _) in zip(dedans, P)]
 
 
 def seuil(ctx, b):
     """Altitude du sol devant l'entrée du magasin : celle du parking, pas celle de la rue la plus proche."""
-    S = [m for m in b.mags if m["W"]]
-    if not S or b.annexe:
+    if not b.hotes:
         return None
-    m = b.mag if b.mag["W"] else S[0]
+    m = max(b.hotes, key=lambda m: m["W"])
     return float(np.median(ctx.z(m["A"] + m["T"] * np.linspace(0.25, 0.75, 5)[:, None] * m["W"] + m["N"] * 1.2)))
 
 
@@ -224,11 +251,11 @@ def mur(M, b, w, zt):
     """Un mur de magasin, de son pied au sommet zt."""
     b.__dict__.setdefault("sou", np.clip(b.col * 0.45 + 0.36, 0, 1))
     z0, h = b.z0, zt - b.z0
-    if w.zb > z0 + 0.3 or h < 2.4:
+    if w.zb > z0 + 0.3 or h < 2.4 or w.face == "aveugle":
         plein(M, b, w, zt)
         return
     S = []
-    for m in b.mags:
+    for m in b.hotes:
         r = recouvre(m, w.A, w.t, w.n, w.L, w.s0, w.s1)
         if r:
             S.append([*r, m])

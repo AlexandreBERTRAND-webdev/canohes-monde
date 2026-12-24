@@ -54,7 +54,7 @@ def devantures(D):
     mer = ctx.XO >= LITTORAL
     for c in D.commerces:
         x, y, _, cap, l, _, g = c[:7]
-        if l < 1.6 or g == "amenity:fuel":
+        if l < 1.6 or g == "amenity:fuel" or c[12:] and c[12]:       # pas de pots de fleurs devant une grande surface
             continue
         n, u = np.array([math.cos(cap), math.sin(cap)]), np.array([-math.sin(cap), math.cos(cap)])
         for i, (genre, p) in enumerate(etalage(g, ctx.alea(x, y, 71), mer)):

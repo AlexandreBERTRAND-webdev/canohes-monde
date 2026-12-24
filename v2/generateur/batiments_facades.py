@@ -401,9 +401,9 @@ def facade(M, b, w, site, details):
     if zt - w.zb < 0.05:
         pignon(M, b, w, w.zb)
         return
-    if b.type == "commerce":
-        import batiments_magasins as MAG
-        MAG.mur(M, b, w, zt)
+    if b.type == "commerce":                                     # façades de magasin : domaine à part
+        from batiments_magasins import mur
+        mur(M, b, w, zt)
         pignon(M, b, w, zt)
         details += b.libres
         b.libres = []

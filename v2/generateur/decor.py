@@ -7,7 +7,8 @@ Export : ctx.meta["decor"] = {
   "fils": [x0, y0, z0, x1, y1, z1, flèche, rayon en mm, ...]   câbles tendus ;
   "terrains": [[genre, x, y, cap, longueur, largeur], ...] ;
   "voitures": [x, y, z, cap, tirage, ...]   voitures garées ;
-  "commerces": [[x, y, z du bandeau, cap, largeur (0 = pas d'enseigne), hauteur, genre, nom, x réel, y réel, 1 si un store existe déjà], ...] }"""
+  "commerces": [[x, y, z du bandeau, cap, largeur (0 = pas d'enseigne), hauteur, genre, nom, x réel, y réel, 1 si un store existe déjà, "fond,lettres", pose], ...] ;
+  "totems", "stations" : totems des magasins et auvents des stations (voir decor_commerces.py) }"""
 import json, os
 import numpy as np
 from panneaux import bords
@@ -28,6 +29,7 @@ class Decor:
         self.ctx, self.B = ctx, bords(ctx)
         self.o, self.fils, self.terrains, self.voitures, self.commerces = {}, [], [], [], []
         self.clot, self.clot_g = [], []
+        self.totems, self.stations, self.totems_seuls = [], [], []      # voir decor_commerces.py
         self.osm = json.load(open(os.path.join(ctx.D, "osm.json"))) if os.path.exists(os.path.join(ctx.D, "osm.json")) else []
 
     def pose(self, genre, x, y, z=None, cap=0.0, p=0.0):
@@ -44,6 +46,9 @@ class Decor:
 
     def sortie(self):
         d = dict(o={k: np.array(v, "<f4") for k, v in self.o.items()}, terrains=self.terrains, commerces=self.commerces)
+        for cle in ("totems", "stations"):
+            if getattr(self, cle):
+                d[cle] = getattr(self, cle)
         if self.clot:
             d["clot"] = dict(p=np.round((np.array(self.clot) + 20) * 30).clip(0, 65535).astype("<u2"), g=np.array(self.clot_g, "u1"))
         for cle in ("fils", "voitures"):

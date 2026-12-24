@@ -12,14 +12,18 @@ import batiments as BAT, batiments_magasins as MAG, batiments_releve as R, batim
 from batiments_maille import T
 
 com, don, sortie, ix, iy = sys.argv[1:6]; choix = set(sys.argv[6:])
-ctx = Ctx(don, com, ix, iy)
+import resource
+memoire = lambda quoi: print(f"{quoi} : {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024} Mo", flush=True)
+ctx = Ctx(don, com, ix, iy); memoire("contexte")
 Q = [q for q in json.load(open(os.path.join(com, "magasins.json")))["magasins"] if 0 <= q["x"] - ctx.XO < ctx.COTE and 0 <= q["y"] - ctx.YO < ctx.COTE and q["forme"] not in ("pied", "galerie") and (not choix or q["id"] in choix)]
 B = ctx.couche("batiment"); par = {p["cleabs"]: g for g, p in B}
 Z = [par[c] for q in Q for c in q["batiments"] if c in par] + [shapely.Point(q["x"] - ctx.XO, q["y"] - ctx.YO) for q in Q]
 U = shapely.union_all([shapely.force_2d(z).buffer(45) for z in Z]); shapely.prepare(U)
 ctx._couches[("batiment", False)] = [(g, p) for g, p in B if U.intersects(g)]
-L, lab = R.releve(ctx); Zt = R.grille_toits(ctx, L, lab); R.mesure_erreurs(ctx, L, lab, Zt); R.mitoyennete(ctx, L, lab)
-ST.prepare(ctx, L, lab); BAT.cheminees(ctx, L, lab, Zt); MAG.equipements(ctx, L, lab, Zt)
+L, lab = R.releve(ctx); memoire("releve"); Zt = R.grille_toits(ctx, L, lab); memoire("grille"); ctx.mnh = None; R.mitoyennete(ctx, L, lab)
+ST.prepare(ctx, L, lab); memoire("styles"); MAG.equipements(ctx, L, lab, Zt); memoire("equipements")
+for b in L:
+    b.cheminees = []                                               # ni cheminées ni mesure d'erreur : l'essai tient dans 700 Mo
 site = BAT.Site(ctx, lab, Zt, len(L)); D = []; E = []
 for b in L:
     d = BAT.batit(ctx, b, site); E += b.enseignes
