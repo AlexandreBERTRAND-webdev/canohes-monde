@@ -224,7 +224,11 @@ def _lues(ctx, q, lu):
     L = (lu.get(q["p"]["id"]) or {}).get("r", []); O = N.ombrieres(ctx).get(q["p"]["id"])
     if not O:
         return _rangees(ctx, q, L)
-    signes = [c for r in L for c in _signes(r[6]) if c[0] != "x"]; prises = [t for c, t in signes if c in "oB"]; plein = len(prises) / len(signes) if len(signes) > 12 else 0.4; neuves = []
+    toit = shapely.union_all([o[3] for o in O]).buffer(1.0); shapely.prepare(toit); signes = []                    # une place lue sur un panneau solaire est toujours vide : elle ne dit rien du remplissage
+    for r in L:
+        S = _signes(r[6]); k = np.arange(len(S)); X = r[0] - ctx.XO + math.cos(r[2]) * r[4] * k + math.cos(r[3]) * r[5] / 2; Y = r[1] - ctx.YO + math.sin(r[2]) * r[4] * k + math.sin(r[3]) * r[5] / 2
+        signes += [c for c, t in zip(S, shapely.contains_xy(toit, X, Y)) if c[0] != "x" and not t]
+    prises = [t for c, t in signes if c in "oB"]; plein = len(prises) / len(signes) if len(signes) > 12 else 0.4; neuves = []
     for c, u, v, _ in O:
         lo, la = 2 * np.hypot(*u), 2 * np.hypot(*v); a = u / np.hypot(*u); b = v / np.hypot(*v); nb = 2 * max(1, round(lo / 5.0)); l = lo / nb
         for s, r in ((1, 5.0), (-1, 5.0)) if la >= 9 else ((1, 2.5),):                                      # les poteaux tombent entre deux places
