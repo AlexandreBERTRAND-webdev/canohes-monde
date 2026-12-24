@@ -20,7 +20,7 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 D66 = os.path.join(RACINE, "v2", "generateur", "donnees66")
 DEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 DONNE = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
-VERSION = 9                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
+VERSION = 10                                                       # à augmenter quand la règle change : un fichier plus ancien est refait
 VERSION_OSM = 1
 
 ENSEIGNES = json.load(open(os.path.join(D66, "enseignes.json"), encoding="utf-8"))
@@ -302,7 +302,7 @@ class Bati:
     def reserve(s, k, i):
         """Petit bâtiment sans usage ni logement connu, collé à une grande boîte commerciale et à aucune maison : sa réserve ou son sas, pas une maison."""
         b, a = s.B[k], s.B[i]
-        if b.get("nombre_de_logements") is not None or b.get("usage_1") not in ("Indifférencié", None) or b.get("usage_2") == "Résidentiel" or a.get("nature") != "Industriel, agricole ou commercial" or s.G[i].area < 800 or (b.get("hauteur") or 0) > (a.get("hauteur") or 0) + 4:
+        if b.get("nombre_de_logements") is not None or b.get("usage_1") not in ("Indifférencié", None) or b.get("usage_2") == "Résidentiel" or a.get("nature") != "Industriel, agricole ou commercial" or s.G[i].area < 300 or s.G[k].area > 0.5 * s.G[i].area and s.G[i].area < 800 or (b.get("hauteur") or 0) > (a.get("hauteur") or 0) + 4:
             return False
         return not any((s.B[int(q)].get("nombre_de_logements") or 0) > 0 for q in s.T.query(s.G[k].buffer(0.6)) if int(q) != k and s.G[int(q)].distance(s.G[k]) < 0.6)
 
