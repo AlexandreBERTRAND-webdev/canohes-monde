@@ -1,5 +1,6 @@
 // Compte ce qui coupe ou mord une chaussée roulable dans les blocs publiés : clôtures, murs de bâtiment, parapets, murs de soutènement, portails, cases d'obstacle.
 // Usage : node v2/essais/mesures/murs_sur_route.mjs <adresse du jeu ou dossier de blocs> <sortie> ix_iy [ix_iy ...]
+// CLOT=<dossier> remplace les clôtures publiées par <dossier>/<bloc>_clot.json ({ p: [x0,y0,x1,y1,...] en mètres, g: [genre,...] }) : même compteur avant et après un essai de pose.
 // Sort un <bloc>.json par bloc : { stats, touches: [{ quoi, genre, x, y, long, coupe, route }] } en Lambert-93. « sur la chaussée » = le point et ses quatre voisins à 35 cm sont dans l'enrobé dessiné (couche chaussee).
 // « coupe » = l'objet passe à moins d'un mètre de l'axe d'une route : une voiture qui suit l'axe le touche.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -150,8 +151,9 @@ async function mesure(cle) {
     st = { km: km / 1000, kmc: kmc / 1000, clot: {}, clot_m: {}, bitume_m: 0 },
     clots = [];
   if (D.clot) {
-    const p = d.tab(D.clot.p),
-      g = d.tab(D.clot.g),
+    const essai = process.env.CLOT && JSON.parse(readFileSync(join(process.env.CLOT, cle + '_clot.json'))),
+      p = essai ? essai.p.map(v => (v + 20) * 30) : d.tab(D.clot.p),
+      g = essai ? essai.g.flatMap(v => [v, 0, 0, 0]) : d.tab(D.clot.g),
       N = d.tab(M.sol.d),
       nat = (x, y) => (x < 0 || y < 0 || x >= 2000 || y >= 2000 ? 0 : N[Math.floor((2000 - y) / 2) * 1000 + Math.floor(x / 2)]);
     for (let i = 0; i < p.length; i += 4) {
