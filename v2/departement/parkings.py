@@ -1,8 +1,9 @@
 """Tous les parkings du département, une surface par parking. Usage : python v2/departement/parkings.py <communs>
 Écrit parkings.geojson (EPSG:2154) : id, source, surface (étiquette OpenStreetMap ou null), capacite, pmr, nom, acces, genre, aire, magasin (null ici : magasins.py donne le lien dans l'autre sens).
 Trois sources, sans doublon : parkings de plus de 500 m2 de l'IGN (contour), OpenStreetMap (contour des petits, et étiquettes), BD TOPO (ce qui manque aux deux autres).
+Écrit aussi parkings_places.json (places peintes, voir parkings_places.py).
 Un parking couvert, souterrain ou sur un toit n'est pas un sol : il est écarté."""
-import collections, json, os, sys
+import collections, gzip, json, os, sys
 import shapely
 from shapely.geometry import shape
 from shapely.strtree import STRtree
@@ -29,8 +30,16 @@ def propre(g):
     return shapely.unary_union(p) if p else shapely.Polygon()
 
 
+def places():
+    """Places lues une fois pour toutes sur la photo aérienne (parkings_places.py) : livrées avec le code, dépliées ici."""
+    f = os.path.join(ICI, "parkings_places.json.gz")
+    if os.path.exists(f):
+        with gzip.open(f) as q, open(os.path.join(DEST, "parkings_places.json"), "wb") as s:
+            s.write(q.read())
+
+
 def main():
-    sortie = os.path.join(DEST, "parkings.geojson")
+    places(); sortie = os.path.join(DEST, "parkings.geojson")
     if os.path.exists(sortie) and json.load(open(sortie)).get("version") == VERSION:
         return
     if not os.path.exists(os.path.join(DEST, "parkings_ign.geojson")):

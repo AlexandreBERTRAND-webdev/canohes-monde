@@ -1,8 +1,10 @@
 // Ce que le générateur a dessiné au bord des routes (trottoirs, dalles, accotements) : le relief passe un peu dessous, la voiture du joueur doit rouler dessus.
+// Un parking (decor_parkings.py) rejoint la chaussée en pente douce, jusqu'à 12 cm au-dessus du relief : même règle.
 // À la construction d'un bloc on garde les triangles à peu près plats de la couche « trottoir », rangés par cases de 10 m. Sans rendu, partagé par le jeu et les essais.
 const PAS = 10,
   MURET = 9, // style des murets et des talus maçonnés (routes_maille.py) : on n'y roule pas
-  BORDURE = 0;
+  BORDURE = 0,
+  PARKING = 192; // premier style des parkings dans la couche « chaussee »
 
 export function creeBasCote(monde) {
   const index = new WeakMap(); // bloc → { deb, liste, T }
@@ -12,14 +14,15 @@ export function creeBasCote(monde) {
       cases = [];
     let vus = 0;
     for (const m of b.groupe.children) {
-      if (m.name !== 'trottoir') continue;
+      const chaussee = m.name === 'chaussee';
+      if (m.name !== 'trottoir' && !chaussee) continue;
       const P = m.geometry.attributes.position?.array,
         S = m.geometry.attributes.sty?.array,
         { position: o, scale: e } = m;
       if (!P || !S) continue;
       for (let k = 0; k + 2 < S.length; k += 3) {
         if (++vus % 4000 === 0) yield;
-        if (S[k] === MURET || S[k] === BORDURE) continue;
+        if (chaussee ? S[k] < PARKING : S[k] === MURET || S[k] === BORDURE) continue;
         const t = [];
         for (let i = k * 3; i < k * 3 + 9; i += 3) t.push(o.x + (P[i] / 65535) * e.x, -o.z - (P[i + 2] / 65535) * e.z, o.y + (P[i + 1] / 65535) * e.y); // x, y dans le bloc, altitude
         const [ax, ay, az, bx, by, bz, cx, cy, cz] = t,

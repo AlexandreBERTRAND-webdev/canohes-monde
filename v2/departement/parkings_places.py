@@ -45,7 +45,9 @@ class Vue:
         self.y1 = self.y0 + h; self.rvb = image(self.x0, self.y0, w, h); irc = image(self.x0, self.y0, w, h, "ORTHOIMAGERY.ORTHOPHOTOS.IRC")
         a = self.rvb.astype(np.float32); self.g = a.mean(-1); s = a.sum(-1) + 1; i = irc[..., 0].astype(np.float32)
         self.vert = ndi.uniform_filter((i - a[..., 0]) / (i + a[..., 0] + 1), 5) > 0.16
-        self.bleu = (a[..., 2] > a[..., 0] * 1.22) & (a[..., 1] > a[..., 0] * 1.04) & (a[..., 2] > 85) & ~self.vert
+        self.bleu = (a[..., 2] > a[..., 0] * 1.25) & (a[..., 1] > a[..., 0] * 1.08) & (a[..., 2] > 118) & ~self.vert      # bleu de peinture : jamais aussi sombre qu'un panneau solaire
+        m = ndi.uniform_filter(((a[..., 2] > a[..., 0] * 1.10) & (self.g < 122)).astype(np.float32), 9) > 0.6; lab, n = ndi.label(ndi.binary_opening(m, iterations=6))
+        self.panneau = (np.bincount(lab.ravel()) * R * R > 45)[lab] & (lab > 0)                                       # un toit de panneaux est bien plus grand qu'une place peinte
         t = self.g - ndi.grey_opening(self.g, size=(5, 5)); loc = np.sqrt(ndi.uniform_filter(t * t, 61)) + 2.5
         self.t = np.clip(t / loc, 0, 3); self.auto = np.zeros(self.g.shape, np.float32)
 
@@ -53,7 +55,7 @@ class Vue:
         """Ce qui tranche sur le bitume (carrosseries) : entre deux voitures garées côte à côte, le sol reparaît tous les 2,5 m, même quand la peinture est effacée."""
         m = float(np.median(self.g[sol])); e = float(np.median(np.abs(self.g[sol] - m))) + 2; a = self.rvb.astype(np.float32)
         b = (np.abs(ndi.uniform_filter(self.g, 3) - m) > max(20, 3.0 * e)) | (a.max(-1) - a.min(-1) > 45)
-        self.auto = (b & ~self.vert).astype(np.float32); return m, e
+        self.auto = (b & ~self.vert).astype(np.float32); return m, e, float(np.median(((a[..., 0] - a[..., 2]) / (a.sum(-1) + 1))[sol]))
 
     def masque(self, g):
         from rasterio import features
@@ -69,16 +71,17 @@ class Vue:
 class Repere:
     """Repère tourné : t le long des traits (axe des places), s en travers. Grille de pas R centrée sur o."""
 
-    def __init__(self, o, a, D):
+    def __init__(self, o, a, D, saut=1):
         self.o, self.a, self.k = o, a, int(2 * D / R) + 2
         self.u, self.v = np.array([math.sin(a), -math.cos(a)]), np.array([math.cos(a), math.sin(a)])      # u : en travers (s), v : le long (t)
-        c = (np.arange(self.k) - self.k / 2 + 0.5) * R; self.c = c; s, t = np.meshgrid(c, c)
+        c = (np.arange(self.k) - self.k / 2 + 0.5) * R; self.c = c; s, t = np.meshgrid(c, c[::saut])
         self.X, self.Y = o[0] + s * self.u[0] + t * self.v[0], o[1] + s * self.u[1] + t * self.v[1]
 
     def monde(self, s, t):
         return self.o + np.outer(np.atleast_1d(s), self.u) + np.outer(np.atleast_1d(t), self.v)
 
 
+ECARTS = (0, 3, 6, 9, 12)                                          # vide entre deux rangées dos à dos, en pixels de 20 cm
 PAS = np.array([2.25, 2.35, 2.45, 2.55, 2.65, 2.8]); FAUX = np.array([1.72, 1.86, 3.35, 3.7])
 
 
@@ -94,21 +97,22 @@ def peigne(V, M, rep, pas=PAS, fen=13.0):
     return C.max(0) * (W > 0), C, F * (W > 0), L, W
 
 
-def _traits(V, M, rep, I, W, ecart):
+def _traits(V, M, rep, I, W, ecart, saut=1):
     """Profil en travers des places : peinture (clair, mince) moins carrosseries (larges, centrées entre deux traits)."""
-    n = int(4.0 / R) | 1; m = ndi.uniform_filter1d(I, n, axis=0); d = int(ecart / R); L = np.maximum(m - 0.5 * (np.roll(m, d, 1) + np.roll(m, -d, 1)), -0.2)
+    n = int(4.0 / R / saut) | 1; m = ndi.uniform_filter1d(I, n, axis=0); d = int(ecart / R); L = np.maximum(m - 0.5 * (np.roll(m, d, 1) + np.roll(m, -d, 1)), -0.2)
     b = ndi.uniform_filter1d(V.lit(V.auto * M, rep.X, rep.Y), n, axis=0); b = b - ndi.uniform_filter1d(b, int(2.6 / R) | 1, axis=1)
     return (L - 0.9 * b) * W
 
 
 def direction(V, M, o, D, prises=()):
     """Direction des traits (radians) la plus nette dans le masque, et son rapport au bruit."""
+    Mt = V.t * M
     def note(a):
-        rep = Repere(o, a, D); I, W = V.lit(V.t * M, rep.X, rep.Y), V.lit(M, rep.X, rep.Y, 0)
-        L = _traits(V, M, rep, I, W, 0.8)[::8]
+        rep = Repere(o, a, D, 4); I, W = V.lit(Mt, rep.X, rep.Y), V.lit(M, rep.X, rep.Y, 0)
+        L = _traits(V, M, rep, I, W, 0.8, 4)[::2]
         n = max(1024, 2 ** int(math.ceil(math.log2(L.shape[1])))); P = (np.abs(np.fft.rfft(L, n=n, axis=1)) ** 2).sum(0); f = np.fft.rfftfreq(n, R)
         b = (f > 1 / 2.95) & (f < 1 / 2.2); fond = np.median(P[(f > 0.2) & (f < 1.3)]) + 1e-6
-        return P[b].max() / (W[::8].sum() + 1), P[b].max() / fond
+        return P[b].max() / (W[::2].sum() + 1), P[b].max() / fond
     A = np.radians(np.arange(0, 180, 3)); N = np.array([note(a)[0] for a in A])
     for p in prises:                                              # directions déjà servies : on ne les reprend pas
         N[np.abs((A - p + math.pi / 2) % math.pi - math.pi / 2) < math.radians(6)] = 0
@@ -153,11 +157,13 @@ def rangees(V, M, g, rep, L_PLACE=5.0):
             a = i + al[0]
             if a <= n and best[i, 1] > best[a, 0]:
                 best[a, 0] = best[i, 1]; trace[a, 0] = (i, 1, None)
-            jj = i - 2 * n5
-            if jj >= 0:
-                g2 = q[min(n - 1, jj + n5 // 2)] + q[min(n - 1, jj + n5 + n5 // 2)] + 0.4 + best[jj, 0]; a = i + al[1]
-                if q[min(n - 1, jj + n5 // 2)] > -0.5 and q[min(n - 1, jj + n5 + n5 // 2)] > -0.5 and a <= n and g2 > best[a, 0]:
-                    best[a, 0] = g2; trace[a, 0] = (jj, 0, (jj, jj + n5))
+            for e in ECARTS:                                       # deux rangées dos à dos, parfois séparées par une bande plantée ou un caniveau
+                jj = i - 2 * n5 - e; a = i + al[1]
+                if jj < 0 or a > n:
+                    continue
+                q1, q2 = q[min(n - 1, jj + n5 // 2)], q[min(n - 1, jj + n5 + e + n5 // 2)]; g2 = q1 + q2 + (0.4 if e == 0 else 0.0) + best[jj, 0]
+                if q1 > -0.5 and q2 > -0.5 and g2 > best[a, 0]:
+                    best[a, 0] = g2; trace[a, 0] = (jj, 0, (jj, jj + n5 + e))
     i, e = n, int(best[n, 1] > best[n, 0]); bas = []
     while i > 0 and (i, e) in trace:
         j, f, r = trace[i, e]
@@ -166,12 +172,11 @@ def rangees(V, M, g, rep, L_PLACE=5.0):
     res = []
     for b in sorted(bas):
         m = min(n - 1, b + n5 // 2); lig = H[max(0, m - 3):m + 4].mean(0); lgn = np.clip(idx[m], 0, k - 1); int_ = np.where(ok[m], dans[lgn, np.arange(k)], False)
-        fort = lig > 0.12
-        fort = ndi.binary_closing(np.pad(fort, 60), iterations=int(7.0 / R / 2))[60:-60] & int_     # une voiture, un arbre, une ombre : la rangée continue
-        lab, nb = ndi.label(fort)
+        ferme = lambda m, d: ndi.binary_closing(np.pad(m, 80), iterations=int(d / R / 2))[80:-80] & int_       # une voiture, un arbre, une ombre : la rangée continue
+        lab, nb = ndi.label(ferme(lig > 0.05, 10.0) | ferme(lig > 0.12, 7.0)); fort = lig > 0.12
         for w in range(1, nb + 1):
             c = np.flatnonzero(lab == w)
-            if len(c) * R < 5.5 or lig[c].mean() < 0.12:
+            if len(c) * R < 5.5 or fort[c].sum() * R < 4.0 or fort[c].mean() < 0.22:
                 continue
             # pas et phase, mesurés sur cette rangée seulement
             T_ = np.stack([L[np.clip(lgn + dt, 0, k - 1), np.arange(k)] for dt in range(-6, 7, 2)]).mean(0)[c]; sc = s[c]
@@ -193,10 +198,14 @@ def etat(V, P, fond, pmr_ok=True):
     r, k = np.clip(r, 0, V.g.shape[0] - 1), np.clip(k, 0, V.g.shape[1] - 1)
     if V.vert[r, k].mean() > 0.45:
         return "x"
+    if V.panneau[r, k].mean() > 0.6:                               # sous une ombrière : la place existe, on ne sait pas si elle est prise
+        return "."
     bleu = V.bleu[r, k].mean(); col = V.rvb[r, k].astype(float); g = col.mean(-1); m = fond[0]
+    if np.median((col[..., 0] - col[..., 2]) / (col.sum(-1) + 1)) > fond[2] + 0.05 and np.ptp(np.percentile(g, (15, 85))) < 45:
+        return "x"                                                # terre ou herbe sèche : pas une place peinte
     ecart = (np.abs(g - m) > max(16, 2.6 * fond[1])) | (col.max(-1) - col.min(-1) > 38)
     coeur = ecart[3:-3, 1:-1]
-    pmr = pmr_ok and 0.10 < bleu
+    pmr = pmr_ok and 0.22 < bleu
     if pmr and bleu > 0.3 and (np.abs(g - np.median(g[V.bleu[r, k]])) > 30).mean() < 0.35:
         return "b"
     if coeur.mean() > 0.52 and (ecart.mean() < 0.97 or np.ptp(g) > 40):
@@ -211,7 +220,7 @@ def lis_parking(g, p, allees, batis, routes):
     if libre.is_empty or libre.area < 40:
         return dict(r=[])
     V = Vue(g); M = V.masque(libre.buffer(0.6)); voie = V.masque(shapely.union_all(routes)) if routes else np.zeros(M.shape, bool)
-    sol = M & ~V.vert & ~voie; fond = V.voitures(sol) if sol.sum() > 50 else (128.0, 8.0)
+    sol = M & ~V.vert & ~voie; fond = V.voitures(sol) if sol.sum() > 50 else (128.0, 8.0, 0.03)
     o = np.array([g.centroid.x, g.centroid.y]); c = shapely.get_coordinates(g); D = float(np.hypot(*(c - o).T).max()) + 4
     prises, faites, R_, nets = shapely.Polygon(), [], [], []
     large = libre.buffer(0.9)

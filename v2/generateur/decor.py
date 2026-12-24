@@ -11,7 +11,7 @@ Export : ctx.meta["decor"] = {
 import json, os
 import numpy as np
 from panneaux import bords
-import decor_commerces, decor_jardins, decor_lieux, decor_monuments, decor_rue, decor_vie
+import decor_commerces, decor_jardins, decor_lieux, decor_monuments, decor_parkings, decor_rue, decor_vie
 
 
 # mobilier de trottoir : jamais sur la surface roulable, même si OpenStreetMap l'y place à un mètre près
@@ -53,13 +53,14 @@ class Decor:
 
 
 def preparer(ctx):
+    decor_parkings.preparer(ctx)
     decor_lieux.sol_aerodrome(ctx)
     decor_monuments.degage(ctx)
 
 
 def construire(ctx):
     D = Decor(ctx)
-    for m in (decor_commerces, decor_rue, decor_vie, decor_jardins, decor_lieux, decor_monuments):
+    for m in (decor_parkings, decor_commerces, decor_rue, decor_vie, decor_jardins, decor_lieux, decor_monuments):
         for f in m.ETAPES:
             try:
                 f(D)

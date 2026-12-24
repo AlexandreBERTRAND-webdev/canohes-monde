@@ -53,7 +53,8 @@ def points(ctx, hm, o, cles, rng):
 
 for b in BLOCS:
     ix, iy = b.split("_"); D = f"{DON}/d_{b}"
-    if subprocess.run([sys.executable, os.path.join(GEN, "donnees.py"), COM, D, ix, iy], timeout=1200).returncode:
+    deja = os.path.exists(f"{D}/v_photo.npy")                      # données déjà là : on ne les retélécharge ni ne les efface
+    if not deja and subprocess.run([sys.executable, os.path.join(GEN, "donnees.py"), COM, D, ix, iy], timeout=1200).returncode:
         print(b, "données indisponibles"); continue
     ctx = Ctx(D, COM, ix, iy); X, hm, nd, cl = N.mesures(ctx); y = etiquettes(ctx, hm, nd, cl); o, cles = N.ocsge(ctx)
     rng = np.random.default_rng(int(ix) * 10007 + int(iy)); XT, YT = [], []
@@ -74,4 +75,5 @@ for b in BLOCS:
         except Exception as e:
             print("vignette", b, k, e)
     print(b, "exemples", np.bincount(y[y >= 0].ravel(), minlength=5).tolist(), "points", len(P), flush=True)
-    subprocess.run(["rm", "-rf", D])
+    if not deja:
+        subprocess.run(["rm", "-rf", D])

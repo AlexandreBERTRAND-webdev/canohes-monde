@@ -40,7 +40,7 @@ const SOMMET_PROJETE = `#include <project_vertex>
   mvPosition.xyz += (viewMatrix * vec4(0., 1., 0., 0.)).xyz * loin;
   gl_Position = projectionMatrix * mvPosition;`;
 const VAR_SOMMET = `uniform vec2 origine; attribute float sty; varying vec3 vMonde; varying vec2 vPlan; varying float vSty;`;
-const VAR_FRAG = `precision highp sampler2DArray; uniform sampler2DArray matieres, sols; uniform vec4 natMat[18]; uniform vec3 natTeinte[18]; varying vec3 vMonde; varying vec2 vPlan; varying float vSty; ${MATIERE}
+const VAR_FRAG = `precision highp sampler2DArray; uniform sampler2DArray matieres, sols; uniform vec4 natMat[20]; uniform vec3 natTeinte[20]; varying vec3 vMonde; varying vec2 vPlan; varying float vSty; ${MATIERE}
   vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
   // même correction de la photo et même mélange que le relief (terrain.js) : un bas-côté a la couleur du terrain qu'il touche
   vec3 teinteTerrain(vec3 c, vec3 propre, float part) { float l = dot(c, vec3(.3, .59, .11)); c = c * (1. + .9 * exp(-l * 14.)) + vec3(.012, .013, .006); l = dot(c, vec3(.3, .59, .11)); c = mix(vec3(l), c, 1.3);
@@ -98,6 +98,11 @@ const LIGNES = `
   #define PEINTURE vec3(.90, .895, .865)
   // peinture qui a vécu : grain du gravier qui réapparaît, zones plus passées ; le grain est lu par l'appelant, hors de toute condition
   float usure(vec2 p, float loinP, float grain) { return mix(clamp(.70 + .30 * smoothstep(.22, .62, grain * .5 + bruit(p * 1.3) * .30), 0., 1.), .88, loinP) - .10 * smoothstep(.55, .8, bruit(p * .23 + 3.)); }
+  float segment(vec2 p, vec2 a, vec2 b) { vec2 q = p - a, d = b - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0., 1.)); }
+  // silhouette assise dans une roue, 1,3 m de haut : repère d'une place handicapée. q en mètres, a = largeur d'un pixel
+  float fauteuil(vec2 q, float a) { float d = length(q - vec2(-.06, .52)) - .10;
+    d = min(d, segment(q, vec2(-.05, .34), vec2(-.02, -.02)) - .055); d = min(d, segment(q, vec2(-.04, .18), vec2(.22, .16)) - .04); d = min(d, segment(q, vec2(-.02, -.02), vec2(.26, -.04)) - .055); d = min(d, segment(q, vec2(.26, -.04), vec2(.38, -.42)) - .05);
+    vec2 w = q - vec2(-.03, -.22); float roue = abs(length(w) - .29) - .04; if (w.x > .02 && w.y > .10) roue = 1.; return clamp(.5 - min(d, roue) / a, 0., 1.); }
   float fonte = 0., fonteT = .2;`;
 
 // Tout ce qui se répète le long d'une rue est tiré au sort par tronçon de quelques mètres (abscisse) et par rue (teinte de l'enrobé, propre à chacune) :
@@ -105,10 +110,12 @@ const LIGNES = `
 const CORPS_CHAUSSEE = `
   float code = floor(vSty + .5), axe = mod(code, 8.), rive = mod(floor(code / 8.), 8.), famille = floor(code / 64.);
   float x = vPlan.x, s = vPlan.y, demi = vColor.g * 20., t = vColor.r, bord = vColor.b;
-  vec2 p = vMonde.xz; bool coeur = demi > 19.;                      // coeur : carrefour, x y est la distance au bord
+  // famille 3 : parking (generateur/decor_parkings.py). Les places sont peintes ici : plan = 8 x (profondeur ramenée à 5 m, rang x 2,5 m - 60), couleur = (âge, largeur / 10, longueur / 10)
+  vec2 p = vMonde.xz; bool pl = famille > 2.5, coeur = pl || demi > 19.;   // coeur : carrefour, x y est la distance au bord
   float eb = coeur ? x : demi - abs(x), loinP = clamp(length(vViewPosition) / 90., 0., 1.);
   float tache = bruit(p * .21) * .6 + bruit(p * .037) * .4;
-  if (famille > 1.5) {                                             // autres revêtements
+  if (pl) bord = 0.;
+  if (famille > 1.5 && !pl) {                                      // autres revêtements
     float g = mix(gris(GRAVE, p * .5), 1., loinP * .5); bosse = g * .008; rugosite = .97;
     if (axe < .5) teinte = mix(vec3(.60, .565, .50), vec3(.50, .46, .39), tache) * mix(.75, 1.12, g * .5);           // grave
     else if (axe < 1.5) { vec3 te = mat(TERRE, p * .25); teinte = te * mix(vec3(.92, .86, .78), vec3(.74, .67, .56), tache); }   // terre
@@ -158,6 +165,22 @@ const CORPS_CHAUSSEE = `
     teinte = mix(teinte, vec3(fonteT) * vec3(1., .97, .93) * mix(.8, 1.15, gris(BETON, p) * .5), fonte); rugosite = mix(rugosite, .55, fonte); metal = .5 * fonte;
     // ── peinture : bords nets, usure légère, plus forte dans les traces de roues ──
     float pe = 0.;
+    if (pl) {
+      if (rive > 1.5) teinte = mat(DALLES, p * .33) * vec3(1.05, 1., .94) * mix(.88, 1.06, tache);
+      else if (rive > .5) teinte = vec3(.64, .628, .60) * mix(.86, 1.1, gris(BETON, p * .25) * .5) * mix(.90, 1.05, tache) * (1. - .22 * max(trait(mod(p.x, 5.), 2.5, .016, ax * .02 + fwidth(p.x)), trait(mod(p.y, 5.), 2.5, .016, fwidth(p.y))) * (1. - loinP));
+      if (axe > .5 && axe < 2.5) {
+        float lar = max(vColor.g * 10., 1.), lon = max(vColor.b * 10., 1.), fx = lon / 5., fy = lar / 2.5, X = x / 8. * fx, Y = (s / 8. + 60.) * fy, aX = max(ax / 8. * fx, .004), aY = max(as / 8. * fy, .004), rang = floor(Y / lar + .002), u = Y - rang * lar - lar * .5;
+        bool file = lar > lon;                                     // places en file le long d'une rue
+        vec2 h = hach2(vec2(rang, floor(p.x * .05) + floor(p.y * .05) * 7.)); float net = 1. - smoothstep(.4, 1., loinP), huile = exp(-dot(vec2(u, X - lon * mix(.3, .7, h.y)) / vec2(.42, .7), vec2(u, X - lon * mix(.3, .7, h.y)) / vec2(.42, .7)));
+        teinte *= 1. - (.10 + .22 * h.x) * huile * (.5 + .5 * tache) * net; rugosite = mix(rugosite, .7, huile * h.x * net);
+        pe = trait(abs(u), lar * .5, .10, aY);                     // un trait entre deux places, large de 10 cm
+        if (axe > 1.5) { float bleu = clamp((lar * .5 - .12 - abs(u)) / aY + .5, 0., 1.) * clamp((X - .10) / aX + .5, 0., 1.) * clamp((lon - .12 - X) / aX + .5, 0., 1.);
+          teinte = mix(teinte, vec3(.145, .315, .60) * mix(.85, 1.12, gravier * .5), bleu * .9 * usure(p + 7., loinP, gravier)); rugosite = mix(rugosite, .7, bleu);
+          pe = max(max(pe, trait(X, lon - .05, .10, aX)), fauteuil(vec2(u, X - lon * .45) / 1.05, max(aX, aY))); }
+        else if (file) pe = max(pe, trait(X, .05, .10, aX));
+        else pe = max(pe * step(.0, X), trait(X, lon, .10, aX));
+        pe *= .92; }
+    }
     if (!coeur) {
       float T1 = tirets(s, 3., 13., as), T2 = tirets(s, 3., 6.5, as), T3 = tirets(s, 3., 13. / 3., as), T4 = tirets(s, 39., 52., as);
       if (axe > .5 && axe < 1.5) pe = trait(x, 0., .12, ax) * T1;
@@ -330,7 +353,7 @@ function solVoisin(b, o) {
     const c = (o.position.x + (p[i * 3] + p[i * 3 + 3] + p[i * 3 + 6]) / 3 * ex) / 2 | 0, r = (2000 + o.position.z + (p[i * 3 + 2] + p[i * 3 + 5] + p[i * 3 + 8]) / 3 * ez) / 2 | 0;
     if (c !== ci || r !== cj) { voix.fill(0); ci = c; cj = r; nature = 1; let plus = 0;
       for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) { const q = natures[Math.min(n - 1, Math.max(0, r + j)) * n + Math.min(n - 1, Math.max(0, c + k))];
-        if (q < 16 && q !== 10 && q !== 13 && ++voix[q] > plus) { plus = voix[q]; nature = q; } } }
+        if ((q < 16 || q > 17) && q !== 10 && q !== 13 && ++voix[q] > plus) { plus = voix[q]; nature = q; } } }
     u[i * 2 + 1] = u[i * 2 + 3] = u[i * 2 + 5] = nature * 64; }
 }
 

@@ -6,6 +6,8 @@ sur des blocs des neuf territoires) donne une probabilité à chaque matière. L
 Toutes les plaques vont de -MARGE à COTE + MARGE, ligne 0 = nord, comme dans nature_outils."""
 import json, os
 import numpy as np
+import shapely
+import shapely.geometry
 from scipy import ndimage as ndi
 from contexte import COTE, MARGE
 from nature_outils import L, actif, niveau, plaque
@@ -97,14 +99,32 @@ def goudron(ctx, plus=1.2):
     return plaque([g.buffer(plus) for g, p in ctx.couche("troncon_de_route") if p.get("nature") in GOUDRON and actif(p) and niveau(p) == 0])
 
 
+def _autour(ctx, nom, loin=6000):
+    """Couche commune, sans déplier les objets du département entier : on regarde d'abord où est leur premier point."""
+    cle = (nom, "autour")
+    if cle not in ctx._couches:
+        f = os.path.join(ctx.COM, nom + ".geojson"); r = []; cx, cy = ctx.XO + COTE / 2, ctx.YO + COTE / 2
+        for o in json.load(open(f))["features"] if os.path.exists(f) else ():
+            c = (o.get("geometry") or {}).get("coordinates")
+            while c and isinstance(c[0], list):
+                c = c[0]
+            if not c or abs(c[0] - cx) > loin or abs(c[1] - cy) > loin:
+                continue
+            g = shapely.transform(shapely.force_2d(shapely.geometry.shape(o["geometry"])), lambda q: q - np.array([ctx.XO, ctx.YO]))
+            if not g.is_empty and g.intersects(ctx.cadre_m):
+                r.append((g, o["properties"]))
+        ctx._couches[cle] = r
+    return ctx._couches[cle]
+
+
 def osm(ctx):
     """Objets OpenStreetMap qui décrivent un sol (communs/osm_sols.geojson)."""
-    return ctx.couche("osm_sols", True)
+    return _autour(ctx, "osm_sols")
 
 
 def parkings(ctx):
     """Parkings relevés qui touchent le bloc : [(géométrie locale, propriétés)], voir v2/departement/parkings.py."""
-    return ctx.couche("parkings", True)
+    return _autour(ctx, "parkings")
 
 
 def ocsge(ctx):
@@ -140,3 +160,115 @@ def probabilites(X):
             k += 1
         h -= h.max(1, keepdims=True); e = np.exp(h); R.append((e / e.sum(1, keepdims=True)).astype(np.float32))
     return np.concatenate(R).reshape(*X.shape[:-1], NB)
+
+
+# ---------------------------------------------------------------- carte
+
+# part attendue de (bitume, clair maçonné, gravier, terre, végétal) selon la couverture OCS GE : la photo tranche, l'OCS GE arbitre
+AVANT = {"CS1.1.1.1": (.28, .22, .18, .06, .26), "CS1.1.1.2": (.62, .15, .12, .04, .07), "CS1.1.2.1": (.12, .12, .34, .27, .15), "CS1.1.2.2": (.09, .08, .18, .35, .30), "CS1.2.1": (.03, .05, .15, .57, .20),
+         "CS2.1.1.1": (.03, .03, .04, .07, .83), "CS2.1.1.2": (.03, .03, .04, .07, .83), "CS2.1.1.3": (.03, .03, .04, .07, .83), "CS2.1.2": (.02, .02, .05, .13, .78), "CS2.1.3": (.015, .015, .03, .69, .25),
+         "CS2.2.1": (.05, .05, .10, .28, .52), "CS2.2.2": (.02, .02, .04, .10, .82)}
+SANS_AVIS = (.10, .10, .14, .26, .40)
+PARKING = np.array([[5, .8, .8, .5, .55], [.5, 5, .8, .4, .5], [.35, .5, 4, 1.4, .5], [.3, .4, 1.5, 4, .6], [.4, .4, .8, 1, 4]], np.float32)      # une fois la matière du parking connue
+
+
+class Lecture:
+    """Matière de chaque pixel (k), et ce qui a servi à la lire."""
+
+
+def lecture(ctx):
+    """Lit le bloc une fois (préparation des parkings, puis carte du sol)."""
+    if hasattr(ctx, "_sol_dur"):
+        return ctx._sol_dur
+    from nature_outils import valeurs
+    e = Lecture(); X, e.hm, e.nd, e.cl = mesures(ctx); P = probabilites(X); del X
+    e.o, e.cles = ocsge(ctx); couv = [c.split("|")[0] for c in e.cles]
+    P = P * np.array([AVANT.get(c, SANS_AVIS) for c in couv], np.float32)[e.o]; P /= P.sum(-1, keepdims=True)
+    e.dur = np.isin(e.o, [i for i, c in enumerate(couv) if c == "CS1.1.1.2"]); e.art = np.isin(e.o, [i for i, c in enumerate(couv) if c.startswith("CS1.1")])
+    for g, p in osm(ctx):                                         # revêtement noté dans OpenStreetMap, hors parkings : il l'emporte
+        s = SURFACES.get(p.get("surface"))
+        if s is not None and p.get("genre") == "surface" and p.get("amenity") not in ("parking", "parking_space") and p.get("building") in (None, "no") and p.get("leisure") != "swimming_pool" and p.get("natural") is None:
+            q = plaque([g]); P[q] *= np.where(np.arange(NB) == s, 12.0, 0.6)
+    e.pk = parkings(ctx); e.ids = valeurs([(g, i + 1) for i, (g, _) in enumerate(e.pk)])
+    e.bati = plaque([g for g, _ in ctx.couche("batiment")]); rou = plaque([g.buffer(max(float(p.get("largeur_de_chaussee") or 0), 3.5) / 2) for g, p in ctx.couche("troncon_de_route") if p.get("nature") in GOUDRON and niveau(p) == 0])
+    ref = e.cl[rou & (e.hm < 0.6) & (e.cl > 0.24)]; ref = float(np.median(ref)) if len(ref) > 300 else 0.56
+    e.matiere, e.age, e.sur = np.zeros(len(e.pk), np.int8), np.full(len(e.pk), 0.5), np.zeros(len(e.pk))
+    connus = matieres_connues()
+    for i, b in enumerate(ndi.find_objects(e.ids, max_label=len(e.pk))):
+        p = e.pk[i][1]; s = SURFACES.get(p.get("surface")); e.matiere[i] = BIT if s is None else s; e.sur[i] = s is not None
+        if b is None:
+            continue
+        vu = (e.ids[b] == i + 1) & (e.hm[b] < 0.7) & (e.cl[b] > 0.25) & ~rou[b] & ~e.bati[b]
+        if vu.sum() < 3:
+            continue
+        e.age[i] = np.clip(0.45 + (float(np.median(e.cl[b][vu])) - ref) * 1.6, 0.12, 0.95)
+        q = P[b][vu].mean(0); e.sur[i] = q.max()
+        if p["id"] in connus:
+            e.matiere[i] = connus[p["id"]]
+        elif s is None:
+            e.matiere[i] = int((q * (1.9, 1, 1, .8, .45)).argmax())
+        P[b] = np.where((e.ids[b] == i + 1)[..., None], P[b] * PARKING[e.matiere[i]], P[b])
+    e.votes = None
+    # un arbre, une ombrière ou une voiture cache le sol : on lit celui d'autour, et l'arbre reste un arbre posé dessus
+    cache = ((e.hm > 1.5) | (e.cl < 0.22)) & ((e.ids > 0) | e.dur)
+    poids = ndi.uniform_filter((~cache).astype(np.float32), 9)
+    S = np.stack([ndi.uniform_filter(np.where(cache, 0, P[..., k]), 9) for k in range(NB)], -1) / np.maximum(poids, 0.02)[..., None]
+    P = np.where(cache[..., None], S, P); P /= P.sum(-1, keepdims=True) + 1e-9
+    P = np.stack([ndi.gaussian_filter(P[..., k], 0.8) for k in range(NB)], -1)
+    k = P.argmax(-1).astype(np.int8); fort = P.max(-1)
+    k[(k == BIT) & (fort < 0.42) & (e.ids == 0)] = GRA             # dans le doute, pas de goudron hors d'un parking
+    for i, b in enumerate(ndi.find_objects(e.ids, max_label=len(e.pk))):      # dans un parking, seules de vraies plages d'une autre matière restent
+        if b is not None:
+            m = e.ids[b] == i + 1; k[b] = np.where(m, _plages(k[b], m, e.matiere[i]), k[b])
+    for v in range(NB):                                           # taches de moins de 5 pixels (20 m2) : avalées par leur voisinage
+        lab, _ = ndi.label(k == v); pt = (np.bincount(lab.ravel()) < 5)[lab] & (k == v)
+        if pt.any():
+            i = ndi.distance_transform_edt(pt, return_distances=False, return_indices=True); k = np.where(pt, k[i[0], i[1]], k)
+    e.k, e.P = k, fort; ctx._sol_dur = e
+    return e
+
+
+def _plages(k, m, s):
+    """Dans le parking m de matière s : garde les îlots plantés d'au moins 16 m2 et les plages d'un autre sol d'au moins 160 m2."""
+    r = np.full(k.shape, s, np.int8)
+    for v in range(NB):
+        if v == s:
+            continue
+        q = ndi.binary_opening(m & (k == v), np.ones((2, 2))); lab, n = ndi.label(q)
+        if n:
+            r[(np.bincount(lab.ravel()) >= (4 if v == VEG else 40))[lab] & q] = v
+    return r
+
+
+_CONNUS = None
+
+
+def matieres_connues():
+    """Matière de chaque parking, décidée une fois pour tout le département (donnees66/parkings_matiere.json, écrit par v2/essais/mesures/sols_parkings.py)."""
+    global _CONNUS
+    if _CONNUS is None:
+        f = os.path.join(ICI, "donnees66", "parkings_matiere.json"); _CONNUS = json.load(open(f))["matiere"] if os.path.exists(f) else {}
+    return _CONNUS
+
+
+def clair(ctx, e, dense):
+    """Un sol clair maçonné est-il un dallage (19) ou du béton (18) ? Places, centres serrés et abords des maisons : dallage ; zones d'activité, dépôts, écoles : béton."""
+    us = [c.split("|")[-1] for c in e.cles]; r = np.full(e.k.shape, 19, np.uint8)
+    r[np.isin(e.o, [i for i, u in enumerate(us) if u.startswith(("US2", "US3", "US4", "US1", "US5"))]) & (dense < 0.36)] = 18
+    r[plaque([g for g, p in osm(ctx) if p.get("genre") == "surface" and (p.get("highway") == "pedestrian" or p.get("place") == "square" or p.get("surface") in ("paving_stones", "sett", "cobblestone", "tiles", "stone", "bricks"))])] = 19
+    r[plaque([g for g, p in osm(ctx) if p.get("genre") == "surface" and str(p.get("surface")).startswith("concrete")])] = 18
+    return r
+
+
+def carte(ctx, a, libre):
+    """Pose les sols lus sur la carte des natures `a` (numéros du jeu), là où `libre` : jamais sur l'eau, une culture ou un bois."""
+    e = lecture(ctx); k = e.k; pk = e.ids > 0
+    pres = ndi.distance_transform_edt(~(e.bati | goudron(ctx, 2.5))) * 2
+    zone = libre & (e.art | pk | (pres < 9))
+    a[zone & (k == BIT)] = 10
+    c = clair(ctx, e, ctx._nature_dense); q = zone & (k == CLA); a[q] = c[q]
+    a[zone & (k == GRA)] = 9
+    a[zone & (k == TER) & ~np.isin(a, (2, 3, 4, 7, 8, 11))] = 16
+    a[zone & (k == VEG) & np.isin(a, (2, 8, 9, 10, 16, 18, 19))] = 15
+    a[pk & libre & (k == VEG) & ~np.isin(a, (0, 1, 12, 15))] = 15
+    return a

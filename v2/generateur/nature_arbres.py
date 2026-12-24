@@ -155,6 +155,10 @@ def vegetal(ctx, x, y, h, l, d):
     ok &= ~(ruelle & ((v < 0.045) | (l < 1.8)))                                        # stores, corniches et câbles des vieux centres
     ok &= h < 42
     ok &= ~((l < 1.1) & (h > 5))                                                       # poteaux et pylônes
+    import nature_sol_dur
+    e = nature_sol_dur.lecture(ctx); pk = lis(ctx, (e.ids > 0).astype(np.uint8), x, y, 2.0, 0) > 0; dur = lis(ctx, e.dur.astype(np.uint8), x, y, 2.0, 0) > 0
+    nd = lis(ctx, ndi.maximum_filter(e.nd, 3), x, y, 2.0, 0)                            # infrarouge : le plus vert des pixels voisins, car le laser et la photo sont décalés d'un mètre
+    ok &= ~(pk & (nd < 0.10)) & ~(dur & (nd < 0.03) & (h < 7))                         # camion, ombrière, mât, abri : aucune feuille
     teinte = lum_jaune(ph, r, k)
     return ok, teinte
 
