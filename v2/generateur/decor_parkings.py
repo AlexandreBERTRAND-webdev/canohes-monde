@@ -33,6 +33,8 @@ def preparer(ctx):
     vo = getattr(ctx, "voirie", None); e = N.lecture(ctx)
     if not e.pk:
         return
+    if vo is not None:
+        _rend(ctx, vo, e)
     plein = [vo.E0, vo.trottoirs, vo.bords, vo.plateforme] + [i["poly"] for i in vo.ilots] + [vo.E[n] for n in vo.E if n < 0] if vo is not None else []
     plein = [q for g in plein if g is not None and not g.is_empty for q in _morceaux(g)] + [g.buffer(0.05, **MITRE) for g, _ in ctx.couche("batiment")]
     A = shapely.STRtree(plein); pris = []
@@ -70,6 +72,30 @@ def preparer(ctx):
                 if not z.is_empty:
                     q["S"] = shapely.union_all(_morceaux(shapely.union_all([q["S"], z.buffer(0.03, **MITRE)]).difference(vo.E0).difference(shapely.union_all([w["S"] for w in pris if w is not q and w["S"].intersects(z)] or [Polygon()])), 10.0) or [Polygon()])
     ctx.parkings = [q for q in pris if not q["S"].is_empty]; ctx.parkings_union = shapely.union_all([q["S"] for q in ctx.parkings]); shapely.prepare(ctx.parkings_union)
+
+
+def _rend(ctx, vo, e):
+    """Rend au parking l'espace entre ses allées, où les routes voient des terre-pleins et des trottoirs ; un îlot planté sur la photo reste un îlot."""
+    P = [shapely.make_valid(shapely.force_2d(g)) for i, (g, _) in enumerate(e.pk) if e.matiere[i] in (N.BIT, N.CLA) and g.intersects(ctx.cadre_m)]
+    if not P:
+        return
+    A = shapely.STRtree(P); gardes, n = [], 0
+    for q in vo.ilots:
+        t = q["poly"]; pres = [P[k] for k in A.query(t, predicate="intersects")] if q["genre"] in ("ilot", "terreplein") else []
+        if pres and shapely.union_all(pres).intersection(t).area > 0.8 * t.area:
+            x0, y0, x1, y1 = t.bounds; x, y = (v.ravel() for v in np.meshgrid(np.arange(x0 + 0.5, x1, 1.0), np.arange(y0 + 0.5, y1, 1.0))); m = shapely.contains_xy(t, x, y); k = lis(ctx, e.k, x[m], y[m], 2.0, 0)
+            if len(k) and np.mean(k == N.VEG) < 0.5 and (t.area > 160 or np.mean(k == N.BIT) > 0.5):
+                n += 1; continue
+        gardes.append(q)
+    vo.ilots = gardes
+    dans = shapely.union_all(P); coeur = dans.buffer(-2.5); aire = 0.0
+    for nom in ("trottoirs", "bords"):                            # le trottoir de la rue, au bord du parking, reste ; celui des allées s'en va
+        T = getattr(vo, nom); c = T.intersection(coeur) if not T.is_empty else T
+        if not c.is_empty and c.area > 1:
+            z = c.buffer(3.0).intersection(dans); aire += T.intersection(z).area
+            setattr(vo, nom, shapely.union_all([w for w in _morceaux(T.difference(z)) if w.buffer(-0.25).area > 0.5] or [Polygon()]))
+    if n or aire:
+        ctx.journal(f"parkings : {n} faux terre-pleins et {aire:.0f} m2 de trottoirs d'allées rendus")
 
 
 def _part(ctx, e, g, matieres):
@@ -282,6 +308,7 @@ def fleches(D):
 
 TEINTES = np.array([[236, 236, 234], [200, 203, 205], [130, 134, 138], [52, 54, 58], [44, 58, 92], [70, 110, 160], [165, 40, 42], [70, 95, 80], [196, 182, 150], [214, 130, 60]], float)
 PEINTURES = [int(c, 16) for c in "e9eaea e9eaea d2d5d6 8d9396 5b6165 2a2d30 2a2d30 1b2c4a 35557f 8c1f22 b9bcb6 6b2a2a c9b991 3d5a49".split()]
+SOMBRES, PARTS = (4, 5, 3, 7, 9, 8, 11, 13), np.cumsum([.34, .27, .14, .10, .06, .04, .03])      # gris foncé, noir, gris, bleu nuit, rouge, bleu, bordeaux, vert (le reste)
 _H = None
 
 
@@ -290,7 +317,9 @@ def tirage(teinte, u):
     global _H
     if _H is None:
         h = (np.arange(40000) + 0.5) / 40000; p = np.floor(h * 7919).astype(int) % 14; c = np.array([[v >> 16, v >> 8 & 255, v & 255] for v in PEINTURES], float)
-        proche = [((c - t) ** 2).sum(1).argsort() for t in TEINTES]; _H = [h[np.isin(p, q[:2 if t in (0, 3) else 1])] for t, q in enumerate(proche)]
+        proche = [((c - t) ** 2).sum(1).argsort() for t in TEINTES]; _H = [h[np.isin(p, q[:2 if t in (0, 3) else 1])] for t, q in enumerate(proche)] + [h[p == k] for k in range(14)]
+    if teinte == 7:                                               # un « vert » sombre sur la photo est presque toujours du gris ou du noir vu avec ses vitres : couleurs du vrai parc automobile
+        w = u * 97 % 1; teinte = len(TEINTES) + SOMBRES[int(np.searchsorted(PARTS, w))]
     h = _H[teinte]; return float(h[min(len(h) - 1, int(u * len(h)))])
 
 
