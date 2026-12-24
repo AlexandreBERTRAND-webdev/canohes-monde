@@ -2,7 +2,6 @@
 # Mesure des sols sur tout le département, pour le workflow « Blocs » : commande = bash v2/essais/mesures/sols_departement.sh communs sortie
 set -e
 COM=$1; SOR=$2; ICI=v2/essais/mesures; mkdir -p t "$SOR"
-pip install -q pyogrio
 (cd v2/jeu && npm i --no-save --no-audit --no-fund fflate@0.8.4 >/dev/null)
 curl -LsfS --retry 4 "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=PARKING.SUP.500:parkings_sup500m2&OUTPUTFORMAT=application/json&SRSNAME=EPSG:2154&COUNT=5000&BBOX=570000,6130000,720000,6210000,EPSG:2154" -o t/p500.json
 curl -LsfS --retry 4 https://download.geofabrik.de/europe/france/languedoc-roussillon-latest.osm.pbf -o t/region.osm.pbf

@@ -40,7 +40,7 @@ jobs:
         with: { python-version: "3.12", cache: pip }
       - id: cache
         uses: actions/cache@v4
-        with: { path: communs, key: "communs-v2-${{ hashFiles('v2/departement/communs.py') }}" }
+        with: { path: communs, key: "communs-v2-${{ hashFiles('v2/departement/*.py') }}" }
       # communs.py saute les fichiers déjà présents : une couche ajoutée se télécharge seule.
       - name: Reprend les données communes d'un calcul précédent
         if: inputs.communs_run != '0' && steps.cache.outputs.cache-hit != 'true'
