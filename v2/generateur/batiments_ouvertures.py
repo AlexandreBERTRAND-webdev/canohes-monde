@@ -195,7 +195,7 @@ def rez_immeuble(b, w, n, r):
 def etage_immeuble(b, w, n, r, k, K):
     if w.face == "cote" and n <= 4:
         return seme(r, n, b.fenetre, 0.3, 0.5)
-    if not b.balcon or w.decale:
+    if not b.balcon or w.decale or w.face == "cote" and not b.loggias:
         return [b.fenetre] * n
     pas, d = b.colonnes
     return [("LOGGIA" if b.loggias else "BAIE") if (i + d) % pas == 0 or n < pas and i == 0 else b.fenetre for i in range(n)]

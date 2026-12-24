@@ -402,7 +402,7 @@ def abords(b, w, types, cw, marge, z0, h, details):
 
 def balcons(b, w, types, cw, marge, z0, h, etages, details):
     """Balcons saillants des immeubles et des chalets qui en ont."""
-    if w.face == "cote" or not b.balcon or w.seconde or w.decale:
+    if w.face == "cote" or not b.balcon or w.seconde and b.gf != "immeuble" or w.decale:
         return
     if b.type == "chalet":
         G = [("BAIE", 0, len(types))] if b.gf == "immeuble" or b.face_balcon == w.face else []

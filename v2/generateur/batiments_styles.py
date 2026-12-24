@@ -239,7 +239,7 @@ def matiere_mur(b, t, com, r):
             f = sum(p for n, p in com if n in ("pierre", "cayrou")) / sum(poids)
             c = max(c, f)
         if b.type in ("mas", "grange", "grange_plaine", "montagne_ancien"):
-            f, c = max(f, 0.75 if b.type != "mas" else 0.5), max(c, 0.8)
+            f, c = max(f, 0.75 if b.type in ("grange", "grange_plaine") else 0.5), max(c, 0.8)
         elif b.type in ("immeuble", "public", "ecole") or b.insee == "66136":
             f, c = f * 0.5, c * 0.5
         k = {"pierre": 1.0 if com else 1.3, "meuliere": 1.0 if com else 1.3, "beton": 0.25, "agglo": 0.0}.get(m, 1.0)
