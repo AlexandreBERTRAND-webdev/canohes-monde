@@ -439,7 +439,7 @@ def construire(ctx):
         if k is not None and rue is not None:
             entrees.append([round(float(rue[0][0]), 2), round(float(rue[0][1]), 2), round(z0, 2), round(math.atan2(rue[1][1], rue[1][0]), 3), k])
     _G = None
-    ctx.occ |= ctx.plateau(occ)
+    roulable.obstacle(ctx, occ)
     pieces += batiments_remparts.construire(ctx, site)
     lots = LO.range_lots(ctx, pieces)
     n = [sum(sum(v["murs"][k::3]) for v in lots.values() if "murs" in v) for k in range(3)]

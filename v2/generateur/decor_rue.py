@@ -1,6 +1,7 @@
 """Mobilier des rues : lampadaires, feux tricolores, arrêts de bus, bancs, poubelles, voitures garées."""
 import math
 import numpy as np
+import roulable
 import shapely
 from shapely.geometry import Point, Polygon, box
 from shapely import affinity
@@ -211,8 +212,8 @@ def garees_en_rue(D):
 def _gare(D, x, y, z, cap, h, large=2):
     """Retient une voiture et marque son emprise dans les obstacles (`large` pixels de 1 m)."""
     ctx = D.ctx
-    if not ctx.dedans(x, y):
-        return
+    if not ctx.dedans(x, y) or roulable.sur_axe(ctx, [[x + math.cos(cap) * u, y + math.sin(cap) * u] for u in (-2.2, -1.1, 0, 1.1, 2.2)], 0.9).any():
+        return                                                  # jamais au milieu d'une rue étroite
     D.voitures += [x, y, z, cap, float(h.random())]
     n = np.array([math.sin(cap), -math.cos(cap)])
     for u in np.arange(-1.7, 1.8, 0.85):

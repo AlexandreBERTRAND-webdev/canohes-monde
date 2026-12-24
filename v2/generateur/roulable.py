@@ -266,6 +266,20 @@ def perce(passages, I, a, t):
     return out
 
 
+def sur_axe(ctx, P, marge=0.0):
+    """Points P à moins de min(1 m, quart de la largeur) + marge de l'axe d'une rue ou d'un chemin au sol : là où passe forcément une voiture."""
+    if not hasattr(ctx, "_roulable_axes"):
+        vo = getattr(ctx, "voirie", None)
+        ctx._roulable_axes = shapely.STRtree([LineString(v.P[:, :2]) for v in (vo.voies if vo else []) if v.niv == 0 and len(v.P) > 1])
+        ctx._roulable_demi = np.array([min(1.0, float(np.mean(v.hw)) / 2) for v in (vo.voies if vo else []) if v.niv == 0 and len(v.P) > 1])
+    pt = shapely.points(np.atleast_2d(np.asarray(P, float)))
+    if not len(ctx._roulable_demi):
+        return np.zeros(len(pt), bool)
+    i, j = ctx._roulable_axes.query(pt, predicate="dwithin", distance=1.0 + marge); r = np.zeros(len(pt), bool)
+    r[i[shapely.distance(pt[i], ctx._roulable_axes.geometries[j]) < ctx._roulable_demi[j] + marge]] = True
+    return r
+
+
 def gene_portail(ctx, x, y, cap):
     """Un portail ou des piliers posés là mordraient sur la chaussée."""
     return bool(dedans(ctx, [[x - np.sin(cap) * t, y + np.cos(cap) * t] for t in (-1.8, -0.9, 0, 0.9, 1.8)], 0.3).any())
