@@ -34,7 +34,7 @@ choix = sorted(choix, key=lambda c: c[0])[PART::PARTS]; dit(len(choix), "photos 
 
 MS = "nvidia/segformer-b2-finetuned-cityscapes-1024-1024"; PS, NS = AutoImageProcessor.from_pretrained(MS), SegformerForSemanticSegmentation.from_pretrained(MS).eval()
 MG = "IDEA-Research/grounding-dino-tiny"; PG, NG = AutoProcessor.from_pretrained(MG), AutoModelForZeroShotObjectDetection.from_pretrained(MG).eval()
-TEXTE = "window. door. garage door. balcony. window shutter. shop window."
+TEXTE = "window. door. garage door. balcony. shutters."
 ROUTE, TROT, BAT, MUR, CLO, VEG, TER, CIEL = 0, 1, 2, 3, 4, 8, 9, 10
 
 
@@ -102,24 +102,26 @@ def recale(img, c, seg, B, W, g, champ):
     sol = float(np.median([b["z"] for b in B])); zc = (min(B, key=lambda b: abs(b["z"] - sol))["z"]) + (2.4 if g == "tour" else 1.5); petit = np.zeros((img.shape[0], img.shape[1], 3), np.uint8)
 
     def note(p):
-        ph = Photo(petit, c[1] + p[0], c[2] + p[1], zc + p[4], c0 + p[2], g, champ, p[3]); m = rendu(ph, B, W, w, h) > 0
-        i = (m & plein).sum(); u = ((m & (vide | plein)) | plein).sum(); return i / max(1, u) - 0.004 * math.hypot(p[0], p[1]) - 0.002 * abs(p[2]) - 0.01 * abs(p[4])
-    c0 = c[3]; t0 = 0.0 if g != "large" else 6.0; best = np.array([0, 0, 0, t0, 0.0]); av = note(best); s0 = av
-    for pas in ((2.5, 2.5, 4, 3, 0.5), (1.2, 1.2, 2, 1.5, 0.3), (0.5, 0.5, 1, 0.8, 0.15)):
+        ph = Photo(petit, c[1] + p[0], c[2] + p[1], zc + p[4], c0 + p[2], g, champ, p[3], p[5]); m = rendu(ph, B, W, w, h) > 0
+        i = (m & plein).sum(); u = ((m & (vide | plein)) | plein).sum(); return i / max(1, u) - 0.004 * math.hypot(p[0], p[1]) - 0.002 * abs(p[2]) - 0.01 * abs(p[4]) - 0.002 * abs(p[5])
+    c0 = c[3]; t0 = 0.0 if g != "large" else 6.0; best = np.array([0, 0, 0, t0, 0.0, 0.0]); av = note(best); s0 = av
+    if g != "tour":                                            # vélo ou téléphone penché : essaie plusieurs roulis avant de chercher le reste
+        best = max((best + [0, 0, 0, d, 0, r] for r in (-14, -9, -4, 0, 4, 9, 14) for d in (-4, 0, 4)), key=note); s0 = note(best)
+    for pas in ((2.5, 2.5, 4, 3, 0.5, 4), (1.2, 1.2, 2, 1.5, 0.3, 2), (0.5, 0.5, 1, 0.8, 0.15, 1)):
         for tour in range(3):
             mieux = False
             if tour == 0 and pas[0] > 1:                       # d'abord le déplacement, sur une grille
                 for a in np.arange(-2, 3) * pas[0]:
                     for b in np.arange(-2, 3) * pas[1]:
-                        q = best + [a, b, 0, 0, 0]
+                        q = best + [a, b, 0, 0, 0, 0]
                         if math.hypot(q[0], q[1]) <= 6 and (n := note(q)) > s0:
                             s0, prov, mieux = n, q, True
                 if mieux:
                     best = prov
-            for k in range(5):
+            for k in range(6 if g != "tour" else 5):
                 for sg in (-1, 1):
                     q = best.copy(); q[k] += sg * pas[k]
-                    if math.hypot(q[0], q[1]) <= 6 and abs(q[2]) <= 8 and abs(q[3] - t0) <= 9 and abs(q[4]) <= 1 and (n := note(q)) > s0 + 1e-4:
+                    if math.hypot(q[0], q[1]) <= 6 and abs(q[2]) <= 8 and abs(q[3] - t0) <= 9 and abs(q[4]) <= 1 and abs(q[5]) <= 18 and (n := note(q)) > s0 + 1e-4:
                         s0, best, mieux = n, q, True
             if not mieux:
                 break
@@ -131,24 +133,29 @@ def ouvertures(im):
     with torch.no_grad():
         o = NG(**e)
     try:
-        r = PG.post_process_grounded_object_detection(o, e.input_ids, threshold=0.28, text_threshold=0.22, target_sizes=[im.size[::-1]])[0]
+        r = PG.post_process_grounded_object_detection(o, e.input_ids, threshold=0.22, text_threshold=0.18, target_sizes=[im.size[::-1]])[0]
     except TypeError:
-        r = PG.post_process_grounded_object_detection(o, e.input_ids, box_threshold=0.28, text_threshold=0.22, target_sizes=[im.size[::-1]])[0]
+        r = PG.post_process_grounded_object_detection(o, e.input_ids, box_threshold=0.22, text_threshold=0.18, target_sizes=[im.size[::-1]])[0]
     L = r.get("text_labels", r["labels"]); K = []
     for b, s, n in sorted(zip(r["boxes"].tolist(), r["scores"].tolist(), L), key=lambda v: -v[1]):
         a = (b[2] - b[0]) * (b[3] - b[1])
         if a > 0.7 * im.width * im.height:
             continue
+        if a < 0.0004 * im.width * im.height or b[2] - b[0] < 0.3 * PPM or b[3] - b[1] < 0.3 * PPM or b[2] - b[0] > 4.5 * PPM and "balcon" not in n:
+            continue
+        if n.strip() == "window" and b[2] - b[0] > 1.8 * PPM and b[3] > im.height - 1.1 * PPM:
+            n = "shop"                                         # large baie vitrée qui descend au trottoir
+
         def rec(k): i = max(0, min(b[2], k[0][2]) - max(b[0], k[0][0])) * max(0, min(b[3], k[0][3]) - max(b[1], k[0][1])); return i / max(1, min(a, (k[0][2] - k[0][0]) * (k[0][3] - k[0][1])))
-        genre = "volet" if "shutter" in n else "vitrine" if "shop" in n else "garage" if "garage" in n else "balcon" if "balcony" in n else "porte" if "door" in n else "fenetre" if "window" in n else None
-        if genre and not any(k[2] == genre and rec(k) > 0.6 or {k[2], genre} <= {"porte", "garage", "vitrine", "fenetre"} and rec(k) > 0.7 for k in K):
+        genre = "volet" if "shutter" in n else "vitrine" if n == "shop" else "garage" if "garage" in n else "balcon" if "balcony" in n else "porte" if "door" in n else "fenetre" if "window" in n else None
+        if genre and not any(k[2] == genre and rec(k) > 0.6 or {k[2], genre} <= {"porte", "garage", "vitrine", "fenetre", "volet"} and rec(k) > 0.7 for k in K):
             K.append((b, s, genre))
     return K
 
 
 def etages(F, ppm):
     """Nombre de niveaux d'après la hauteur des fenêtres : regroupe les centres à moins de 1,5 m."""
-    y = sorted((b[1] + b[3]) / 2 / ppm for b, _, g in F if g in ("fenetre", "porte", "garage", "vitrine")); n, d = 0, -9
+    y = sorted((b[1] + b[3]) / 2 / ppm for b, _, g in F if g != "balcon"); n, d = 0, -9
     for v in y:
         if v - d > 1.5:
             n += 1; d = v
@@ -163,13 +170,14 @@ for k, c in enumerate(choix):
     except Exception as e:
         dit("photo absente", c[0], e); continue
     T["photo"] += time.time() - t; g, champ = optique(app, c[4], aut); c = list(c); c[3] = cap_centre(c[3] if c[3] == c[3] else 0, aut); A = np.asarray(im); t = time.time(); seg = segmente(im); T["segmentation"] += time.time() - t
-    B, W = murs(c[1], c[2])
+    B, W = murs(c[1], c[2]); s_ = cv2.resize(seg, (im.width // 4, im.height // 4), interpolation=cv2.INTER_NEAREST); pt = np.asarray(im.resize((im.width // 4, im.height // 4), Image.BOX)); bas = np.zeros(s_.shape, bool); bas[int(s_.shape[0] * 0.55):] = True
+    ro = pt[(s_ == ROUTE) & bas]; gris = np.median(ro, 0) if len(ro) > 800 else None; clair = np.percentile(ro.mean(1), [10, 90]) if len(ro) > 800 else None
     if not W:
         continue
     if os.environ.get("CALE"):                                 # vérifie l'optique : même photo, plusieurs champs supposés, lequel s'accorde le mieux aux volumes
         dit(c[0][:8], g, " ".join(f"{gg}{a}:{recale(A, c, seg, B, W, gg, float(a))[4]:.3f}" for gg in ({"large", "droite"} if g != "tour" else {"tour"}) for a in os.environ["CALE"].split(",")), f"{time.time() - t:.0f} s"); continue
     t = time.time(); p, zc, c0, av, ap = recale(A, c, seg, B, W, g, champ); T["recalage"] += time.time() - t
-    ph = Photo(A, c[1] + p[0], c[2] + p[1], zc + p[4], c0 + p[2], g, champ, p[3]); SG = np.repeat(cv2.resize(seg, (im.width, im.height), interpolation=cv2.INTER_NEAREST)[..., None], 3, 2); ps = Photo(SG, *ph.p, c0 + p[2], g, champ, p[3])
+    ph = Photo(A, c[1] + p[0], c[2] + p[1], zc + p[4], c0 + p[2], g, champ, p[3], p[5]); SG = np.repeat(cv2.resize(seg, (im.width, im.height), interpolation=cv2.INTER_NEAREST)[..., None], 3, 2); ps = Photo(SG, *ph.p, c0 + p[2], g, champ, p[3], p[5])
     M = rendu(ph, B, W, 512, 512 * im.height // im.width); nb = np.bincount(M.ravel(), minlength=len(W) + 1)[1:]; v = im.resize((512, 512 * im.height // im.width)); d = ImageDraw.Draw(v)
     M0 = rendu(Photo(A, c[1], c[2], zc, c0, g, champ, 6.0 if g == "large" else 0), B, W, 512, 512 * im.height // im.width)
     for q, col in ((M0, (255, 60, 60)), (M, (60, 255, 60))):
@@ -177,13 +185,13 @@ for k, c in enumerate(choix):
         for z in cn:
             if len(z) > 2:
                 d.line([tuple(map(int, u[0])) for u in z] + [tuple(map(int, z[0][0]))], fill=col, width=2)
-    d.text((4, 4), f"{k} {c[0][:8]} {av:.2f}->{ap:.2f} {p[0]:.1f},{p[1]:.1f}m {p[2]:.0f},{p[3]:.0f}deg", fill="yellow", stroke_width=1, stroke_fill="black"); VG.append(v)
+    d.text((4, 4), f"{k} {c[0][:8]} {av:.2f}->{ap:.2f} {p[0]:.1f},{p[1]:.1f}m {p[2]:.0f},{p[3]:.0f},{p[5]:.0f}deg", fill="yellow", stroke_width=1, stroke_fill="black"); VG.append(v)
     for i in np.argsort(-nb)[:4]:
         kb, a, b = W[i]; L = float(np.hypot(*(b - a))); mi = (a + b) / 2 - ph.p[:2]; n = np.array([b[1] - a[1], a[0] - b[0]]) / L; dist = float(-(mi @ n)); inc = math.degrees(math.acos(min(1, max(0, dist / max(0.1, np.hypot(*mi))))))
         if nb[i] < 900 or L < 2.5 or dist < 1.5 or dist > 25 or inc > 68 or B[kb]["leger"] or B[kb]["aire"] < 25:
             continue
         L0 = min(L, 16.0); mid = min(max(0, float((ph.p[:2] - a) @ (b - a)) / L), L); s0 = min(max(0, mid - L0 / 2), L - L0); a2, b2 = a + (b - a) * s0 / L, a + (b - a) * (s0 + L0) / L
-        z0, z1 = B[kb]["z"] - 0.3, min(B[kb]["zt"] + 0.6, B[kb]["z"] + 14); I, ok = ph.facade(b2, a2, z0, z1, PPM); Z, _ = ps.facade(b2, a2, z0, z1, PPM); Z = Z[..., 0]        # vu de la rue, la gauche est en b
+        z0, z1 = B[kb]["z"] - 0.3, min(B[kb]["zt"] + 0.6, B[kb]["z"] + 14); I, ok = ph.facade(a2, b2, z0, z1, PPM); Z, _ = ps.facade(a2, b2, z0, z1, PPM); Z = Z[..., 0]        # vu de la rue, la gauche est en a
         if ok.mean() < 0.6:
             continue
         bat = float((np.isin(Z, (BAT,)) & ok).mean()); gene = float((~np.isin(Z, (BAT, MUR, CLO, CIEL)) & ok).mean()); clot = float((np.isin(Z, (MUR, CLO)) & ok)[-int(1.6 * PPM):].mean()); J = Image.fromarray(I); t = time.time(); F = ouvertures(J) if bat > 0.35 else []; T["ouvertures"] += time.time() - t
@@ -194,9 +202,9 @@ for k, c in enumerate(choix):
         for (x0, y0, x1, y1), _, ge in F:
             if ge == "volet" and x1 - x0 > 6 and y1 - y0 > 10:
                 vol.append(np.median(I[int(y0):int(y1), int(x0):int(x1)].reshape(-1, 3), 0))
-        r = dict(photo=c[0], k=k, cleabs=B[kb]["cleabs"], annee=an, dist=round(dist, 1), incidence=round(inc), longueur=round(L, 1), hauteur=round(B[kb]["zt"] - B[kb]["z"], 1), etages_bdtopo=B[kb]["etages"], usage=B[kb]["usage"], part_batiment=round(bat, 2), gene=round(gene, 2), muret_cloture=round(clot, 2),
+        r = dict(photo=c[0], k=k, cleabs=B[kb]["cleabs"], annee=an, dist=round(dist, 1), incidence=round(inc), longueur=round(L, 1), hauteur=round(B[kb]["zt"] - B[kb]["z"], 1), etages_bdtopo=B[kb]["etages"], usage=B[kb]["usage"], part_batiment=round(bat, 2), gene=round(gene, 2), muret_cloture=round(clot, 2), route_rgb=None if gris is None else [int(v) for v in gris], route_10_90=None if clair is None else [int(v) for v in clair], roulis=round(float(p[5]), 1),
                  mur_lab=None if lab is None else [round(float(x), 1) for x in lab], volets_rgb=None if not vol else [int(x) for x in np.median(vol, 0)], fenetres=sum(f[2] == "fenetre" for f in F), portes=sum(f[2] == "porte" for f in F), garages=sum(f[2] == "garage" for f in F), balcons=sum(f[2] == "balcon" for f in F), volets=len(vol), vitrines=sum(f[2] == "vitrine" for f in F),
-                 niveaux=etages(F, PPM), recalage=[round(float(x), 1) for x in p], accord=[round(av, 2), round(ap, 2)]); r["n"] = len(R); R.append(r)
+                 niveaux=etages(F, PPM), ouvertures=[[ge, *[round(v / PPM, 2) for v in bx], round(s, 2)] for bx, s, ge in F], recalage=[round(float(x), 1) for x in p], accord=[round(av, 2), round(ap, 2)]); r["n"] = len(R); R.append(r)
         d = ImageDraw.Draw(J); CO = dict(fenetre="cyan", porte="yellow", garage="orange", balcon="magenta", volet="lime", vitrine="red")
         for bx, s, ge in F:
             d.rectangle(bx, outline=CO[ge], width=3)
