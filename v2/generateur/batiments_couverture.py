@@ -58,7 +58,7 @@ def couverture(b, l, plat, sur, pente, toit, expo, morceau):
     if b.type == "serre":
         return "verre", m
     if plat:
-        if m[0] < 58 and m[1] > 2 and m[2] < 5:                  # à l'ombre : on n'en garde que le gris
+        if m[0] < 58 and m[1] > 2 and m[2] < 5 or m[0] < 50 and not sur:          # à l'ombre d'un mur ou d'un arbre : on n'en garde que le gris
             m = np.array([60.0, 0.0, 5.0])
         return "dalle" if cuite or not sur or b.type in ("ville_ancien", "fort", "eglise") or b.g.area < 45 else "gravier", m
     if cuite:
