@@ -33,7 +33,7 @@ const NATURES = [
   [ROCHE, 8, 0.5, 1.6, '#96918a'], // 7 roche
   [SABLE, 4, 0.25, 0.8, '#d9c8a2'], // 8 sable
   [GRAVIER, 3, 0.4, 0.8, '#aea48f'], // 9 cour, gravier
-  [BITUME, 4, 0.2, 0.6, '#77777a'], // 10 bitume
+  [BITUME, 2, 0.12, 0.2, '#787673'], // 10 bitume : grain fin et presque plat, comme la surface des parkings (routes.js)
   [ALPAGE, 8, 0.6, 0.8, '#8f9160'], // 11 pelouse alpine
   [HERBE, 4, 0.45, 0.6, '#828c54'], // 12 prairie
   [GALETS, 2, 0.15, 1.3, '#a39c8c'], // 13 fond d'eau
@@ -134,8 +134,8 @@ vec4 sol(int k, vec2 p, vec2 dx, vec2 dy, vec3 floue) {
   float g = m.y * 5.; vec4 b = textureGrad(tSols, vec3(p.yx * vec2(1., -1.) / g, m.x), dx.yx * vec2(1., -1.) / g, dy.yx * vec2(1., -1.) / g);
   float lf = dot(floue, vec3(.3, .59, .11)), lt = dot(dir, vec3(.3, .59, .11));
   vec3 t = mix(dir, floue * clamp(mix(lt / max(lf, .01), 1., .55), .6, 1.7), m.z);
-  float net = k == 5 || k == 6 ? .55 : .92;                    // litière des bois : moins contrastée, sinon elle fourmille en pente
-  return vec4(mix(vec3(1.), a.rgb * 4., net) * mix(vec3(1.), b.rgb * 4., .5) * t, a.a * .7 + b.a * .3);
+  float net = k == 10 ? .34 : k == 18 ? .5 : k == 5 || k == 6 ? .55 : .92;    // litière des bois : moins contrastée, sinon elle fourmille en pente ; enrobé : presque uni, sinon on dirait du gravier
+  return vec4(mix(vec3(1.), a.rgb * 4., net) * mix(vec3(1.), b.rgb * 4., k == 10 ? .3 : .5) * t, a.a * .7 + b.a * .3);
 }
 vec3 rocheTri(vec3 p, vec3 n, vec3 dxp, vec3 dyp) {
   vec2 w = abs(n.xz); w /= w.x + w.y + 1e-4; const float e = 8.;
