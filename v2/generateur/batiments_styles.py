@@ -242,7 +242,7 @@ def matiere_mur(b, t, com, r):
             f, c = max(f, 0.75 if b.type != "mas" else 0.5), max(c, 0.8)
         elif b.type in ("immeuble", "public", "ecole") or b.insee == "66136":
             f, c = f * 0.5, c * 0.5
-        k = {"pierre": 1.3, "meuliere": 1.3, "beton": 0.25, "agglo": 0.0}.get(m, 1.0)
+        k = {"pierre": 1.0 if com else 1.3, "meuliere": 1.0 if com else 1.3, "beton": 0.25, "agglo": 0.0}.get(m, 1.0)
         nu = x[0] < f * k
         return nom if nu else tire(("enduit", "rustique")), nom if nu or x[1] < min(0.9, c * k) else "rustique"
     if b.type == "abri":
@@ -261,7 +261,7 @@ def matiere_mur(b, t, com, r):
 def teinte_mur(b, mur, col):
     """Teinte d'un mur : celle de l'enduit, ou celle de la pierre du pays, à peine nuancée d'une maison à l'autre."""
     if mur in ("pierre", "cayrou"):
-        return 0.15 * col + 0.85 * np.array(PIERRES[b.pays][1])
+        return 0.12 * col + 0.88 * np.array(PIERRES[b.pays][1]) * (0.86 + 0.26 * (b.graine % 89) / 88)
     return 0.18 * col + 0.82 * np.array([0.70, 0.49, 0.37]) if mur == "brique" else np.array([0.60, 0.47, 0.34]) * (0.8 + 0.4 * col.mean()) if mur == "bois" and b.type != "abri" else col
 
 

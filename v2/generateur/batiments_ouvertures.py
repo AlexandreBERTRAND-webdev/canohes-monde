@@ -6,9 +6,15 @@ dans les diagnostics et sur les photos de rue pour le même genre de maison (v2/
 import numpy as np
 
 VILLAGE, MAISONS, IMMEUBLES = ("ville_ancien", "mas", "montagne_ancien"), ("villa", "pavillon", "contemporain", "montagne_enduit", "chalet"), ("immeuble", "hlm")
-# part des bâtiments à étage qui ont un balcon ou une porte-fenêtre à garde-corps
-BALCONS = dict(village=0.29, ville=0.55, maison=dict(ancien=0.24, moderne=0.25, recent=0.27, contemporain=0.25), montagne=0.45, immeuble=0.58, station=0.85)
-ROULANTS = dict(ancien=0.12, moderne=0.45, recent=0.58, contemporain=0.80)          # part des volets roulants
+# Part des bâtiments à étage qui ont un balcon ou une porte-fenêtre à garde-corps, et part des volets roulants : (construit avant, part). Relevé sur les 72 800 bâtiments
+# diagnostiqués du département ; au village, les garde-corps de fer que le diagnostic ne voit pas viennent des photos de rue.
+BALCONS = dict(village=[(9999, 0.29)], ville=[(9999, 0.55)], maison=[(1949, 0.14), (1968, 0.18), (1982, 0.21), (2006, 0.26), (2013, 0.22), (9999, 0.17)],
+               immeuble=[(1968, 0.58), (9999, 0.64)], petit=[(9999, 0.24)], montagne=[(9999, 0.45)], station=[(9999, 0.85)])
+ROULANTS = dict(village=[(9999, 0.28)], maison=[(1915, 0.34), (1949, 0.46), (1968, 0.57), (1982, 0.50), (1995, 0.44), (2006, 0.61), (2013, 0.77), (9999, 0.86)])
+
+
+def habitude(table, annee):
+    return next(p for fin, p in table if annee < fin)
 
 
 def tirage(b, w, sel):
@@ -28,10 +34,10 @@ def genre_facade(b):
     return "maison" if b.type in MAISONS else "autre"
 
 
-def part(vus, habitude):
+def part(vus, usuelle):
     """Fréquence à appliquer : celle des voisins connus, ramenée vers l'habitude quand ils sont peu nombreux."""
     oui, n = vus
-    return (oui + 4 * habitude) / (n + 4)
+    return (oui + 4 * usuelle) / (n + 4)
 
 
 def reglages(b):
@@ -44,7 +50,7 @@ def reglages(b):
     collectif = b.logts >= 6 or b.type in IMMEUBLES
     # volets
     v = R.volets if R else None
-    roulants = v == "roulants" if v in ("battants", "roulants") else x[0] < part(b.v_roulants, ROULANTS[b.epoque] * (0.5 if haut else 1))
+    roulants = v == "roulants" if v in ("battants", "roulants") else x[0] < part(b.v_roulants, habitude(ROULANTS["village" if g in ("village", "ville") else "maison"], b.annee) * (0.5 if haut else 1))
     if g in ("maison", "village", "ville", "annexe"):
         b.fenetre = "FVR" if roulants or b.type == "contemporain" else "PIERRE" if b.type == "montagne_ancien" else "FVB"
     else:
@@ -52,10 +58,10 @@ def reglages(b):
     # balcon ou garde-corps
     d = R.balcon if R else None
     if g in ("village", "ville"):                                # le diagnostic ne voit que ce qui fait de l'ombre : une porte-fenêtre à garde-corps lui échappe
-        b.balcon = bool(d) or x[1] < BALCONS[g]
+        b.balcon = bool(d) or x[1] < BALCONS[g][0][1]
     elif g == "maison" or g == "immeuble":
-        p = BALCONS["station" if haut and collectif else "montagne" if haut else "immeuble"] if g == "immeuble" or haut else BALCONS["maison"][b.epoque]
-        b.balcon = d if d is not None else x[1] < part(b.v_balcon, p)
+        n = ("station" if collectif else "montagne") if haut else "maison" if g == "maison" else "immeuble" if b.logts >= 6 or b.type == "hlm" else "petit"
+        b.balcon = d if d is not None else x[1] < part(b.v_balcon, habitude(BALCONS[n], b.annee))
     else:
         b.balcon = False
     if g == "immeuble" and not b.logts:                          # bureaux, administrations, salles : jamais de loggia
