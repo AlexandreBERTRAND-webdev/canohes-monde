@@ -21,7 +21,7 @@ import numpy as np
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 COMPACT = os.path.join(ICI, "releves", "clotures.npz")
-GENRES = ("mur enduit", "muret et grille", "grillage", "haie", "mur de pierre", "palissade", "muret et haie")
+GENRES = ("mur enduit", "muret et grille", "grillage", "haie", "mur de pierre", "palissade", "muret et haie", "lisses de bois")
 PREUVES = ("voisines", "laser", "BD TOPO", "OpenStreetMap")
 _lu = {}
 

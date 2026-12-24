@@ -9,7 +9,7 @@ import { couche, decompresse, ouvre, routes } from '../../jeu/src/noyau/decode.j
 
 const [source, sortie, ...choix] = process.argv.slice(2),
   LIGNE = /^http/.test(source),
-  GENRES = ['mur enduit', 'muret et grille', 'grillage', 'haie', 'mur de pierre', 'palissade', 'muret et haie'],
+  GENRES = ['mur enduit', 'muret et grille', 'grillage', 'haie', 'mur de pierre', 'palissade', 'muret et haie', 'lisses de bois'],
   MARGE = 0.35;
 mkdirSync(sortie, { recursive: true });
 let fiche = null;
@@ -121,6 +121,21 @@ async function mesure(cle) {
     }
     return null;
   };
+  // trottoirs et accotements dessinés : une clôture entre le trottoir et une cour goudronnée borde la rue, elle ne traverse rien
+  const W = new Cases(3);
+  for (const P of T.trottoir || [])
+    for (let k = 0; k < P.length; k += 9) {
+      const t = P.subarray(k, k + 9);
+      W.met(Math.min(t[0], t[3], t[6]), Math.min(t[1], t[4], t[7]), Math.max(t[0], t[3], t[6]), Math.max(t[1], t[4], t[7]), t);
+    }
+  const rue = (x, y) =>
+    enrobe(x, y) !== null ||
+    W.en(x, y).some(t => {
+      const a = (t[3] - t[0]) * (y - t[1]) - (t[4] - t[1]) * (x - t[0]),
+        b = (t[6] - t[3]) * (y - t[4]) - (t[7] - t[4]) * (x - t[3]),
+        c = (t[0] - t[6]) * (y - t[7]) - (t[1] - t[7]) * (x - t[6]);
+      return (a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0);
+    });
   const dedans = (x, y, z) => {
     const h = enrobe(x, y, z);
     if (h === null) return null;
@@ -148,7 +163,7 @@ async function mesure(cle) {
   };
   // 1. clôtures
   const D = M.decor || {},
-    st = { km: km / 1000, kmc: kmc / 1000, clot: {}, clot_m: {}, bitume_m: 0 },
+    st = { km: km / 1000, kmc: kmc / 1000, clot: {}, clot_m: {}, bitume_m: 0, bitume_brut_m: 0 },
     clots = [];
   if (D.clot) {
     const essai = process.env.CLOT && JSON.parse(readFileSync(join(process.env.CLOT, cle + '_clot.json'))),
@@ -171,7 +186,10 @@ async function mesure(cle) {
           nx = -(y1 - y0) / (L || 1),
           ny = (x1 - x0) / (L || 1);
         touche('clôture', G, x, y, zsol(x, y), L / m);
-        if (nat(x + nx * 2.2, y + ny * 2.2) === 10 && nat(x - nx * 2.2, y - ny * 2.2) === 10) st.bitume_m += L / m;
+        if (nat(x + nx * 2.2, y + ny * 2.2) === 10 && nat(x - nx * 2.2, y - ny * 2.2) === 10) {
+          st.bitume_brut_m += L / m;
+          if (!rue(x + nx * 2.2, y + ny * 2.2) && !rue(x - nx * 2.2, y - ny * 2.2)) st.bitume_m += L / m;
+        }
       }
     }
   }
