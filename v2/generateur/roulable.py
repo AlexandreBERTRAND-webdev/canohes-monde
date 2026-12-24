@@ -78,10 +78,22 @@ def cases(ctx, marge=-0.45):
 def _coeurs(ctx, retrait):
     r = ctx.__dict__.setdefault("_roulable_coeurs", {})
     if retrait not in r:
-        r[retrait] = {n: g.buffer(-retrait, quad_segs=2) for n, g in ctx.voirie.E.items()}
+        r[retrait] = {n: shapely.union_all([g.buffer(-retrait, quad_segs=2), *_coutures(ctx, n, retrait)]) for n, g in ctx.voirie.E.items()}
         for g in r[retrait].values():
             shapely.prepare(g)
     return r[retrait]
+
+
+def _coutures(ctx, niv, retrait, d=0.6):
+    """Bandes en travers des deux bouts d'un pont ou d'un tunnel : la chaussée continue sur un autre niveau, la jonction n'est pas un bord."""
+    out = []
+    for v in ctx.voirie.voies:
+        if v.niv == niv != 0 and len(v.P) > 1:
+            for i in (0, -1):
+                w = float(v.hw[i]) - retrait
+                if w > 0.3:
+                    out.append(LineString([v.P[i] - v.N[i] * w, v.P[i] + v.N[i] * w]).buffer(d, cap_style="flat"))
+    return out
 
 
 def barre(ctx, P, bas, haut, retrait=0.12, saillie=0.25, gabarit=2.2):
@@ -108,6 +120,48 @@ def retire(ctx, tri, **opt):
     q = len(M) // n
     bas, haut = np.tile(tri[:, :, 2].min(1), q), np.tile(tri[:, :, 2].max(1), q)
     return ~barre(ctx, M[:, :2], np.maximum(bas, M[:, 2] - 0.4), np.minimum(haut, M[:, 2] + 0.4), **opt).reshape(q, n).any(0)
+
+
+def ajoure(ctx, tri, fin=1.4, passes=5):
+    """Garde d'un maillage (n, 3, 3) tout ce qui ne barre pas une chaussée : un grand triangle en travers est redécoupé en morceaux de `fin` mètres et
+    s'ouvre à la largeur de la voie, au lieu d'être gardé ou perdu en entier. Renvoie (triangles, numéro du triangle d'origine, poids (m, 3, 3) de ses sommets)."""
+    tri = np.asarray(tri, float).reshape(-1, 3, 3); n = len(tri); I = np.eye(3)
+    if not n or getattr(ctx, "voirie", None) is None:
+        return tri, np.arange(n), np.repeat(I[None], n, 0)
+    plan = shapely.polygons(tri[:, :, :2]); touche = np.zeros(n, bool)
+    for g in _coeurs(ctx, 0.12).values():
+        touche |= shapely.intersects(g, plan)
+    o = np.flatnonzero(touche); b = np.repeat(I[None], len(o), 0); T, O, B, mal = [], [], [], np.zeros(n, bool)
+    D = np.array([[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]])
+    for p in range(passes + 1):
+        if not len(o):
+            break
+        t = np.einsum("nij,njk->nik", b, tri[o]); ok = retire(ctx, t); gros = np.linalg.norm(t - t[:, [1, 2, 0]], axis=2).max(1) > fin
+        if p == passes:
+            gros[:] = False
+        k = ok & ~gros; T.append(t[k]); O.append(o[k]); B.append(b[k]); mal[o[~ok & ~gros]] = True
+        o, b = np.repeat(o[gros], 4), b[gros]
+        b = np.concatenate([b, (b + b[:, [1, 2, 0]]) / 2], 1)[:, D].reshape(-1, 3, 3)      # trois sommets, puis les milieux 01, 12, 20
+    entier = np.flatnonzero(~mal); T, O, B = T + [tri[:0]], O + [entier[:0]], B + [np.zeros((0, 3, 3))]      # rien en travers : le triangle reste d'un seul tenant
+    T, O, B = np.concatenate(T), np.concatenate(O), np.concatenate(B); k = mal[O]
+    return np.concatenate([tri[entier], T[k]]), np.concatenate([entier, O[k]]), np.concatenate([np.repeat(I[None], len(entier), 0), B[k]])
+
+
+def saut_perce(passages, saut):
+    """Mur entre deux volumes d'un même bâtiment (batiments.sauts_internes) : au-dessus d'un passage couvert, il s'arrête au plafond du passage."""
+    a, t, n, s0, s1, za, ze, va, ve = saut
+    if not passages or s1 - s0 < 0.05:
+        return [saut]
+    out = []
+    for u, v in perce([c["poly"] for c in passages], [[s0, s1]], a, t):
+        f = lambda x, p, q: p + (q - p) * (x - s0) / (s1 - s0)
+        h = [f(u, za, ze), f(v, za, ze), f(u, va, ve), f(v, va, ve)]; m = shapely.Point(a + t * (u + v) / 2)
+        for c in passages:
+            if c["poly"].distance(m) < 0.3:
+                h[2], h[3] = max(h[2], c["z"]), max(h[3], c["z"])
+        if max(h[0] - h[2], h[1] - h[3]) > 0.05:
+            out.append((a, t, n, u, v, h[0], h[1], min(h[2], h[0]), min(h[3], h[1])))
+    return out
 
 
 def segments_libres(ctx, L, z, bas, haut, pas=1.5, retrait=0.2):

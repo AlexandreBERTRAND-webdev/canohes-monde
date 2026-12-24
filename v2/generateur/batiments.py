@@ -197,7 +197,8 @@ def murs(M, b, site, ctx, details):
                 w.face = "aveugle"
             FA.facade(M, b, w, site, details)
     for saut in sauts_internes(b):
-        mur_interne(M, b, site, details, *saut)
+        for s in roulable.saut_perce(b.passages, saut):
+            mur_interne(M, b, site, details, *s)
 
 
 def rentrants(P):

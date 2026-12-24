@@ -594,6 +594,8 @@ def talus(ctx, L, z, mini=0.35, plus_loin=7.0, pas=(1.6, 3.2, 5.0)):
     uv = np.zeros((len(tri), 3, 2)); uv[:, :, 0] = np.where(np.abs(tri[:, :, 2] - np.concatenate([haut[s[:, 0], 2]] * 2)[:, None]) < 0.02, 1.3, 3.5)
     petit = bout[s].max(1) < 1.0; petit = np.r_[petit, petit]    # simple raccord d'herbe : disparaît au loin avec les bordures
     sty = np.where(np.r_[pente, pente] > 1.35, REV["pierre"], REV["accotement"])
+    tri, k, b = roulable.ajoure(ctx, tri)                       # un tunnel ou un passage sous la voie : le talus s'ouvre à la largeur de la chaussée
+    petit, sty, c, uv = petit[k], sty[k], c[k], np.einsum("nij,njk->nik", b, uv[k])
     for couche, k in (("bordure", petit), ("trottoir", ~petit)):
         if k.any():
             pose(ctx, couche, tri[k], uv[k], c[k], sty[k])
