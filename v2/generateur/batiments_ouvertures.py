@@ -131,10 +131,10 @@ def rez_village(b, w, n, r):
     if w.face == "cote":                                         # les mêmes travées du bas en haut
         return etage_village(b, w, n, r, 0, 1)
     if w.face != "rue":                                          # derrière : une porte ou une baie ouverte lors d'une rénovation, quelques fenêtres
-        t = seme(r, n, b.fenetre, 0.2, 0.15)
-        t[int(r.integers(n))] = "BAIE" if r.random() < 0.3 else "PORTE_A"
+        t = seme(r, n, b.fenetre, 0.15, 0.10)
+        t[int(r.integers(n))] = "BAIE" if r.random() < 0.5 else "PORTE_A"
         return t
-    t = seme(r, n, b.fenetre, 0.22, 0.12 if n > 2 else 0)
+    t = seme(r, n, b.fenetre, 0.18, 0.08 if n > 2 else 0)
     if w.seconde:
         return t
     p = int(r.integers(n)) if n > 3 else int(r.integers(2)) * (n - 1)
@@ -149,7 +149,7 @@ def rez_village(b, w, n, r):
 def etage_village(b, w, n, r, k, K):
     if w.face == "cote":
         return seme(r, n, b.fenetre, 0.18, 0.30)
-    t = [b.fenetre] * n if w.face == "rue" else seme(r, n, b.fenetre, 0.08, 0.10)
+    t = [b.fenetre] * n if w.face == "rue" else seme(r, n, b.fenetre, 0.08, 0.06)
     if b.balcon and b.face_balcon == w.face and not w.seconde and not w.decale:
         if b.gf == "ville" and w.face == "rue":                  # immeuble de ville ancien : le même garde-corps à toutes les travées, sauf sous le toit
             if k < K - 1 or K < 4:
