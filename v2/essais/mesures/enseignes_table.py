@@ -1,0 +1,89 @@
+"""Écrit v2/generateur/donnees66/enseignes.json : pour chaque enseigne, ce qu'il faut pour la reconnaître sans copier de logo.
+Chaque couleur dit d'où elle vient ; `vu` dit sur quoi la forme a été constatée. Tailles médianes mesurées dans le département (magasins.json).
+Usage : python -I v2/essais/mesures/enseignes_table.py v2/generateur/donnees66/enseignes.json [magasins.json]"""
+import json, statistics, sys
+
+# origine des couleurs : L = logo libre de droits lu sur Wikimedia Commons (fichier SVG, propriété P154 de Wikidata), S = Simple Icons (CC0),
+# P = relevé sur une photo (teinte, à 15 % près : ombre et réglage de l'appareil), J = déjà dans le jeu, non vérifié, X = choisi à l'oeil, à confirmer
+# vu : D = photo de rue du département (Panoramax), C = photo libre de Commons prise ailleurs en France, O = orthophoto seulement, N = rien vu, à confirmer
+# volume : boite (rectangle, acrotère), portique (cadre d'entrée plus haut que le toit), tour (cube d'angle plus haut), vitree (façade vitrée, toit à une pente),
+#          tuiles (toit de tuiles à croupes, avant-toit), pied (rez-de-chaussée d'immeuble), pignon (entrée sous pignon), auvent (station)
+# pose de l'enseigne : toit (lettres debout sur l'acrotère), haut (lettres dans le tiers haut du mur), panneau (rectangle de couleur, lettres dedans), bandeau (au-dessus de la vitrine)
+#   id : (dominante, origine, lettres, fond de panneau ou None, bardage, soubassement, accent, volume, pose, hauteur des lettres m, vitrage 0-1, totem [h, l, fond, lettres] ou None, vu, ce qui le fait reconnaître, à ne pas dessiner)
+T = {
+"intermarche": ("#e2001a", "S", "#e2001a", None, "#3a3b3c", "#d9c6ae", "#c23a2e", "portique", "toit", 1.6, .35, [6, 1.8, "#e2001a", "#ffffff"], "D 342_3088, 350_3092, 337_3088 ; C 4 photos", "lames verticales rouges ou anthracite au-dessus de l'entrée, grandes lettres debout sur le toit, terrasse ou galerie basse devant, rangées de chariots sous abri", "le dessin exact des lettres et leurs deux couleurs"),
+"lidl": ("#0050aa", "L S", "#0050aa", "#fff000", "#8a929e", "#e3dfd9", "#e60a14", "vitree", "panneau", 1.4, .8, [6, 2.2, "#0050aa", "#ffffff"], "C 3 photos ; O Thuir", "façade d'entrée toute vitrée, toit à une seule pente avec rive métallique grise, panneau carré au coin vitré ; plus ancien : toit de tuiles", "le rond jaune cerclé de rouge"),
+"spar": ("#ec1b24", "L", "#ec1b24", "#ffffff", None, None, "#157946", "pied", "bandeau", .4, .5, None, "N", "supérette de village : bandeau blanc, lettres rouges, filet vert, bacs de fruits devant", "le sapin dans son cercle"),
+"mcdonalds": ("#ffbc0d", "L S", "#ffffff", None, "#cbb395", "#4a4745", "#27482f", "tuiles", "toit", .7, .4, [7, 1.6, "#27482f", "#ffbc0d"], "D 326_3084, 346_3088", "dans le 66 : un seul niveau, toit de tuiles à croupes, murs beiges, menuiseries gris foncé, lettres blanches sur le toit, voie de service à la voiture, totem brun à tête vert foncé", "les arches jaunes"),
+"carrefour_city": ("#8fae1b", "P", "#8fae1b", "#6d655b", None, None, "#8fae1b", "pied", "bandeau", .4, .55, None, "C 2 photos", "rez-de-chaussée d'immeuble, bandeau gris-brun, lettres vert pomme, grandes vitrines", "le losange fléché"),
+"picard": ("#2d4999", "S", "#2d4999", "#f2f4f6", "#8b9096", "#d9dbdd", None, "boite", "panneau", .7, .45, [4, 1.4, "#2d4999", "#ffffff"], "C 1 photo", "petite boîte grise, panneau blanc à lettres bleues, une seule porte, parking d'une rangée", "le flocon"),
+"carrefour_express": ("#1f7a45", "J", "#ffffff", "#2f3437", None, None, "#157946", "pied", "bandeau", .35, .45, None, "C 1 photo (Catalogne)", "bandeau gris foncé, lettres claires, petite vitrine, présentoirs devant", "le losange fléché"),
+"vival": ("#1c7a47", "J", "#ffffff", "#1c7a47", None, None, None, "pied", "bandeau", .35, .4, None, "N", "épicerie de village au rez-de-chaussée d'une maison ancienne, bandeau vert", "le dessin du mot"),
+"aldi": ("#001e78", "L", "#ffffff", None, "#4d5461", "#c9cdd2", "#00b4dc", "boite", "haut", 1.2, .5, [6, 1.8, "#001e78", "#ffffff"], "D 350_3093 ; C 4 photos", "bardage gris-bleu foncé, auvent plat sur l'entrée au coin, vitrage sombre, mur latéral clair ; plus ancien : brique et porche de tuiles", "la grande lettre A en ruban"),
+"marie_blachere": ("#4a2a1a", "J", "#ffffff", None, "#3b4250", "#3b4250", "#e8d3a8", "boite", "haut", .7, .35, [4, 1.5, "#3b4250", "#f6e0bd"], "D 350_3093", "cube gris-bleu très foncé isolé sur un parking, mot « Boulangerie » en lettres blanches au coin, baie d'accueil, terrasse", "le portrait et l'écusson"),
+"biocoop": ("#4a7a2a", "J", "#ffffff", "#0c214b", "#9b8a72", None, "#5f8f3a", "boite", "panneau", .6, .5, None, "C 2 photos", "panneau foncé à lettres blanches, bois clair autour de l'entrée", "le dessin du mot"),
+"utile": ("#e3001b", "J", "#ffffff", "#e3001b", None, None, "#1b4376", "pied", "bandeau", .45, .45, None, "N", "supérette de village, bandeau rouge", "la lettre U dans son carré"),
+"sport_2000": ("#0a4aa0", "J", "#ffffff", "#0a4aa0", None, None, None, "pied", "bandeau", .5, .5, None, "N", "boutique de ski ou de centre-ville, bandeau bleu, présentoirs devant ; en zone commerciale : boîte à bandeau bleu", "le dessin du mot"),
+"super_u": ("#e3001b", "J", "#1f86c8", None, "#5c6368", "#c4c6c6", "#e3001b", "portique", "haut", 1.4, .3, [6, 1.8, "#e3001b", "#ffffff"], "D 334_3087 ; C 3 photos", "mur gris clair en bas, bardage gris foncé en haut, tour vitrée à l'entrée au coin, lettres bleues, bornes et chariots le long du mur", "la lettre U dans son carré arrondi"),
+"proxi": ("#c4161c", "J", "#ffffff", "#c4161c", None, None, None, "pied", "bandeau", .35, .35, None, "N", "très petite épicerie de village", "le dessin du mot"),
+"intersport": ("#11448f", "L", "#ffffff", "#11448f", "#d5d7d8", None, "#e30f1b", "boite", "panneau", .9, .4, [5, 1.6, "#11448f", "#ffffff"], "N", "panneau bleu à lettres blanches et filet rouge ; en station de ski : bandeau de bois et bleu", "le signe rouge devant le mot"),
+"carrefour_market": ("#e0191f", "P", "#e0191f", None, "#43453f", "#cfd0cb", None, "boite", "haut", 1.3, .35, [5, 1.4, "#e0191f", "#ffffff"], "D 339_3077 (totem) ; C 2 photos", "bardage nervuré anthracite, grandes lettres rouges, totem rouge étroit au bord de la rue, station-service", "le losange fléché"),
+"gifi": ("#e0414b", "P", "#ffffff", "#d3202e", "#2c313c", None, "#ede56f", "tour", "panneau", 1.6, .25, [6, 2, "#d3202e", "#ffffff"], "D 326_3084 (Prades) ; C 3 photos", "tour d'entrée rouge plus haute que le bâtiment, bardage gris-bleu très foncé, filet jaune", "le dessin du mot"),
+"action": ("#001489", "L", "#ffffff", "#001489", "#d9dcdf", None, "#62b5e5", "boite", "panneau", 1.1, .35, [5, 1.6, "#001489", "#ffffff"], "O Pollestres, Perpignan Sud", "cellule d'une rangée de magasins, panneau bleu nuit au-dessus de la porte", "le dessin du mot"),
+"point_p": ("#c8202f", "P", "#ffffff", "#c8202f", "#e8e6e1", None, "#c8202f", "tuiles", "panneau", .8, .3, [6, 1.5, "#c8202f", "#ffffff"], "D 349_3093", "long bâtiment bas blanc à avant-toit de tuiles, filet rouge continu, panneau rouge à gauche, totem rouge bombé, matériaux empilés dehors", "le signe rond du mot"),
+"feu_vert": ("#1d8a3c", "J", "#ffffff", "#1d8a3c", "#e6e8e8", None, "#ffd200", "boite", "haut", .9, .3, [5, 1.6, "#1d8a3c", "#ffffff"], "N", "atelier auto : rangée de portes sectionnelles, bandeau vert", "le chat et le dessin du mot"),
+"weldom": ("#f25c19", "L", "#f25c19", None, "#e4e4e0", None, "#181210", "boite", "haut", 1.0, .3, [5, 1.6, "#f25c19", "#ffffff"], "C 3 photos", "bâtiment blanc, lettres orange, cour de matériaux", "le dessin du mot"),
+"carrefour": ("#004e9f", "S", "#004e9f", None, "#d8dadb", None, "#e0191f", "portique", "haut", 2.2, .2, [9, 2.4, "#ffffff", "#004e9f"], "D 346_3093 (galerie de Claira, murs rouge brique)", "très grande boîte claire avec galerie marchande, portiques d'entrée, station-service, Claira : murs courbes rouge brique", "le losange fléché"),
+"netto": ("#e00018", "L", "#e00018", "#ffffff", "#8c8576", None, "#e06008", "boite", "panneau", 1.0, .35, [5, 1.6, "#e00018", "#ffffff"], "D 334_3087 (de loin)", "boîte beige-gris, petit portique rouge au-dessus de l'entrée", "le dessin du mot"),
+"norauto": ("#0433b2", "P", "#ffffff", "#0433b2", "#c9ced2", None, "#ffd200", "boite", "panneau", 1.0, .25, [5, 1.6, "#0433b2", "#ffffff"], "C 1 photo", "panneau bleu profond sur toute la longueur, rangée de portes d'atelier", "le dessin du mot"),
+"kfc": ("#f5002b", "L S", "#ffffff", "#c8102e", "#4f5051", None, "#c8102e", "tour", "panneau", .9, .45, [7, 1.6, "#c8102e", "#ffffff"], "C 3 photos", "cube gris, tour rouge au coin, bandeau rouge, voie de service à la voiture", "le portrait"),
+"point_s": ("#e2001a", "X", "#ffffff", "#e2001a", "#dfe1e2", None, "#1a1a1a", "boite", "haut", .7, .2, None, "N", "garage de pneus : deux à quatre portes d'atelier, pneus empilés", "le signe du mot"),
+"burger_king": ("#d62300", "L", "#ffffff", "#7a1f14", "#8a6a4f", "#b7a58e", "#ff8732", "boite", "haut", .6, .5, [8, 1.7, "#8a6a4f", "#ffffff"], "C 3 photos", "boîte brun-beige avec bandeau rouge sombre sur l'arête, lames de bois verticales, totem haut habillé de bois, terrasse", "le hamburger du logo"),
+"totalenergies": ("#ff0000", "L", "#ff0000", "#f2f2f2", None, None, "#374649", "auvent", "bandeau", .5, None, [6, 1.8, "#f2f2f2", "#ff0000"], "C 3 photos", "auvent plat gris clair, totem clair, piliers fins", "le signe en ruban"),
+"dyneff": ("#1a3f8a", "J", "#ffffff", "#1a3f8a", None, None, None, "auvent", "bandeau", .5, None, [5, 1.6, "#1a3f8a", "#ffffff"], "N", "auvent à bandeau bleu", "le dessin du mot"),
+"esso": ("#da0013", "L", "#ffffff", "#da0013", None, None, "#0e52a5", "auvent", "bandeau", .5, None, [6, 1.8, "#ffffff", "#0e52a5"], "C 3 photos", "auvent blanc à bandeau rouge", "l'ovale"),
+"leclerc": ("#0b70b5", "L", "#0b70b5", "#ffffff", "#cfd3d6", None, "#ed8b18", "portique", "haut", 2.0, .2, [9, 2.4, "#0b70b5", "#ffffff"], "O Perpignan Sud et Polygone", "très grande boîte claire, portique vitré, ombrières solaires sur le parking, station-service", "le L dans son rond"),
+"auchan": ("#e30613", "L", "#e30613", None, "#c9b48f", None, "#e30613", "portique", "haut", 2.0, .15, [9, 2.4, "#e30613", "#ffffff"], "D 345_3087 (arrière, béton beige nervuré)", "grande boîte de béton beige nervuré, porches d'entrée au nord, galerie marchande", "l'oiseau"),
+"leroy_merlin": ("#7bb51c", "L", "#ffffff", "#7bb51c", "#c9ced2", None, "#5b5348", "portique", "panneau", 2.2, .25, [9, 2.4, "#7bb51c", "#ffffff"], "C 3 photos ; O Perpignan Sud", "grand portique de bois sombre au-dessus des vitrages, bardage clair, panneau vert, cour des matériaux", "le triangle vert"),
+"castorama": ("#0071b9", "L", "#ffdd00", "#0071b9", "#d9dcde", None, "#ffdd00", "boite", "panneau", 2.0, .2, [8, 2.2, "#0071b9", "#ffdd00"], "C 2 photos", "grande boîte claire, panneau bleu à lettres jaunes, cour des matériaux", "le dessin du mot"),
+"grand_frais": ("#4e9a34", "P", "#ffffff", None, "#6b7278", None, "#87dd72", "portique", "haut", 1.3, .35, [7, 2, "#4e9a34", "#ffffff"], "C 3 photos ; O Perpignan Sud", "bardage gris, porche d'entrée saillant, abri à chariots vert, étals sous auvent", "le dessin du mot"),
+"decathlon": ("#3642b8", "L", "#ffffff", "#3642b8", "#8d9396", None, None, "boite", "panneau", 2.0, .25, [8, 2.2, "#3642b8", "#ffffff"], "C 3 photos", "panneau rectangulaire bleu à lettres blanches sur boîte grise", "la forme fléchée du signe"),
+"but": ("#ed1c24", "L", "#ffffff", "#ed1c24", "#2f3a4d", None, "#ed1c24", "tour", "panneau", 2.0, .25, [7, 2, "#ed1c24", "#ffffff"], "C 2 photos", "bardage bleu nuit, carré rouge au coin", "le dessin du mot"),
+"boulanger": ("#fd5300", "L S", "#fd5300", None, "#2b2a29", None, "#fd5300", "boite", "haut", 1.6, .25, [7, 2, "#fd5300", "#ffffff"], "D 344_3087 ; C 2 photos", "à Perpignan Sud : long bardage noir partagé avec Kiabi, lettres orange, cylindre gris au bout ; ailleurs : bardage bleu clair et portique orange", "le signe devant le mot"),
+"bricomarche": ("#ed1d24", "L", "#ed1d24", None, "#584642", None, "#ffffff", "boite", "haut", 1.2, .25, [6, 1.8, "#ed1d24", "#ffffff"], "C 3 photos", "lames de bois verticales brun foncé, lettres rouges et blanches, cour des matériaux", "le dessin du mot"),
+"mr_bricolage": ("#eb0029", "L", "#eb0029", "#ffffff", "#e6e4df", None, "#43b02a", "boite", "toit", 1.2, .3, [6, 1.8, "#eb0029", "#ffffff"], "C 1 photo", "lettres rouges debout sur le toit, auvent blanc devant l'entrée", "le personnage"),
+}
+ENTREE = {"intermarche": "#c23a2e", "leroy_merlin": "#5b5348", "gifi": "#d3202e", "but": "#ed1c24", "kfc": "#c8102e", "super_u": "#4b5a63", "grand_frais": "#565c61", "leclerc": "#9fb2bd", "auchan": "#d8c9a8", "carrefour": "#b7bcc0"}   # teinte du portique ou de la tour
+# enseignes dont seule la couleur a une source : même modèle que leur genre, dans cette couleur
+SEULE = {"casino": ("#00542d", "L"), "8_a_huit": ("#003900", "L"), "monoprix": ("#fb1911", "S"), "ikea": ("#0058a3", "S"), "darty": ("#e30613", "L"), "noz": ("#054da2", "L")}
+ORIGINE = dict(L="logo SVG de Wikimedia Commons (Wikidata P154)", S="Simple Icons (CC0)", P="relevé sur photo, teinte à 15 % près", J="valeur actuelle du jeu, non vérifiée", X="choisie à l'oeil, à confirmer")
+
+f = sys.argv[1]; D = json.load(open(f)); M = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else []
+G = {}
+for m in M:
+    if m["enseigne"]:
+        G.setdefault(m["enseigne"], []).append(m)
+med = lambda L: round(statistics.median(L), 1) if L else None
+for e in D["enseignes"]:
+    for k in [k for k in e if k not in ("id", "nom", "motif", "genre")]:
+        del e[k]
+    t = T.get(e["id"])
+    if t:
+        dom, o, let, fond, bar, sou, acc, vol, pose, h, vit, tot, vu, rec, pas = t
+        e["couleurs"] = {k: v for k, v in dict(dominante=dom, lettres=let, panneau=fond, bardage=bar, soubassement=sou, accent=acc).items() if v}
+        e["origine_couleur"] = [ORIGINE[c] for c in o.split()]
+        e["batiment"] = dict(volume=vol, vitrage=vit, **({"teinte_entree": ENTREE[e["id"]]} if e["id"] in ENTREE else {})); e["enseigne"] = dict(pose=pose, hauteur_lettres=h)
+        if tot:
+            e["totem"] = dict(h=tot[0], l=tot[1], fond=tot[2], lettres=tot[3])
+        e["reconnait"], e["ne_pas_dessiner"], e["vu"] = rec, pas, vu; e["a_confirmer"] = vu == "N"
+    elif e["id"] in SEULE:
+        c, o = SEULE[e["id"]]; e["couleurs"] = dict(dominante=c); e["origine_couleur"] = [ORIGINE[o]]; e["a_confirmer"] = True
+    else:
+        e["a_confirmer"] = True
+    L = G.get(e["id"], [])
+    if L:
+        S = [m for m in L if m["nature"] == "magasin"] or L; B = [m["batiment"] for m in S if m.get("batiment")]
+        e["dans_le_66"] = {k: v for k, v in dict(nombre=sum(m["nature"] == "magasin" for m in L), stations=sum(m["nature"] == "station" for m in L), aire_mediane=med([b["aire"] for b in B]), hauteur_mediane=med([b["h"] for b in B if b.get("h")]), facade_entree_mediane=med([m["entree"]["l"] for m in S if m.get("entree")]), parking_median=med([m["parking"]["aire"] for m in S if (m.get("parking") or {}).get("aire")])).items() if v}
+D = dict(regles="Nom écrit en toutes lettres dans la police du jeu, couleurs dominantes et forme du bâtiment. Jamais de logo, de personnage ni de dessin de lettres d'une marque. Hauteurs de lettres et tailles de totem estimées à l'oeil sur les photos : à régler une fois dans le jeu.", origine_des_mesures="OpenStreetMap (ODbL) et BD TOPO (Etalab 2.0), mesures du 24/12/2026", enseignes=D["enseignes"])
+open(f, "w").write("{\n" + ",\n".join(f'"{k}": {json.dumps(D[k], ensure_ascii=False)}' for k in ("regles", "origine_des_mesures")) + ',\n"enseignes": [\n' + ",\n".join(json.dumps(e, ensure_ascii=False) for e in D["enseignes"]) + "\n]}\n")
+print(len(D["enseignes"]), "enseignes ;", len(T), "décrites ;", sum(not e["a_confirmer"] for e in D["enseignes"]), "vues sur une photo ;", sum("couleurs" in e for e in D["enseignes"]), "avec une couleur")
