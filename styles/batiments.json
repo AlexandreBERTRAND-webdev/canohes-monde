@@ -62,6 +62,7 @@
  },
  "particuliers": {
   "_lisez_moi": "bâtiments connus que les données décrivent mal : type, matière, teinte et, si besoin, hauteur imposée (m) à la place du laser",
+  "BATIMENT0000000341106451": { "nom": "école de Canohès, bardée de terre cuite", "type": "ecole", "matiere": "brique", "teinte": "#a06a4e" },
   "BATIMENT0000002498620678": { "nom": "laboratoire du four solaire d'Odeillo", "type": "immeuble", "matiere": "beton", "teinte": "#e9e6df" },
   "BATIMENT0000002498620656": { "nom": "tour du foyer, four solaire d'Odeillo", "type": "hangar", "matiere": "beton", "teinte": "#dcd8cf" },
   "BATIMENT0000002498620663": { "nom": "salle au pied du miroir, four solaire d'Odeillo", "type": "hangar", "matiere": "beton", "teinte": "#d6d2c8", "hauteur": 5.8 }
