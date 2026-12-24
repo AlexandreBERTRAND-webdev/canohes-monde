@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ICI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, ICI)
-from photo_geometrie import Photo, optique  # noqa: E402
+from photo_geometrie import Photo, cap_centre, optique  # noqa: E402
 
 L, H = 960, 640                                                # taille des vues comparées
 UA = {"User-Agent": "mesure-batiments/1.0"}
@@ -61,7 +61,7 @@ def reel(e, dos):
     else:
         b = Image.open(io.BytesIO(lit(e["sd"] if "panoramax" in e else e["image"]))).convert("RGB")
         g, a = optique(e.get("appareil"), e.get("angle"), e.get("auteur"))
-        ph = Photo(np.asarray(b), 0, 0, 0, e.get("cap_photo", e["cap"]), g, a, e.get("tangage", 0), e.get("roulis", 0))
+        ph = Photo(np.asarray(b), 0, 0, 0, cap_centre(e.get("cap_photo", e["cap"]), e.get("auteur")), g, a, e.get("tangage", 0), e.get("roulis", 0))
         im = Image.fromarray(ph.droite(e["cap"], c, L, H)[0])
     im.save(f, quality=90)
 

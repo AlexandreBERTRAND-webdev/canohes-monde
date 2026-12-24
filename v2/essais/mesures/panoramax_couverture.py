@@ -62,8 +62,9 @@ d = duckdb.connect().execute(f"SELECT id, lon, lat, cap, year(date) an, licence,
 px, py = Transformer.from_crs(4326, 2154, always_xy=True).transform(np.asarray(d["lon"], float), np.asarray(d["lat"], float))
 vide = lambda a: np.ma.getmaskarray(a) if np.ma.isMaskedArray(a) else np.array([v is None or v != v for v in a])
 cap = np.where(vide(d["cap"]), np.nan, np.asarray(np.ma.filled(d["cap"], 0), float)); ang = np.where(vide(d["angle"]), 0, np.asarray(np.ma.filled(d["angle"], 0), float))
-for a in set(map(lambda v: None if v is None or v != v else v, np.ma.filled(d["appareil"], None) if np.ma.isMaskedArray(d["appareil"]) else d["appareil"])):
-    m = (ang == 0) & np.array([v == a or (a is None and not isinstance(v, str)) for v in d["appareil"]]); ang[m] = ANGLES.get(a, 65)
+app = [v if isinstance(v, str) else None for v in (np.ma.filled(d["appareil"].astype(object), None).tolist() if not np.ma.isMaskedArray(d["appareil"]) else [None if m else v for v, m in zip(d["appareil"].data, np.ma.getmaskarray(d["appareil"]))])]
+manque = ang == 0; ang[manque] = [ANGLES.get(a, 65) for a, m in zip(app, manque) if m]
+dit("champs supposés faute de mieux :", int(manque.sum()), "photos ;", {str(a): int(n) for a, n in zip(*np.unique(ang, return_counts=True))})
 an, lic, ids, aut = (np.asarray(d[k]) for k in ("an", "licence", "id", "auteur"))
 com_p = commune(px, py); pano = ang == 360; oriente = pano | np.isfinite(cap)
 dit("photos dans le 66 :", int((com_p >= 0).sum()), "sans cap ni panorama :", int((~oriente & (com_p >= 0)).sum()))

@@ -19,6 +19,11 @@ def optique(appareil, angle, auteur=None):
     return "droite", float(angle) if angle and angle == angle and angle > 20 else 70.0
 
 
+def cap_centre(cap, auteur):
+    """Cap du milieu de l'image. Les panoramas de la voiture de l'IGN (compte ign_majec) donnent le cap de la route, alors que l'avant de la voiture est à un quart de l'image à droite du milieu."""
+    return (cap - 90) % 360 if str(auteur).startswith("ign_majec") else cap
+
+
 class Photo:
     """Une image et sa pose : x, y, z de l'objectif, cap et tangage (degrés, positif vers le haut), roulis."""
 
