@@ -197,6 +197,7 @@ async function mesure(cle) {
   const D = M.decor || {},
     st = { km: km / 1000, kmc: kmc / 1000, clot: {}, clot_m: {}, parking_m: 0, parking_plein_m: 0, bitume_m: 0, bitume_brut_m: 0 },
     surBitume = [], // [x, y, genre, mètres] : clôtures entre deux surfaces goudronnées qui ne sont pas la rue ; à regarder sur l'orthophoto, une vraie clôture entre deux cours en fait partie
+    surParking = [], // de même, en plein parking, haies exceptées
     clots = [];
   if (D.clot) {
     const essai = process.env.CLOT && JSON.parse(readFileSync(join(process.env.CLOT, cle + '_clot.json'))),
@@ -209,7 +210,8 @@ async function mesure(cle) {
         L = Math.hypot(x1 - x0, y1 - y0),
         G = GENRES[g[i]],
         m = Math.max(1, Math.ceil(L / 0.25)),
-        avantCe = st.bitume_m;
+        avantCe = st.bitume_m,
+        avantPk = st.parking_plein_m;
       clots.push([x0, y0, x1, y1, G]);
       st.clot[G] = (st.clot[G] || 0) + 1;
       st.clot_m[G] = (st.clot_m[G] || 0) + L;
@@ -230,6 +232,7 @@ async function mesure(cle) {
           if (!rue(x + nx * 2.2, y + ny * 2.2) && !rue(x - nx * 2.2, y - ny * 2.2)) st.bitume_m += L / m;
         }
       }
+      if (st.parking_plein_m - avantPk > 1) surParking.push([Math.round(X0 + (x0 + x1) / 2), Math.round(Y0 + (y0 + y1) / 2), G, +(st.parking_plein_m - avantPk).toFixed(1)]);
       if (st.bitume_m - avantCe > 1) surBitume.push([Math.round(X0 + (x0 + x1) / 2), Math.round(Y0 + (y0 + y1) / 2), G, +(st.bitume_m - avantCe).toFixed(1)]);
     }
   }
@@ -324,7 +327,7 @@ async function mesure(cle) {
       touches.push({ quoi: c.quoi, genre: c.genre, x: +(X0 + c.x).toFixed(1), y: +(Y0 + c.y).toFixed(1), long: +(c.quoi === 'clôture' || c.quoi === 'portail' || c.quoi === 'case' ? l.reduce((s, p) => s + p.w, 0) : cel.size / 2).toFixed(1), coupe: l.some(p => p.coupe), ...(c.quoi !== 'case' && { marge: +Math.min(...l.map(p => (p.r ? p.r.e - R[p.r.i].l / 2 : 9))).toFixed(2) }), route: r ? { nom: r.nom, num: r.num, n: r.n, l: r.l, niv: r.niv, imp: r.imp, cap: capde(r, c.x, c.y) } : null });
     }
   }
-  return { bloc: cle, stats: st, surBitume, touches };
+  return { bloc: cle, stats: st, surBitume, surParking, touches };
 }
 function capde(r, x, y) {
   let b = [1e9, 0];
