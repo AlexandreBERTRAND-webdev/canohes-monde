@@ -47,8 +47,8 @@ def cuisson(l, expo):
     """Teinte Lab d'un toit de terre cuite. Une photo surexposée (expo : clarté en trop, lue sur le bitume du bloc) pâlit les tuiles et les tire vers la paille ; la moyenne du toit garde le rouge des creux."""
     m = l.coul if terre_cuite(l.coul) else l.cuit
     a = max(m[1], 0.5 * (m[1] + l.moy[1])) if l.pcuit > 0.5 else m[1]
-    L = m[0] - expo
-    return np.array([L - 0.5 * max(0, L - 76), a + 0.3 * expo, m[2] + 0.2 * expo])
+    L, brule = m[0] - expo, max(0.0, m[0] - 80)                  # au-dessus de 80, le rouge de la photo est écrêté : le versant au soleil sort crème, l'autre reste orange
+    return np.array([L - 0.5 * max(0, L - 76), a + 0.3 * expo + 0.5 * brule, m[2] + 0.2 * expo + 0.25 * brule])
 
 
 def couverture(b, l, plat, sur, pente, toit, expo, morceau):
