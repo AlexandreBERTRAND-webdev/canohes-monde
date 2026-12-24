@@ -1,0 +1,250 @@
+{
+ "note": "Blocs de contrôle : au moins deux par territoire du département. Une règle qui ne marche pas partout n'est pas bonne (alex, 24/12/2026 : tout le département, pas que Canohès).",
+ "territoires": {
+  "plaine": [
+   {
+    "commune": "Canohès",
+    "insee": "66038",
+    "bloc": "343_3086",
+    "x": 686286,
+    "y": 6172830,
+    "cap": -2.047
+   },
+   {
+    "commune": "Claira",
+    "insee": "66050",
+    "bloc": "348_3092",
+    "x": 696395,
+    "y": 6184463,
+    "cap": -0.055
+   },
+   {
+    "commune": "Ille-sur-Têt",
+    "insee": "66088",
+    "bloc": "334_3087",
+    "x": 669021,
+    "y": 6174771,
+    "cap": 1.5
+   },
+   {
+    "commune": "Elne",
+    "insee": "66065",
+    "bloc": "348_3083",
+    "x": 697789,
+    "y": 6166814,
+    "cap": 0.133
+   }
+  ],
+  "perpignan": [
+   {
+    "commune": "Perpignan",
+    "insee": "66136",
+    "bloc": "345_3088",
+    "x": 691244,
+    "y": 6177816,
+    "cap": 1.031
+   },
+   {
+    "commune": "Cabestany",
+    "insee": "66028",
+    "bloc": "347_3087",
+    "x": 694851,
+    "y": 6175454,
+    "cap": 2.432
+   }
+  ],
+  "balneaire": [
+   {
+    "commune": "Canet-en-Roussillon",
+    "insee": "66037",
+    "bloc": "350_3089",
+    "x": 700701,
+    "y": 6178417,
+    "cap": 1.166
+   },
+   {
+    "commune": "Argelès-sur-Mer",
+    "insee": "66008",
+    "bloc": "350_3080",
+    "x": 701708,
+    "y": 6161120,
+    "cap": -2.494
+   },
+   {
+    "commune": "Le Barcarès",
+    "insee": "66017",
+    "bloc": "351_3093",
+    "x": 702793,
+    "y": 6187703,
+    "cap": 1.549
+   }
+  ],
+  "cote_vermeille": [
+   {
+    "commune": "Collioure",
+    "insee": "66053",
+    "bloc": "353_3079",
+    "x": 706828,
+    "y": 6158448,
+    "cap": -1.962
+   },
+   {
+    "commune": "Banyuls-sur-Mer",
+    "insee": "66016",
+    "bloc": "355_3076",
+    "x": 710627,
+    "y": 6153444,
+    "cap": 1.5
+   }
+  ],
+  "vallespir": [
+   {
+    "commune": "Céret",
+    "insee": "66049",
+    "bloc": "339_3077",
+    "x": 679277,
+    "y": 6154027,
+    "cap": -0.173
+   },
+   {
+    "commune": "Amélie-les-Bains-Palalda",
+    "insee": "66003",
+    "bloc": "336_3076",
+    "x": 672760,
+    "y": 6152550,
+    "cap": 0.77
+   },
+   {
+    "commune": "Prats-de-Mollo-la-Preste",
+    "insee": "66150",
+    "bloc": "328_3072",
+    "x": 657178,
+    "y": 6145027,
+    "cap": -3.025
+   }
+  ],
+  "conflent": [
+   {
+    "commune": "Prades",
+    "insee": "66149",
+    "bloc": "326_3084",
+    "x": 652346,
+    "y": 6168778,
+    "cap": -1.142
+   },
+   {
+    "commune": "Villefranche-de-Conflent",
+    "insee": "66223",
+    "bloc": "323_3082",
+    "x": 647899,
+    "y": 6165422,
+    "cap": 0.297
+   },
+   {
+    "commune": "Vernet-les-Bains",
+    "insee": "66222",
+    "bloc": "324_3080",
+    "x": 649863,
+    "y": 6161250,
+    "cap": -3.068
+   }
+  ],
+  "cerdagne_capcir": [
+   {
+    "commune": "Font-Romeu-Odeillo-Via",
+    "insee": "66124",
+    "bloc": "310_3077",
+    "x": 620366,
+    "y": 6155699,
+    "cap": -1.27
+   },
+   {
+    "commune": "Bourg-Madame",
+    "insee": "66025",
+    "bloc": "306_3074",
+    "x": 613006,
+    "y": 6148840,
+    "cap": -0.528
+   },
+   {
+    "commune": "Les Angles",
+    "insee": "66004",
+    "bloc": "311_3082",
+    "x": 623851,
+    "y": 6164652,
+    "cap": -0.703
+   }
+  ],
+  "fenouilledes_agly": [
+   {
+    "commune": "Saint-Paul-de-Fenouillet",
+    "insee": "66187",
+    "bloc": "329_3095",
+    "x": 659294,
+    "y": 6190286,
+    "cap": -2.033
+   },
+   {
+    "commune": "Estagel",
+    "insee": "66071",
+    "bloc": "337_3093",
+    "x": 675192,
+    "y": 6186009,
+    "cap": -0.551
+   }
+  ],
+  "aspres_alberes": [
+   {
+    "commune": "Thuir",
+    "insee": "66210",
+    "bloc": "339_3085",
+    "x": 679944,
+    "y": 6170429,
+    "cap": 0.102
+   },
+   {
+    "commune": "Llauro",
+    "insee": "66099",
+    "bloc": "339_3080",
+    "x": 678914,
+    "y": 6161101,
+    "cap": 0.089
+   },
+   {
+    "commune": "Laroque-des-Albères",
+    "insee": "66093",
+    "bloc": "347_3079",
+    "x": 694618,
+    "y": 6158132,
+    "cap": -1.744
+   }
+  ]
+ },
+ "blocs": [
+  "306_3074",
+  "310_3077",
+  "311_3082",
+  "323_3082",
+  "324_3080",
+  "326_3084",
+  "328_3072",
+  "329_3095",
+  "334_3087",
+  "336_3076",
+  "337_3093",
+  "339_3077",
+  "339_3080",
+  "339_3085",
+  "343_3086",
+  "345_3088",
+  "347_3079",
+  "347_3087",
+  "348_3083",
+  "348_3092",
+  "350_3080",
+  "350_3089",
+  "351_3093",
+  "353_3079",
+  "355_3076"
+ ]
+}
