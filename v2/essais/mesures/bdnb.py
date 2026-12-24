@@ -1,7 +1,7 @@
 """Mesure : que vaut la Base nationale des bâtiments (BDNB, dép. 66) pour habiller les façades du jeu ?
-Usage (machine GitHub) : pip install pandas scikit-learn && python v2/essais/mesures/bdnb.py communs sortie ix_iy ...
+Usage (machine GitHub) : pip install pandas && python v2/essais/mesures/bdnb.py communs sortie ix_iy ...
 1. remplissage des colonnes utiles sur tout le département ; 2. appariement avec les bâtiments BD TOPO des blocs demandés (cleabs, RNB) et années gagnées ;
-3. référence statistique : balcons, terrasses, vitrages, volets par époque et type d'après les diagnostics énergétiques ; 4. époque devinée quand la date manque : règle du jeu contre un modèle appris.
+3. référence statistique : balcons, terrasses, vitrages, volets par époque et type d'après les diagnostics énergétiques . L'époque des bâtiments sans date se mesure dans ages_photos.py.
 Sorties : sortie/bdnb.json (chiffres), sortie/bati_<bloc>.csv (une ligne par bâtiment du bloc)."""
 import json, os, sys, urllib.request, zipfile
 import numpy as np, pandas as pd, shapely
@@ -134,42 +134,4 @@ for bloc in BLOCS:
     T.drop(columns=["g"]).to_csv(os.path.join(SORTIE, f"bati_{bloc}.csv"), index=False)
     tous.append(T)
 
-# ---------- 4. époque quand la date manque ----------
-from scipy.spatial import cKDTree
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.model_selection import GroupKFold
-A = pd.concat(tous, ignore_index=True)
-A["vrai"] = A.a_topo.fillna(A.a_ffo)
-P = A[["x", "y"]].to_numpy()
-V = A.vrai.to_numpy()
-ok = ~np.isnan(V)
-K = np.flatnonzero(ok & (A.aire > 40).to_numpy())
-arbre = cKDTree(P[K])
-jeu, feat = [], []
-for i in range(len(A)):
-    ds, js = arbre.query(P[i], k=13)
-    m = (K[js] != i) & (A.grp.to_numpy()[K[js]] != A.grp.iat[i])      # ni lui-même ni un bâtiment du même groupe : la date serait la même
-    ds, js = ds[m][:10], K[js[m]][:10]
-    pr = js[ds < 45]
-    jeu.append(np.median(V[pr]) if len(pr) >= 2 else (1900 if A.mitoyen.iat[i] > 0.35 and A.aire.iat[i] < 300 else 1975))
-    w = 1 / (ds + 5)
-    y = V[js]
-    feat.append([*(y[:5] if len(y) >= 5 else [1975] * 5), np.median(y), (w * y).sum() / w.sum(), (w * (y < 1949)).sum() / w.sum(), (w * (y >= 1990)).sum() / w.sum(), ds[0], ds[4], np.std(y)])
-C = np.column_stack([A.aire, A.per ** 2 / A.aire, A.somm, A.h, A.mitoyen, A.etages.fillna(-1).astype(float), A.logts.astype(float), A.usage.eq("Résidentiel"), A.leger, np.array(feat)])
-E = np.array([EP(a) if a == a else "" for a in V])
-J = np.array([EP(a) for a in jeu])
-S = np.flatnonzero(ok & (A.aire > 40).to_numpy() & (A.usage == "Résidentiel").to_numpy() & A.dedans.to_numpy())
-grp = (P[:, 0] // 200).astype(int) * 100000 + (P[:, 1] // 200).astype(int)      # validation par carrés de 200 m
-pred = np.empty(len(A), object)
-for tr_, te in GroupKFold(5).split(C[S], E[S], grp[S]):
-    r = RandomForestClassifier(400, min_samples_leaf=3, n_jobs=-1, random_state=1, class_weight="balanced_subsample").fit(C[S][tr_], E[S][tr_])
-    pred[S[te]] = r.predict(C[S][te])
-o = dict(n=len(S), regle_du_jeu=round(float((J[S] == E[S]).mean()), 3), modele=round(float((pred[S] == E[S]).mean()), 3), ancien_ou_non_jeu=round(float(((J[S] == "ancien") == (E[S] == "ancien")).mean()), 3), ancien_ou_non_modele=round(float(((pred[S] == "ancien") == (E[S] == "ancien")).mean()), 3), par_bloc={})
-for b in BLOCS:
-    s = S[(A.bloc.to_numpy()[S] == b)]
-    o["par_bloc"][b] = dict(n=len(s), jeu=round(float((J[s] == E[s]).mean()), 3), modele=round(float((pred[s] == E[s]).mean()), 3), parts=pd.Series(E[s]).value_counts(normalize=True).round(3).to_dict())
-o["confusion_jeu"] = pd.crosstab(E[S], J[S]).to_dict("index")
-o["confusion_modele"] = pd.crosstab(E[S], pred[S].astype(str)).to_dict("index")
-RES["epoque"] = o
-dit(json.dumps(o, ensure_ascii=False, indent=1))
 json.dump(RES, open(os.path.join(SORTIE, "bdnb.json"), "w"), ensure_ascii=False, indent=1)
