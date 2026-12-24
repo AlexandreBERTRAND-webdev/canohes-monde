@@ -16,6 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
+from types import SimpleNamespace
 import batiments_formes as F, batiments_releve as R
 import photo20
 from batiments_couverture import ARDOISES, terre_cuite
@@ -281,6 +282,8 @@ def decide(i):
         return None
     part, pente, voisines, croupes = Q.autour(i)
     sl, aire = zones[i], b.g.area
+    if not b.mesure and len(b.modeles) == 1 and aire > 250 and terre_cuite(b.coul):          # résidence plus récente que le laser, couverte de tuiles : un toit par aile
+        b.modeles = [modele("plat", b.modeles[0].plans, SimpleNamespace(Q=q, ang=b.modeles[0].ang, coul=b.coul, npx=b.npx, lu=b.lu)) for q in F.ailes(b.modeles[0].Q)]
     garde, retire, notes, zeros = list(b.modeles), set(), [], np.zeros(0)
     seul = all(m.genre == "plat" for m in garde)
     pf_, an = preuve_fichiers(ctx, b, seul)

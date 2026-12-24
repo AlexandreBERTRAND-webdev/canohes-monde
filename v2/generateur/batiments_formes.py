@@ -202,6 +202,27 @@ def presque_rectangle(Q):
     return Q.area > 0.82 * (x1 - x0) * (y1 - y0)
 
 
+def ailes(Q, reste=8):
+    """Emprise (repère tourné) coupée en ailes à peu près rectangulaires par des droites passant aux angles rentrants : pour un grand bâtiment que le laser n'a pas vu."""
+    vide = lambda q: (q.bounds[2] - q.bounds[0]) * (q.bounds[3] - q.bounds[1]) - q.area
+    if reste < 2 or Q.area < 120 or presque_rectangle(Q):
+        return [Q]
+    x0, y0, x1, y1 = Q.bounds
+    mieux = None
+    for p in rentrants(Q):
+        for axe, c in enumerate(p):
+            D = (box(x0 - 1, y0 - 1, c, y1 + 1), box(c, y0 - 1, x1 + 1, y1 + 1)) if axe == 0 else (box(x0 - 1, y0 - 1, x1 + 1, c), box(x0 - 1, c, x1 + 1, y1 + 1))
+            P = [q for d in D for q in polygones(Q.intersection(d), 0.5)]
+            if len(P) < 2 or min(min(q.bounds[2] - q.bounds[0], q.bounds[3] - q.bounds[1]) for q in P) < 4.5:
+                continue
+            v = sum(vide(q) for q in P) + 1.5 * len(P)
+            if mieux is None or v < mieux[0]:
+                mieux = (v, P)
+    if mieux is None or mieux[0] > 0.85 * vide(Q):
+        return [Q]
+    return [r for q in mieux[1] for r in ailes(q, reste - len(mieux[1]) + 1)]
+
+
 def essaie_croupes(U, z, Q):
     """Pans partant de toutes les arêtes (croupes), ou de toutes sauf une, pour une emprise convexe ou presque rectangulaire."""
     c, t, n, l = aretes(Q if convexe(Q) else box(*Q.bounds))
