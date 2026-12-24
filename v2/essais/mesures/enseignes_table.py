@@ -58,15 +58,15 @@ ENTREE = {"intermarche": "#c23a2e", "leroy_merlin": "#5b5348", "gifi": "#d3202e"
 SEULE = {"casino": ("#00542d", "L"), "8_a_huit": ("#003900", "L"), "monoprix": ("#fb1911", "S"), "ikea": ("#0058a3", "S"), "darty": ("#e30613", "L"), "noz": ("#054da2", "L")}
 ORIGINE = dict(L="logo SVG de Wikimedia Commons (Wikidata P154)", S="Simple Icons (CC0)", P="relevé sur photo, teinte à 15 % près", J="valeur actuelle du jeu, non vérifiée", X="choisie à l'oeil, à confirmer")
 
-# plan type tiré de 216 parkings réels lus sur la photo aérienne (parking_type.py) ; « constaté » = mesuré, « usage » = cote courante à garder comme réglage
+# plan type tiré de 214 parkings réels lus sur la photo aérienne (parking_type.py) ; « constaté » = mesuré, « usage » = cote courante à garder comme réglage
 PARKING = {
     "cotes_d_usage_non_mesurees": ["longueur_place", "allee"], "contour": "surface OpenStreetMap amenity=parking ou BD TOPO equipement_de_transport ; jamais un rectangle inventé si l'une des deux existe",
     "m2_par_m2_de_magasin": [2.0, 3.2, 6.2], "places_pour_1000_m2": [19, 29, 42], "largeur_place": 2.5, "longueur_place": 5.0, "allee": 6.0,
-    "trame": "sens lu sur la photo ; à défaut, axe de la façade d'entrée (écart médian constaté 1,5 degré, 153 parkings sur 201 à moins de 10 degrés)",
-    "traits": "moitié perpendiculaires à la façade, moitié parallèles : suivre les allées OpenStreetMap (service=parking_aisle), sinon rangées perpendiculaires à la façade",
+    "trame": "sens lu sur la photo ; à défaut, axe de la façade d'entrée (écart médian constaté 1,9 degré, 157 parkings sur 211 à moins de 10 degrés)",
+    "traits": "places posées des deux côtés des allées OpenStreetMap (service=parking_aisle, connues pour 206 parkings sur 216) ; sans allée : 61 % de la surface a ses traits perpendiculaires à la façade d'entrée, 39 % parallèles",
     "devant_l_entree": "bande libre de 6 à 8 m (trottoir, passage piéton, places larges marquées en bleu) : usage, à régler",
     "chariots": "un abri contre la façade d'entrée et un îlot au milieu du parking au-delà de 100 places : usage ; 31 abris seulement sont dans OpenStreetMap",
-    "ombrieres": "seulement où la photo les montre ou building=roof / carport : 22 parkings sur 216 au-dessus de 400 m2",
+    "ombrieres": "OpenStreetMap generator:source=solar hors bâtiment, ou building=roof / carport : 66 ombrières, 36 468 m2, 17 parkings ; la photo complète (Canohès, Auchan Supermarché 349_3083)",
     "arbres": "positions lues sur la photo ou le LiDAR, jamais une rangée inventée", "lampadaires": "aux deux bouts des rangées, un tous les 25 à 30 m : usage, aucun relevé",
     "sol": "bitume gris clair usé (175, 176, 175 sur la photo aérienne), traits blancs, flèches aux accès", "taille_mediane": {"moins de 1000 m2": [90, 4340], "1000 à 3000 m2": [150, 5360], "plus de 3000 m2": [401, 13200]},
 }
