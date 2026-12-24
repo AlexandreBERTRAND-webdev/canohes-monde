@@ -2,8 +2,10 @@
 
 1. Époque : date BD TOPO, sinon BDNB (fichiers fonciers, diagnostic), sinon photos aériennes de 1950, 1965 et 2000 (ages_photos.py). Une maison déjà là en 1950 au milieu
    d'un vieux village est ancienne, quelle que soit la date de sa dernière rénovation.
+   Avec SANS_DPE=1, les diagnostics sont cachés aux règles : on mesure alors l'accord sur des maisons que la règle ne connaît pas.
 2. Murs aveugles : à moins de 1,90 m d'une parcelle voisine privée (Code civil, art. 678), ou collé à moins de 1,90 m d'un autre bâtiment. Un mur qui donne sur sa propre annexe garde ses fenêtres.
-3. Façades sans vitrage d'après le diagnostic ; sinon un pignon de maison sur deux est aveugle (part réglée sur les diagnostics du département).
+   Sur une maison ancienne, un mur de limite sur trois garde quelques petits jours (Code civil, art. 676), comme sur les photos ; un pignon percé aussi, une fois sur deux.
+3. Façades sans vitrage d'après le diagnostic ; sinon un pignon de maison sur trois est aveugle (part réglée sur les diagnostics du département).
 4. Balcons et garde-corps : d'après le diagnostic quand il existe, sinon tirés avec la fréquence relevée dans les diagnostics, par époque et par type ; un seul par façade de maison. En ville
    (trois niveaux et plusieurs logements, avant 1949), garde-corps en fer à toutes les travées de la rue une fois sur deux.
 5. Loggias et balcons d'immeuble seulement s'il y a des logements.
@@ -15,7 +17,7 @@ import shapely
 # part des bâtiments à balcon ou garde-corps : diagnostics énergétiques, bâtiment par bâtiment, huit blocs (croise_dpe.py)
 PART_BALCON = {("ville", "ancien"): 0.12, ("maison", "moderne"): 0.26, ("maison", "recent"): 0.30, ("maison", "contemporain"): 0.29, ("maison", "ancien"): 0.12,
                ("immeuble", "ancien"): 0.21, ("immeuble", "moderne"): 0.585, ("immeuble", "recent"): 0.59, ("immeuble", "contemporain"): 0.58}
-PIGNON_AVEUGLE = {"ancien": 0.5, "moderne": 0.4, "recent": 0.4, "contemporain": 0.35}      # réglé sur les côtés sans vitrage des diagnostics (orientations.py)
+PIGNON_AVEUGLE = {"ancien": 0.35, "moderne": 0.3, "recent": 0.3, "contemporain": 0.3}      # réglé sur les côtés sans vitrage des diagnostics (orientations.py)
 COTES = ("est", "nord", "ouest", "sud")
 
 
@@ -80,6 +82,8 @@ def tables(dossier, bloc):
         f = os.path.join(dossier, f"{nom}_{bloc}.csv")
         if os.path.exists(f):
             for r in csv.DictReader(open(f)):
+                if os.environ.get("SANS_DPE") and nom == "bati":
+                    r.update({k: "" for k in ("balcon", "nord", "sud", "ouest", "est", "a_dpe", "a_dpe2")})
                 R.setdefault(r["cleabs"], {}).update({(nom[0] + "_" + k if nom == "ages" else k): v for k, v in r.items()})
     return R
 
@@ -140,6 +144,8 @@ def applique(ctx, infos):
         v = [nombre(i.get(c)) or 0 for c in COTES]
         b.vitre = [z >= 0.3 for z in v] if sum(v) >= 2 and logts == 1 else None
         b.pignon = r.random(4) < PIGNON_AVEUGLE[b.epoque]
+        b.petits = r.random(4) < 0.5
+        b.souffrance = r.random(4) < 0.35
         if b.type in ("annexe", "abri"):
             b.pignon[:] = True
 
@@ -149,6 +155,8 @@ def applique(ctx, infos):
     prog0 = FA.programme
 
     def programme(b, n, face):
+        if getattr(b, "jour", False):
+            return None
         if getattr(b, "loin", False):                            # version lointaine : des fenêtres, jamais de balcon
             return ("IMM" if b.type in ("immeuble", "hlm") and b.epoque != "ancien" else b.fenetre, False) if 0 < n <= 26 else None
         if b.type in FA.ANCIENS + FA.MODERNES + ("immeuble", "hlm") and face != "cote":
@@ -182,7 +190,15 @@ def applique(ctx, infos):
     FA.ouvertures = ouvertures
     et0 = FA.etage
 
+    def jours(b, n, w):
+        return ["PETITE" if (k + b.sig + int(w.A[0])) % 2 == 0 else "AVEUGLE" for k in range(n)]
+
+    rez0 = FA.rez
+    FA.rez = lambda b, n, w, face: jours(b, n, w) if getattr(b, "jour", False) else rez0(b, n, w, face)
+
     def etage(b, n, w, face):
+        if getattr(b, "jour", False):
+            return jours(b, n, w)
         if b.type in ("immeuble", "hlm"):
             if b.epoque == "ancien":
                 return ["PFV" if b.balcon and face == "rue" and (b.urbain or k == b.sig // 13 % n) else "FVB" for k in range(n)]
@@ -201,13 +217,22 @@ def applique(ctx, infos):
         if w.face != "aveugle" and b.type not in ("eglise", "fort", "serre", "hangar", "commerce", "agricole"):
             lim, _, _, bouche = L["lim"].mesure(b, w)
             c = int(round(np.arctan2(w.n[1], w.n[0]) / (np.pi / 2))) % 4
+            vieux = b.epoque == "ancien" and b.type in ("ville_ancien", "immeuble", "mas")
             if lim >= 0.6 or bouche >= 0.6:
-                w.face = "aveugle"
+                if vieux and bouche < 0.6 and w.zb < w.sol[0] and b.souffrance[c]:
+                    w.face, b.jour = "cote", True
+                else:
+                    w.face = "aveugle"
             elif w.face != "rue" and b.vitre is not None and not b.vitre[c]:
                 w.face = "aveugle"
             elif w.face == "cote" and b.vitre is None and b.pignon[c]:
                 w.face = "aveugle"
-        fac0(M, b, w, site, details)
+            elif w.face == "cote" and vieux and b.petits[c]:
+                b.jour = True
+        try:
+            fac0(M, b, w, site, details)
+        finally:
+            b.jour = False
 
     FA.facade = facade
 
