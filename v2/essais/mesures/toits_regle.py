@@ -306,11 +306,12 @@ def matiere(b, m, plat, foncier, sur):
 
 def teinte(m, blanc, r, gain):
     """Couleur Lab de la photo vers la couleur de base du jeu : blancs corrigés, clarté ramenée à ce que le jeu éclaire ensuite (voir `gain`)."""
-    L = float(np.clip(gain[0] + gain[1] * m[0], 34, 92)) * r.uniform(0.98, 1.02)
-    return np.clip(lab_vers_rvb(np.array([L, (m[1] + blanc[0]) * gain[2], (m[2] + blanc[1]) * gain[2]])), 0.03, 0.97)
+    L = float(np.clip(gain[0] * m[0], 34, 92)) * r.uniform(0.98, 1.02)
+    return np.clip(lab_vers_rvb(np.array([L, m[1] + blanc[0] + gain[1], m[2] + blanc[1] + gain[2]])), 0.03, 0.97)
 
 
-GAIN = (0.0, 0.88, 1.0)
+# Étalonné sur les captures du jeu en ligne (Canohès et Perpignan vus d'avion) : un toit de couleur de base L 57, a* 13, b* 19 s'affiche L 62, a* 13, b* 23 au soleil.
+GAIN = (0.92, 0.0, -4.0)
 
 
 def branche(ortho=None):
