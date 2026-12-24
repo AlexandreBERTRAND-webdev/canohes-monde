@@ -389,6 +389,6 @@ def prepare(ctx, L, lab):
         b.densite = sum(L[k].g.area > 40 for k in voisins[i])
         b.pays = pays(ctx, b)
         b.epoque = epoque(b, ans.get(i), [ans[k] for k in voisins[i] if k in ans and L[k].g.area > 40])
-        b.type = "public" if b.public and not getattr(b, "dependance", False) else genre(b, b.alt)
+        b.type = "public" if b.public and not getattr(b, "dependance", False) and not getattr(b, "mags", None) else genre(b, b.alt)
         habille(ctx, b)
     voisinage(L, P)
