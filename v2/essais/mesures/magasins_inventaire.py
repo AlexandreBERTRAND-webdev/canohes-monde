@@ -1,7 +1,7 @@
 """Inventaire des grandes enseignes du département et de ce que les données ouvertes en disent. Se lance sur GitHub :
-gh workflow run blocs.yml --ref <branche> -f blocs="343_3086" -f paquets=1 -f commande='pip install duckdb && python v2/essais/mesures/magasins_inventaire.py communs sortie'
-Sources : OpenStreetMap (extrait Geofabrik, surfaces comprises), All The Places (CC0), base Sirene (API recherche-entreprises), prix des carburants (data.economie.gouv.fr), BD TOPO.
-Rend dans <sortie> : osm.json.gz, atp.json, sirene.json.gz, carburants.json, batiments.json.gz. Une source en panne n'empêche pas les autres."""
+gh workflow run blocs.yml --ref <branche> -f blocs="343_3086" -f paquets=1 -f commande='python v2/essais/mesures/magasins_inventaire.py communs sortie [carburants sirene osm]'
+Sources : OpenStreetMap (extrait Geofabrik, surfaces comprises), base Sirene (API recherche-entreprises), prix des carburants (data.economie.gouv.fr), BD TOPO.
+Rend dans <sortie> : osm.json.gz, sirene.json.gz, carburants.json, batiments.json.gz. Une source en panne n'empêche pas les autres."""
 import collections, concurrent.futures as cf, gzip, json, math, os, sys, time, traceback, urllib.parse, urllib.request
 
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -100,31 +100,6 @@ def osm():
     return L
 
 
-def atp():
-    """All The Places : magasins relevés sur les sites des enseignes. Lecture à distance du fichier Parquet, seulement les colonnes utiles."""
-    import duckdb
-    h = json.load(urllib.request.urlopen("https://data.alltheplaces.xyz/runs/history.json", timeout=60))[-1]
-    c = duckdb.connect(); c.execute("INSTALL httpfs; LOAD httpfs; INSTALL spatial; LOAD spatial;")
-    u = h["parquet_url"]
-    col = c.execute(f"DESCRIBE SELECT * FROM read_parquet('{u}')").fetchall()
-    print("All The Places", h["run_id"], len(col), "colonnes :", [q[:2] for q in col][:60], flush=True)
-    noms = {q[0]: q[1] for q in col}
-    if "bbox" in noms:
-        ou = f"bbox.xmin BETWEEN {lo0} AND {lo1} AND bbox.ymin BETWEEN {la0} AND {la1}"
-    else:
-        g = "geometry" if noms["geometry"].startswith("GEOMETRY") else "ST_GeomFromWKB(geometry)"
-        ou = f"ST_X(ST_Centroid({g})) BETWEEN {lo0} AND {lo1} AND ST_Y(ST_Centroid({g})) BETWEEN {la0} AND {la1}"
-    g = "geometry" if noms["geometry"].startswith("GEOMETRY") else "ST_GeomFromWKB(geometry)"
-    q = c.execute(f"SELECT * EXCLUDE (geometry{', bbox' if 'bbox' in noms else ''}), ST_X(ST_Centroid({g})) AS lon, ST_Y(ST_Centroid({g})) AS lat FROM read_parquet('{u}') WHERE {ou}")
-    cles = [d[0] for d in q.description]
-    L = [{k: (v if isinstance(v, (str, int, float, dict, list)) else str(v)) for k, v in zip(cles, r) if v not in (None, "")} for r in q.fetchall()]
-    L = [r for r in L if DEP.contains(shapely.Point(VERS.transform(r["lon"], r["lat"])))]
-    for r in L:
-        r["x"], r["y"] = l93(r["lon"], r["lat"])
-    print("All The Places :", len(L), "lieux", flush=True)
-    ecrit("atp.json", L)
-
-
 NAF = ("47.11A 47.11B 47.11C 47.11D 47.11E 47.11F 47.19A 47.19B 47.30Z 47.43Z 47.52A 47.52B 47.54Z 47.59A 47.59B 47.64Z 47.65Z 47.76Z 45.32Z 46.90Z").split()
 
 
@@ -155,10 +130,15 @@ def sirene():
     ecrit("sirene.json.gz", L, True)
 
 
+def lis(u):
+    d = urllib.request.urlopen(u, timeout=60).read()
+    return json.loads(gzip.decompress(d) if d[:2] == b"\x1f\x8b" else d)
+
+
 def carburants():
     L, k = [], 0
     while True:
-        d = json.load(urllib.request.urlopen("https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records?" + urllib.parse.urlencode(dict(where='code_departement="66"', limit=100, offset=k)), timeout=60))
+        d = lis("https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records?" + urllib.parse.urlencode(dict(where='code_departement="66"', limit=100, offset=k)))
         L += [dict(id=r["id"], pop=r["pop"], adresse=r["adresse"], ville=r["ville"], services=json.loads(r["services"] or "{}").get("service", []), dispo=r.get("carburants_disponibles"),
                    **dict(zip("xy", l93(float(r["longitude"]) / 1e5, float(r["latitude"]) / 1e5)))) for r in d["results"]]
         k += 100
@@ -189,7 +169,8 @@ def batiments(L):
 
 t0, L = time.time(), []
 os.makedirs(S, exist_ok=True)
-for f in (carburants, sirene, atp, osm):
+CHOIX = sys.argv[3:] or ["carburants", "sirene", "osm"]              # All The Places : magasins_atp.py
+for f in [globals()[c] for c in CHOIX]:
     try:
         r = f()
         L = r if f is osm else L
