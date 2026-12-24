@@ -51,18 +51,18 @@ def main():
     # lien entre groupe BDNB et bâtiment BD TOPO
     lien = {}
     for n in Z.namelist():
-        if os.path.basename(n) == "batiment_construction.csv":
+        if os.path.basename(n) == "rel_batiment_groupe_bdtopo_bat.csv":
             for sep in ",;":
                 r = csv.DictReader(io.TextIOWrapper(Z.open(n), "utf-8", newline=""), delimiter=sep)
                 if len(r.fieldnames) > 1:
                     break
-            print("\nbatiment_construction :", r.fieldnames)
+            print("\nlien BD TOPO :", r.fieldnames)
             for l in r:
-                lien.setdefault(l.get("batiment_groupe_id"), []).append(l.get("batiment_construction_id") or "")
+                lien.setdefault(l.get("batiment_groupe_id"), []).append(l.get("bdtopo_bat_cleabs") or "")
     noms = sorted({c for d in garde.values() for c in d})
     with gzip.open(os.path.join(sortie, "bdnb_toits.csv.gz"), "wt", newline="") as s:
         w = csv.writer(s)
-        w.writerow(["batiment_groupe_id", "constructions"] + noms)
+        w.writerow(["batiment_groupe_id", "cleabs"] + noms)
         for g, d in garde.items():
             w.writerow([g, "|".join(lien.get(g, []))] + [d.get(c, "") for c in noms])
     os.remove(f)

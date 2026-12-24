@@ -1,6 +1,6 @@
 """Bilan des toits : part rendue à plat, preuves contraires (fichiers fonciers, couleur terre cuite de la photo, pente laser), pente, couleur, vues de loin.
 Usage : python v2/essais/mesures/toits_bilan.py toits_<bloc>.json.gz [...]   (fichiers de toits_releve.py)
-Terre cuite : teinte médiane du toit a* > 8 et b* > 6 (Lab), étalonnée sur 16 418 toits de tuiles en pente (86 %) contre 330 toits plats sûrs (8 %)."""
+Terre cuite : saturation > 12, a* > 3 et b* > 4 (Lab, dominante du toit), étalonnée sur 16 418 volumes de tuiles en pente (90 % reconnus) contre 243 toits plats sûrs (6 %)."""
 import gzip, json, math, sys
 import numpy as np
 
@@ -35,7 +35,7 @@ def dominante(A):
 
 
 def terre_cuite(m):
-    return bool(m[1] > 8 and m[2] > 6)
+    return bool(math.hypot(m[1], m[2]) > 12 and m[1] > 3 and m[2] > 4)
 
 
 def charge(f):
