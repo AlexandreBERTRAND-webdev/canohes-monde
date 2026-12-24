@@ -9,7 +9,8 @@ parcelles des personnes morales, situation 2026 (DGFiP). Rien n'est télécharg�
   douteuse     1 si l'année est sans doute celle d'une rénovation (voir douteuse())
   mur, mur2    matières (MURS) ; toit, toit2 : couvertures (TOITS) ; haut : 1 combles, 2 terrasse (dalle béton sous le ciel), d'après le diagnostic
   niveaux, logements, usage (USAGES), principal (1 = plus grand bâtiment de son groupe : balcon, vitrages et logements parlent de lui)
-  balcon       1 oui, 0 non, 255 inconnu ; vitres : côtés vitrés, bits est 1, nord 2, ouest 4, sud 8 (255 inconnu) ; vitrage : m2 de fenêtres d'un logement moyen (0 inconnu)
+  balcon       1 si un diagnostic au moins en voit un, 0 si aucun, 255 inconnu ; bal_oui, bal_non : nombre de diagnostics de chaque avis (un diagnostic ne parle que de son logement) ;
+  groupe       numéro commun aux bâtiments d'un même ensemble (une résidence) ; vitres : côtés vitrés, bits est 1, nord 2, ouest 4, sud 8 (255 inconnu) ; vitrage : m2 de fenêtres d'un logement moyen (0 inconnu)
   volets       VOLETS ; menuiserie : 1 PVC, 2 bois, 3 métal ; dpe : nombre de diagnostics
   proprio      propriétaire du terrain s'il est public ou bailleur (PROPRIOS), 0 sinon
 <communs>/parcelles_publiques.npz : « idu » du cadastre et « groupe » (PROPRIOS) des parcelles de l'État, des collectivités, des bailleurs et des établissements publics."""
@@ -205,7 +206,7 @@ def main(DEST):
     cles = np.array(sorted(lien), "u8")
     n = len(cles)
     T = {k: np.zeros(n, t) for k, t in dict(annee="u2", source="u1", coeur="u1", mitoyen="u1", dpe_ancien="u1", douteuse="u1", mur="u1", mur2="u1", toit="u1", toit2="u1", haut="u1", niveaux="u1", logements="u2", usage="u1",
-                                            principal="u1", balcon="u1", vitres="u1", vitrage="u1", volets="u1", menuiserie="u1", dpe="u1", proprio="u1").items()}
+                                            principal="u1", balcon="u1", vitres="u1", vitrage="u1", volets="u1", menuiserie="u1", dpe="u1", proprio="u1", bal_oui="u1", bal_non="u1", groupe="u4").items()}
     T["balcon"][:] = T["vitres"][:] = 255
     G = np.array([geom.get(lien[c][1]) for c in cles.tolist()], object)
     aire = np.nan_to_num(shapely.area(G))
@@ -215,10 +216,11 @@ def main(DEST):
         g = lien[c][0]
         if g not in grand or aire[i] > aire[grand[g]]:
             grand[g] = i
+    rang = {g: k + 1 for k, g in enumerate(sorted(grand))}
     for i, c in enumerate(cles.tolist()):
         g = lien[c][0]
         f, d = F.get(g), D.get(g)
-        T["principal"][i] = grand[g] == i
+        T["principal"][i], T["groupe"][i] = grand[g] == i, rang[g]
         if f:
             T["annee"][i], T["source"][i] = (f[0], 1) if 1000 < f[0] < 2100 else (0, 0)
             for k, v in zip(("mur", "mur2", "toit", "toit2", "niveaux", "logements", "usage"), f[1:]):
@@ -234,6 +236,7 @@ def main(DEST):
                     T["annee"][i], T["source"][i] = MILIEU[per], 3
             if d["bal"]:
                 T["balcon"][i] = any(d["bal"])
+                T["bal_oui"][i], T["bal_non"][i] = min(255, sum(d["bal"])), min(255, len(d["bal"]) - sum(d["bal"]))
             if d["cotes"]:
                 v = np.array(d["cotes"])
                 T["vitres"][i] = sum(1 << k for k in range(4) if v[:, k].max() >= 0.3)

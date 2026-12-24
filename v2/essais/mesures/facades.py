@@ -82,7 +82,8 @@ def main():
         P = w.p((w.s0 + w.s1) / 2, 0)
         o, R = m["o"], b.reel
         lignes.append(dict(bloc=bloc, cleabs=b.p.get("cleabs"), type=b.type, public=b.public or "", epoque=b.epoque, a_jeu=b.annee, a_topo=ST.annee(b.p) or "", a_reel=(R.annee if R else ST.annee(b.p)) or "", douteuse=int(bool(R and R.douteuse)), usage=b.p.get("usage_1"), nature=b.p.get("nature"),
-                           logts=max(int(b.p.get("nombre_de_logements") or 0), b.logts), aire=round(b.g.area, 1), h=round(b.h, 1), niv=b.niv, plat=int(b.plat), mitoyen=round(b.mitoyen, 2), densite=b.densite, commerces=len(b.commerces),
+                           logts=max(int(b.p.get("nombre_de_logements") or 0), b.logts), logts_groupe=R.logements_groupe if R else 0, diag="" if not R else "oui" if R.balcon_groupe else f"non{R.sans_balcon}" if R.sans_balcon else "non" if R.balcon_groupe is False else "",
+                           aire=round(b.g.area, 1), h=round(b.h, 1), haut_bati=round(b.haut, 1), niv=b.niv, plat=int(b.plat), mitoyen=round(b.mitoyen, 2), densite=b.densite, commerces=len(b.commerces),
                            x=round(float(P[0]) + ctx.XO, 1), y=round(float(P[1]) + ctx.YO, 1), nx=round(float(w.n[0]), 3), ny=round(float(w.n[1]), 3), mur=max(m["mat"], key=m["mat"].get), fenetre=b.fenetre,
                            long=round(w.s1 - w.s0, 2), haut=round(w.haut((w.s0 + w.s1) / 2) - w.zb, 2), face=w.face, jour=int(w.jour), dessus=int(w.zb > w.sol[0] + 0.5), limite=round(part, 2), limite_jeu=round(sien.mesure(b, w)[0], 2), d_limite=dist, voisin_bati=int(bati), bouche=round(bouche, 2),
                            vraies=sum(v for k, v in o.items() if k[1:] in VRAIES), petites=o["rPETITE"] + o["ePETITE"], garage=o["rGARAGE"], porte=o["rPORTE_A"] + o["rPORTE_M"] + o["rHALL"] + o["rCOCHERE"], pfv_etage=o["ePFV"], pfv_rez=o["rPFV"], baie_etage=o["eBAIE"], baie_rez=o["rBAIE"], loggia=o["eLOGGIA"] + o["rLOGGIA"], balcon=m["bal"]))

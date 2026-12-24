@@ -87,6 +87,22 @@ class Limites:
             vu |= libre & ((p == 0) | self.ouverte[p])
         return vu.sum() >= 2
 
+    def rue_en_face(self, b, w, site, portee=12.0):
+        """Droit devant ce mur, l'axe d'une rue à moins de « portee » mètres, sans bâtiment entre les deux (deux regards sur trois). La rue la plus proche d'une maison de coin n'est pas toujours celle que ce mur regarde."""
+        if not site.rue_ok:
+            return False
+        vu = 0
+        for u in (0.2, 0.5, 0.8):
+            a = np.array(w.p(w.s0 + u * (w.s1 - w.s0), 0)[:2]) + w.n * 0.45
+            for d in np.arange(0.5, portee + 0.1, 1.0):
+                q = self.num(self.bat, (a + w.n * d)[None])[0]
+                if q and q != b.num:
+                    break
+                if site.vers_rue(a + w.n * d)[0] < 1.6:
+                    vu += 1
+                    break
+        return vu >= 2
+
     def garages(self, L):
         """Parcelles où se trouve déjà un garage ou une remise à part : la maison n'en a pas besoin d'un autre."""
         P = {k for b in L if b.type == "annexe" and b.g.area > 13 for k in self.parcelles(b)}
@@ -134,18 +150,23 @@ def ferme(b, w, site):
     if b.type in ("immeuble", "hlm", "ecole", "public") and b.epoque != "ancien" and w.s1 - w.s0 > 12:
         return
     nu = seuil((NUS_JARDIN if w.face == "jardin" else NUS)[fam], w.s1 - w.s0) * SENS[c]
+    rue = sur_voie(b, w, site)                                   # mur de derrière ou de côté, mais visible d'une rue : maison de coin, il garde ses ouvertures
     if vitres is not None:                                       # le diagnostic est bruité : il pèse, il ne décide pas seul
         nu = min(0.9, nu * 4) if c not in vitres else nu * 0.4
-    if u < nu:
+    if u < nu * (0.12 if rue else 1):
         w.face, w.libre = "aveugle", True
-    elif w.face == "cote" and fam == "village" and v < 0.4:      # pignon de village percé de petites ouvertures seulement
+    elif not rue and w.face == "cote" and fam == "village" and v < 0.4:      # pignon de village percé de petites ouvertures seulement
         w.jour = True
 
 
 def sur_voie(b, w, site):
-    """Mur de derrière ou de côté qui se montre quand même depuis une rue : il est enduit comme la façade."""
-    if w.face != "jardin":
-        return w.face == "rue"
+    """Mur de derrière ou de côté qui se montre quand même depuis une rue (maison de coin, jardin sur la rue) : il est enduit et percé comme la façade."""
+    if w.face == "rue":
+        return True
+    if w.face not in ("jardin", "cote"):
+        return False
+    if site.limites.rue_en_face(b, w, site):
+        return True
     d, v = site.vers_rue(np.array(w.p((w.s0 + w.s1) / 2, 0)[:2]) + w.n * 0.6)
     return bool(d < 14 and float(v @ w.n) > 0.5 and site.limites.devant(b, w, min(14.0, d + 1)))
 

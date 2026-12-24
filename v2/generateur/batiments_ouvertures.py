@@ -4,12 +4,17 @@ le jeu ne tire plus rien de la couleur du mur (les types RUE et COUR ne servent 
 Ordre de confiance pour un balcon ou des volets : le diagnostic énergétique du bâtiment (ctx.reel), puis ceux de ses voisins de même époque, puis la fréquence relevée
 dans les diagnostics et sur les photos de rue pour le même genre de maison (v2/essais/mesures/croise_dpe.py)."""
 import numpy as np
+from reels import muets
 
 VILLAGE, MAISONS, IMMEUBLES = ("ville_ancien", "mas", "montagne_ancien"), ("villa", "pavillon", "contemporain", "montagne_enduit", "chalet"), ("immeuble", "hlm")
 # Part des bâtiments à étage qui ont un balcon ou une porte-fenêtre à garde-corps, et part des volets roulants : (construit avant, part). Relevé sur les 72 800 bâtiments
 # diagnostiqués du département, plus quelques points pour les garde-corps que le diagnostic ne voit pas ; au village, ils viennent des photos de rue.
 BALCONS = dict(village=[(9999, 0.27)], ville=[(9999, 0.42)], maison=[(1949, 0.16), (1968, 0.21), (1982, 0.25), (2006, 0.29), (2013, 0.26), (9999, 0.21)],
-               immeuble=[(1968, 0.58), (9999, 0.64)], petit=[(9999, 0.24)], montagne=[(9999, 0.45)], station=[(9999, 0.85)])
+               montagne=[(9999, 0.45)])
+# Part des immeubles qui ont des balcons, selon leur nombre de logements : (moins de, part). Relevé sur les immeubles d'au moins huit diagnostics (v2/essais/mesures/balcons_diagnostics.py) ;
+# au bord de la mer, les quatre fronts de rue vus en photo en ont tous.
+BALCONS_IMMEUBLE = ((3, 0.15), (6, 0.33), (10, 0.50), (20, 0.68), (60, 0.82), (1 << 30, 0.88))
+LITTORAL = ("66008", "66016", "66017", "66037", "66048", "66053", "66148", "66171", "66180", "66182", "66212")
 ROULANTS = dict(village=[(9999, 0.28)], maison=[(1915, 0.34), (1949, 0.46), (1968, 0.57), (1982, 0.50), (1995, 0.44), (2006, 0.61), (2013, 0.77), (9999, 0.86)])
 
 
@@ -25,7 +30,7 @@ def tirage(b, w, sel):
 def genre_facade(b):
     if b.type in ("public", "ecole", "annexe", "abri", "grange", "grange_plaine"):
         return b.type
-    if b.type == "chalet" and (b.logts >= 6 or b.g.area > 350 and b.h > 9):
+    if b.type == "chalet" and (max(b.logts, b.reel.logements_groupe if b.reel and b.reel.collectif else 0) >= 6 and b.haut > 5 or b.g.area > 350 and b.haut > 9):
         return "immeuble"                                        # résidence de station
     if b.type in IMMEUBLES:
         return "ville" if b.epoque == "ancien" else "immeuble"
@@ -40,6 +45,20 @@ def part(vus, usuelle):
     return (oui + 4 * usuelle) / (n + 4)
 
 
+def balcon_immeuble(b, R, u, haut):
+    """Immeuble à balcons ou non. Un diagnostic qui en voit un suffit. Un diagnostic qui n'en voit pas ne parle que de son logement : il fait baisser la chance, il ne décide pas (reels.muets).
+    Sans aucun logement (bureaux, administrations, salles) : jamais de balcon."""
+    if R and R.balcon_groupe:
+        return True
+    lg = max(b.logts, R.logements_groupe if R and R.collectif else 0)
+    if not lg:
+        return False
+    p = next(v for n, v in BALCONS_IMMEUBLE if lg < n)
+    p = min(0.94, p * 1.12) if b.insee in LITTORAL and lg >= 6 else p * 0.9 if haut else p
+    p, k = part(b.v_balcon, p), R.sans_balcon if R else 0
+    return u < p * muets(k) / (p * muets(k) + 1 - p)
+
+
 def reglages(b):
     """Choix valables pour tout le bâtiment."""
     x = np.random.default_rng([b.graine & 0xFFFFFF, 77]).random(12)
@@ -47,7 +66,6 @@ def reglages(b):
     b.logts = max(int(b.p.get("nombre_de_logements") or 0), R.logements if R else 0)
     b.gf = g = genre_facade(b)
     haut = b.alt > 800
-    collectif = b.logts >= 6 or b.type in IMMEUBLES
     # volets
     v = R.volets if R else None
     roulants = v == "roulants" if v in ("battants", "roulants") else x[0] < part(b.v_roulants, habitude(ROULANTS["village" if g in ("village", "ville") else "maison"], b.annee) * (0.5 if haut else 1))
@@ -63,15 +81,15 @@ def reglages(b):
         d = R.balcon_groupe
     if g in ("village", "ville"):                                # le diagnostic ne voit que ce qui fait de l'ombre : une porte-fenêtre à garde-corps lui échappe
         b.balcon = bool(d) or x[1] < BALCONS[g][0][1]
-    elif g == "maison" or g == "immeuble":
-        n = ("station" if collectif else "montagne") if haut else "maison" if g == "maison" else "immeuble" if b.logts >= 6 or b.type == "hlm" else "petit"
-        b.balcon = d if d is not None else x[1] < part(b.v_balcon, habitude(BALCONS[n], b.annee))
+    elif g == "maison":
+        b.balcon = d if d is not None else x[1] < part(b.v_balcon, habitude(BALCONS["montagne" if haut else "maison"], b.annee))
     else:
-        b.balcon = False
-    if g == "immeuble" and not b.logts and not d:                # bureaux, administrations, salles : jamais de loggia
-        b.balcon = False
-    b.loggias = x[2] < 0.67 and b.type != "chalet"
-    b.colonnes = 2 + int(x[3] * 3), int(x[4] * 4)                # une colonne de balcons toutes les 2 à 4 travées
+        if R and R.groupe and R.collectif:                       # les bâtiments d'une même résidence ont les mêmes balcons
+            x[1:6] = np.random.default_rng([R.groupe, 79]).random(5)
+        b.balcon = g == "immeuble" and balcon_immeuble(b, R, x[1], haut)
+    b.sur = bool(d)                                              # balcon déclaré : il sera posé quoi qu'il arrive (place)
+    b.loggias = x[2] < (0.5 if b.insee in LITTORAL else 0.67) and b.type != "chalet"
+    b.colonnes = 1 if x[3] < (0.45 if b.insee in LITTORAL else 0.15) and not b.loggias else 2 + int(x[3] * 3), int(x[4] * 4)      # balcon filant, ou une colonne toutes les 2 à 4 travées
     b.face_balcon = "rue" if x[5] < (0.8 if g in ("village", "ville") else 0.55) else "jardin"
     # garage au rez-de-chaussée
     ailleurs = b.garage_a_part
@@ -91,6 +109,16 @@ def place(b, W):
     E = {w.face for w in W if w.face in ("rue", "jardin") and not (w.seconde or w.jour) and w.s1 - w.s0 > 2.1 and min(w.haut(w.s0), w.haut(w.s1)) - b.z0 > 1.75 * b.hf}
     if b.balcon and E and b.face_balcon not in E:
         b.face_balcon = "rue" if "rue" in E else "jardin"
+    if b.balcon and b.gf == "immeuble":                          # les grands côtés d'une barre, même perpendiculaires à la rue, sont ses vraies façades
+        P = [w for w in W if w.face not in ("aveugle",) and not w.jour and w.s1 - w.s0 > 3.2 and min(w.haut(w.s0), w.haut(w.s1)) - max(w.zb, b.z0) > 1.75 * b.hf]
+        for w in P:
+            w.balcons = w.face != "cote" or w.s1 - w.s0 > 12
+        if P and not any(w.balcons and w.s1 - w.s0 > 5 for w in P):
+            max(P, key=lambda w: w.s1 - w.s0).balcons = True
+    elif b.balcon and b.sur and not E and b.gf in ("maison", "village", "ville"):
+        P = [w for w in W if w.face == "cote" and not w.jour and w.s1 - w.s0 > 2.1 and min(w.haut(w.s0), w.haut(w.s1)) - b.z0 > 1.75 * b.hf]
+        if P:
+            max(P, key=lambda w: w.s1 - w.s0).face = b.face_balcon = "jardin"
 
 
 # ---------- étage par étage ----------
@@ -213,12 +241,11 @@ def rez_immeuble(b, w, n, r):
 
 
 def etage_immeuble(b, w, n, r, k, K):
-    if w.face == "cote" and n <= 4:
-        return seme(r, n, b.fenetre, 0.3, 0.5)
-    if not b.balcon or w.decale or w.face == "cote" and not b.loggias:
-        return [b.fenetre] * n
+    if not (b.balcon and w.balcons) or w.decale and k == 1:     # juste au-dessus du toit du voisin : une fenêtre
+        return seme(r, n, b.fenetre, 0.3, 0.5) if w.face == "cote" and n <= 4 else [b.fenetre] * n
     pas, d = b.colonnes
-    return [("LOGGIA" if b.loggias else "BAIE") if (i + d) % pas == 0 or n < pas and i == 0 else b.fenetre for i in range(n)]
+    B = [i for i in range(n) if (i + d) % pas == 0] or [n // 2]
+    return [("LOGGIA" if b.loggias else "BAIE") if i in B else b.fenetre for i in range(n)]
 
 
 def rez_public(b, w, n, r):
@@ -274,7 +301,8 @@ def rez_annexe(b, w, n, r):
 
 
 def etage_annexe(b, w, n, r, k, K):
-    return seme(r, n, b.fenetre, 0.3, 0.3) if w.face == "rue" else ["AVEUGLE"] * n
+    """Au-dessus d'un garage ou d'une remise : rien. Une annexe de trois niveaux est un morceau de l'immeuble d'à côté."""
+    return seme(r, n, b.fenetre, 0.3, 0.3) if w.face == "rue" and K > 2 and b.g.area > 20 else ["AVEUGLE"] * n
 
 
 def rez_grange(b, w, n, r):

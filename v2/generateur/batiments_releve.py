@@ -155,6 +155,12 @@ def erreur_moyenne(modeles):
     return math.sqrt(sum(m.err * m.n for m in modeles) / max(1, sum(m.n for m in modeles)))
 
 
+def plus_recent(b, h):
+    """Immeuble vu par l'IGN après le passage du laser, qui n'a relevé que le terrain ou la maison d'avant (hauteur h) : on prend la hauteur de la BD TOPO."""
+    vu, connue = str(b.p.get("date_de_confirmation") or b.p.get("date_d_apparition") or "")[:4], float(b.p.get("hauteur") or 0)
+    return b.g.area > 60 and vu >= "2020" and connue > 1.8 * h and connue - h > 3
+
+
 def ajuste(ctx, b, sl, lab, i, net):
     """Trouve les volumes et les pans du bâtiment b. net : surface laser adoucie, bords retirés."""
     b.mesure = True
@@ -171,7 +177,7 @@ def ajuste(ctx, b, sl, lab, i, net):
     else:
         z = net["z"][r, c].astype(float)
         h = float(np.median(z)) - b.sol
-        if h < 1.2 or (h < 1.9 and b.g.area > 60):
+        if h < 1.2 or (h < 1.9 and b.g.area > 60) or plus_recent(b, h):
             b.modeles = sans_mesure(ctx, b)
         else:
             z = np.maximum(z, b.sol + 1.2)

@@ -249,6 +249,7 @@ def mur_interne(M, b, site, details, a, t, n, s0, s1, za, ze, va, ve):
     w.zb, w.sol, w.pente = min(va, ve) - 0.05, (b.z0, b.z0), (va, ve)
     haut = min(za, ze) - max(va, ve)
     w.face = "cote" if b.type in HABITES and haut >= 1.9 and (not b.monument or b.type == "eglise") else "aveugle"
+    w.balcons = b.gf == "immeuble" and s1 - s0 > 8               # immeuble en gradins ou posé sur un socle : ses grandes façades sont là
     if w.face == "cote" or za < va - 0.02 or ze < ve - 0.02:
         FA.facade(M, b, w, site, details)
         return
@@ -296,7 +297,7 @@ def niveau(ctx, b, site):
     z = ctx.z(m)
     b.z0 = float(z[int(np.argmin(d))]) + 0.12
     b.z0 = max(b.z0, float(np.median(z)) - 1.2)
-    h = b.egout - b.z0
+    h = max(b.egout, b.sol + b.haut) - b.z0                      # immeuble en gradins, tour sur un socle : les étages se comptent sur le plus haut volume
     if h < 2.0:                                                  # rue plus haute que l'égout : on se cale sur le terrain le plus bas
         b.z0 = float(z.min()) + 0.1
         h = b.egout - b.z0

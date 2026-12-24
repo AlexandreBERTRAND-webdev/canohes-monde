@@ -15,14 +15,14 @@ SANS_FENETRE = ("hangar", "agricole", "commerce", "annexe", "abri", "grange", "g
 
 class Mur:
     """Morceau de mur extérieur vertical entre A et B (l'intérieur est à gauche). s0..s1 : abscisses utiles ; profil : [(s, z)] du sommet."""
-    __slots__ = ("A", "t", "L", "n", "profil", "s0", "s1", "zb", "sol", "face", "abri", "coins", "pente", "jour", "libre", "seconde", "decale", "repli", "vu")
+    __slots__ = ("A", "t", "L", "n", "profil", "s0", "s1", "zb", "sol", "face", "abri", "coins", "pente", "jour", "libre", "seconde", "decale", "repli", "vu", "balcons")
 
     def __init__(self, A, t, n, L, profil, s0, s1):
         self.A, self.t, self.n, self.L, self.profil, self.s0, self.s1 = A, t, n, L, profil, s0, s1
         self.abri = math.inf                                     # altitude du débord de toit qui abrite le mur, si le mur est droit
         self.coins = ""                                          # « g », « d » ou « gd » : bouts du mur qui touchent un angle rentrant
         self.pente = None                                        # altitude du sol au pied du mur en s0 et en s1
-        self.jour = self.libre = self.seconde = self.decale = self.repli = self.vu = False       # petits jours seulement ; nu par choix ; pas l'entrée ; étages comptés depuis le toit d'un voisin ; caché de la rue ; visible d'une rue
+        self.jour = self.libre = self.seconde = self.decale = self.repli = self.vu = self.balcons = False       # petits jours seulement ; nu par choix ; pas l'entrée ; étages comptés depuis le toit d'un voisin ; caché de la rue ; visible d'une rue ; reçoit les balcons d'un immeuble
 
     def p(self, s, z):
         return (self.A[0] + self.t[0] * s, self.A[1] + self.t[1] * s, z)
@@ -440,7 +440,7 @@ def abords(b, w, types, cw, marge, z0, h, details):
 
 def balcons(b, w, types, cw, marge, z0, h, etages, details):
     """Balcons saillants des immeubles et des chalets qui en ont."""
-    if w.face == "cote" or not b.balcon or w.seconde and b.gf != "immeuble" or w.decale:
+    if not b.balcon or (not w.balcons if b.gf == "immeuble" else w.face == "cote" or w.seconde or w.decale):
         return
     if b.type == "chalet":
         G = [("BAIE", 0, len(types))] if b.gf == "immeuble" or b.face_balcon == w.face else []

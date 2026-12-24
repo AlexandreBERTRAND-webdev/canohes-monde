@@ -5,6 +5,7 @@ import numpy as np
 import batiments_couleurs, batiments_couverture
 from scipy.spatial import cKDTree
 from contexte import RACINE, hexa
+from reels import muets
 
 S = json.load(open(os.path.join(RACINE, "styles", "batiments.json"), encoding="utf-8"))
 
@@ -22,7 +23,8 @@ ZONES_PUBLIQUES = {"Mairie": "mairie", "Poste": "poste", "Divers public ou admin
                    "Palais de justice": "bureau", "Police": "bureau", "Gendarmerie": "bureau", "Caserne": "bureau", "Capitainerie": "bureau", "Caserne de pompiers": "pompiers", "Etablissement pénitentiaire": "bureau",
                    "Centre de documentation": "culture", "Musée": "culture", "Ecomusée": "culture", "Office de tourisme": "culture", "Maison du parc": "culture", "Salle de spectacle ou conférence": "salle",
                    "Salle de danse ou de jeux": "salle", "Parc des expositions": "salle", "Maison de retraite": "soin", "Etablissement hospitalier": "soin", "Hôpital": "soin", "Etablissement thermal": "soin",
-                   "Structure d'accueil pour personnes handicapées": "soin", "Complexe sportif couvert": "salle", "Piscine": "salle", "Stade": "salle", "Autre équipement sportif": "salle"}
+                   "Structure d'accueil pour personnes handicapées": "soin", "Complexe sportif couvert": "salle", "Piscine": "salle", "Stade": "salle", "Autre équipement sportif": "salle",
+                   "Université": "bureau", "Science": "bureau", "Autre établissement d'enseignement": "bureau"}
 OSM_PUBLICS = {"townhall": "mairie", "library": "culture", "arts_centre": "culture", "community_centre": "salle", "events_venue": "salle", "conference_centre": "salle", "theatre": "salle", "social_facility": "soin",
                "nursing_home": "soin", "hospital": "soin", "police": "bureau", "courthouse": "bureau", "public_building": "bureau", "fire_station": "pompiers", "sports_centre": "salle", "sports_hall": "salle", "museum": "culture"}
 
@@ -79,8 +81,14 @@ def ecoles(ctx, L):
                 b.ecole = True
 
 
+def remplissage(b, logements):
+    """Part des planchers que prendraient ces logements, à 45 m2 chacun."""
+    return logements * 45 / max(1.0, b.g.area * max(1, round(b.haut / 3)))
+
+
 def publics(ctx, L):
-    """b.public = genre de bâtiment public, ou None : zone d'activité de la BD TOPO, point OpenStreetMap, ou terrain d'une collectivité sans aucun logement."""
+    """b.public = genre de bâtiment public, ou None : zone d'activité de la BD TOPO, point OpenStreetMap, ou terrain d'une collectivité. Un logement de fonction, ou les logements que les fichiers
+    comptent pour toute la parcelle (gendarmeries), n'y changent rien ; un immeuble habité dont le bas est une poste ou une salle reste un immeuble."""
     import shapely
     from shapely.strtree import STRtree
     Z = [(g, ZONES_PUBLIQUES[p["nature"]]) for g, p in ctx.couche("zone_d_activite_ou_d_interet", commun=True) if p.get("nature") in ZONES_PUBLIQUES and g.geom_type.endswith("Polygon")]
@@ -99,12 +107,14 @@ def publics(ctx, L):
         if a < 55 or n not in ("Indifférenciée", "", "Industriel, agricole ou commercial", "Tribune") or u in ("Religieux", "Agricole") or b.ecole:
             continue
         logements = max(int(b.p.get("nombre_de_logements") or 0), b.reel.logements if b.reel else 0)
+        part = remplissage(b, logements)
+        habite = logements and u == "Résidentiel" or b.haut > 7 and part > 0.5 and logements > 5
         z = [Z[k][1] for k in T.query(shapely.Point(b.x, b.y), predicate="intersects")] if T else []
         k = "mairie" if b.mairie else vus.get(i) or (z[0] if z else None)
-        if k and (not logements or k in ("mairie", "soin")):
+        if k and (not habite or k == "mairie" or k == "soin" and logements < 6):
             b.public = k
-        elif b.reel and b.reel.public and not logements and not b.commerces and a > 90 and n == "Indifférenciée" and u in ("Indifférencié", "Sportif", "Commercial et services"):
-            b.public = "salle" if u == "Sportif" or a > 450 and b.h < 9 else "bureau"
+        elif b.reel and b.reel.public and not habite and part < 0.2 and not b.commerces and a > 90 and n == "Indifférenciée" and u in ("Indifférencié", "Sportif", "Commercial et services"):
+            b.public = "salle" if u == "Sportif" or a > 450 and b.haut < 9 else "bureau"
 
 
 def pays(ctx, b):
@@ -122,6 +132,22 @@ def pays(ctx, b):
 # matière, teinte, part des vieilles façades sur rue sans enduit, part des vieux pignons et arrières sans enduit
 PIERRES = dict(plaine=("cayrou", [0.74, 0.63, 0.52], 0.07, 0.42), cote=("pierre", [0.57, 0.51, 0.44], 0.03, 0.15), cerdagne=("pierre", [0.62, 0.58, 0.53], 0.32, 0.62),
                conflent=("pierre", [0.65, 0.58, 0.51], 0.25, 0.58), vallespir=("pierre", [0.58, 0.52, 0.45], 0.20, 0.52), fenouilledes=("pierre", [0.73, 0.68, 0.59], 0.14, 0.45))
+
+
+def hauteur(b):
+    """Hauteur d'égout du plus haut volume qui tient au moins un quart de l'emprise. b.h suit le pourtour : sur une tour posée sur un socle, ou un immeuble en gradins, elle donne le bas."""
+    V = {}
+    for q, pl, j in b.pans:
+        v = V.setdefault(j, [[], 0.0])
+        v[0].append(np.asarray(q.exterior.coords)[:-1, :2] @ pl[:2] + pl[2])
+        v[1] += q.area
+    V = sorted(((float(np.percentile(np.concatenate(z), 30)) - b.sol, a) for z, a in V.values()), reverse=True)
+    total, vu = sum(a for _, a in V), 0.0
+    for h, a in V:
+        vu += a
+        if vu >= 0.25 * total:
+            return max(b.h, h)
+    return b.h
 
 
 def communes(ctx, L):
@@ -215,6 +241,46 @@ def genre(b, alt):
     return "pavillon" if b.epoque == "recent" else "villa"
 
 
+def vrai_type(b, t):
+    """Relit le type donné par genre() : un hangar, un magasin, une maison où les fichiers comptent plusieurs logements, ou qui ont trois niveaux, sont des immeubles.
+    La BD TOPO n'a ni logements ni étages pour un bâtiment qu'elle n'a pas su relier aux fichiers fonciers (« Indifférencié » partout) : la BDNB le relie, et sa nature « Indifférenciée » dit déjà que ce n'est pas un hangar."""
+    n, u, a, h, R = b.p.get("nature") or "", b.p.get("usage_1") or "", b.g.area, b.haut, b.reel
+    if getattr(b, "mags", None) or b.p.get("cleabs") in S["particuliers"] or n not in ("Indifférenciée", "", "Industriel, agricole ou commercial") or u == "Agricole":
+        return t
+    propres, tole, banal = int(b.p.get("nombre_de_logements") or 0), t in ("hangar", "commerce"), n != "Industriel, agricole ou commercial"
+    ensemble = R.logements_groupe if R and R.collectif else 0
+    logements = max(propres, ensemble)
+    etages = max(int(b.p.get("nombre_d_etages") or 0), R.niveaux_groupe if R else 0)
+    if tole and banal and u in ("Annexe", "Indifférencié", "Résidentiel") and ensemble and h < 3.6 and a < 420 and not propres:
+        return "annexe"                                          # rangée de garages d'une résidence
+    if not tole:
+        if t in ("villa", "pavillon", "contemporain", "montagne_enduit", "ville_ancien", "annexe") and b.epoque != "ancien" and h > 6.5 and a > 110 and (logements >= 6 or propres >= 4 or etages >= 4 and h > 9.5 and a > 200):
+            return collectif(b, h, a)
+        return t
+    if u in ("Commercial et services", "Industriel"):
+        # hôtel, clinique, bureaux, résidence de tourisme : plusieurs niveaux. Un logement de gardien ne fait pas d'un entrepôt un immeuble
+        habite = logements >= 3 and remplissage(b, logements) > 0.25 and h > (3 if banal else 5)
+        plusieurs = banal and (etages >= 3 and h > 6.5 or h > 8.5 and a < 1600 or R and R.dpe >= 3 and h > 5.5)
+        return collectif(b, h, a) if habite or plusieurs else t
+    if banal:                                                    # « Indifférenciée » partout : habitation, sauf un grand volume bas ou une seule salle dans une zone d'activité
+        vaste = R and R.usage == "tertiaire" and etages <= 2 and a > 700
+        if logements >= 2 or R and R.usage in ("maison", "collectif") or h >= 8.5 or h >= 5.5 and not vaste and u != "Sportif" and a < 2500:
+            return collectif(b, h, a)
+        return t
+    if logements >= 3 and remplissage(b, logements) > 0.25:
+        return collectif(b, h, a) if h >= 5 else "annexe"        # dalle de parking, garages en rang au pied des immeubles
+    return t
+
+
+def collectif(b, h, a):
+    """Type d'un immeuble ou d'une maison de ville, selon l'âge, la hauteur et l'altitude."""
+    if b.epoque == "ancien":
+        return "immeuble" if h > 9.5 or a > 320 else "montagne_ancien" if b.alt > 800 else "ville_ancien"
+    if b.alt > 1250:
+        return "chalet"
+    return "hlm" if b.epoque == "moderne" and h > 11 and a > 380 else "immeuble"
+
+
 def matiere_mur(b, t, com, r):
     """(façade sur rue, pignons et arrières). Un vieux mur est enduit sur rue et souvent laissé nu ailleurs, dans la pierre du pays ; les fichiers fonciers disent s'il est de pierre, de brique ou de parpaing.
     Le bois ne se montre que là où une source en voit (chalets : voir batiments_ouvertures.reglages)."""
@@ -242,6 +308,8 @@ def matiere_mur(b, t, com, r):
     if b.type == "montagne_enduit":
         p = tire(("enduit", "rustique", "pierre") if m in ("pierre", "meuliere") else ("enduit", "rustique"))
         return p, p
+    if b.type in ("hangar", "commerce") and b.p.get("nature") != "Industriel, agricole ou commercial" and not getattr(b, "mags", None):
+        return "enduit", "enduit"                                # la BD TOPO n'y voit pas un bâtiment d'activité : pas de tôle
     p = tire(("enduit", "rustique", "beton", "bardage") if b.type != "annexe" else ("enduit", "rustique"))
     if b.type in ("eglise", "fort"):
         p = PIERRES[b.pays][0]
@@ -298,12 +366,12 @@ def habille(ctx, b):
     batiments_couverture.habille(ctx, b)
     n = int(b.p.get("nombre_d_etages") or 0)
     haut = 3.15 if b.type in ("ville_ancien", "immeuble") and b.epoque == "ancien" else 3.3 if b.type == "public" else 2.8
-    if not (n and 2.25 <= b.h / n <= 4.1):                       # étages déclarés incohérents avec la hauteur mesurée
-        n = max(1, int(round(b.h / haut)))
+    if not (n and 2.25 <= b.haut / n <= 4.1):                    # étages déclarés incohérents avec la hauteur mesurée
+        n = max(1, int(round(b.haut / haut)))
     if b.type in ("hangar", "commerce", "agricole", "serre", "eglise", "fort"):
         n = 1
-    elif b.type == "public" and b.public == "salle" and b.h < 10:                # gymnase, salle des fêtes : un grand volume, des fenêtres hautes
-        n = 1 if b.h < 4.6 else 2
+    elif b.type == "public" and b.public == "salle" and b.haut < 10:             # gymnase, salle des fêtes : un grand volume, des fenêtres hautes
+        n = 1 if b.haut < 4.6 else 2
     b.niv = n
     b.socle = bool(b.type in ("ville_ancien", "mas", "ecole", "public", "immeuble", "montagne_enduit") and b.mur in ("enduit", "rustique") and r.random() < 0.5)
     if vrai and vrai.soubassement is not None and b.mur in ("enduit", "rustique"):
@@ -312,21 +380,23 @@ def habille(ctx, b):
 
 
 def voisinage(L, P):
-    """Ce que les diagnostics disent des bâtiments de même époque et de même sorte à moins de 90 m : (oui, connus) pour le balcon et pour les volets roulants.
+    """Ce que les diagnostics disent des bâtiments de même époque et de même sorte à moins de 90 m : (oui, connus) pour le balcon et pour les volets roulants. Un immeuble de plus n'est compté
+    que s'il est d'un autre ensemble, et un immeuble sans balcon déclaré ne pèse que selon le nombre de ses diagnostics.
     Les maisons d'un lotissement se ressemblent : c'est la meilleure indication quand un bâtiment n'a pas de diagnostic."""
     sorte = lambda b: (b.epoque, b.type in ("immeuble", "hlm"))
     G = {}
     for i, b in enumerate(L):
         b.v_balcon = b.v_roulants = (0, 0)
-        if b.reel and (b.reel.balcon is not None or b.reel.volets):
+        if b.reel and (b.reel.balcon is not None or b.reel.volets or b.reel.sans_balcon and b.reel.principal):
             G.setdefault(sorte(b), []).append(i)
     arbres = {k: cKDTree(P[v]) for k, v in G.items()}
     for i, b in enumerate(L):
         k = sorte(b)
         if k in arbres and b.g.area > 35:
             V = [L[G[k][j]].reel for j in arbres[k].query_ball_point(P[i], 90) if G[k][j] != i]
+            doute = [1 - muets(r.sans_balcon) for r in V if r.sans_balcon and r.principal]
             bal, vol = [r.balcon for r in V if r.balcon is not None], [r.volets for r in V if r.volets in ("battants", "roulants")]
-            b.v_balcon, b.v_roulants = (sum(bal), len(bal)), (vol.count("roulants"), len(vol))
+            b.v_balcon, b.v_roulants = (sum(bal), len(bal) + sum(doute)), (vol.count("roulants"), len(vol))
 
 
 def prepare(ctx, L, lab):
@@ -337,6 +407,7 @@ def prepare(ctx, L, lab):
         b.graine = int(b.r.integers(1 << 30))
         b.alt = b.sol
         b.reel = ctx.reel(b.p)
+        b.haut = hauteur(b)
     commerces(ctx, L)
     ecoles(ctx, L)
     publics(ctx, L)
@@ -351,7 +422,7 @@ def prepare(ctx, L, lab):
         b.densite = sum(L[k].g.area > 40 for k in voisins[i])
         b.pays = pays(ctx, b)
         b.epoque = epoque(b, ans.get(i), [ans[k] for k in voisins[i] if k in ans and L[k].g.area > 40])
-        b.type = "public" if b.public and not getattr(b, "dependance", False) and not getattr(b, "mags", None) else genre(b, b.alt)
+        b.type = "public" if b.public and not getattr(b, "dependance", False) and not getattr(b, "mags", None) else vrai_type(b, genre(b, b.alt))
         habille(ctx, b)
     batiments_couleurs.annexes(ctx, L)
     voisinage(L, P)
