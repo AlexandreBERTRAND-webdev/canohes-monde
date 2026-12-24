@@ -469,7 +469,7 @@ def _peage(ctx, zone, toit):
     # l'auvent, les îlots, les cabines et les barrières sont des modèles posés par le jeu (public/ouvrages/peage.glb, rendu/routes.js)
     sens = [_sens_voie(v_, a + N * (i + 0.5) * pas, T, pas) for i in range(nb)]
     occ = [LineString([a + N * (i * pas) - T * 8.6, a + N * (i * pas) + T * 8.6]).buffer(0.8, cap_style="flat") for i in range(nb + 1)]
-    roulable.obstacle(ctx, occ)
+    ctx.occ |= ctx.plateau(occ)
     # lignes de guidage devant chaque îlot, des deux côtés
     routes_marquage._pose(ctx, [routes_marquage._rect(a + N * (i * pas), T * sg, N, 9.2, 32.0, -0.1, 0.1) for i in range(1, nb) for sg in (1, -1)], lambda q: vo.haut[0].z(q, 60.0, z0))
     m = (a + b) / 2
