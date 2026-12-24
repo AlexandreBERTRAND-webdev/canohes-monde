@@ -8,7 +8,7 @@ les rangées suivantes sont cherchées dans ce qui reste, avec leur propre direc
 Le bleu au sol donne les places handicapées ; ce qui dépasse de la couleur du bitume donne les places occupées, et la teinte de la voiture.
 
 Résultat, par parking : rangées [x, y, cap de la rangée, cap des places, largeur, longueur, places, source] ; (x, y) = milieu du bord d'entrée de la première place ;
-places = un signe par place : « . » libre, « o » occupée par une voiture (suivi de sa teinte 0..9), « b » handicapée libre, « B » handicapée occupée (suivi de sa teinte), « x » pas de place (arbre, abri, passage).
+places = un signe par place : « . » libre, « o » occupée par une voiture (suivi de sa teinte 0..9), « b » handicapée libre, « B » handicapée occupée (suivi de sa teinte), « x » pas de place (arbre, abri, passage). La teinte 7 dit seulement « sombre » : le jeu tire alors une couleur du vrai parc automobile.
 source : p photo, a allées OpenStreetMap, f forme du parking.
 Et les voitures vues hors des places : v = [x, y, cap, teinte]."""
 import gzip, hashlib, io, json, math, os, sys, time, urllib.parse, urllib.request, warnings

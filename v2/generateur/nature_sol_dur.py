@@ -205,8 +205,8 @@ def lecture(ctx):
         if p["id"] in connus:
             e.matiere[i] = connus[p["id"]]
         elif s is None:
-            # des places peintes lues sur la photo : on ne peint que sur du dur
-            peint = min(6.0, sum(len(r[6]) for r in (lu.get(p["id"]) or {}).get("r", []) if r[7] == "p") / 5); e.matiere[i] = int((q * (1.9 + peint, 1 + peint / 3, 1, .8, .45)).argmax())
+            # des places peintes serrées sur la photo : on ne peint que sur du dur. Des rangées clairsemées ne prouvent rien : des voitures bien rangées sur du sable en donnent autant
+            dens = sum(len(r[6]) for r in (lu.get(p["id"]) or {}).get("r", []) if r[7] == "p") * 12.5 / max(e.pk[i][0].area, 1.0); peint = 2.5 * float(np.clip((dens - 0.28) / 0.2, 0, 1)); e.matiere[i] = int((q * (1.9 + peint, 1 + peint / 3, 1, .8, .45)).argmax())
         P[b] = np.where((e.ids[b] == i + 1)[..., None], P[b] * PARKING[e.matiere[i]], P[b])
     e.votes = None
     # un arbre, une ombrière ou une voiture cache le sol : on lit celui d'autour, et l'arbre reste un arbre posé dessus

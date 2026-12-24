@@ -308,6 +308,7 @@ def fleches(D):
 
 TEINTES = np.array([[236, 236, 234], [200, 203, 205], [130, 134, 138], [52, 54, 58], [44, 58, 92], [70, 110, 160], [165, 40, 42], [70, 95, 80], [196, 182, 150], [214, 130, 60]], float)
 PEINTURES = [int(c, 16) for c in "e9eaea e9eaea d2d5d6 8d9396 5b6165 2a2d30 2a2d30 1b2c4a 35557f 8c1f22 b9bcb6 6b2a2a c9b991 3d5a49".split()]
+SOMBRES, PARTS = (4, 5, 3, 7, 9, 8, 11, 13), np.cumsum([.34, .27, .14, .10, .06, .04, .03])      # gris foncé, noir, gris, bleu nuit, rouge, bleu, bordeaux, vert (le reste)
 _H = None
 
 
@@ -316,7 +317,9 @@ def tirage(teinte, u):
     global _H
     if _H is None:
         h = (np.arange(40000) + 0.5) / 40000; p = np.floor(h * 7919).astype(int) % 14; c = np.array([[v >> 16, v >> 8 & 255, v & 255] for v in PEINTURES], float)
-        proche = [((c - t) ** 2).sum(1).argsort() for t in TEINTES]; _H = [h[np.isin(p, q[:2 if t in (0, 3) else 1])] for t, q in enumerate(proche)]
+        proche = [((c - t) ** 2).sum(1).argsort() for t in TEINTES]; _H = [h[np.isin(p, q[:2 if t in (0, 3) else 1])] for t, q in enumerate(proche)] + [h[p == k] for k in range(14)]
+    if teinte == 7:                                               # un « vert » sombre sur la photo est presque toujours du gris ou du noir vu avec ses vitres : couleurs du vrai parc automobile
+        w = u * 97 % 1; teinte = len(TEINTES) + SOMBRES[int(np.searchsorted(PARTS, w))]
     h = _H[teinte]; return float(h[min(len(h) - 1, int(u * len(h)))])
 
 

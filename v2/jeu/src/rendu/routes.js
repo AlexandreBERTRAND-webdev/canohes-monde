@@ -78,10 +78,10 @@ function materiau(J, cle, tex, { corps, fonctions = '', plat = false, options = 
         diffuseColor.rgb = lin(clamp(teinte, 0., 1.)); totalEmissiveRadiance += lueur;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rugosite;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
-      .replace('#include <normal_fragment_maps>', fin ? `{ float pres = 1. - clamp(length(vViewPosition) / 28., 0., 1.);                 // grain en relief, seulement de près
+      .replace('#include <normal_fragment_maps>', (plat ? 'if (vSty > 191.5) normal = normalize(mix(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz, .85));      // un parking en pente douce : pas de facettes de 5 m\n' : '') + (fin ? `{ float pres = 1. - clamp(length(vViewPosition) / 28., 0., 1.);                 // grain en relief, seulement de près
         // dérivées calculées hors du « if » : dedans, une vraie carte graphique rend n'importe quoi à la limite (ligne blanche au sol)
         vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); vec2 db = vec2(dFdx(bosse), dFdy(bosse)); float det = dot(sx, r1) * faceDirection;
-        vec3 nb = abs(det) * normal - sign(det) * (db.x * r1 + db.y * r2) * pres; if (pres > 0. && dot(nb, nb) > 1e-20) normal = normalize(nb); }` : '');
+        vec3 nb = abs(det) * normal - sign(det) * (db.x * r1 + db.y * r2) * pres; if (pres > 0. && dot(nb, nb) > 1e-20) normal = normalize(nb); }` : ''));
   };
   return m;
 }
