@@ -1,4 +1,4 @@
-"""Photo aérienne de l'IGN à 20 cm par pixel, gardée le temps du calcul d'un bloc : couleur et matière des toits (batiments_preuves.py).
+"""Photo aérienne de l'IGN à 20 cm par pixel, gardée le temps du calcul d'un bloc : couleur et matière des toits (batiments_preuves.py). Et les outils de couleur en Lab.
 Neuf images JPEG de 800 m au plus dans <données du bloc>/v_photo20/, marge comprise, lues à la demande (deux ouvertes à la fois : 96 Mo)."""
 import io, os, sys, time, urllib.parse
 from collections import OrderedDict
@@ -79,3 +79,46 @@ class Photo:
                     a, b, d, e = max(r0, i * T), min(r1, i * T + T), max(c0, j * T), min(c1, j * T + T)
                     A[a - r0:b - r0, d - c0:e - c0] = self._image((i, j))[a - i * T:b - i * T, d - j * T:e - j * T]
         return A, c0 * PX - MARGE, COTE + MARGE - r0 * PX
+
+
+# ---------- couleurs ----------
+def lab(rvb):
+    """sRGB 0..1 (n, 3) vers Lab D65."""
+    c = np.asarray(rvb, float).reshape(-1, 3)
+    l = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    x = l @ np.array([[0.4124564, 0.2126729, 0.0193339], [0.3575761, 0.7151522, 0.1191920], [0.1804375, 0.0721750, 0.9503041]]) / np.array([0.95047, 1.0, 1.08883])
+    f = np.where(x > 0.008856, np.cbrt(x), 7.787 * x + 16 / 116)
+    return np.column_stack([116 * f[:, 1] - 16, 500 * (f[:, 0] - f[:, 1]), 200 * (f[:, 1] - f[:, 2])])
+
+
+def rvb(m):
+    """Une couleur Lab vers sRGB 0..1."""
+    f = (m[0] + 16) / 116
+    f = np.array([f + m[1] / 500, f, f - m[2] / 200])
+    x = np.where(f > 6 / 29, f ** 3, 3 * (6 / 29) ** 2 * (f - 4 / 29)) * [0.95047, 1.0, 1.08883]
+    l = np.array([[3.2404542, -1.5371385, -0.4985314], [-0.9692660, 1.8760108, 0.0415560], [0.0556434, -0.2040259, 1.0572252]]) @ x
+    return np.clip(np.where(l <= 0.0031308, 12.92 * l, 1.055 * np.maximum(l, 1e-9) ** (1 / 2.4) - 0.055), 0, 1)
+
+
+def francs(A):
+    """Pixels Lab ni à l'ombre ni couverts de végétation."""
+    return (A[:, 0] > 35) & ~((A[:, 1] < -4) & (A[:, 2] > 4))
+
+
+def dominante(A):
+    """Couleur dominante (Lab) et nombre de pixels francs (0 si le toit est presque tout à l'ombre ou sous un arbre) : on écarte l'ombre et le vert,
+    puis on garde le paquet le plus serré autour de la médiane."""
+    A = np.asarray(A, float).reshape(-1, 3)
+    if not len(A):
+        return None, 0
+    k = francs(A)
+    n = int(k.sum())
+    if n >= max(8, 0.15 * len(A)):
+        A = A[k]
+    else:
+        n = 0
+    m = np.median(A, 0)
+    for _ in range(3):
+        d = np.sqrt((((A - m) * [0.5, 1, 1]) ** 2).sum(1))
+        m = np.median(A[d <= max(6, np.percentile(d, 60))], 0)
+    return m, n

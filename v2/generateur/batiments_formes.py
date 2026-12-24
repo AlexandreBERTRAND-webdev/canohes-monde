@@ -117,13 +117,15 @@ def regle(monument, montagne):
 
 class Modele:
     """Toit d'un morceau. genre : plat, pan, deux, croupe, squelette. plans : fonctions affines (a, b, c) en repère tourné ;
-    la surface est le minimum des plans (sauf squelette : un plan par face)."""
-    __slots__ = ("genre", "plans", "err", "Q", "aretes", "cout", "ang", "n")
+    la surface est le minimum des plans (sauf squelette : un plan par face). n : points du laser qui l'ont décidé (0 : aucun).
+    Posés par batiments_preuves : sur (« laser » ou « photo » quand un toit plat est prouvé, sinon None), coul (dominante Lab), npx ; par batiments_couverture : mat, col."""
+    __slots__ = ("genre", "plans", "err", "Q", "aretes", "cout", "ang", "n", "sur", "coul", "npx", "mat", "col")
 
     def __init__(self, genre, plans, err, penalite, aretes=None):
         self.genre, self.plans, self.err, self.aretes = genre, np.atleast_2d(np.asarray(plans, float)), err, aretes
         self.cout = err * penalite + 0.0002 * len(self.plans)
         self.Q, self.ang, self.n = None, 0.0, 0
+        self.sur, self.coul, self.npx, self.mat, self.col = None, None, 0, None, None
 
     def dans(self, ang):
         """Plans et emprise de ce modèle vus dans le repère tourné de `ang`."""
@@ -192,9 +194,15 @@ def essaie_deux(U, z, axe):
     return m
 
 
+def presque_rectangle(Q):
+    """Emprise à petits décrochements : elle remplit presque son cadre (repère tourné), ses croupes sont celles du cadre."""
+    x0, y0, x1, y1 = Q.bounds
+    return Q.area > 0.82 * (x1 - x0) * (y1 - y0)
+
+
 def essaie_croupes(U, z, Q):
-    """Pans partant de toutes les arêtes (croupes), ou de toutes sauf une, pour une emprise convexe."""
-    c, t, n, l = aretes(Q)
+    """Pans partant de toutes les arêtes (croupes), ou de toutes sauf une, pour une emprise convexe ou presque rectangulaire."""
+    c, t, n, l = aretes(Q if convexe(Q) else box(*Q.bounds))
     if len(c) > 8:
         return None
     D = np.stack([(U - c[k]) @ n[k] for k in range(len(c))])     # distance à chaque arête
@@ -227,13 +235,25 @@ def essaie_squelette(U, z, Q):
     return m
 
 
+def tranche(c, d, U, z, zc):
+    """Croupe c contre deux pans d : là où les deux toits s'écartent, le laser dit lequel est vrai. S'il voit la croupe, elle ne paie plus sa complication."""
+    zd = d.z(U)
+    k = np.abs(zc - zd) > 0.25
+    if k.sum() >= max(8, 0.05 * len(z)) and erreur(z[k] - zc[k]) < 0.6 * erreur(z[k] - zd[k]):
+        c.cout = c.err * 1.05 + 0.0004
+
+
 def meilleur(U, z, Q, vite=False):
     """Le modèle simple qui colle le mieux au laser sur le morceau Q."""
     res = [essaie_plat(U, z)]
     if len(z) >= 12:
         res += [essaie_pan(U, z, 0), essaie_pan(U, z, 1), essaie_deux(U, z, 0), essaie_deux(U, z, 1)]
         if not vite and len(z) >= 40:
-            res.append(essaie_croupes(U, z, Q) if convexe(Q) else essaie_squelette(U, z, Q))
+            c = essaie_croupes(U, z, Q) if convexe(Q) or presque_rectangle(Q) else essaie_squelette(U, z, Q)
+            d = min((q for q in res if q is not None), key=lambda q: q.cout)
+            if c is not None and d.genre == "deux":
+                tranche(c, d, U, z, c.aretes[0] + c.aretes[1] * shapely.distance(Q.exterior, shapely.points(U)) if c.genre == "squelette" else c.z(U))
+            res.append(c)
     m = min((q for q in res if q is not None), key=lambda q: q.cout)
     m.Q = Q
     return m

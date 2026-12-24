@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage as ndi
 from batiments_maille import Maille, T
-import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_loin as LO, batiments_ornements, batiments_remparts, batiments_vie as VIE, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
+import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_loin as LO, batiments_ornements, batiments_preuves, batiments_remparts, batiments_vie as VIE, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
 
 _G = None
 DENSE = 6000                                                   # au-delà de ce nombre de bâtiments dans un bloc, les détails se font plus sobres
@@ -399,6 +399,7 @@ def construire(ctx):
     global _G
     ctx._bati = L = []
     tous, lab = R.releve(ctx)
+    batiments_preuves.prouve(ctx, tous, lab)
     ctx.journal("bâtiments :", len(tous), "toits ajustés")
     if not tous:
         ctx.meta["bati"] = dict(vitrines=[], entrees=[])
