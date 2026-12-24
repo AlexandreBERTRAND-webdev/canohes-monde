@@ -144,10 +144,12 @@ def commerces(D):
 
 
 def devant_entree(D, a, b):
-    """Vrai si le segment a, b passe dans les 9 m devant les portes d'un magasin de l'inventaire."""
+    """Vrai si le segment a, b passe dans les 9 m devant les portes d'un magasin de l'inventaire, 15 m pour plus de 350 m2 sans jamais traverser la rue."""
     if D.seuils is None:
         Q = [(m["A"] + m["T"] * m["W"] / 2, m) for m in getattr(D.ctx, "_magasins", []) if m["W"] and m["forme"] in ("boite", "cellule")]
-        D.seuils = shapely.STRtree([shapely.Polygon([c + m["T"] * s * min(m["W"], 16) / 2 + m["N"] * d for s, d in ((-1, 0.8), (1, 0.8), (1, 9), (-1, 9))]) for c, m in Q])
+        bande = lambda c, m, e: shapely.Polygon([c + m["T"] * s * min(m["W"], 16) / 2 + m["N"] * d for s, d in ((-1, 0.8), (1, 0.8), (1, e), (-1, e))])
+        rue = getattr(getattr(D.ctx, "voirie", None), "trottoirs", None) or shapely.Polygon()                       # une allée de parking n'a pas de trottoir, une rue si
+        D.seuils = shapely.STRtree([bande(c, m, 15 if m["aire"] >= 350 and not bande(c, m, 15).intersects(rue) else 9) for c, m in Q])
     return len(D.seuils.query(shapely.LineString([a[:2], b[:2]]), predicate="intersects")) > 0
 
 
