@@ -5,7 +5,7 @@ ctx.reel(p), p = propriétés BD TOPO d'un bâtiment, renvoie un objet Reel ou N
   annee_fichier année écrite dans les fichiers, sans correction ; douteuse : True si annee vient de cette correction
   mur, mur2, toit, toit2 : noms français (« pierre », « brique », « tuiles »...) ou None ; terrasse : True si un diagnostic voit une dalle sous le ciel, False s'il voit des combles, None sinon
   niveaux, logements : 0 si inconnu ; usage : « maison », « collectif », « tertiaire », « dependance », « secondaire » ou None ; principal : plus grand bâtiment de son groupe
-  balcon : True, False ou None ; vitres : ensemble parmi « est », « nord », « ouest », « sud », ou None ; vitrage : m2 par logement ou None ; volets : « battants », « roulants », « aucun » ou None
+  balcon : True, False ou None ; balcon_groupe : le même, y compris pour les autres bâtiments d'une résidence ; vitres : ensemble parmi « est », « nord », « ouest », « sud », ou None ; vitrage : m2 par logement ou None ; volets : « battants », « roulants », « aucun » ou None
   menuiserie : « pvc », « bois », « metal » ou None ; public : 1 État, 2 Région, 3 Département, 4 Commune, 9 établissement public, 0 sinon ; bailleur : True pour un bailleur social
   coeur, mitoyen : 0 à 1."""
 import os, sys
@@ -34,7 +34,8 @@ class Reel:
         self.usage, self.public, self.bailleur = USAGES.get(v("usage")), v("proprio") if v("proprio") != 5 else 0, v("proprio") == 5
         self.niveaux, self.logements = (v("niveaux"), v("logements")) if self.principal else (0, 0)
         m = self.principal
-        self.balcon = bool(v("balcon")) if m and v("balcon") < 255 else None
+        self.balcon_groupe = bool(v("balcon")) if v("balcon") < 255 else None
+        self.balcon = self.balcon_groupe if m else None
         self.vitres = {c for k, c in enumerate(COTES) if v("vitres") >> k & 1} if m and v("vitres") < 255 else None
         self.vitrage = v("vitrage") if m and v("vitrage") else None
         self.volets = {1: "battants", 2: "roulants", 3: "aucun"}.get(v("volets"))

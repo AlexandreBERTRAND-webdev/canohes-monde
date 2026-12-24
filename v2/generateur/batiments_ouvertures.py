@@ -57,6 +57,8 @@ def reglages(b):
         b.fenetre = {"immeuble": "IMM", "public": "FVB" if b.epoque == "ancien" else "IMM", "ecole": "ECOLE"}.get(g, "PIERRE")
     # balcon ou garde-corps
     d = R.balcon if R else None
+    if d is None and R and g in ("maison", "immeuble") and b.g.area > 60 and b.niv > 1:      # résidence de plusieurs bâtiments : le diagnostic vaut pour tous
+        d = R.balcon_groupe
     if g in ("village", "ville"):                                # le diagnostic ne voit que ce qui fait de l'ombre : une porte-fenêtre à garde-corps lui échappe
         b.balcon = bool(d) or x[1] < BALCONS[g][0][1]
     elif g == "maison" or g == "immeuble":
@@ -64,7 +66,7 @@ def reglages(b):
         b.balcon = d if d is not None else x[1] < part(b.v_balcon, habitude(BALCONS[n], b.annee))
     else:
         b.balcon = False
-    if g == "immeuble" and not b.logts:                          # bureaux, administrations, salles : jamais de loggia
+    if g == "immeuble" and not b.logts and not d:                # bureaux, administrations, salles : jamais de loggia
         b.balcon = False
     b.loggias = x[2] < 0.67 and b.type != "chalet"
     b.colonnes = 2 + int(x[3] * 3), int(x[4] * 4)                # une colonne de balcons toutes les 2 à 4 travées
