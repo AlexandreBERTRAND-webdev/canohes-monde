@@ -32,7 +32,7 @@ const NATURES = [
   [AIGUILLES, 4, 0.3, 0.7, '#766e4d'], // 6 sous-bois résineux
   [ROCHE, 8, 0.5, 1.6, '#96918a'], // 7 roche
   [SABLE, 4, 0.25, 0.8, '#d9c8a2'], // 8 sable
-  [SABLE, 3, 0.3, 0.5, '#aaa294'], // 9 cour, gravier, dallage
+  [GRAVIER, 3, 0.4, 0.8, '#aea48f'], // 9 cour, gravier
   [BITUME, 4, 0.2, 0.6, '#77777a'], // 10 bitume
   [ALPAGE, 8, 0.6, 0.8, '#8f9160'], // 11 pelouse alpine
   [HERBE, 4, 0.45, 0.6, '#828c54'], // 12 prairie
@@ -41,6 +41,8 @@ const NATURES = [
   [HERBE, 4, 0.3, 0.6, '#7e8850'], // 15 jardin
   [TERRE, 4, 0.55, 0.8, '#9b8c72'], // 16 terre battue, bas-côtés et chemins
   [GALETS, 1, 0.1, 1.2, '#8d867c'], // 17 ballast
+  [BITUME, 5, 0.35, 0.3, '#b3ada0'], // 18 béton (joints dessinés)
+  [BITUME, 3, 0.35, 0.4, '#b0a491'], // 19 dallage, pavés (joints dessinés)
 ];
 // les mêmes nombres pour les bas-côtés (routes.js)
 export const MATIERES_NATURE = NATURES.map(n => new THREE.Vector4(n[0], n[1], n[2], n[3])),
@@ -122,7 +124,7 @@ vec3 neige(vec3 c, float alt, vec3 n, float g) { float k = smoothstep(0., 260., 
 
 const DETAIL = /* glsl */ `
 precision highp sampler2DArray;
-uniform sampler2D tNat, tSens; uniform sampler2DArray tSols; uniform vec4 uMat[18]; uniform vec3 uTeinte[18]; uniform vec4 uLim;
+uniform sampler2D tNat, tSens; uniform sampler2DArray tSols; uniform vec4 uMat[20]; uniform vec3 uTeinte[20]; uniform vec4 uLim;
 float gHaut = .5, gRelief = 0.;
 int nature(ivec2 p) { return int(texelFetch(tNat, clamp(p, ivec2(0), ivec2(999)), 0).r * 255. + .5); }
 // un sol : grain fin, grain large tourné pour casser la répétition, teinte tirée de la photo floue
@@ -160,22 +162,50 @@ void plage(inout vec3 c, float part, vec2 p, vec4 bruit, vec4 gros) {
   s *= mix(vec3(1.), vec3(.50, .49, .49), smoothstep(.44, .20, h));
   c = mix(c, s, part); gHaut = mix(gHaut, gHaut * .6 + pas * .6, part); gRelief = mix(gRelief, 1.2, part);
 }
+// sols posés par l'homme (gravier, bitume, béton, dallage) : leur bord est net et lisse, celui des sols naturels est mélangé et irrégulier
+bool pose(int k) { return k == 9 || k == 10 || k > 17; }
+float joint(float x, float l, float a) { float d = abs(fract(x + .5) - .5); return clamp((l * .5 - d) / a + .5, 0., 1.) * min(1., l / a); }
+void joints(inout vec3 c, int k, vec2 p, vec2 dx, vec2 dy) {
+  if (k < 18) return;
+  float f = length(dx) + length(dy); vec2 e = k == 18 ? vec2(4., 4.) : vec2(.6, .4); float net = 1. - smoothstep(.25, .8, f / e.y * .5); if (net <= 0.) return;
+  float r = floor(p.y / e.y), x = p.x / e.x + (k == 18 ? 0. : .5 * mod(r, 2.)), h = fract(sin(dot(vec2(floor(x), r), vec2(12.9898, 78.233))) * 43758.5453);
+  float j = max(joint(x, .014 / e.x, f * .5 / e.x), joint(p.y / e.y, .014 / e.y, f * .5 / e.y));
+  c *= 1. + (h - .5) * (k == 18 ? .05 : .22) * net - .40 * j * net; gHaut -= j * net * .3;
+}
 vec3 solProche(vec2 p, float d, vec3 floue, vec3 dxp, vec3 dyp) {
   vec2 dx = dxp.xy, dy = dyp.xy;
   vec4 bruit = texture(tSols, vec3(p / 25., 9.)), gros = texture(tSols, vec3(p.yx / 100., 1.));
-  vec2 q = p + (bruit.ra - vec2(.52, .5)) * 3.4 + (gros.ga - vec2(.52, .5)) * 3.;
-  vec2 c = vec2(q.x, 2000. - q.y) / 2. - .5, i = floor(c), f = c - i; ivec2 o = ivec2(i);
-  ivec4 n = ivec4(nature(o), nature(o + ivec2(1, 0)), nature(o + ivec2(0, 1)), nature(o + ivec2(1, 1)));
-  vec4 w = vec4((1. - f.x) * (1. - f.y), f.x * (1. - f.y), (1. - f.x) * f.y, f.x * f.y);
-  if (n.w == n.x) { w.x += w.w; w.w = 0.; } else if (n.w == n.y) { w.y += w.w; w.w = 0.; } else if (n.w == n.z) { w.z += w.w; w.w = 0.; }
-  if (n.z == n.x) { w.x += w.z; w.z = 0.; } else if (n.z == n.y) { w.y += w.z; w.z = 0.; }
-  if (n.y == n.x) { w.x += w.y; w.y = 0.; }
+  // 1. part de sols posés autour du point, lissée sur trois pixels de la carte (courbes sans escalier)
+  vec2 c = vec2(p.x, 2000. - p.y) / 2., i = floor(c), f = c - i - .5; ivec2 o = ivec2(i); vec3 wx = vec3(.5 * (.5 - f.x) * (.5 - f.x), .75 - f.x * f.x, .5 * (.5 + f.x) * (.5 + f.x)), wy = vec3(.5 * (.5 - f.y) * (.5 - f.y), .75 - f.y * f.y, .5 * (.5 + f.y) * (.5 + f.y));
+  float dur = 0.; vec4 D = vec4(0.); int doux = -1; float wd = 0.;
+  for (int j = 0; j < 9; j++) { ivec2 q = ivec2(j % 3, j / 3); int k = nature(o + q - 1); float w = wx[q.x] * wy[q.y];
+    if (pose(k)) { dur += w; D[k < 11 ? k - 9 : k - 16] += w; } else if (w > wd) { wd = w; doux = k; } }
+  float a = clamp((length(dx) + length(dy)) * .25, .035, .5); dur = doux < 0 ? 1. : smoothstep(.5 - a, .5 + a, dur + (bruit.a - .5) * .06);
   vec3 C = vec3(0.); float S = 0., H = 0., R = 0., P = 0.;
-  for (int j = 0; j < 4; j++) if (w[j] > .03) {
-    vec4 t = sol(n[j], p, dx, dy, floue); float k = pow(w[j], 1.5) * (.25 + t.a * 1.5); gHaut = t.a; rangs(t.rgb, n[j], q, p, dx, dy, d);
-    C += t.rgb * k; H += gHaut * k; R += uMat[n[j]].w * k; S += k; if (n[j] == 8) P += k; }
-  gHaut = H / S; gRelief = R / S; C *= (.86 + .28 * gros.g / .52) / S;
-  if (P > 0.) plage(C, P / S, p, bruit, gros);
+  // 2. sols naturels : mélangés par leur grain, bord irrégulier ; un sol posé voisin n'y entre pas
+  if (dur < .995) {
+    vec2 q = p + (bruit.ra - vec2(.52, .5)) * 3.4 + (gros.ga - vec2(.52, .5)) * 3.;
+    c = vec2(q.x, 2000. - q.y) / 2. - .5; i = floor(c); f = c - i; o = ivec2(i);
+    ivec4 n = ivec4(nature(o), nature(o + ivec2(1, 0)), nature(o + ivec2(0, 1)), nature(o + ivec2(1, 1)));
+    for (int j = 0; j < 4; j++) if (pose(n[j])) n[j] = doux;
+    vec4 w = vec4((1. - f.x) * (1. - f.y), f.x * (1. - f.y), (1. - f.x) * f.y, f.x * f.y);
+    if (n.w == n.x) { w.x += w.w; w.w = 0.; } else if (n.w == n.y) { w.y += w.w; w.w = 0.; } else if (n.w == n.z) { w.z += w.w; w.w = 0.; }
+    if (n.z == n.x) { w.x += w.z; w.z = 0.; } else if (n.z == n.y) { w.y += w.z; w.z = 0.; }
+    if (n.y == n.x) { w.x += w.y; w.y = 0.; }
+    for (int j = 0; j < 4; j++) if (w[j] > .03) {
+      vec4 t = sol(n[j], p, dx, dy, floue); float k = pow(w[j], 1.5) * (.25 + t.a * 1.5); gHaut = t.a; rangs(t.rgb, n[j], q, p, dx, dy, d);
+      C += t.rgb * k; H += gHaut * k; R += uMat[n[j]].w * k; S += k; if (n[j] == 8) P += k; }
+    C *= (1. - dur) / S; H *= (1. - dur) / S; R *= (1. - dur) / S; P /= S;
+  }
+  // 3. sols posés : une seule matière par point, ou deux à leur frontière
+  if (dur > .005) {
+    float m = max(max(D.x, D.y), max(D.z, D.w)); vec3 C2 = vec3(0.); float S2 = 0., H2 = 0., R2 = 0.;
+    for (int j = 0; j < 4; j++) { float w = smoothstep(-a * 2. - .02, a * 2. + .02, D[j] - m + a * 2.); if (D[j] < .02 || w < .02) continue;
+      int k = j < 2 ? j + 9 : j + 16; vec4 t = sol(k, p, dx, dy, floue); gHaut = t.a; joints(t.rgb, k, p, dx, dy); C2 += t.rgb * w; H2 += gHaut * w; R2 += uMat[k].w * w; S2 += w; }
+    if (S2 > 0.) { C += C2 * dur / S2; H += H2 * dur / S2; R += R2 * dur / S2; }
+  }
+  gHaut = H; gRelief = R; C *= .86 + .28 * gros.g / .52;
+  if (P > 0.) plage(C, P * (1. - dur), p, bruit, gros);
   return C;
 }
 `;

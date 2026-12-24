@@ -11,3 +11,4 @@ mapbox_earcut
 pyproj
 matplotlib
 osmium
+pyogrio

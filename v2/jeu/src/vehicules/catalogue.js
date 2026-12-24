@@ -282,4 +282,6 @@ export const SURFACES = {
   15: S(0.7, 0.4, 'herbe'),
   16: S(0.75, 0.25, 'terre'),
   17: S(0.6, 0.9, 'ballast'),
+  18: S(0.95, 0.03, 'béton'),
+  19: S(0.92, 0.06, 'dallage'),
 };

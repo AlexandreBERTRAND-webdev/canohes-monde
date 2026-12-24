@@ -255,6 +255,8 @@ def piscines(ctx):
     bleu = (b > r * 1.22) & (g > r * 1.12) & (b > 0.42) & (np.abs(b - g) < 0.26)
     haut = ndi.zoom(ctx.mnh, 0.5, order=1, grid_mode=True, mode="nearest")
     bleu &= (haut < 1.0) & ~plaque([q for q, _ in ctx.couche("batiment")], 1.0) & ~plaque(routes(ctx, 0.5), 1.0)
+    import nature_sol_dur
+    pk = ndi.binary_dilation(nature_sol_dur.lecture(ctx).ids > 0)                       # une place handicapée, une bâche ou une voiture bleue n'est pas un bassin
     pts = []
     for q in measure.regionprops(measure.label(ndi.binary_closing(bleu, iterations=1))):
         if not (9 <= q.area <= 420) or q.solidity < 0.72:
@@ -268,6 +270,8 @@ def piscines(ctx):
             continue
         if lis(ctx, ctx._nature_dbat, [x], [y], 2.0)[0] > 45 or lis(ctx, ctx._nature_sol, [x], [y], 2.0, 0)[0] == SABLE:
             continue                                                                   # loin des maisons, ou bâche bleue sur la plage
+        if lis(ctx, pk.astype(np.uint8), [x], [y], 2.0, 0)[0]:
+            continue
         # la photo a 1 m par pixel : on rend au bassin la largeur mangée par le flou
         pts.append((x, y, min(L_ + 0.6, 30), max(2.6, l_ + 0.4), np.pi / 2 + q.orientation))
     dalles = [bassin(ctx, x, y, a, b_, cap) for x, y, a, b_, cap in pts]

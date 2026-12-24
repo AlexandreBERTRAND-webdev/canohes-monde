@@ -3,7 +3,7 @@
 - troncons : TOUS les tronçons carrossables du département (réseau du pilote automatique et des itinéraires) ;
 - couches BD TOPO peu denses (eau, rail, sport, pylônes, constructions, activités, aérodromes...) ;
 - osm_points.json : points et objets nommés OpenStreetMap ; osm_routes.json : rues OSM avec maxspeed, lanes, destination...."""
-import json, os, sys, time, urllib.request
+import json, os, subprocess, sys, time
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.dirname(os.path.dirname(ICI))
@@ -46,9 +46,9 @@ print(f"BD TOPO : {time.time() - t0:.0f} s", flush=True)
 if not present("osm_points.json"):
     import osmium
     from pyproj import Transformer
-    PBF = os.path.join(DEST, "region.osm.pbf")
-    if not os.path.exists(PBF):
-        urllib.request.urlretrieve("https://download.geofabrik.de/europe/france/languedoc-roussillon-latest.osm.pbf", PBF)
+    sys.path.insert(0, ICI)
+    from osm_region import pbf
+    PBF = pbf(DEST)
     T = Transformer.from_crs(2154, 4326, always_xy=True)
     lo0, la0 = T.transform(x0 - 3000, y0 - 3000); lo1, la1 = T.transform(x1 + 3000, y1 + 3000)
     PT_HW = {"traffic_signals", "stop", "give_way", "crossing", "bus_stop", "street_lamp", "motorway_junction", "mini_roundabout", "speed_camera"}
@@ -83,5 +83,14 @@ if not present("osm_points.json"):
     H().apply_file(PBF, locations=True, idx="flex_mem")
     json.dump(pts, open(os.path.join(DEST, "osm_points.json"), "w"), ensure_ascii=False)
     json.dump(vit, open(os.path.join(DEST, "osm_routes.json"), "w"), ensure_ascii=False)
-    os.remove(PBF)
     print(f"OpenStreetMap : {len(pts)} points et lieux, {len(vit)} rues ; total {time.time() - t0:.0f} s")
+
+# Un module par sujet, dans cet ordre (chacun lit les fichiers des précédents) ; un module pas encore écrit est sauté.
+SUJETS = ("sols", "parkings", "magasins", "clotures", "batiments_reels")
+for m in SUJETS:
+    f = os.path.join(ICI, m + ".py")
+    if os.path.exists(f):
+        subprocess.run([sys.executable, f, DEST], check=True)
+        print(f"{m} : {time.time() - t0:.0f} s", flush=True)
+if os.path.exists(os.path.join(DEST, "region.osm.pbf")):
+    os.remove(os.path.join(DEST, "region.osm.pbf"))
