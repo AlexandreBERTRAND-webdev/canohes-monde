@@ -106,7 +106,10 @@ def fiches(ctx):
     par = {}
     for k, (i, j, q, m) in enumerate(vol):
         s = m.aretes[1] if m.genre == "squelette" else float(np.hypot(m.plans[:, 0], m.plans[:, 1]).max())
-        par.setdefault(i, []).append(dict(genre=m.genre, aire=round(q.area, 1), pente=round(s, 3), pans=len(m.plans), n=m.n, err=round(float(np.sqrt(max(0, m.err))), 3) if m.err else 0, z=round(float(m.plans[0][2]), 2) if m.genre == "plat" else None,
+        b = L[i]
+        propre = getattr(b, "vol", {}).get(j)
+        par.setdefault(i, []).append(dict(mat=propre[0] if propre else b.toit, col=[round(float(t), 4) for t in (propre[1] if propre else b.coltoit)], parapet=(id(m) in b.surs) if hasattr(b, "surs") else None,
+                                          genre=m.genre, aire=round(q.area, 1), pente=round(s, 3), pans=len(m.plans), n=m.n, err=round(float(np.sqrt(max(0, m.err))), 3) if m.err else 0, z=round(float(m.plans[0][2]), 2) if m.genre == "plat" else None,
                                           laser=sv[k], g=shapely.to_wkt(q, rounding_precision=2), rvb=plat[iv[k]].ravel().tolist(), npx=int(nv[k])))
     F_ = []
     for i, b in enumerate(L):
