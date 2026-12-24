@@ -459,27 +459,11 @@ def construire(ctx):
 
 
 def simplifiee(ctx):
-    """Volumes simplifiés pour la version légère : [(polygone, z bas, z haut, couleur du toit, couleur du mur)].
-    Un volume par corps de bâtiment (les ailes de hauteurs différentes restent distinctes), annexes de moins de 35 m2 omises."""
+    """Volumes simplifiés pour la version légère : [(polygone, z bas, volume, couleur du mur)], volume étant un batiments_loin.Corps. Bâtiments de moins de 35 m2 omis."""
     res = []
     for b in getattr(ctx, "_bati", []):
         if b.g.area < 35 or getattr(b, "ouvert", False):
             continue
         zb = float(ctx.z(np.asarray(b.g.exterior.coords)[:, :2]).min()) - 1.0
-        vol = {}
-        for q, pl, j in b.pans:
-            p = np.asarray(q.exterior.coords)[:-1, :2]
-            v = vol.setdefault(j, [[], 0.0, 0.0])
-            v[0].append(q)
-            v[1] += q.area * float(TO.zp(pl, np.asarray(q.centroid.coords[0])))
-            v[2] += q.area
-        H = [(v[1] / v[2], shapely.union_all(v[0]), v[2]) for v in vol.values() if v[2] > 0]
-        if not H:
-            continue
-        hm = sum(h * a for h, _, a in H) / sum(a for _, _, a in H)
-        if len(H) == 1 or max(abs(h - hm) for h, _, a in H if a > 25 or a == H[0][2]) < 1.8:
-            H = [(hm, b.g, b.g.area)]
-        for h, q, a in H:
-            for s in F.polygones(q.simplify(1.0), 20):
-                res.append((s, zb, h, b.coltoit, b.col))
+        res += [(s, zb, c, b.col) for c in LO.corps(b, 45.0, 0.2) for s in F.polygones(c.q.simplify(1.0), 20)]
     return res

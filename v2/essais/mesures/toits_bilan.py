@@ -1,10 +1,13 @@
 """Bilan des toits : part rendue à plat, preuves contraires (fichiers fonciers, couleur terre cuite de la photo, pente laser), pente, couleur, vues de loin.
 Usage : python v2/essais/mesures/toits_bilan.py toits_<bloc>.json.gz [...]   (fichiers de toits_releve.py)
+        TOITS_BLANCS=<dossier de relevés plus récents> donne la correction de teinte de la photo aux relevés d'avant le 24/12/2026, qui ne l'ont pas.
+Écart de couleur : couleur de base du toit, telle que le jeu l'affiche au soleil (AFFICHAGE, mesuré sur captures), contre la dominante de la photo à 20 cm corrigée sur le bitume.
 Terre cuite : saturation > 12, a* > 3 et b* > 4 (Lab, dominante du toit), étalonnée sur 16 418 volumes de tuiles en pente (90 % reconnus) contre 243 toits plats sûrs (6 %)."""
-import gzip, json, math, sys
+import gzip, json, math, os, sys
 import numpy as np
+from shapely import Point, STRtree, from_wkt
 
-GRIS = ("commerce", "hangar", "serre")
+AFFICHAGE = np.array([5.0, 0.0, 4.0])                          # Lab affiché au soleil moins Lab de la couleur de base : toits_teinte.py
 
 
 def lab(rvb):
@@ -40,6 +43,9 @@ def terre_cuite(m):
 
 def charge(f):
     d = json.load(gzip.open(f))
+    if "blancs" not in d:
+        g = os.path.join(os.environ.get("TOITS_BLANCS", ""), os.path.basename(f))
+        d["blancs"] = json.load(gzip.open(g))["blancs"] if os.path.exists(g) and g != f else [0.0, 3.0]
     for b in d["batiments"]:
         b["lab"] = lab(np.array(b.pop("rvb"), np.uint8).reshape(-1, 3) / 255.0)
         b["coul"] = dominante(b["lab"])
@@ -51,8 +57,27 @@ def charge(f):
 
 def acrotere(b, v, sobre):
     """Même règle que batiments_toits.couvre : volume plat rendu en terrasse à parapet."""
+    if v.get("parapet") is not None:
+        return v["parapet"]
     petit = b["type"] in ("ville_ancien", "annexe", "abri", "villa", "pavillon", "mas") and v["aire"] < (120 if sobre else 40)
-    return v["genre"] == "plat" and b["type"] != "serre" and not petit and v["aire"] > 22 and v.get("parapet") is not False
+    return v["genre"] == "plat" and b["type"] != "serre" and not petit and v["aire"] > 22
+
+
+def loin_faux(d):
+    """(surface de toit fausse, surface comparée) de la version légère : plat à la place d'un toit en pente ou l'inverse, bâtiment par bâtiment."""
+    B = d["batiments"]
+    A, S = STRtree([from_wkt(b["g"]) for b in B]), {}
+    for x, y, a, k, p, _ in d["leger"]:
+        for i in A.query(Point(x, y), predicate="intersects")[:1]:
+            t = S.setdefault(int(i), [0.0, 0.0])
+            t[bool(p) and k != "extrude"] += a
+    faux = tout = 0.0
+    for i, (plat, pente) in S.items():
+        V = B[i]["volumes"]
+        s, vrai = sum(v["aire"] for v in V) or 1.0, sum(v["aire"] for v in V if v["genre"] == "plat")
+        faux += abs(plat / (plat + pente) - vrai / s) * s
+        tout += s
+    return faux, tout
 
 
 def bilan(d):
@@ -87,19 +112,18 @@ def bilan(d):
     # version simplifiée (au-delà de 60 à 250 m) et version légère (au-delà du détail)
     petits = [b for b in B if not b["toujours"] and not b["plat"] and b["loin"]]
     r["loin_plat_a_tort"] = sum(any(not p for _, p in b["loin"]) for b in petits)
-    lg = d["leger"]
-    r |= dict(leger=len(lg), leger_extrudes=sum(l[3] == "extrude" for l in lg), leger_plats=sum(l[3] == "extrude" or not l[4] for l in lg))
-    r["leger_surface_plate"] = sum(l[2] for l in lg if l[3] == "extrude" or not l[4]) / max(1, sum(l[2] for l in lg))
+    r["loin_surface_fausse"], r["loin_surface"] = (round(v) for v in loin_faux(d))
+    r["leger"] = len(d["leger"])
+    m = [b["err"] for b in B if b["mesure"]]
+    r |= dict(mesures=len(m), sous_40cm=sum(e <= 0.4 for e in m))
     # couleur
-    J, R = lab([b["col"] for b in B]), np.array([b["coul"] for b in B])
-    ph = lab([b["photo"] for b in B])
+    J, R = lab([b["col"] for b in B]) + AFFICHAGE, np.array([b["coul"] for b in B]) + [0, *d["blancs"]]
     q = lambda v: [round(float(t), 1) for t in np.percentile(v, [10, 50, 90])]
-    k = np.array([tc(b) and b["npx"] > 60 for b in B])
-    C = lambda M: np.hypot(M[:, 1], M[:, 2])
-    r["ecart_lab"] = q(np.sqrt(((J - R) ** 2).sum(1)))
+    vu, k = np.array([b["npx"] > 60 for b in B]), np.array([tc(b) and b["npx"] > 60 for b in B])
+    r["ecart_lab"] = q(np.sqrt(((J - R)[vu] ** 2).sum(1))) if vu.any() else None
     if k.any():
-        r |= dict(tc_ecart_lab=q(np.sqrt(((J - R)[k] ** 2).sum(1))), tc_ecart_ab=q(np.hypot(*(J - R)[k][:, 1:].T)), tc_reel=np.median(R[k], 0).round(1).tolist(), tc_jeu=np.median(J[k], 0).round(1).tolist(), tc_photo1m=np.median(ph[k], 0).round(1).tolist(),
-                  tc_chroma_reelle=q(C(R[k])), tc_chroma_jeu=q(C(J[k])), tc_toits_jeu={t: int(sum(b["toit"] == t for b, w in zip(B, k) if w)) for t in {b["toit"] for b in B}})
+        r |= dict(tc_ecart_lab=q(np.sqrt(((J - R)[k] ** 2).sum(1))), tc_ecart_ab=q(np.hypot(*(J - R)[k][:, 1:].T)), tc_reel=np.median(R[k], 0).round(1).tolist(), tc_jeu=np.median(J[k], 0).round(1).tolist(),
+                  tc_ecart_type_a=[round(float(np.std(R[k][:, 1])), 1), round(float(np.std(J[k][:, 1])), 1)], tc_matieres={t: int(sum(b["toit"] == t for b, w in zip(B, k) if w)) for t in {b["toit"] for b in B}})
     return r
 
 

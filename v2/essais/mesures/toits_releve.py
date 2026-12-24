@@ -1,7 +1,7 @@
 """Relevé des toits d'un ou plusieurs blocs : ce que le générateur a choisi, et ce que disent le laser, les fichiers fonciers et la photo à 20 cm.
 Usage : python v2/essais/mesures/toits_releve.py <communs> <sortie> ix_iy [ix_iy ...]     (TOITS_DONNEES=dossier : données gardées ou reprises dans <dossier>/d_<bloc>)
 Écrit <sortie>/toits_<bloc>.json.gz : une fiche par bâtiment (emprise, attributs, volumes choisis, pentes laser, échantillons de couleur).
-Aucune décision n'est prise ici : voir toits_bilan.py et toits_regle.py. Une seule requête à la fois vers l'IGN."""
+Aucune décision n'est prise ici : voir toits_bilan.py. Une seule requête à la fois vers l'IGN."""
 import gzip, json, os, subprocess, sys, time
 import numpy as np
 import shapely
@@ -10,7 +10,7 @@ from scipy import ndimage as ndi
 ICI = os.path.dirname(os.path.abspath(__file__))
 GEN = os.path.join(os.path.dirname(os.path.dirname(ICI)), "generateur")
 sys.path[:0] = [GEN, os.path.dirname(os.path.dirname(os.path.dirname(ICI)))]
-import batiments_formes as F, batiments_loin as LO, batiments_releve as R, batiments_styles as ST, leger  # noqa: E402
+import batiments_formes as F, batiments_loin as LO, batiments_preuves as PR, batiments_releve as R, batiments_styles as ST, batiments_toits as TO, leger  # noqa: E402
 import batiments as B  # noqa: E402
 from contexte import Ctx  # noqa: E402
 
@@ -61,6 +61,7 @@ def tire(lab, n, combien, rng):
 
 def fiches(ctx):
     L, lab = R.releve(ctx)
+    PR.prouve(ctx, L, lab)
     Z = R.grille_toits(ctx, L, lab)
     R.mesure_erreurs(ctx, L, lab, Z)
     print("erreur des toits :", R.bilan(ctx, L), flush=True)
@@ -94,8 +95,7 @@ def fiches(ctx):
     for k, (i, j, q, m) in enumerate(vol):
         s = m.aretes[1] if m.genre == "squelette" else float(np.hypot(m.plans[:, 0], m.plans[:, 1]).max())
         b = L[i]
-        propre = getattr(b, "vol", {}).get(j)
-        par.setdefault(i, []).append(dict(mat=propre[0] if propre else b.toit, col=[round(float(t), 4) for t in (propre[1] if propre else b.coltoit)], parapet=(id(m) in b.surs) if hasattr(b, "surs") else None,
+        par.setdefault(i, []).append(dict(mat=m.mat, col=[round(float(t), 4) for t in m.col], parapet=bool(TO.terrasse(b, m, len(L) > B.DENSE)), sur=m.sur,
                                           genre=m.genre, aire=round(q.area, 1), pente=round(s, 3), pans=len(m.plans), n=m.n, err=round(float(np.sqrt(max(0, m.err))), 3) if m.err else 0, z=round(float(m.plans[0][2]), 2) if m.genre == "plat" else None,
                                           laser=sv[k], g=shapely.to_wkt(q, rounding_precision=2), rvb=plat[iv[k]].ravel().tolist(), npx=int(nv[k])))
     F_ = []
@@ -104,27 +104,21 @@ def fiches(ctx):
             continue
         p = b.p
         toujours = LO.toujours(b)
-        loin = []
-        for q, h in LO.volumes(b):
-            r = LO.rectangle(q) if q.area >= 14 else None
-            if r:
-                loin.append((round(q.area, 1), bool(not b.plat and r[2] < 20)))
+        loin = [(round(c.aire, 1), c.genre != "plat") for c in LO.corps(b) if c.aire >= 14]
         F_.append(dict(id=p.get("cleabs"), x=round(b.x + ctx.XO, 1), y=round(b.y + ctx.YO, 1), aire=round(b.g.area, 1), h=round(b.h, 2), sol=round(b.sol, 1), hbd=p.get("hauteur"), usage=p.get("usage_1"), usage2=p.get("usage_2"), nature=p.get("nature"),
                        date=str(p.get("date_d_apparition") or "")[:10], mmur=p.get("materiaux_des_murs"), mtoit=p.get("materiaux_de_la_toiture"), etages=p.get("nombre_d_etages"), logements=p.get("nombre_de_logements"),
                        legere=bool(p.get("construction_legere")), rnb=p.get("identifiants_rnb"), zmintoit=p.get("altitude_minimale_toit"), zmaxtoit=p.get("altitude_maximale_toit"), app=p.get("origine_du_batiment"),
                        mesure=bool(b.mesure), pixels=getattr(b, "pixels", 0), err=round(b.err or 0, 3), errb=round(b.err_brute or 0, 3), souci=getattr(b, "souci", None),
                        plat=bool(b.plat), toit=b.toit, type=b.type, annee=b.annee, epoque=b.epoque, mitoyen=round(b.mitoyen, 2), densite=int(b.densite), insee=b.insee, col=[round(float(v), 4) for v in b.coltoit], mur=[round(float(v), 4) for v in b.col],
-                       photo=[round(float(v), 4) for v in b.photo], laser=sb[i], rvb=plat[ib[i]].ravel().tolist(), npx=int(nb[i]), volumes=par.get(i, []), toujours=bool(toujours), loin=loin, g=shapely.to_wkt(b.g, rounding_precision=2)))
-    # version légère (au-delà du détail) : boîtes à deux pans, boîtes plates, grands bâtiments extrudés à toit plat
+                       notes=getattr(b, "notes", None), laser=sb[i], rvb=plat[ib[i]].ravel().tolist(), npx=int(nb[i]), volumes=par.get(i, []), toujours=bool(toujours), loin=loin, g=shapely.to_wkt(b.g, rounding_precision=2)))
+    # version légère (au-delà du détail)
     ctx._bati = [b for b in L if ctx.dedans(b.x, b.y)]
-    V = sorted((v for v in B.simplifiee(ctx) if v[0].area >= leger.SURFACE_MIN), key=lambda v: -v[0].area)
     lg = []
-    for q, zb, zh, toit, mur in V:
-        r, a, l, juste = leger.rectangle(q)
-        if r is None:
-            continue
-        c = q.representative_point()
-        lg.append([round(c.x, 1), round(c.y, 1), round(q.area, 1), "boite" if juste or q.area < leger.GRAND else "extrude", bool(min(a, l) < leger.PENTE_MAX), [round(float(t), 3) for t in toit]])
+    for q, zb, c, mur in B.simplifiee(ctx):
+        r = LO.rectangle(q, c.sens) if q.area >= leger.SURFACE_MIN else None
+        if r:
+            p = q.representative_point()
+            lg.append([round(p.x, 1), round(p.y, 1), round(q.area, 1), "boite" if r[3] or q.area < leger.GRAND or c.genre != "plat" else "extrude", c.genre != "plat", [round(float(t), 3) for t in c.m.col]])
     return F_, lg
 
 
@@ -140,9 +134,10 @@ def main():
             if subprocess.run([sys.executable, os.path.join(GEN, "donnees.py"), com, d, ix, iy]).returncode == 0:
                 break
         try:
-            f, lg = fiches(Ctx(d, com, ix, iy))
+            ctx = Ctx(d, com, ix, iy)
+            f, lg = fiches(ctx)
             with gzip.open(os.path.join(sortie, f"toits_{bl}.json.gz"), "wt") as s:
-                json.dump(dict(bloc=bl, batiments=f, leger=lg), s, ensure_ascii=False)
+                json.dump(dict(bloc=bl, blancs=ctx.blancs.round(2).tolist(), batiments=f, leger=lg), s, ensure_ascii=False)
             print(bl, len(f), "bâtiments,", round(time.time() - t), "s", flush=True)
         except Exception:
             import traceback

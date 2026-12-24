@@ -75,6 +75,13 @@ def aretes_libres(b, m, site):
     return res
 
 
+def terrasse(b, m, sobre):
+    """Volume plat bordé d'un parapet. Un parapet ne se suppose pas : le toit plat doit être prouvé."""
+    petit = b.type in ("ville_ancien", "annexe", "abri", "villa", "pavillon", "mas") and m.Q.area < (120 if sobre else 40)
+    prouve = m.sur or b.monument or getattr(b, "creneaux", False) or b.libre or b.type in ("fort", "eglise")
+    return m.genre == "plat" and prouve and b.type != "serre" and not petit and (m.Q.area > 22 or b.libre)
+
+
 def couvre(M, b, site):
     """Tous les toits d'un bâtiment. Renvoie la surélévation (acrotère) de chaque volume."""
     egout, rive = debord(b)
@@ -82,9 +89,7 @@ def couvre(M, b, site):
     deja = {}
     for j, m in enumerate(b.modeles):
         libre = aretes_libres(b, m, site)
-        petit = b.type in ("ville_ancien", "annexe", "abri", "villa", "pavillon", "mas") and m.Q.area < (120 if site.sobre else 40)
-        prouve = m.sur or b.monument or b.creneaux or b.libre or b.type in ("fort", "eglise")               # un parapet ne se suppose pas
-        if m.genre == "plat" and prouve and b.type != "serre" and not petit and (m.Q.area > 22 or b.libre):
+        if terrasse(b, m, site.sobre):
             acro.append(0.55 if b.type in ("immeuble", "hlm", "hangar", "commerce", "ecole") else 0.9 if b.creneaux else 0.4)
             continue
         acro.append(0.0)
