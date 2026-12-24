@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage as ndi
 from batiments_maille import Maille, T
-import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_loin as LO, batiments_ornements, batiments_remparts, batiments_vie as VIE, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
+import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_limites as LI, batiments_loin as LO, batiments_ornements, batiments_remparts, batiments_vie as VIE, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
 
 _G = None
 DENSE = 6000                                                   # au-delà de ce nombre de bâtiments dans un bloc, les détails se font plus sobres
@@ -168,9 +168,11 @@ def sauts_internes(b):
 
 
 def murs(M, b, site, ctx, details):
+    """Découpe le pourtour en morceaux de mur, décide lesquels sont aveugles (batiments_limites.py), puis les habille."""
     P = profils(b)
     faces = orientation(b, P, site)
     creux = rentrants(P)
+    W = []
     for (a, t, n, L, prof), face, coins in zip(P, faces, creux):
         I = intervalles(b, a, t, n, L, prof, site)
         for k, (s0, s1, zv) in enumerate(I):
@@ -194,7 +196,14 @@ def murs(M, b, site, ctx, details):
                     w.zb, w.face = c["z"], "aveugle"
             if s1 - s0 < 1.7:
                 w.face = "aveugle"
-            FA.facade(M, b, w, site, details)
+            LI.ferme(b, w, site)
+            W.append(w)
+    entree = LI.principale(W) if b.type not in LI.SANS_VUE else None
+    if entree is not None:
+        b.rue = (entree.A + entree.t * (entree.s0 + entree.s1) / 2, entree.n)
+    b.poses = [((w.A + w.t * (w.s0 + w.s1) / 2).tolist(), w.n.tolist(), w.s1 - w.s0, w.face, w.jour, b.mur if w.face == "rue" else b.mur2, b.col if w.face == "rue" else b.col2) for w in W if w.s1 - w.s0 > 0.8]
+    for w in W:
+        FA.facade(M, b, w, site, details)
     for saut in sauts_internes(b):
         mur_interne(M, b, site, details, *saut)
 
@@ -212,7 +221,7 @@ def rentrants(P):
     return res
 
 
-HABITES = ("immeuble", "hlm", "ville_ancien", "villa", "pavillon", "contemporain", "chalet", "mas", "montagne_ancien", "montagne_enduit", "ecole", "eglise")
+HABITES = ("immeuble", "hlm", "ville_ancien", "villa", "pavillon", "contemporain", "chalet", "mas", "montagne_ancien", "montagne_enduit", "ecole", "public", "eglise")
 
 
 def mur_interne(M, b, site, details, a, t, n, s0, s1, za, ze, va, ve):
@@ -317,7 +326,7 @@ def batit(ctx, b, site):
     """Maillage complet d'un bâtiment : {couche: (positions, uv, couleurs, styles)}."""
     M = Maille()
     FA.reglages(b)
-    b.vitrines, b.objets, b.rangs = [], [], []
+    b.vitrines, b.objets, b.rangs, b.poses = [], [], [], []
     niveau(ctx, b, site)
     b.ouvert = auvent(b)
     TO.couvre(M, b, site)
@@ -412,6 +421,8 @@ def construire(ctx):
     cheminees(ctx, tous, lab, Z)
     ctx._bati_lab = lab
     site = Site(ctx, lab, Z, len(tous))
+    site.limites = LI.Limites(ctx, lab, [(ln, d) for ln, d, niv, nat in site.axes if niv == 0])
+    site.limites.garages(tous)
     _G = (ctx, tous, site)
     vitrines, entrees, occ, soucis, pieces = [], [], [], [], []
     ouvrages = {}
