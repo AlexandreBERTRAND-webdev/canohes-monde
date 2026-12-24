@@ -1,5 +1,5 @@
 """Note le relevé des clôtures (v2/departement/clotures_juge.py) contre les limites relevées à l'oeil (verite_clotures.csv) : présence, genre, hauteur.
-Usage : python clotures_note.py <dossier des relevés <bloc>.npz> [--detail]
+Usage : python clotures_note.py <dossier des relevés <bloc>.npz> [--detail] ; ou python clotures_note.py <dossier de <bloc>.json> --jeu : clôtures dessinées dans le jeu (clotures_jeu.mjs)
 Une limite est « posée » si au moins 45 % de sa longueur a une clôture à moins de 2,2 m et à peu près parallèle (le cadastre se décale parfois de 2 m) ; son genre est celui qui la couvre le plus."""
 import collections, csv, glob, json, math, os, pickle, sys
 import numpy as np
@@ -50,8 +50,14 @@ def bilan(R, titre):
 
 
 def main():
-    F = {os.path.basename(f)[:-4]: f for f in glob.glob(sys.argv[1] + "/**/*_*.npz", recursive=True)}; V = [v for v in verite() if v["bloc"] in F]
+    jeu = "--jeu" in sys.argv; F = {os.path.splitext(os.path.basename(f))[0]: f for f in glob.glob(sys.argv[1] + ("/**/*_*.json" if jeu else "/**/*_*.npz"), recursive=True)}; V = [v for v in verite() if v["bloc"] in F]
     for b in sorted({v["bloc"] for v in V}):
+        if jeu:
+            res = json.load(open(F[b]))
+            for v in V:
+                if v["bloc"] == b:
+                    v["part"], v["gj"], v["hj"] = couvert(res, v); v["pose"] = v["part"] >= 0.45
+            continue
         z = dict(np.load(F[b])); cache = F[b][:-4] + ".traits"      # lecture des lignes gardée d'un essai à l'autre : l'effacer quand trace() change
         if not os.path.exists(cache):
             pickle.dump(J.lignes(z), open(cache, "wb"))
