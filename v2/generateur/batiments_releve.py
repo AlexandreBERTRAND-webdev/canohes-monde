@@ -333,7 +333,11 @@ def _travail(a):
         try:
             if obj[i] is None:
                 raise ValueError("emprise vide")
-            ajuste(ctx, b, obj[i], lab, i + 1, net)
+            try:
+                ajuste(ctx, b, obj[i], lab, i + 1, net)
+            except shapely.errors.GEOSException:                 # deux arêtes presque confondues : la même emprise au pas de 5 cm passe
+                b.g = max(F.polygones(shapely.set_precision(b.g, 0.05), 1), key=lambda q: q.area)
+                ajuste(ctx, b, obj[i], lab, i + 1, net)
         except Exception as e:                                   # un cas tordu ne doit pas priver le bloc de ses bâtiments
             b.sol = float(np.median(ctx.zsol(np.asarray(b.g.exterior.coords)[:, :2])))
             b.modeles = sans_mesure(ctx, b)
