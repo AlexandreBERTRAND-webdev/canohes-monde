@@ -17,10 +17,10 @@ Fourni aux autres domaines
 - simplifiee(ctx) : volumes simplifiés pour la version légère."""
 import math, os
 import numpy as np
+import roulable
 import shapely
 from scipy import ndimage as ndi
 from batiments_maille import Maille, T
-import roulable
 import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_loin as LO, batiments_ornements, batiments_remparts, batiments_vie as VIE, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
 
 _G = None
@@ -135,7 +135,7 @@ def intervalles(b, a, t, n, L, prof, site):
             net[-1][1] = r[1]
         else:
             net.append(r)
-    return net
+    return roulable.perce([c["poly"] for c in b.passages], net, a, t)       # le mur s'ouvre pile à la largeur du porche
 
 
 def sauts_internes(b):
@@ -173,7 +173,7 @@ def murs(M, b, site, ctx, details):
     faces = orientation(b, P, site)
     creux = rentrants(P)
     for (a, t, n, L, prof), face, coins in zip(P, faces, creux):
-        I = roulable.perce([c["poly"] for c in b.passages], intervalles(b, a, t, n, L, prof, site), a, t)       # le mur s'ouvre pile à la largeur du porche
+        I = intervalles(b, a, t, n, L, prof, site)
         for k, (s0, s1, zv) in enumerate(I):
             if s1 - s0 < 0.05:
                 continue

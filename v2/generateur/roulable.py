@@ -266,16 +266,21 @@ def perce(passages, I, a, t):
     return out
 
 
-def recule(ctx, P, a, l, pas=0.4, mini=2.0):
-    """Rectangle (coins P dans le sens trigonométrique, côtés a et l) rogné côté par côté jusqu'à ne plus toucher la chaussée. Sert aux maisons simplifiées vues de loin."""
-    S = surface(ctx, -0.25)
+def gene_portail(ctx, x, y, cap):
+    """Un portail ou des piliers posés là mordraient sur la chaussée."""
+    return bool(dedans(ctx, [[x - np.sin(cap) * t, y + np.cos(cap) * t] for t in (-1.8, -0.9, 0, 0.9, 1.8)], 0.3).any())
+
+
+def recule(ctx, r, pas=0.4, mini=2.0):
+    """Rectangle r = (coins P dans le sens trigonométrique, côtés a et l, et ce qui suit, rendu tel quel) rogné côté par côté jusqu'à ne plus toucher la chaussée. Sert aux maisons simplifiées vues de loin."""
+    P, a, l = r[:3]; S = surface(ctx, -0.25)
     if S.is_empty:
-        return P, a, l
+        return r
     u, v = (P[1] - P[0]) / max(a, 1e-6), (P[3] - P[0]) / max(l, 1e-6)
     gx, gy = (np.linspace(0, 1, max(3, int(d / 0.35) + 2)) for d in (a, l)); X, Y = (g.ravel() for g in np.meshgrid(gx * a, gy * l))
     dans = shapely.contains_xy(S, *(P[0] + X[:, None] * u + Y[:, None] * v).T)
     if not dans.any():
-        return P, a, l
+        return r
     X, Y = X[dans], Y[dans]; c = [0.0, a, 0.0, l]
     reste = lambda c: int(((X >= c[0]) & (X <= c[1]) & (Y >= c[2]) & (Y <= c[3])).sum())
     n = reste(c)
@@ -292,4 +297,4 @@ def recule(ctx, P, a, l, pas=0.4, mini=2.0):
             break
         c = max(E, key=lambda e: e[0])[1]; n = reste(c)
     Q = P[0] + np.array([[c[0], c[2]], [c[1], c[2]], [c[1], c[3]], [c[0], c[3]]]) @ np.array([u, v])
-    return Q, c[1] - c[0], c[3] - c[2]
+    return (Q, c[1] - c[0], c[3] - c[2], *r[3:])

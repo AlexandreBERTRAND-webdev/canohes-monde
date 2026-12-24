@@ -106,7 +106,7 @@ def simplifie(b, site):
         if q.area >= 14:
             r = rectangle(q)
             if r:
-                r = roulable.recule(site.ctx, *r)                # la boîte ne déborde pas sur la rue que la vraie maison laisse libre
+                r = roulable.recule(site.ctx, r)                # la boîte ne déborde pas sur la rue que la vraie maison laisse libre
                 boite(M, b, *r, h, site)
     return M.rendu().get("murs")
 

@@ -8,7 +8,7 @@ Export : ctx.meta["decor"] = {
   "terrains": [[genre, x, y, cap, longueur, largeur], ...] ;
   "voitures": [x, y, z, cap, tirage, ...]   voitures garées ;
   "commerces": [[x, y, z du bandeau, cap, largeur (0 = pas d'enseigne), hauteur, genre, nom, x réel, y réel, 1 si un store existe déjà], ...] }"""
-import json, math, os
+import json, os
 import numpy as np
 import roulable
 from panneaux import bords
@@ -33,7 +33,7 @@ class Decor:
 
     def pose(self, genre, x, y, z=None, cap=0.0, p=0.0):
         """Ajoute un objet s'il est dans le bloc. z : altitude du pied, celle du relief final par défaut."""
-        if genre in ("portail", "piliers") and roulable.dedans(self.ctx, [[x - math.sin(cap) * t, y + math.cos(cap) * t] for t in (-1.8, -0.9, 0, 0.9, 1.8)], 0.3).any():
+        if genre in ("portail", "piliers") and roulable.gene_portail(self.ctx, x, y, cap):
             return False
         if self.ctx.dedans(x, y) and not (genre in PAS_SUR_ROUTE and self.B.sur_enrobe(x, y)):
             self.o.setdefault(genre, []).extend([x, y, self.ctx.z1(x, y) if z is None else z, cap, p])
