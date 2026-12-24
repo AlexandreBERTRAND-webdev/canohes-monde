@@ -29,7 +29,7 @@ class Decor:
         self.ctx, self.B = ctx, bords(ctx)
         self.o, self.fils, self.terrains, self.voitures, self.commerces = {}, [], [], [], []
         self.clot, self.clot_g = [], []
-        self.totems, self.stations, self.totems_seuls = [], [], []      # voir decor_commerces.py
+        self.totems, self.stations, self.totems_seuls, self.seuils = [], [], [], None      # voir decor_commerces.py
         self.osm = json.load(open(os.path.join(ctx.D, "osm.json"))) if os.path.exists(os.path.join(ctx.D, "osm.json")) else []
 
     def pose(self, genre, x, y, z=None, cap=0.0, p=0.0):
@@ -40,6 +40,8 @@ class Decor:
         return False
 
     def cloture(self, a, b, genre, h, teinte=0):
+        if decor_commerces.devant_entree(self, a, b):                # jamais devant les portes d'un magasin
+            return
         if self.ctx.dedans((a[0] + b[0]) / 2, (a[1] + b[1]) / 2):
             self.clot += [a[0], a[1], b[0], b[1]]
             self.clot_g += [genre, min(255, int(h * 20)), teinte, 0]

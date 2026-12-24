@@ -141,6 +141,14 @@ def commerces(D):
             station(D, m["x"], m["y"], m["nom"], m)
 
 
+def devant_entree(D, a, b):
+    """Vrai si le segment a, b passe dans les 9 m devant les portes d'un magasin de l'inventaire."""
+    if D.seuils is None:
+        Q = [(m["A"] + m["T"] * m["W"] / 2, m) for m in getattr(D.ctx, "_magasins", []) if m["W"] and m["forme"] in ("boite", "cellule")]
+        D.seuils = shapely.STRtree([shapely.Polygon([c + m["T"] * s * min(m["W"], 16) / 2 + m["N"] * d for s, d in ((-1, 0.8), (1, 0.8), (1, 9), (-1, 9))]) for c, m in Q])
+    return len(D.seuils.query(shapely.LineString([a[:2], b[:2]]), predicate="intersects")) > 0
+
+
 def _stores(ctx):
     """Fonction qui dit si Bâtiments a déjà tendu un store sous un bandeau : on cherche l'angle avant du store parmi ses petits volumes."""
     from scipy.spatial import cKDTree
@@ -185,10 +193,11 @@ def terrasse(D, x, y, cap, l):
 
 def station(D, x, y, nom, m=None):
     """Station-service : auvent aux couleurs de l'enseigne à la place relevée, sinon dans l'axe de la route la plus proche ; pompes dessous. Le totem est posé par `totems`."""
-    from batiments_magasins import fiche
+    from batiments_magasins import fiche, lisible
     B, ctx = D.B, D.ctx
     f = fiche(nom, "station", m and m.get("enseigne"))
     fond, lettres = (f["fond"] or f["accent"], f["lettres"]) if f["marque"] else ("#e9ebec", "#2f3438")
+    lettres = lisible(lettres, fond)
     q = B.route(x, y, r=60)
     if m and m.get("canopee"):
         px, py, cap, l, larg, h = m["canopee"]
@@ -219,6 +228,7 @@ def station(D, x, y, nom, m=None):
 
 def totems(D):
     """Totems à l'entrée des parkings : un seul mât pour les magasins qui partagent la même entrée, les noms l'un sous l'autre."""
+    from batiments_magasins import bilan, lisible
     B, ctx = D.B, D.ctx
     G = []
     for m in sorted(getattr(ctx, "_magasins", []), key=lambda m: -m["aire"]):
@@ -249,6 +259,7 @@ def totems(D):
         B.occupe(*p)
         n += 1
         noms = [[q["nom"], (q["totem"] or {}).get("fond") or q["fond"] or q["accent"] or "#ffffff", (q["totem"] or {}).get("lettres") or q["lettres"]] for q in g["L"]]
+        noms = [[n_, fo, lisible(le, fo)] for n_, fo, le in noms]
         D.totems.append([round(float(p[0]), 2), round(float(p[1]), 2), round(ctx.z1(*p), 2), round(float(cap), 3), h, l, noms, g["gaz"][:5]])
     for x, y, cap, f, nom in D.totems_seuls:                        # station absente de l'inventaire : totem au bord de la route
         q = B.route(x, y, r=60)
@@ -259,7 +270,6 @@ def totems(D):
             n += 1
     if n:
         ctx.journal("totems :", n, "; stations :", len(D.stations))
-    from batiments_magasins import bilan
     bilan(ctx)
 
 

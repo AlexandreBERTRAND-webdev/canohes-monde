@@ -44,7 +44,7 @@ def _lum(h):
     return float(c @ [0.3, 0.59, 0.11])
 
 
-def lisible(lettres, fond, ecart=0.26):
+def lisible(lettres, fond, ecart=0.3):
     """La couleur des lettres si elle se détache du fond, par la clarté ou par la teinte (rouge vif sur gris anthracite), sinon blanc ou sombre."""
     if abs(_lum(lettres) - _lum(fond)) >= ecart or float(np.linalg.norm(hexa(lettres) - hexa(fond))) >= 0.5:
         return lettres
@@ -483,8 +483,8 @@ def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
         z1, z2 = za + 0.15, haut - 0.2
         if vol == "vitree":                                      # rive métallique tout le long, panneau au bout de la façade
             _boite(M, w, (w.s0 + w.s1) / 2, 0.0, 0.32, haut - 0.42, haut + 0.05, L, "#9aa1a8", "bardage", 12)
-            if pose == "panneau":
-                c = w.s1 - 0.8 - min(0.4 * L, (un + 1.2) * H / 2)
+            if pose == "panneau":                                # devant la rive, un peu plus haut qu'elle
+                c, d, z1, z2 = w.s1 - 0.8 - min(0.4 * L, (un + 1.2) * H / 2), 0.3, za + 0.1, haut + 0.35
         elif vol in ("boite", "tuiles", "auvent") and pose != "bandeau" and not f["atelier"] and g1 - g0 > 4 and haut - za > 0.9 and m["aire"] > 350:
             av = min(1.7, prof + 0.8)
             _boite(M, w, (g0 + g1) / 2, 0.0, av, za + 0.02, za + 0.26, g1 - g0 + 0.8, np.clip(np.asarray(col) * 0.62, 0, 1) if b.mur == "bardage" else [0.86, 0.84, 0.80], "bardage", 12)
@@ -497,6 +497,8 @@ def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
     # l'enseigne
     lettres = f["lettres"]
     z2 = max(z2, z1 + 0.05)
+    if f["connue"] and m["aire"] > 350 and support is None and pose in ("haut", "panneau") and z2 - z1 < 1.3 * H:      # façade basse : l'enseigne d'une grande surface dépasse de la rive plutôt que de rapetisser
+        z2 = z1 + min(1.75 * H, max(z2 - z1, 1.45))
     if pose == "bandeau":
         lw = min(L - 0.1, max(g1 - g0 + 0.6, un * H + 1.0))
         c = min(max((g0 + g1) / 2, w.s0 + lw / 2), w.s1 - lw / 2)
