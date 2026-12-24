@@ -34,9 +34,9 @@ _G = None
 
 # ---------- lecture de la photo ----------
 def blancs(ctx, photo):
-    """(correction de teinte (a*, b*), clarté en trop) de la photo du bloc, lues sur le milieu des chaussées : dominante bleue en plaine, presque nulle en Cerdagne ; photo pâle sur la côte sud."""
+    """(correction de teinte (a*, b*), clarté en trop) de la photo du bloc, lues sur le milieu des chaussées de la BD TOPO (jamais les routes construites : un bloc et sa mesure doivent lire pareil) : dominante bleue en plaine, presque nulle en Cerdagne ; photo pâle sur la côte sud."""
     P = []
-    for ln, demi, niv, nat in R.axes_routes(ctx):
+    for ln, demi, niv, nat in R.axes_bd(ctx):
         if niv == 0 and nat != 5 and demi >= 2.4:
             s = np.arange(2, ln.length, 4.0)
             P += [np.asarray(q.coords[0]) for q in shapely.line_interpolate_point(ln, s)] if len(s) else []

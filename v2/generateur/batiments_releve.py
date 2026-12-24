@@ -57,24 +57,29 @@ def nettoie(q):
     return q
 
 
+def axes_bd(ctx):
+    """Axes des chaussées de la BD TOPO (ligne, demi-largeur, niveau, nature : 5 pour un chemin)."""
+    from shapely.geometry import LineString
+    res = []
+    for g, p in ctx.couche("troncon_de_route"):
+        if p.get("nature") in ("Sentier", "Escalier", "Bac ou liaison maritime", "Piste cyclable") or p.get("etat_de_l_objet") != "En service":
+            continue
+        niv = str(p.get("position_par_rapport_au_sol") or "0")
+        for ln in getattr(g, "geoms", [g]):
+            res.append((LineString(np.asarray(ln.coords)[:, :2]), max(3.0, float(p.get("largeur_de_chaussee") or 3)) / 2, int(niv) if niv.lstrip("-").isdigit() else 0, 5 if p["nature"] in ("Chemin", "Route empierrée") else 0))
+    return res
+
+
 def axes_routes(ctx):
-    """Axes des chaussées (ligne, demi-largeur, niveau, nature) : routes déjà construites par le domaine Routes, sinon BD TOPO."""
+    """Axes des chaussées : routes déjà construites par le domaine Routes, sinon BD TOPO."""
     from shapely.geometry import LineString
     if getattr(ctx, "_axes", None) is None:
         res = []
-        if ctx.meta.get("routes"):
-            for r in ctx.meta["routes"]:
-                p = np.asarray(r["p"], float).reshape(-1, 3)[:, :2]
-                if len(p) > 1:
-                    res.append((LineString(p), float(r["l"]) / 2, int(r.get("niv") or 0), int(r.get("n") or 0)))
-        else:
-            for g, p in ctx.couche("troncon_de_route"):
-                if p.get("nature") in ("Sentier", "Escalier", "Bac ou liaison maritime", "Piste cyclable") or p.get("etat_de_l_objet") != "En service":
-                    continue
-                niv = str(p.get("position_par_rapport_au_sol") or "0")
-                for ln in getattr(g, "geoms", [g]):
-                    res.append((LineString(np.asarray(ln.coords)[:, :2]), max(3.0, float(p.get("largeur_de_chaussee") or 3)) / 2, int(niv) if niv.lstrip("-").isdigit() else 0, 5 if p["nature"] in ("Chemin", "Route empierrée") else 0))
-        ctx._axes = res
+        for r in ctx.meta.get("routes") or []:
+            p = np.asarray(r["p"], float).reshape(-1, 3)[:, :2]
+            if len(p) > 1:
+                res.append((LineString(p), float(r["l"]) / 2, int(r.get("niv") or 0), int(r.get("n") or 0)))
+        ctx._axes = res if ctx.meta.get("routes") else axes_bd(ctx)
     return ctx._axes
 
 
