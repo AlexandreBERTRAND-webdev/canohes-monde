@@ -169,6 +169,7 @@ function choisit(o, cadre) {
   let fin = -1;
   for (let k = 0; k < n; k++) {
     if (C.genre && C.genre[k] && C.genre[k] !== (simple ? 2 : 2 - C.pres[C.lot[k]])) continue; // l'autre version de ce lot
+    if (C.version && C.version[k] && C.version[k] !== ((C.masque >> C.carre[k]) & 1 ? 1 : 2)) continue; // l'autre version de ce carré d'objets (objets/tuiles.js)
     const q = k * 6,
       x0 = tx + ex * B[q],
       y0 = ty + ey * B[q + 1],
