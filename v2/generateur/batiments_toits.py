@@ -5,6 +5,7 @@ import shapely
 from shapely.geometry import Polygon
 import batiments_formes as F
 import batiments_vie
+import roulable
 from batiments_maille import T
 from batiments_styles import TOIT, MUR
 from contexte import triangule
@@ -70,7 +71,7 @@ def aretes_libres(b, m, site):
         if m.genre in ("deux", "croupe"):
             z = np.min([zp(F.vers_local(p, m.ang), P) for p in m.plans], axis=0)
         lab, zt = site.voisin(P)
-        res.append(bool(l[k] > 0.7 and ((lab == 0) | (zt < z - 1.2)).all() and not (lab == b.num).any()))
+        res.append(bool(l[k] > 0.7 and ((lab == 0) | (zt < z - 1.2)).all() and not (lab == b.num).any() and not roulable.barre(site.ctx, P, z - 0.4, z).any()))      # ni débord bas au-dessus d'une rue
     return res
 
 

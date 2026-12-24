@@ -17,7 +17,7 @@ FAM = {"mur": 0, "pierre": 0, "palissade": 0, "muret+grille": 1, "grillage": 1, 
 def verite():
     R = []
     for r in csv.reader(open(ICI + "/verite_clotures.csv")):
-        if len(r) > 5 and r[0] != "source":
+        if len(r) > 5 and r[0] != "source" and r[0][0] != "#":
             ix, iy = map(int, r[2].split("_")); c = np.array([float(v) for v in r[3:7]]) - [ix * 2000, iy * 2000] * 2
             R.append(dict(source=r[0], id=r[1], bloc=r[2], a=c[:2], b=c[2:], rue=r[7] == "1", present=r[8], nature=r[9], h=float(r[10]) if r[10] else None))
     return R
@@ -61,7 +61,7 @@ def main():
         z = dict(np.load(F[b])); cache = F[b][:-4] + ".traits"      # lecture des lignes gardée d'un essai à l'autre : l'effacer quand trace() change
         if not os.path.exists(cache):
             pickle.dump(J.lignes(z), open(cache, "wb"))
-        res, d = J.juge(z, pickle.load(open(cache, "rb"))); print(b, d["st"], flush=True)
+        z["sorte"] = J.sortes(b, z); res, d = J.juge(z, pickle.load(open(cache, "rb"))); print(b, d["st"], flush=True)
         for v in V:
             if v["bloc"] == b:
                 v["part"], v["gj"], v["hj"] = couvert(res, v); v["pose"] = v["part"] >= 0.45

@@ -1,5 +1,6 @@
 """Clôtures, murs, haies et portails : ceux qui existent vraiment. Le relevé (v2/departement/clotures.py) les lit sur le nuage laser de l'IGN, dans la BD TOPO et dans
 OpenStreetMap ; ici on les pose à leur vraie place, coupés par tout ce qui se roule, par les bâtiments et par les cours goudronnées. Rien n'est tiré au sort, sauf la teinte.
+Une fois tout coupé : un portail a une clôture ou une maison contre chacun de ses piliers, sinon il n'est pas posé ; un bout de clôture qui ne tient plus à rien s'en va ; aucune voiture dedans.
 Genres de clôture (relus par v2/jeu/src/objets/clotures.js) : 0 mur enduit, 1 muret et grille, 2 grillage, 3 haie, 4 mur de pierre, 5 palissade, 6 muret et haie, 7 lisses de bois."""
 import math, os, sys
 import numpy as np
@@ -32,7 +33,7 @@ def jardins(D):
     obstacles = [D.devant] + enceintes + ([shapely.union_all([b.buffer(0.2) for b in D.B.bati])] if D.B.bati else [])
     gene = shapely.union_all([g for g in obstacles if not g.is_empty] or [Polygon()])
     shapely.prepare(gene)
-    pose = coupe = 0.0
+    M, lu = [], 0.0                                             # morceaux gardés : [bout, bout, genre, hauteur, teinte, preuve]
     for k, ln in enumerate(G):
         q = ln
         if shapely.intersects(gene, q):
@@ -41,10 +42,124 @@ def jardins(D):
             if preuve[k] == VOISINES and q is not ln and part.length < 2.5:
                 continue                                        # un reste de limite supposée entre deux maisons mitoyennes
             for ab in _hors_goudron(ctx, part, preuve[k], int(genre[k]) in (HAIE, MURHAIE)):
-                pose += _pose(D, ab[0], ab[1], int(genre[k]), float(R["hauteur"][k]), teinte[k])
-        coupe += ln.length
-    n = _portails(D, R["portails"])
-    ctx.journal(f"clôtures relevées : {len(S)} ({coupe / 1000:.1f} km), posées {pose / 1000:.1f} km, portails {n}")
+                vrai = preuve[k] in (TOPO, OSM) and genre[k] == PIERRE      # mur de soutènement au bord d'une route : la chaussée du jeu, plus large que l'axe de la carte, le recouvre
+                for a, b in roulable.longe(ctx, *ab, maxi=3.6 if vrai else 1.8):
+                    h = _adosse(ctx, a, b, ln, float(R["hauteur"][k])) if vrai else float(R["hauteur"][k])
+                    if h and math.dist(a, b) >= 0.3:
+                        M.append([a, b, int(genre[k]), h, teinte[k], int(preuve[k])])
+        lu += ln.length
+    P = _recules(ctx, R["portails"]); M, seuls = _tenus(D, M, P, enceintes); M, P2 = _seuils(D, M, P); M, encore = _tenus(D, M, P2, enceintes)
+    pose = sum(_pose(D, *m[:5]) for m in M); retirees = _voitures(D, M, P2); n = _portails(D, P2, M)
+    ctx.journal(f"clôtures relevées : {len(S)} ({lu / 1000:.1f} km), posées {pose / 1000:.1f} km, bouts isolés retirés {seuls + encore}, portails {n} sur {len(P)}, voitures retirées {retirees}")
+
+
+def _adosse(ctx, a, b, ln, h):
+    """Hauteur d'un vrai mur de pierre rangé au bord de la route : il retient le terrain d'en haut et ne le dépasse guère. 0 s'il soutient la route par en dessous : de la chaussée on ne le voit pas."""
+    m = (np.asarray(a, float) + b) / 2
+    if shapely.distance(ln, shapely.Point(m)) < 0.4:
+        return h                                                # il n'a pas bougé
+    u = (np.asarray(b, float) - a) / max(math.dist(a, b), 1e-6); n = np.array([-u[1], u[0]]); n = -n if roulable.dedans(ctx, m + n, 0.0)[0] else n
+    dz = max(ctx.z1(*(m + n * d)) for d in (2.0, 3.5)) - ctx.z1(*m)
+    return min(h, dz + 0.4) if dz > 0.3 else 0.0
+
+
+def _tenus(D, M, P, enceintes):
+    """Retire les bouts de clôture qui ne tiennent ni à une autre clôture, ni à une maison, ni à un portail, ni au mur du cimetière."""
+    if not M:
+        return M, 0
+    S = np.array([[*m[0], *m[1]] for m in M]); bouts = shapely.points(S.reshape(-1, 2)); t = np.zeros(len(bouts), bool)
+    for G, d in ((D.B.bati, 0.9), (enceintes, 0.4), ([LineString([c - t * 1.7, c + t * 1.7]) for c, _, _, t in P], 1.0)):
+        if len(G):
+            t[shapely.STRtree(G).query(bouts, predicate="dwithin", distance=d)[0]] = True
+    seul = clotures.isoles(S, t.reshape(-1, 2).any(1), np.array([m[5] in (TOPO, OSM) for m in M]))
+    return [m for m, x in zip(M, seul) if not x], int(seul.sum())
+
+
+def _recules(ctx, P):
+    """Portails (place, cap, sorte, tangente) ; la rue du jeu déborde un peu : le portail recule avec son mur. Ceux qui mordraient encore sur la chaussée sont écartés."""
+    out = []
+    for x, y, cap, _, sorte in P:
+        for r in (0, 0.4, 0.8, 1.2, 1.6):
+            q = (x - math.cos(cap) * r, y - math.sin(cap) * r)
+            if not roulable.gene_portail(ctx, *q, cap):
+                out.append((np.array(q, float), float(cap), int(sorte), np.array([-math.sin(cap), math.cos(cap)]))); break
+    return out
+
+
+def _seuils(D, M, P):
+    """Raccorde chaque portail à ce qui l'entoure. De chaque côté, à moins de 6 m : la clôture se prolonge jusqu'au pilier ; à moins de 2,5 m, une maison ferme le passage. Rien d'un des deux côtés : pas de portail
+    (une ouverture libre reste une ouverture). La clôture qui traversait le passage est coupée."""
+    ctx, garde, M = D.ctx, [], list(M)
+    if not len(P) or not M:
+        return M, []
+    vantail = 1.62; bati = shapely.STRtree(D.B.bati) if D.B.bati else None
+    A = shapely.STRtree(shapely.linestrings([[m[0], m[1]] for m in M])); coupes, plus = {}, []
+    centres = np.array([p[0] for p in P])
+    for p in P:
+        c, _, _, t = p; v = np.array([t[1], -t[0]]); liens = []; proches = A.query(shapely.Point(c), predicate="dwithin", distance=8.0)
+        for s in (-1, 1):
+            best = (6.0, None)
+            for i in proches:
+                for e, o in ((M[i][0], M[i][1]), (M[i][1], M[i][0])):
+                    e, o = (np.asarray(q, float) - c for q in (e, o)); a, b = float(e @ t) * s, float(o @ t) * s
+                    if b <= a or b < vantail + 0.2 or abs(e @ v) > 1.6 and a > vantail:
+                        continue                                # elle s'éloigne du portail de ce côté-là
+                    if a < vantail:                             # elle entre dans le passage : sa partie dehors commence au pilier
+                        w = abs(float((e + (o - e) * (vantail - a) / (b - a)) @ v)); d = 0.0 if w < 1.6 else 9.0
+                    else:
+                        d = math.hypot(a - vantail, float(e @ v))
+                    if d < best[0]:
+                        best = (d, (i, c + e))
+            pilier = c + t * s * vantail
+            if best[1] is not None:
+                if best[0] > 0.25:
+                    i, e = best[1]; liens.append([pilier, e, *M[i][2:5], VOISINES])
+                continue
+            m = bati.query(shapely.Point(pilier), predicate="dwithin", distance=2.5) if bati is not None else []
+            if len(m):
+                q = min((shapely.shortest_line(shapely.Point(pilier), D.B.bati[k]) for k in m), key=lambda l: l.length)
+                if q.length > 0.3:
+                    pr = [i for i in proches if M[i][2] not in (HAIE,)]; i = pr[0] if pr else None
+                    liens.append([pilier, np.array(q.coords[-1]), *(M[i][2:5] if i is not None else (MUR, 1.6, 0)), VOISINES])
+                continue
+            if len(centres) > 1 and np.sort(np.hypot(*(centres - pilier).T))[1] < 2.8:
+                continue                                        # deux portails côte à côte
+            liens = None; break
+        if liens is None or any(roulable.dedans(ctx, [l[0] + (l[1] - l[0]) * f for f in (0.25, 0.5, 0.75, 1.0)], 0.3).any() for l in liens):
+            continue
+        garde.append(p); plus += [l for l in liens if math.dist(l[0], l[1]) > 0.1]
+        passage = Polygon([c + t * a + v * b for a, b in ((-vantail, -1.3), (vantail, -1.3), (vantail, 1.3), (-vantail, 1.3))])
+        for i in A.query(passage, predicate="intersects"):
+            coupes.setdefault(int(i), []).append(passage)
+    out = []
+    for i, m in enumerate(M):
+        if i not in coupes:
+            out.append(m); continue
+        q = shapely.difference(LineString([m[0], m[1]]), shapely.union_all(coupes[i]))
+        out += [[np.array(g.coords[0]), np.array(g.coords[-1]), *m[2:]] for g in shapely.get_parts(q) if g.geom_type == "LineString" and g.length > 0.2]
+    return out + plus, garde
+
+
+def _gabarits(V, m=0.0):
+    """Emprise au sol des voitures : 3,9 m sur 1,6."""
+    V = np.reshape(V, (-1, 5)); u = np.column_stack([np.cos(V[:, 3]), np.sin(V[:, 3])]); w = np.column_stack([-u[:, 1], u[:, 0]]); a, b = 1.95 + m, 0.8 + m
+    return shapely.polygons(np.stack([V[:, :2] + u * i + w * j for i, j in ((a, b), (-a, b), (-a, -b), (a, -b))], 1)) if len(V) else np.zeros(0, object)
+
+
+def _gene_voiture(D, M, P):
+    """Arbre de ce qu'une voiture garée ne traverse pas : clôtures (une haie a de l'épaisseur), portails, bassins."""
+    G = [LineString([m[0], m[1]]).buffer(0.4 if m[2] in (HAIE, MURHAIE) else 0.12, cap_style="flat") for m in M] + [LineString([c - t * 1.6, c + t * 1.6]) for c, _, _, t in P] + list(getattr(D.ctx, "bassins", []))
+    return shapely.STRtree(G) if G else None
+
+
+def _voitures(D, M, P):
+    """Retire les voitures déjà garées qu'une clôture ou un bassin traverse."""
+    T = _gene_voiture(D, M, P)
+    if T is None or not D.voitures:
+        return 0
+    m = np.zeros(len(D.voitures) // 5, bool); m[T.query(_gabarits(D.voitures, -0.1), predicate="intersects")[0]] = True
+    D.voitures = np.reshape(D.voitures, (-1, 5))[~m].ravel().tolist()
+    return int(m.sum())
 
 
 def _teintes(D, G):
@@ -125,47 +240,37 @@ def _devantures(D):
     return u
 
 
-def _pose(D, p0, p1, genre, ha, teinte):
-    """Pose une clôture hors de toute surface roulable, coupée tous les 6 m pour suivre le terrain, et inscrit les murs dans les obstacles. Renvoie la longueur posée."""
-    C, fait = D.ctx.COTE, 0.0
-    if math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 0.3:
+def _pose(D, a, b, genre, ha, teinte):
+    """Pose une clôture, coupée tous les 6 m pour suivre le terrain, et inscrit les murs dans les obstacles. Renvoie la longueur posée."""
+    C = D.ctx.COTE; a, b = np.asarray(a, float), np.asarray(b, float); L = math.dist(a, b)
+    if L < 0.1:
         return 0.0
     loin = roulable.cases(D.ctx, 0.35)                          # une case d'un mètre ne déborde pas sur la rue
-    for a, b in roulable.longe(D.ctx, p0, p1):
-        L = float(np.hypot(*(b - a)))
-        if L < 0.3:
-            continue
-        u = (b - a) / L
-        n = max(1, int(math.ceil(L / 6)))
-        for k in range(n):
-            D.cloture(a + (b - a) * k / n, a + (b - a) * (k + 1) / n, genre, ha, teinte)
-        fait += L
-        for s in np.arange(0.4, L, 0.7):
-            x, y = a + u * s
-            i, j = int(x // 1), int(y // 1)
-            if 0 <= i < C and 0 <= j < C and not loin[C - 1 - j, i]:
-                D.ctx.occ[C - 1 - j, i] = True
-    return fait
+    u = (b - a) / L; n = max(1, int(math.ceil(L / 6)))
+    for k in range(n):
+        D.cloture(a + (b - a) * k / n, a + (b - a) * (k + 1) / n, genre, ha, teinte)
+    for s in np.arange(0.4, L, 0.7):
+        x, y = a + u * s
+        i, j = int(x // 1), int(y // 1)
+        if 0 <= i < C and 0 <= j < C and not loin[C - 1 - j, i]:
+            D.ctx.occ[C - 1 - j, i] = True
+    return L
 
 
-def _portails(D, P):
-    """Portails relevés : dans les ouvertures vues par le laser, ou en face de l'allée du garage. Une voiture stationne parfois dans l'allée."""
+def _portails(D, P, M):
+    """Portails relevés : dans les ouvertures vues par le laser, ou en face de l'allée du garage. Une voiture stationne parfois dans l'allée, jamais dans un mur, une haie ou un bassin."""
     from decor_rue import _gare
     ctx, n = D.ctx, 0
-    bu = shapely.STRtree(D.B.bati) if D.B.bati else None
-    for x, y, cap, larg, sorte in P:
+    bu = shapely.STRtree(D.B.bati) if D.B.bati else None; T = _gene_voiture(D, M, P); G = shapely.STRtree(_gabarits(D.voitures)) if D.voitures else None
+    for (x, y), cap, sorte, _ in P:
         h = ctx.alea(x, y, 23)
-        for r in (0, 0.4, 0.8, 1.2, 1.6):                       # la rue du jeu déborde un peu : le portail recule avec son mur
-            if not roulable.gene_portail(ctx, x - math.cos(cap) * r, y - math.sin(cap) * r, cap):
-                x, y = x - math.cos(cap) * r, y - math.sin(cap) * r; break
         if not D.pose("piliers" if sorte else "portail", x, y, None, cap, int(h.integers(6))):
             continue
         n += 1
-        v = np.array([math.cos(cap), math.sin(cap)]); t = np.array([-v[1], v[0]])       # v regarde la rue
+        v = np.array([math.cos(cap), math.sin(cap)])            # regarde la rue
         for f in (4.4, 5.6):
-            c = np.array([x, y]) - v * f
-            r = Polygon([c + t * i + v * j for i, j in ((-1.1, -2.4), (1.1, -2.4), (1.1, 2.4), (-1.1, 2.4))])
-            if h.random() < 0.45 and ctx.dedans(*c) and (bu is None or not len(bu.query(r, predicate="intersects"))) and not roulable.dedans(ctx, [c, c + v * 2.4], 0.5).any():
+            c = np.array([x, y]) - v * f; r = _gabarits([*c, 0.0, cap, 0.0], 0.25)[0]
+            if h.random() < 0.45 and ctx.dedans(*c) and not any(a is not None and len(a.query(r, predicate="intersects")) for a in (bu, T, G)) and not roulable.dedans(ctx, [c, c + v * 2.4], 0.5).any():
                 _gare(D, *c, ctx.z1(*c), cap + (math.pi if h.random() < 0.7 else 0), h)
                 break
     return n
@@ -181,8 +286,16 @@ def _murs_topo(D):
             continue
         for ln in shapely.get_parts(shapely.force_2d(g).simplify(0.3)):
             C = np.asarray(ln.coords)
-            for a, b in zip(C[:-1], C[1:]):
-                _pose(D, a, b, *q, 0)
+            for p, q_ in zip(C[:-1], C[1:]):
+                for a, b in roulable.longe(ctx, p, q_):
+                    _pose(D, a, b, *q, 0)
 
 
-ETAPES = [jardins]
+def filet(D):
+    """Rien en travers d'une rue parmi les murets, bordures et talus posés par les autres domaines."""
+    n = roulable.filet(D.ctx)
+    if n:
+        D.ctx.journal("triangles en travers d'une chaussée, recoupés :", n)
+
+
+ETAPES = [jardins, filet]

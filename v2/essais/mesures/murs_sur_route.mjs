@@ -3,7 +3,7 @@
 // CLOT=<dossier> remplace les clôtures publiées par <dossier>/<bloc>_clot.json ({ p: [x0,y0,x1,y1,...] en mètres, g: [genre,...] }) : même compteur avant et après un essai de pose.
 // Sort un <bloc>.json par bloc : { stats, touches: [{ quoi, genre, x, y, long, coupe, route }] } en Lambert-93. « sur la chaussée » = le point et ses quatre voisins à 35 cm sont dans l'enrobé dessiné (couche chaussee).
 // Les maisons simplifiées (vues à plus de 125 m, remplacées par la vraie quand on approche) sont comptées à part : rien à heurter, mais elles ne doivent pas barrer la vue d'une rue.
-// « coupe » = l'objet passe à moins d'un mètre de l'axe d'une route : une voiture qui suit l'axe le touche.
+// « coupe » = l'objet passe à moins d'un mètre de l'axe d'une route : une voiture qui suit l'axe le touche. Sauf au dernier mètre d'une impasse : un mur y ferme la rue, comme en vrai.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { couche, decompresse, ouvre, routes } from '../../jeu/src/noyau/decode.js';
@@ -104,6 +104,21 @@ async function mesure(cle) {
     }
   });
   /** Route la plus proche dont le couloir contient le point, à moins de 2,5 m de hauteur de z s'il est donné. */
+  const bouts = new Cases(4); // les deux bouts de chaque route, et ceux où rien d'autre ne passe (impasses)
+  R.forEach((r, i) => [r.p.slice(0, 2), r.p.slice(-3, -1)].forEach(([x, y]) => bouts.met(x - 1, y - 1, x + 1, y + 1, [i, x, y])));
+  const impasse = (i, x, y) => {
+    for (const [j, a, b] of bouts.en(x, y)) {
+      if (j !== i || Math.hypot(a - x, b - y) > 1.4 || a < 5 || b < 5 || a > 1995 || b > 1995) continue;
+      return !A.en(a, b).some(([k, x0, y0, , x1, y1]) => {
+        if (k === i) return false;
+        const dx = x1 - x0,
+          dy = y1 - y0,
+          t = Math.max(0, Math.min(1, ((a - x0) * dx + (b - y0) * dy) / (dx * dx + dy * dy || 1e-9)));
+        return Math.hypot(a - x0 - t * dx, b - y0 - t * dy) < 1.5;
+      });
+    }
+    return false;
+  };
   const route = (x, y, z) => {
     let b = null;
     for (const [i, x0, y0, z0, x1, y1, z1] of A.en(x, y)) {
@@ -191,7 +206,7 @@ async function mesure(cle) {
     const r = route(x, y, z);
     // une allée de parking est dessinée avec le parking : là, seul compte ce qui est dans son axe
     if (dedans(x, y, z) === null && !((quoi === 'clôture' || quoi === 'portail') && r && r.t > 0 && r.t < 1 && r.e < Math.min(1, R[r.i].l * 0.25) && auParking(x, y))) return;
-    pts.push({ quoi, genre, x, y, w, coupe: !!r && r.e < Math.min(1, R[r.i].l * 0.25), r });
+    pts.push({ quoi, genre, x, y, w, coupe: !!r && r.e < Math.min(1, R[r.i].l * 0.25) && !impasse(r.i, x, y), r });
   };
   // 1. clôtures
   const D = M.decor || {},

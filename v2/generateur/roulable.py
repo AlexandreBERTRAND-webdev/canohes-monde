@@ -8,6 +8,7 @@ Règle d'alex (24/12/2026) : aucun objet haut (mur, muret, parapet, clôture, ha
 - `cases(ctx)` : masque de 1 m (comme ctx.occ) des cases entièrement roulables ;
 - `barre(ctx, P, bas, haut)` : vrai pour un objet qui dépasse de la chaussée, tous niveaux compris (parapets, barrières, talus) ;
 - `retire(ctx, tri)`, `segments_libres(ctx, L, z, ...)` : triangles et segments de mur qui ne barrent rien ;
+- `filet(ctx)` : dernier passage sur les murets, bordures et talus déjà posés (appelé par decor_jardins) ;
 - `obstacle(ctx, geoms)` : inscrit des obstacles dans ctx.occ, jamais en pleine chaussée.
 Avant le relief, pour le domaine Routes : `faufile(reseau)` fait passer les rues entre les maisons, en les rétrécissant s'il le faut."""
 import numpy as np
@@ -182,6 +183,56 @@ def ajoure(ctx, tri, fin=1.4, passes=5):
     entier = np.flatnonzero(~mal); T, O, B = T + [tri[:0]], O + [entier[:0]], B + [np.zeros((0, 3, 3))]      # rien en travers : le triangle reste d'un seul tenant
     T, O, B = np.concatenate(T), np.concatenate(O), np.concatenate(B); k = mal[O]
     return np.concatenate([tri[entier], T[k]]), np.concatenate([entier, O[k]]), np.concatenate([np.repeat(I[None], len(entier), 0), B[k]])
+
+
+def filet(ctx, couches=("ouvrage", "bordure", "trottoir")):
+    """Dernier contrôle des maillages déjà posés : un triangle qui passe à moins d'un mètre de l'axe d'une voie, entre 25 cm et 1,90 m au-dessus d'elle, est recoupé et perd ce qui barre la chaussée
+    (face sous un tablier, bout de garde-corps, talus trop long). Même règle que le compteur v2/essais/mesures/murs_sur_route.mjs. Renvoie le nombre de triangles repris."""
+    vo = getattr(ctx, "voirie", None)
+    if vo is None or not vo.voies:
+        return 0
+    V = [v for v in vo.voies if len(v.P) > 1 and v.niv in vo.haut]; T = shapely.STRtree([LineString(v.P[:, :2]) for v in V]); demi = np.array([min(1.0, float(np.mean(v.hw)) / 2) for v in V]); niv = np.array([v.niv for v in V]); n = 0
+    for c in couches:
+        for t in ctx.acc.get(c, {}).values():
+            if not t["pos"]:
+                continue
+            tri = np.concatenate(t["pos"]); q = shapely.box(tri[:, :, 0].min(1), tri[:, :, 1].min(1), tri[:, :, 0].max(1), tri[:, :, 1].max(1)); i = np.unique(T.query(q, predicate="dwithin", distance=1.0)[0])
+            i = i[np.ptp(tri[i, :, 2], axis=1) > (0.3 if c == "trottoir" else 0.02)]; mal = [k for k in i if _en_travers(vo, T, demi, niv, tri[k])]
+            if not mal:
+                continue
+            n += len(mal); garde = np.ones(len(tri), bool); garde[mal] = False; O, B = _recoupe(ctx, tri[mal]); O = np.asarray(mal)[O] if len(O) else np.zeros(0, int)
+            for cle in ("pos", "col", "uv", "sty"):
+                if any(a is None for a in t[cle]):              # l'export laisse tomber un attribut absent d'un seul lot
+                    t["_" + cle] = None; continue
+                a = np.concatenate(t[cle]); plus = a[O[:, None], B.argmax(2)] if cle == "sty" else np.einsum("nij,njk->nik", B, a[O]) if len(O) else a[:0]
+                t["_" + cle] = np.concatenate([a[garde], plus.astype(a.dtype)])
+            for cle in ("pos", "col", "uv", "sty"):
+                t[cle] = [t.pop("_" + cle)]
+    return n
+
+
+def _en_travers(vo, T, demi, niv, t):
+    """Vrai si un point du triangle (semé tous les 50 cm) est au-dessus de l'axe d'une voie, à hauteur de voiture."""
+    m = min(60, max(2, int(np.ceil(np.linalg.norm(t - t[[1, 2, 0]], axis=1).max() / 0.5)))); a, b = np.meshgrid(np.arange(m + 1), np.arange(m + 1)); k = a + b <= m; a, b = a[k] / m, b[k] / m
+    P = t[0] + (t[1] - t[0]) * a[:, None] + (t[2] - t[0]) * b[:, None]; pt = shapely.points(P[:, :2]); i, j = T.query(pt, predicate="dwithin", distance=1.0); k = shapely.distance(pt[i], T.geometries[j]) < demi[j]
+    for h in np.unique(niv[j[k]]):
+        p = P[np.unique(i[k & (niv[j] == h)])]; d = p[:, 2] - vo.haut[h].z(p[:, :2], 6.0)
+        if ((d > 0.25) & (d < 1.9)).any():
+            return True
+    return False
+
+
+def _recoupe(ctx, tri, fin=0.8):
+    """Morceaux de triangles qui ne barrent aucune chaussée : on ne coupe que ce qui en touche une, jusqu'à `fin` mètres. Renvoie (numéro du triangle d'origine, poids (m, 3, 3))."""
+    o, b = np.arange(len(tri)), np.repeat(np.eye(3)[None], len(tri), 0); O, B = [], []; D = np.array([[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]]); C = [g for g in _coeurs(ctx, 0.05).values() if not g.is_empty]
+    for _ in range(12):
+        if not len(o):
+            break
+        t = np.einsum("nij,njk->nik", b, tri[o]); c = shapely.polygons(t[:, :, :2]); mince = shapely.area(c) < 1e-6; c[mince] = shapely.linestrings(np.concatenate([t[mince, :, :2], t[mince, :1, :2]], 1))
+        touche = np.any([shapely.intersects(g, c) for g in C], axis=0) if C else np.zeros(len(t), bool); petit = np.linalg.norm(t - t[:, [1, 2, 0]], axis=2).max(1) <= fin
+        ok = ~touche | petit & retire(ctx, t, retrait=0.05); O.append(o[ok]); B.append(b[ok]); k = touche & ~petit; o, b = np.repeat(o[k], 4), b[k]
+        b = np.concatenate([b, (b + b[:, [1, 2, 0]]) / 2], 1)[:, D].reshape(-1, 3, 3)
+    return np.concatenate(O), np.concatenate(B)
 
 
 def saut_perce(passages, saut):

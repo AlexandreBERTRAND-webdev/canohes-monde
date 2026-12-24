@@ -54,6 +54,40 @@ def lis(communs, ix, iy):
                 portails=np.column_stack([p / 30.0 - 20.0, z["pc"][c:d] / 256.0 * 2 * np.pi, z["pl"][c:d] / 20.0, z["po"][c:d]]) if d > c else np.zeros((0, 5)))
 
 
+def raccorde(P, maxi=2.4):
+    """Un bout libre rejoint le bout de clôture qui le prolonge à moins de `maxi` mètres (en dessous de la largeur d'une voiture : ce n'est pas une entrée). P : (n, 4), rendu corrigé."""
+    from scipy.spatial import cKDTree
+    n = len(P); P = P.copy()
+    if n < 2:
+        return P
+    E = np.concatenate([P[:, :2], P[:, 2:]]); d = P[:, 2:] - P[:, :2]; d /= np.maximum(1e-6, np.hypot(*d.T))[:, None]; D = np.concatenate([-d, d])      # vers l'extérieur
+    A = cKDTree(E); libre = np.array([all(j % n == i % n for j in v) for i, v in enumerate(A.query_ball_point(E, 0.35))])
+    for i in np.flatnonzero(libre):
+        best = (maxi, None)
+        for j in A.query_ball_point(E[i], maxi):
+            w = E[j] - E[i]; l = float(np.hypot(*w))
+            if j % n != i % n and 0.05 < l < best[0] and w @ D[i] > 0.9 * l and abs(D[i] @ D[j]) > 0.7:
+                best = (l, j)
+        if best[1] is not None:
+            P[i % n, slice(0, 2) if i < n else slice(2, 4)] = E[best[1]]
+    return P
+
+
+def isoles(P, tenu, sur, mini=8.0):
+    """Bouts de clôture qui ne tiennent à rien : ensembles de moins de `mini` mètres sans contact avec une autre clôture, une maison ou un portail. tenu : segments qui touchent une maison ou un portail ;
+    sur : segments d'une base de données (gardés dès 3 m). Rend les segments à retirer."""
+    import shapely
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    n = len(P)
+    if not n:
+        return np.zeros(0, bool)
+    G = shapely.linestrings(P.reshape(-1, 2, 2)); i, j = shapely.STRtree(G).query(G, predicate="dwithin", distance=0.45)
+    lab = connected_components(coo_matrix((np.ones(len(i)), (i, j)), (n, n)))[1]; L = np.hypot(*(P[:, 2:] - P[:, :2]).T); lon = np.bincount(lab, L)
+    lim = np.where(np.bincount(lab, sur) > 0, 3.0, mini)
+    return ((lon < lim) & (np.bincount(lab, tenu) == 0))[lab]
+
+
 def assemble(dossiers):
     import glob
     import json
