@@ -20,12 +20,22 @@ from photo_geometrie import Photo, cap_centre, optique  # noqa: E402
 S, FV, GP, ZONE, NB = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]); PART, PARTS = map(int, (sys.argv[6] if len(sys.argv) > 6 else "0/1").split("/"))
 os.makedirs(S, exist_ok=True); torch.set_num_threads(os.cpu_count()); T = dict(photo=0.0, segmentation=0.0, recalage=0.0, ouvertures=0.0); dit = lambda *a: print(*a, flush=True)
 FILTRE = {"canohes": "px BETWEEN 685850 AND 688150 AND py BETWEEN 6171850 AND 6176150 AND angle < 360", "panoramas": "angle = 360 AND photo IN (SELECT id FROM read_parquet('travail/pano66.parquet') WHERE auteur LIKE 'ign_majec%')",
-          "avant": "photo IN (SELECT id FROM read_parquet('travail/pano66.parquet') WHERE auteur = 'sogefi sig')"}[ZONE]
+          "avant": "photo IN (SELECT id FROM read_parquet('travail/pano66.parquet') WHERE auteur = 'sogefi sig')", "paires": "TRUE"}[ZONE]
 C = duckdb.connect()
+CIBLES = {}
+if ZONE == "paires":                                           # même bâtiment vu par deux passages différents (autre jour, autre lumière) : la lecture est-elle la même ?
+    X = C.execute(f"""SELECT v.cleabs, v.photo, p.suite, v.dist, v.incidence FROM read_parquet('{FV}') v JOIN read_parquet('travail/pano66.parquet') p ON p.id = v.photo
+      WHERE v.dist BETWEEN 5 AND 15 AND v.incidence < 40 AND v.largeur >= 15 AND v.usage = 'Résidentiel' ORDER BY hash(v.cleabs), v.incidence""").fetchall(); par = {}
+    for c_, ph_, su, _, _ in X:
+        par.setdefault(c_, {}).setdefault(su, ph_)
+    for c_, q in [(c_, q) for c_, q in par.items() if len(q) >= 2][:NB // 2]:
+        for ph_ in list(q.values())[:2]:
+            CIBLES.setdefault(ph_, set()).add(c_)
+    FILTRE = "photo IN (" + ",".join(f"'{k}'" for k in CIBLES) + ")"; dit("bâtiments vus par deux passages :", sum(len(q) >= 2 for q in par.values()), "; retenus", len({c_ for v in CIBLES.values() for c_ in v}))
 Q = C.execute(f"SELECT photo, any_value(px), any_value(py), any_value(cap), any_value(angle), count(*) n, sum(largeur) w FROM read_parquet('{FV}') WHERE {FILTRE} GROUP BY 1 ORDER BY n DESC, w DESC, hash(photo)").fetchall()
 choix = []
 for q in Q:                                                    # photos variées : 12 m d'écart au moins à Canohès, 600 m ailleurs
-    if all(math.hypot(q[1] - c[1], q[2] - c[2]) > (12 if ZONE == "canohes" else 600) for c in choix):
+    if all(math.hypot(q[1] - c[1], q[2] - c[2]) > (12 if ZONE == "canohes" else 0 if ZONE == "paires" else 600) for c in choix) or ZONE == "paires":
         choix.append(q)
     if len(choix) >= NB:
         break
@@ -186,9 +196,9 @@ for k, c in enumerate(choix):
             if len(z) > 2:
                 d.line([tuple(map(int, u[0])) for u in z] + [tuple(map(int, z[0][0]))], fill=col, width=2)
     d.text((4, 4), f"{k} {c[0][:8]} {av:.2f}->{ap:.2f} {p[0]:.1f},{p[1]:.1f}m {p[2]:.0f},{p[3]:.0f},{p[5]:.0f}deg", fill="yellow", stroke_width=1, stroke_fill="black"); VG.append(v)
-    for i in np.argsort(-nb)[:4]:
+    for i in np.argsort(-nb)[:12 if CIBLES else 4]:
         kb, a, b = W[i]; L = float(np.hypot(*(b - a))); mi = (a + b) / 2 - ph.p[:2]; n = np.array([b[1] - a[1], a[0] - b[0]]) / L; dist = float(-(mi @ n)); inc = math.degrees(math.acos(min(1, max(0, dist / max(0.1, np.hypot(*mi))))))
-        if nb[i] < 900 or L < 2.5 or dist < 1.5 or dist > 25 or inc > 68 or B[kb]["leger"] or B[kb]["aire"] < 25:
+        if CIBLES and B[kb]["cleabs"] not in CIBLES.get(c[0], ()) or nb[i] < 900 or L < 2.5 or dist < 1.5 or dist > 25 or inc > 68 or B[kb]["leger"] or B[kb]["aire"] < 25:
             continue
         L0 = min(L, 16.0); mid = min(max(0, float((ph.p[:2] - a) @ (b - a)) / L), L); s0 = min(max(0, mid - L0 / 2), L - L0); a2, b2 = a + (b - a) * s0 / L, a + (b - a) * (s0 + L0) / L
         z0, z1 = B[kb]["z"] - 0.3, min(B[kb]["zt"] + 0.6, B[kb]["z"] + 14); I, ok = ph.facade(a2, b2, z0, z1, PPM); Z, _ = ps.facade(a2, b2, z0, z1, PPM); Z = Z[..., 0]        # vu de la rue, la gauche est en a
