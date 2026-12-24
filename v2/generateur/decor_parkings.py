@@ -64,7 +64,7 @@ def preparer(ctx):
     _aplanit(ctx, U)
     if vo is not None and not vo.accotements.is_empty:
         dans = vo.accotements.intersection(shapely.union_all([q["g"] for q in pris]).buffer(0.2))
-        doux = [q for q in _morceaux(dans) if _marche(ctx, vo, q) < 0.45]
+        doux = [q for q in _troncons(dans) if _marche(ctx, vo, q) < 0.45]
         if doux:
             zone = shapely.union_all(doux); vo.accotements = shapely.union_all(_morceaux(vo.accotements.difference(zone.buffer(0.02)), 0.05) or [Polygon()])
             for q in pris:                                        # la bande rendue par l'accotement rejoint le parking
@@ -96,6 +96,18 @@ def _iles(ctx, e, i, g):
             continue
         r = shapely.minimum_rotated_rectangle(q); s = r.buffer(-0.35, **MITRE) if q.area > 0.62 * r.area else q.buffer(1.2).buffer(-1.9).simplify(0.9)
         out += _morceaux(s.intersection(g.buffer(1.0)), 5.0)
+    return out
+
+
+def _troncons(g, pas=12.0):
+    """Coupe une longue bande en tronçons de 12 m : un seul talus au bout ne condamne pas toute la longueur."""
+    out = []
+    for q in _morceaux(g, 0.05):
+        x0, y0, x1, y1 = q.bounds
+        if max(x1 - x0, y1 - y0) < 1.5 * pas:
+            out.append(q); continue
+        x, y = np.meshgrid(np.arange(math.floor(x0 / pas), math.ceil(x1 / pas)) * pas, np.arange(math.floor(y0 / pas), math.ceil(y1 / pas)) * pas); c = shapely.box(x.ravel(), y.ravel(), x.ravel() + pas, y.ravel() + pas); shapely.prepare(q)
+        out += [w for v in shapely.intersection(c[shapely.intersects(q, c)], q) for w in _morceaux(v, 0.05)]
     return out
 
 
