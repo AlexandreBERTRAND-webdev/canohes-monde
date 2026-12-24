@@ -33,3 +33,20 @@ for k in ("niveaux", "fenetres", "volets", "balcons", "garages"):
 E_ = [(f["niveaux"], f["etages_bdtopo"]) for f in bons if f["etages_bdtopo"] and f["niveaux"]]
 print("niveaux lus = étages BD TOPO", sum(a == b for a, b in E_), "à un près", sum(abs(a - b) <= 1 for a, b in E_), "sur", len(E_))
 h = [(f["niveaux"], max(1, round(f["hauteur"] / 2.9))) for f in bons if f["niveaux"]]; print("niveaux lus = hauteur / 2,9 m", sum(a == b for a, b in h), "à un près", sum(abs(a - b) <= 1 for a, b in h), "sur", len(h))
+
+# Teinte des murs réels contre palettes du jeu, ramenées à la même clarté (L = 80) : multiplier la lumière d'une surface multiplie L + 16, a et b par le même facteur
+import colorsys, os
+S = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "styles", "batiments.json"), encoding="utf-8")); r = np.random.default_rng(0)
+n80 = lambda v: np.array(v[1:]) * 96 / (v[0] + 16)
+def jeu(c):
+    """Couleur de façade du jeu : teinte de la palette puis patine (batiments_styles.patine)."""
+    h, s, v = colorsys.rgb_to_hsv(*(int(c.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4))); s = min(s * 0.72, 0.40) * r.uniform(0.86, 1.12); v = min(v, 0.91) * r.uniform(0.86, 1)
+    return rgb2lab(np.array(colorsys.hsv_to_rgb((h + r.uniform(-0.008, 0.008)) % 1, max(s, 0.045), v))[None, None])[0, 0]
+un = {f["cleabs"]: f for f in bons if f["usage"] == "Résidentiel" and f["mur_lab"][0] > 20}                    # une lecture par bâtiment
+A = np.array([n80(f["mur_lab"]) for f in un.values()])
+if len(A):
+    print("\nteinte à clarté égale (a, b), une lecture par logement :", len(A), "médiane", np.median(A, 0).round(1), "du 10e au 90e centile", np.percentile(A, [10, 90], axis=0).round(1).tolist(), "; part avec a > 6 (rosé, saumon, terre cuite)", f"{100 * np.mean(A[:, 0] > 6):.0f} %")
+    q = [np.linalg.norm(n80(a["mur_lab"]) - n80(b["mur_lab"])) for a, b in P]; print("deux lectures du même bâtiment, écart de teinte à clarté égale :", round(float(np.median(q)), 1) if q else None)
+    for t in ("ville_ancien", "villa", "pavillon", "contemporain", "immeuble"):
+        J = np.array([n80(jeu(c)) for c in S["types"][t]["facades"] for _ in range(20)]); d = np.linalg.norm(A[:, None] - J[None], axis=2)
+        print(f"  jeu, {t:13s} médiane {np.median(J, 0).round(1)}  a > 6 : {100 * np.mean(J[:, 0] > 6):.0f} %  écart médian au hasard {np.median(d):.1f}, avec la meilleure teinte de la palette {np.median(d.min(1)):.1f}")
