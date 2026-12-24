@@ -55,7 +55,8 @@ def couples(v, dessin=None):
         E = photo20.lab(A[m] / 255.0)
         c = photo20.lab(np.array([q["col"]]))[0]
         s = E[E[:, 0] >= np.percentile(E[:, 0], 40)]             # moitié la plus claire : pan au soleil
-        R.append([*c, *np.median(E, 0), *np.median(s, 0), q["genre"] == "plat"])
+        P = photo20.dominante(q["lab"] + [0, *d["blancs"]])[0] if q["npx"] >= 40 else [np.nan] * 3
+        R.append([*c, *np.median(E, 0), *np.median(s, 0), q["genre"] == "plat", *P])
     if dessin is not None:
         dessin.append(im)
     return R
@@ -74,6 +75,9 @@ def main():
             continue
         B = R[k]
         print(n, len(B), "base", np.median(B[:, :3], 0).round(1), "écran", np.median(B[:, 3:6], 0).round(1), "au soleil", np.median(B[:, 6:9], 0).round(1), "écart au soleil", np.median(B[:, 6:9] - B[:, :3], 0).round(1))
+        V = B[np.isfinite(B[:, 10])]
+        D = V[:, 6:9] - V[:, 10:13]
+        print("   photo", np.median(V[:, 10:13], 0).round(1), "; écran au soleil moins photo", np.median(D, 0).round(1), "; écart Lab 25, 50, 75 %", np.percentile(np.sqrt((D * D).sum(1)), [25, 50, 75]).round(1))
     # l'écran en fonction de la couleur rangée, toutes couvertures ensemble ; les couples mal superposés s'écartent d'eux-mêmes
     B = R[R[:, 0] > 20]
     F, E = B[:, :3], 0.5 * (B[:, 3:6] + B[:, 6:9]) if "--tout" in sys.argv else B[:, 6:9]

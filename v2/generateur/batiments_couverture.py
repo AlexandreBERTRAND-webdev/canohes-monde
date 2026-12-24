@@ -35,15 +35,19 @@ def matiere(b, m, plat, sur, toit):
 
 
 def affiche(m):
-    """Ce que l'écran montre, au soleil, d'une couleur de base Lab (n, 3) : moins de rouge, plus de jaune. Mesuré sur 340 toits de trois captures, plaine, Conflent et Cerdagne (v2/essais/mesures/toits_ecran.py)."""
-    m = np.asarray(m, float)
-    return np.stack([0.87 * m[..., 0] + 10.5, 0.9 * m[..., 1] - 0.15 * m[..., 2] + 0.8, 1.03 * m[..., 2] + 2.7], -1)
+    """Ce que l'écran montre, au soleil, d'une couleur de base Lab (n, 3). Mesuré sur 770 toits de cinq captures : plaine, Perpignan, Conflent, Cerdagne (v2/essais/mesures/toits_ecran.py).
+    La lumière dorée et la courbe de contraste poussent un rouge jaune vers le jaune, et un rouge sans jaune vers le rose."""
+    L, a, b = np.moveaxis(np.asarray(m, float), -1, 0)
+    return np.stack([0.87 * L + 10.5, 0.686 * a + 0.151 * b - 0.092 * L + 7.5 + 0.01 * a * a + 0.0035 * a * b - 0.0137 * b * b, 1.06 * b - 0.1 * a + 0.015 * L + 2.0], -1)
 
 
 def teinte(m, r):
-    """Couleur de base sRGB d'une dominante Lab : celle que l'écran montrera comme la photo (inverse d'affiche)."""
-    b = (m[2] - 2.7) / 1.03
-    return np.clip(photo20.rvb(np.array([float(np.clip((m[0] - 10.5) / 0.87, 28, 90)) * r.uniform(0.985, 1.015), (m[1] - 0.8 + 0.15 * b) / 0.9, b])), 0.03, 0.97)
+    """Couleur de base sRGB d'une dominante Lab : celle que l'écran montrera comme la photo (inverse d'affiche), un rien plus chaude, car dans la lumière du jeu un gris est déjà doré."""
+    L, a, b = float(np.clip((m[0] - 10.5) / 0.87, 28, 90)) * r.uniform(0.985, 1.015), m[1], m[2]
+    for _ in range(12):
+        _, va, vb = affiche((L, a, b))
+        a, b = a + 0.8 * (0.95 * m[1] + 0.3 - va), b + 0.8 * (m[2] + 1.5 - vb)
+    return np.clip(photo20.rvb(np.array([L, a, b])), 0.03, 0.97)
 
 
 def de_loin(m):
