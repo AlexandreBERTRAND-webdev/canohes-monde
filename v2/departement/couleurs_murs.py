@@ -2,7 +2,7 @@
 
   python couleurs_murs.py <communs>                          lancé par communs.py : étalonne le relevé et écrit <communs>/couleurs_murs.npz (couleur propre des bâtiments vus)
   python couleurs_murs.py table <dossier> [<dossier>...]     range les facades_*.jsonl de couleurs_photos.py dans releves/teintes_*.csv.gz (à la main, après un nouveau relevé)
-  python couleurs_murs.py matieres <empreintes.npz>         ajoute la matière vue (pierre ou enduit) à la table, après « table » (essais/mesures/matieres_lot.sh fait les empreintes)
+  python couleurs_murs.py matieres <empreintes_*.npz>       ajoute la matière vue (pierre ou enduit) à la table, après « table » (essais/mesures/matieres_lot.sh fait les empreintes)
   python couleurs_murs.py palettes                           refait v2/generateur/donnees66/palettes_murs.json (territoire, classe, matière -> teintes et fréquences)
   python couleurs_murs.py verifie [sortie.json]              étalonnage par bâtiments vus deux fois, puis essai sur des bâtiments mis de côté
   HORS=1 dans l'environnement : le quart des bâtiments mis de côté (hors()) n'entre ni dans les palettes ni dans la table ; sert à mesurer le jeu sur des maisons jamais vues (essais/mesures/hors_lot.sh)
@@ -107,7 +107,7 @@ def table(dossiers):
 def matieres(empreintes):
     """Ajoute à la table la probabilité que la façade soit en pierre, en galets ou en brique apparente, apprise sur les façades regardées une à une (releves/matieres.csv) à partir des empreintes de matieres_photos.py."""
     from scipy.optimize import minimize
-    d = np.load(empreintes); Z = np.concatenate([d["entiere"], 1.5 * d["mur"]], 1).astype(float); n = {str(c): i for i, c in enumerate(d["cle"])}; Z -= Z.mean(0); Z /= Z.std()
+    D = [np.load(f) for f in empreintes]; d = {k: np.concatenate([q[k] for q in D]) for k in ("cle", "entiere", "mur")}; Z = np.concatenate([d["entiere"], 1.5 * d["mur"]], 1).astype(float); n = {str(c): i for i, c in enumerate(d["cle"])}; Z -= Z.mean(0); Z /= Z.std()
     with open(os.path.join(REL, "matieres.csv"), encoding="utf-8") as f:
         V = [(n[l["facade"]], l["matiere"] == "pierre") for l in csv.DictReader(f, delimiter=";") if l["facade"] in n]
     k, y = np.array([v[0] for v in V]), np.array([float(v[1]) for v in V]); A = np.column_stack([Z[k], np.ones(len(k))]); q = np.where(y > 0, 0.5 / y.mean(), 0.5 / (1 - y.mean())); L2 = 40.0
@@ -455,7 +455,7 @@ if __name__ == "__main__":
     if a[0] == "table":
         table(a[1:])
     elif a[0] == "matieres":
-        matieres(a[1])
+        matieres(a[1:])
     elif a[0] == "palettes":
         X = Releve(a[1] if len(a) > 1 else None); X.etalonne(); P, N = fait_palettes([r for r in X.batiments() if not (os.environ.get("HORS") and hors(r[0]))] + commons(), bruit=bruit(X)); f = os.path.join(DON, "palettes_murs.json"); J = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}; J.update(murs=P, vus=N, volets=volets_comptes(), groupes=GROUPES, _lisez_moi="Teintes des murs mesurées sur les photos de rue Panoramax (et Wikimedia Commons sur la Côte Vermeille) : murs[territoire][classe][matière] = [[part, L, a, b], ...], vus = nombre de murs ; volets comptés à l'oeil (departement/releves/volets.csv) ; ecran : courbe de rendu du jeu (essais/mesures/couleurs_ecran.py). Refait par v2/departement/couleurs_murs.py palettes."); json.dump(J, open(f, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":")); print(os.path.getsize(f), "octets")
     elif a[0] == "balance":
