@@ -52,6 +52,7 @@ def un(m):
                         z = (np.asarray(i) > 0) & q["z2"]
                         if z.sum() * PP.PAS ** 2 > 150:
                             v = (math.degrees(math.atan2(*(C[-1] - C[0])[::-1])) - math.degrees(PP.sens(q["gris"], z)[0])) % 90; loc.append(round(min(v, 90 - v), 1))
+        dist = None
         if A and q["P"].any():                                    # les places trouvées bordent-elles les allées ? part des places entre 2 et 10 m d'une allée, et même part pour tout le parking
             i = Image.new("L", (q["zone"].shape[1], q["zone"].shape[0])); d = ImageDraw.Draw(i)
             for a in A:
@@ -59,8 +60,6 @@ def un(m):
                     if l.geom_type == "LineString": d.line([((x - b[0]) / PP.PAS, (b[3] - y) / PP.PAS) for x, y in l.coords], fill=1, width=1)
             if np.asarray(i).any():
                 dist = PP.ndi.distance_transform_edt(np.asarray(i) == 0) * PP.PAS; bande = (dist > 2) & (dist < 10)
-        else:
-            dist = None
         fiche["allees_osm"] = round(sum(lo)); fiche["ecart_allees"] = round(float(np.average(ec, weights=lo)), 1) if lo else None
         fiche["ecarts_locaux"] = loc
         if A and q["P"].any() and dist is not None:

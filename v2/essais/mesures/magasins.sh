@@ -15,3 +15,4 @@ python v2/essais/mesures/magasins_croise.py inv jeu communs sortie | tee sortie/
 python v2/essais/mesures/parkings_plan.py sortie/magasins.json inv/osm.json.gz communs sortie | tee -a sortie/resume.txt
 python v2/essais/mesures/parkings_plan.py sortie/magasins.json inv/osm.json.gz communs sortie/controle v2/essais/mesures/magasins_controle.txt | tail -3
 cp inv/atp.json inv/carburants.json sortie/
+{ echo; echo "== type de bâtiment dessiné, couleurs, plan type, ce que porte OpenStreetMap"; python v2/essais/mesures/magasins_type.py sortie/magasins.json inv/batiments.json.gz; python v2/essais/mesures/enseignes_essai.py sortie/magasins.json sortie/facades_essai.png; python v2/essais/mesures/parking_type.py sortie/magasins.json sortie/parkings.json; python v2/essais/mesures/parkings_osm.py sortie/magasins.json inv; } | tee -a sortie/resume.txt

@@ -6,7 +6,7 @@ Mk = {(m["nom"], m["bloc"], round(m["x"])): m for m in M}
 q = lambda L, p: sorted(L)[min(len(L) - 1, int(p * len(L)))]
 tri = lambda L: f"{q(L, .25):.3g} / {S.median(L):.3g} / {q(L, .75):.3g} (n={len(L)})" if L else "rien"
 A, R, D, N, O, T, par, per, G = [], [], [], [], [], [], 0, 0, {}
-for p in P:
+for p in [p for p in P if "erreur" not in p]:
     m = Mk.get((p["nom"], p["bloc"], round(p["x"])))
     if not m or p["parking"] < 800:
         continue
@@ -25,4 +25,4 @@ print(f"surface de places dont les traits sont perpendiculaires à la façade : 
 print("ombrières solaires (plus de 400 m2) :", len(O), "parkings, part couverte", tri(O)); print("arbres à l'hectare :", tri(T))
 for g, L in G.items():
     print(g, len(L), "parkings ; places", tri([p["places"] for p in L]), "; surface", tri([p["parking"] for p in L]))
-pas = [v for p in P for v in p["pas"]]; print("largeur des places :", tri(pas))
+pas = [v for p in P if "erreur" not in p for v in p["pas"]]; print("largeur des places :", tri(pas))
