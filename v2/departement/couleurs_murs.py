@@ -267,7 +267,20 @@ def volets_comptes():
                     for d, e in ((o[2], c("volets")), (o[3], c("menuiseries"))):
                         for a, b in e.items():
                             d[a] = d.get(a, 0) + b
-    print("volets comptés sur", n, "façades"); return {z: {k: dict(vues=o[0], part_battants=round(o[1] / o[0], 2), battants=o[2], menuiseries=o[3]) for k, o in d.items() if o[0] >= 12 and o[3]} for z, d in V.items()}
+    print("volets comptés sur", n, "façades"); S = {}
+    # peu de façades par territoire et par âge : chaque compte est complété par les autres âges du territoire, puis, pour une petite part, par tout le département
+    for t in TERRITOIRES:
+        for k in ("ancien", "moderne", "recent", "contemporain", "immeuble", "toutes"):
+            d, v = [0.0, 0.0, {}, {}], 0
+            for z, c, poids in ((t, k, 1.0), (t, "toutes", 0.5), ("tout", k, 0.15), ("tout", "toutes", 0.05)):
+                o = V.get(z, {}).get(c)
+                if o and not (c == k == "toutes" and poids in (0.5, 0.05)):
+                    v += o[0] if (z, c) == (t, k) else 0; d[0] += poids * o[0]; d[1] += poids * o[1]
+                    for e, f in zip(d[2:], o[2:]):
+                        for a, q in f.items():
+                            e[a] = e.get(a, 0) + poids * q
+            S.setdefault(t, {})[k] = dict(vues=v, part_battants=round(d[1] / d[0], 2), battants={a: round(q, 2) for a, q in sorted(d[2].items(), key=lambda q: -q[1])}, menuiseries={a: round(q, 2) for a, q in sorted(d[3].items(), key=lambda q: -q[1])})
+    return S
 
 
 def ab80(L):

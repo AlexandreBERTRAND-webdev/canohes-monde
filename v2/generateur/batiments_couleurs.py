@@ -105,7 +105,7 @@ def tire(T, r):
 
 def volets(ter, c, r):
     """(volets, menuiseries) : couleurs comptées à l'oeil sur les façades redressées, par territoire et par âge."""
-    V = P["volets"]; q = next((V[z][k] for k in (c, "toutes") for z in (ter, GROUPES.get(ter), "tout") if k in V.get(z, {})), None)
+    V = P["volets"].get(ter); q = V and (V.get(c) or V["toutes"])
     if not q:
         return None, "blanc"
     L = [(p, n) for n, p in q["battants"].items()]; m = [(p, n) for n, p in q["menuiseries"].items()]; v = tire(L, r)[1] if L else None
