@@ -7,7 +7,9 @@
 3. python face_a_face.py planche <lieux.json> <dossier> <sortie.jpg> [dossier de captures d'une autre version]
    met côte à côte : photo réelle, jeu, et s'il est donné le jeu d'une autre version (avant, après) ;
 4. python face_a_face.py note <lieux.json> <dossier> <sortie.json>      (torch et transformers : sur GitHub, voir note_face_a_face dans ce fichier)
-   segmente les deux images avec le même modèle et note l'écart : parts de bâtiment, ciel, végétation, route, trottoir, mur et clôture, couleur des façades.
+   segmente les deux images avec le même modèle et note l'écart : parts de bâtiment, ciel, végétation, route, trottoir, mur et clôture, couleur des façades ;
+5. python face_a_face.py voisins <lieux.json> <dossier> <sortie.json> <catalogue.parquet>      (duckdb)
+   même liste avec, pour chaque lieu, la photo réelle d'à côté : notée contre la première, elle dit quelle note un jeu parfait obtiendrait (note_lot.sh fait tout).
 
 lieux.json : liste de { "nom", "titre", "x", "y" (Lambert-93), "cap" (degrés, 0 = nord), et la source réelle :
   "panoramax": identifiant de la photo (x, y et cap lus dans le catalogue s'ils manquent), avec "appareil", "angle", "auteur", "sd" remplis par « choisit » ;
@@ -66,6 +68,25 @@ def reel(e, dos):
     im.save(f, quality=90)
 
 
+def voisins(E, catalogue, sortie):
+    """Pour chaque lieu Panoramax, la photo réelle la plus proche (1 à 8 m, même direction) : comparée à la première, elle donne la note la plus basse qu'un jeu parfait pourrait espérer."""
+    import duckdb
+    from pyproj import Transformer
+    C = duckdb.connect(); S = []; T = Transformer.from_crs(4326, 2154, always_xy=True)
+    for e in E:
+        if "panoramax" not in e:
+            continue
+        lon, lat = Transformer.from_crs(2154, 4326, always_xy=True).transform(e["x"], e["y"])
+        Q = C.execute("SELECT id, lon, lat, cap, sd, auteur, appareil, angle FROM read_parquet(?) WHERE abs(lon - ?) < 2e-4 AND abs(lat - ?) < 2e-4 AND id <> ?", [catalogue, lon, lat, e["panoramax"]]).fetchall(); m = []
+        for i, lo, la, cap, sd, au, ap, an in Q:
+            x, y = T.transform(lo, la); d = math.hypot(x - e["x"], y - e["y"])
+            if 1 <= d <= 8 and cap is not None and (abs((cap - e["cap_photo"] + 180) % 360 - 180) < 12 or an == 360):
+                m.append((d, dict(e, panoramax=i, x=round(x, 1), y=round(y, 1), cap_photo=cap, sd=sd, auteur=au, appareil=ap, angle=an)))
+        if m:
+            m.sort(key=lambda q: q[0]); S.append(m[0][1]); print(e["nom"], "voisine à", round(m[0][0], 1), "m")
+    json.dump(S, open(sortie, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
 def vue(e):
     """Argument de captures.mjs. Champ vertical de la caméra du jeu déduit du champ horizontal voulu."""
     if "ciel" in e:
@@ -117,8 +138,8 @@ def note(E, dos, sortie, jeu="jeu"):
     for e in E:
         if "ciel" in e:
             continue
-        f = os.path.join(dos, jeu, e["nom"] + ".png")
-        if not os.path.exists(f):
+        f = next((g for g in (os.path.join(dos, jeu, e["nom"] + s) for s in (".png", ".jpg")) if os.path.exists(g)), None)
+        if not f:
             continue
         (a, ca), (b, cb) = voit(os.path.join(dos, "reel", e["nom"] + ".jpg")), voit(f)
         r = dict(nom=e["nom"], ecart=round(50 * sum(abs(a[g] - b[g]) for g in a), 1), reel={g: round(v * 100, 1) for g, v in a.items()}, jeu={g: round(v * 100, 1) for g, v in b.items()})
@@ -140,5 +161,7 @@ if __name__ == "__main__":
         json.dump(E, open(fl, "w", encoding="utf-8"), ensure_ascii=False, indent=1); open(os.path.join(dos, "vues.txt"), "w").write(" ".join(vue(e) for e in E))
     elif quoi == "planche":
         planche(E, dos, sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else None)
+    elif quoi == "voisins":
+        voisins(E, sys.argv[5], sys.argv[4])
     elif quoi == "note":
         note(E, dos, sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "jeu")
