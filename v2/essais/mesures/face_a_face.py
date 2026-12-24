@@ -15,7 +15,7 @@ lieux.json : liste de { "nom", "titre", "x", "y" (Lambert-93), "cap" (degrés, 0
   "panoramax": identifiant de la photo (x, y et cap lus dans le catalogue s'ils manquent), avec "appareil", "angle", "auteur", "sd" remplis par « choisit » ;
   "image": adresse d'une photo libre (Wikimedia Commons), avec "angle" ; "credit" obligatoire ;
   "ciel": largeur en mètres : photo aérienne IGN 20 cm vue d'en haut, nord en haut (toits, cours, parkings), sans photo de rue }
-Facultatif : "tangage" (degrés), "champ" (champ horizontal de la vue droite, 80 par défaut), "oeil" (hauteur de l'objectif, 1.6), "territoire".
+Facultatif : "tangage" (degrés), "champ" (champ horizontal de la vue droite, 80 par défaut), "oeil" (hauteur de l'objectif, 1.6), "territoire", "balance" (réglages de l'appareil à ôter avant de comparer les couleurs).
 "cap_image" : cap réel du milieu de la photo, quand la photo a été recalée sur les bâtiments (couleurs_photos.py) : x, y, oeil, tangage et roulis sont alors ceux de la pose recalée, et les deux vues cadrent la même chose.
 "hors_note" : raison pour laquelle un lieu n'est pas noté."""
 import io, json, math, os, sys, time, urllib.error, urllib.parse, urllib.request
@@ -123,6 +123,14 @@ def ab80(c):
     return np.array(c[1:3]) * 96 / (c[0] + 16)
 
 
+def vraie(c, e):
+    """Couleur lue sur la photo, réglages de l'appareil ôtés (« balance » du lieu, calculée par departement/couleurs_murs.py). Même clarté."""
+    if "balance" not in e:
+        return c
+    sys.path.append(os.path.join(ICI, "..", "..", "departement")); from couleurs_murs import chroma, teinte
+    return teinte(chroma(np.array(c, float)) + e["balance"], c[0]).tolist()
+
+
 def batiments(e, a, b, ma, mb):
     """Teinte du mur de chaque bâtiment vu dans les deux images (même pose, mêmes volumes BD TOPO) : [[identifiant, Lab photo, Lab jeu, écart de teinte à clarté égale], ...]."""
     from couleurs_photos import dominante
@@ -137,7 +145,7 @@ def batiments(e, a, b, ma, mb):
             continue
         u, v = dominante(a[p], 1), dominante(b[q], 1)
         if u and v:
-            R.append([B[k]["cleabs"], u[0][:3], v[0][:3], round(float(np.hypot(*(ab80(u[0]) - ab80(v[0])))), 1)])
+            w = vraie(u[0][:3], e); R.append([B[k]["cleabs"], [round(q, 1) for q in w], v[0][:3], round(float(np.hypot(*(ab80(w) - ab80(v[0])))), 1)])
     return R
 
 
@@ -169,10 +177,11 @@ def note(E, dos, sortie, jeu="jeu"):
         (a, ca, ia, ma), (b, cb, ib, mb) = voit(os.path.join(dos, "reel", e["nom"] + ".jpg")), voit(f)
         r = dict(nom=e["nom"], ecart=round(50 * sum(abs(a[g] - b[g]) for g in a), 1), reel={g: round(v * 100, 1) for g, v in a.items()}, jeu={g: round(v * 100, 1) for g, v in b.items()})
         if ca and cb:
+            ca = vraie(ca, e)
             r["delta_e_facade"] = round(math.dist(ca, cb), 1); r["lab_reel"] = [round(v) for v in ca]; r["lab_jeu"] = [round(v) for v in cb]; r["teinte_facade"] = round(float(np.hypot(*(ab80(ca) - ab80(cb)))), 1)
         if "territoire" in e:
             r["territoire"] = e["territoire"]
-        if "cap_image" in e:
+        if "cap_image" in e or "balance" in e:
             try:
                 r["batiments"] = batiments(e, ia, ib, ma, mb)
             except Exception as x:

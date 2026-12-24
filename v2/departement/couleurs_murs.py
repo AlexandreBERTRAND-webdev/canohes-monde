@@ -85,7 +85,7 @@ def table(dossiers):
                 rt = rt if deux else sorted(rt, key=lambda t: -t[3])[:1]
                 P.append([r["photo"], r["appareil"] or "", r["auteur"] or "", r["date"], r["x"], r["y"], r["territoire"], r["accord"][1], _t(rt[0]) if rt else "", _t(rt[-1]) if deux else "", _t(r["trottoir"][0]) if r.get("trottoir") else ""])
                 for q in r["facades"]:
-                    t = q["teintes"]
+                    haut = max(v[0] for v in q["teintes"] if v[3] > 0.1 or v is q["teintes"][0]); t = sorted(q["teintes"], key=lambda v: -v[3] * min(1.0, max(0.15, (v[0] + 4) / max(24.0, 0.75 * haut))))      # un feuillage ou un porche sombre peut couvrir plus de façade que le mur
                     F.append([k, "".join(c for c in q["cleabs"] if c.isdigit()), q["cx"], q["cy"], q["cap_mur"], q["dist"], q["incidence"], q["part"], q["brule"], q["grain"] or "", q["clot"], _t(t[0]), _t(t[1]) if len(t) > 1 else "",
                               _t(q["pied"][0]) if q["pied"] else "", q["annee"] or "", q["usage"] or "", q["nature"] or "", q["h"] or q["hauteur"], q["aire"], q["logements"] or "", str(q["murs"] or "")[:1], q["z"], q["n"]])
     os.makedirs(REL, exist_ok=True)
@@ -159,7 +159,7 @@ class Releve:
             k = sur & (self.app_p == a); D[a] = np.median(r[k], 0) - E if k.sum() >= 12 else 0
         self.ombre = np.where(self.cos > 0.12, 0.0, 1.0); noir = (self.ombre > 0) & sur2[self.photo]; ref = np.where(noir[:, None], r2[self.photo], np.where(sur[self.photo][:, None], r[self.photo], E + D[self.app]))     # un mur à l'ombre se compare à la chaussée à l'ombre
         w = (ref - E - D[self.app]).clip(-0.5, 0.5); ombre = self.ombre * ~noir; ok = (self.t1[:, 3] > 0.12) & (self.brule < 0.6) & (self.t1[:, 0] > 8)
-        poids = ok * np.sqrt(np.clip(self.t1[:, 3], 0, 1)) * np.clip((self.accord - 0.3) / 0.4, 0.1, 1) * np.clip(12 / np.maximum(self.dist, 6), 0.4, 1) * np.where(self.brule > 0.25, 0.5, 1.0) * np.where(self.t1[:, 0] < 20, 0.5, 1.0) + 1e-6
+        poids = ok * np.sqrt(np.clip(self.t1[:, 3], 0, 1)) * np.clip((self.accord - 0.48) / 0.2, 0.05, 1) * np.clip(12 / np.maximum(self.dist, 6), 0.4, 1) * np.where(self.brule > 0.25, 0.5, 1.0) * np.where(self.t1[:, 0] < 20, 0.5, 1.0) + 1e-6
         # bâtiments vus sur plusieurs photos : un même mur doit donner une même couleur
         _, b = np.unique(self.cle, return_inverse=True); deux = np.bincount(b)[b] > 1; self.b = b
         uv = np.zeros_like(y); self.beta = []; self.gamma = []; self.D = D
@@ -169,6 +169,7 @@ class Releve:
             for _ in range(6):                                 # moindres carrés robustes : les paires mal recalées ne comptent presque plus
                 Q = (q * rob)[:, None]; th = np.linalg.solve((Xd * Q).T @ Xd + reg, (Xd * Q).T @ zd); e = zd - Xd @ th; rob = 1 / (1 + (e / 0.06) ** 2)
             uv[:, v] = z - X @ th; self.beta.append(float(th[0])); self.gamma.append(th[1:1 + na]); D[:, v] += th[1 + na:]
+        wp = np.where(sur[:, None], r - E - D[self.app_p], 0).clip(-0.5, 0.5); self.balance = -(D[self.app_p] + wp * np.array(self.beta))              # par photo : ce qu'il faut ajouter à ln(R/G) et ln(B/G) d'un mur au soleil
         self.uv, self.poids = uv, poids; self.gain = -np.stack([w[:, v] * self.beta[v] + self.gamma[v][self.app] * ombre + D[self.app, v] for v in range(2)], 1)     # à ajouter aux rapports lus sur la photo
         if dit:
             dit("part de la chaussée", [round(v, 2) for v in self.beta])
@@ -201,6 +202,28 @@ class Releve:
 
 def _mediane(v, p):
     o = np.argsort(v); c = np.cumsum(p[o]); return float(v[o][np.searchsorted(c, c[-1] / 2)])
+
+
+def commons():
+    """Façades de Collioure, Banyuls et Port-Vendres lues sur des photos de Wikimedia Commons (releves/teintes_commons.csv) : Panoramax n'y a presque pas de photos. Même forme que Releve.batiments()."""
+    with open(os.path.join(REL, "teintes_commons.csv"), encoding="utf-8") as f:
+        L = list(csv.DictReader(f, delimiter=";"))
+    uv = chroma(np.array([[80.0, float(l["a80"]), float(l["b80"])] for l in L])); return [(0, 0.0, 0.0, "cote_vermeille", "ancien", "enduit", u[0], u[1], np.nan, 0.5, 1, np.nan) for u, l in zip(uv, L) if float(l["L"]) > 30]
+
+
+def volets_comptes():
+    """releves/volets.csv : façades regardées une à une. Une ligne par territoire et classe : façades vues, façades à volets battants, couleurs des volets, couleurs des portes et fenêtres (nom:nombre)."""
+    V, n = {}, 0
+    with open(os.path.join(REL, "volets.csv"), encoding="utf-8") as f:
+        for l in csv.DictReader(f, delimiter=";"):
+            c = lambda k: {q.split(":")[0].strip(): int(q.split(":")[1]) for q in l[k].split(",") if q.strip()}; m = int(l["facades"]); n += m
+            for z in (l["territoire"], GROUPES[l["territoire"]], "tout"):
+                for k in (l["classe"], "toutes"):
+                    o = V.setdefault(z, {}).setdefault(k, [0, 0, {}, {}]); o[0] += m; o[1] += int(l["battants"])
+                    for d, e in ((o[2], c("volets")), (o[3], c("menuiseries"))):
+                        for a, b in e.items():
+                            d[a] = d.get(a, 0) + b
+    print("volets comptés sur", n, "façades"); return {z: {k: dict(vues=o[0], part_battants=round(o[1] / o[0], 2), battants=o[2], menuiseries=o[3]) for k, o in d.items() if o[0] >= 12 and o[3]} for z, d in V.items()}
 
 
 def ab80(L):
@@ -295,6 +318,15 @@ def _m(v):
     v = np.array(v, float); v = v[np.isfinite(v)]; return round(float(np.median(v)), 1) if len(v) else None
 
 
+def balance(lieux, communs=None):
+    """Ajoute à chaque lieu du face à face la correction de sa photo (« balance »), pour que la note compare des couleurs de mur et pas des réglages d'appareil."""
+    X = Releve(communs); X.etalonne(None); n = {p["photo"]: k for k, p in enumerate(X.P)}; E = json.load(open(lieux, encoding="utf-8"))
+    for e in E:
+        if "panoramax" in e:
+            a = f"{e.get('appareil')}|{e.get('auteur')}"; k = n.get(e["panoramax"]); v = X.balance[k] if k is not None else -X.D[X.noms.index(a)] if a in X.noms else [0, 0]; e["balance"] = [round(float(q), 3) for q in v]
+    json.dump(E, open(lieux, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
 def principal(communs):
     if not os.path.exists(os.path.join(REL, "teintes_facades.csv.gz")):
         return print("pas de relevé : palettes seules")
@@ -309,7 +341,9 @@ if __name__ == "__main__":
     if a[0] == "table":
         table(a[1:])
     elif a[0] == "palettes":
-        X = Releve(a[1] if len(a) > 1 else None); X.etalonne(); P, N = fait_palettes(X.batiments()); f = os.path.join(DON, "palettes_murs.json"); J = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}; J.update(murs=P, vus=N); json.dump(J, open(f, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":")); print(os.path.getsize(f), "octets")
+        X = Releve(a[1] if len(a) > 1 else None); X.etalonne(); P, N = fait_palettes(X.batiments() + commons()); f = os.path.join(DON, "palettes_murs.json"); J = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}; J.update(murs=P, vus=N, volets=volets_comptes(), groupes=GROUPES, _lisez_moi="Teintes des murs mesurées sur les photos de rue Panoramax (et Wikimedia Commons sur la Côte Vermeille) : murs[territoire][classe][matière] = [[part, L, a, b], ...], vus = nombre de murs ; volets comptés à l'oeil (departement/releves/volets.csv) ; ecran : courbe de rendu du jeu (essais/mesures/couleurs_ecran.py). Refait par v2/departement/couleurs_murs.py palettes."); json.dump(J, open(f, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":")); print(os.path.getsize(f), "octets")
+    elif a[0] == "balance":
+        balance(*a[1:])
     elif a[0] == "verifie":
         verifie(*a[1:])
     else:
