@@ -15,14 +15,14 @@ SANS_FENETRE = ("hangar", "agricole", "commerce", "annexe", "abri", "grange", "g
 
 class Mur:
     """Morceau de mur extérieur vertical entre A et B (l'intérieur est à gauche). s0..s1 : abscisses utiles ; profil : [(s, z)] du sommet."""
-    __slots__ = ("A", "t", "L", "n", "profil", "s0", "s1", "zb", "sol", "face", "abri", "coins", "pente", "jour", "libre", "seconde", "decale", "repli")
+    __slots__ = ("A", "t", "L", "n", "profil", "s0", "s1", "zb", "sol", "face", "abri", "coins", "pente", "jour", "libre", "seconde", "decale", "repli", "vu")
 
     def __init__(self, A, t, n, L, profil, s0, s1):
         self.A, self.t, self.n, self.L, self.profil, self.s0, self.s1 = A, t, n, L, profil, s0, s1
         self.abri = math.inf                                     # altitude du débord de toit qui abrite le mur, si le mur est droit
         self.coins = ""                                          # « g », « d » ou « gd » : bouts du mur qui touchent un angle rentrant
         self.pente = None                                        # altitude du sol au pied du mur en s0 et en s1
-        self.jour = self.libre = self.seconde = self.decale = self.repli = False       # petits jours seulement ; nu par choix ; pas l'entrée ; étages comptés depuis le toit d'un voisin ; caché de la rue
+        self.jour = self.libre = self.seconde = self.decale = self.repli = self.vu = False       # petits jours seulement ; nu par choix ; pas l'entrée ; étages comptés depuis le toit d'un voisin ; caché de la rue ; visible d'une rue
 
     def p(self, s, z):
         return (self.A[0] + self.t[0] * s, self.A[1] + self.t[1] * s, z)
@@ -263,7 +263,7 @@ def reglages(b):
 # ---------- un mur complet ----------
 def facade(M, b, w, site, details):
     """Habille le mur w (entre s0 et s1, au-dessus de w.zb, sous w.profil). Pignons et arrières ont leur propre matière (b.mur2) : souvent la pierre ou la brique laissée nue."""
-    if w.face == "rue" or getattr(b, "mur2", None) in (None, b.mur):
+    if w.face == "rue" or w.vu or getattr(b, "mur2", None) in (None, b.mur):
         _facade(M, b, w, site, details)
         return
     garde = b.mur, b.col, b.socle, b.cadres

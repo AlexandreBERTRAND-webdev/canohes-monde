@@ -218,7 +218,9 @@ def murs(M, b, site, ctx, details):
     FA.OU.place(b, W)
     if entree is not None:
         b.rue = (entree.A + entree.t * (entree.s0 + entree.s1) / 2, entree.n)
-    b.poses = [((w.A + w.t * (w.s0 + w.s1) / 2).tolist(), w.n.tolist(), w.s1 - w.s0, w.face, w.jour, b.mur if w.face == "rue" else b.mur2, b.col if w.face == "rue" else b.col2) for w in W if w.s1 - w.s0 > 0.8]
+    for w in W:
+        w.vu = LI.sur_voie(b, w, site)
+    b.poses = [((w.A + w.t * (w.s0 + w.s1) / 2).tolist(), w.n.tolist(), w.s1 - w.s0, w.face, w.jour, b.mur if w.vu else b.mur2, b.col if w.vu else b.col2) for w in W if w.s1 - w.s0 > 0.8]
     for w in W:
         FA.facade(M, b, w, site, details)
     for saut in sauts_internes(b):

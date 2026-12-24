@@ -120,7 +120,7 @@ def pays(ctx, b):
 
 
 # matière, teinte, part des vieilles façades sur rue sans enduit, part des vieux pignons et arrières sans enduit
-PIERRES = dict(plaine=("cayrou", [0.74, 0.63, 0.52], 0.07, 0.42), cote=("pierre", [0.52, 0.46, 0.40], 0.05, 0.35), cerdagne=("pierre", [0.62, 0.58, 0.53], 0.32, 0.62),
+PIERRES = dict(plaine=("cayrou", [0.74, 0.63, 0.52], 0.07, 0.42), cote=("pierre", [0.57, 0.51, 0.44], 0.03, 0.15), cerdagne=("pierre", [0.62, 0.58, 0.53], 0.32, 0.62),
                conflent=("pierre", [0.65, 0.58, 0.51], 0.25, 0.58), vallespir=("pierre", [0.58, 0.52, 0.45], 0.20, 0.52), fenouilledes=("pierre", [0.73, 0.68, 0.59], 0.14, 0.45))
 
 
@@ -244,7 +244,7 @@ def matiere_mur(b, t, com, r):
         elif b.type in ("immeuble", "public", "ecole") or b.insee == "66136":
             f, c = f * 0.5, c * 0.5
         k = {"pierre": 1.0 if com else 1.3, "meuliere": 1.0 if com else 1.3, "beton": 0.25, "agglo": 0.0}.get(m, 1.0)
-        nu = x[0] < f * k
+        nu = x[0] < (min(0.5, f * k) if b.type == "montagne_ancien" else f * k)
         return nom if nu else tire(("enduit", "rustique")), nom if nu or x[1] < min(0.9, c * k) else "rustique"
     if b.type == "abri":
         return "bois", "bois"

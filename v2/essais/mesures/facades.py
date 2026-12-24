@@ -36,7 +36,7 @@ def facade(M, b, w, site, details):
     n0 = len(details)
     _facade(M, b, w, site, details)
     if not COUR["mat"]:
-        COUR["mat"][b.mur if w.face == "rue" else getattr(b, "mur2", b.mur)] = 1
+        COUR["mat"][b.mur if w.vu else getattr(b, "mur2", b.mur)] = 1
     COUR["bal"] = sum(d[0] == "balcon" for d in details[n0:])
     MURS.append(COUR)
     COUR = None

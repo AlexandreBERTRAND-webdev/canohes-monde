@@ -76,11 +76,11 @@ class Limites:
             fini |= autre | (p == 0) | self.ouverte[p]
         return float(lim.mean()), dist, bati, float(bouche.mean())
 
-    def devant(self, b, w):
-        """Une rue, un chemin ou un passage ouvert commence-t-il à moins de 6 m devant ce mur, sans bâtiment entre les deux ?"""
+    def devant(self, b, w, portee=6.0):
+        """Une rue, un chemin ou un passage ouvert commence-t-il à moins de « portee » mètres devant ce mur, sans bâtiment entre les deux ?"""
         s = np.linspace(w.s0, w.s1, 5)[1:-1]
         base, libre, vu = w.A + w.t * s[:, None], np.ones(3, bool), np.zeros(3, bool)
-        for d in np.arange(0.5, 6.1, 0.5):
+        for d in np.arange(0.5, portee + 0.1, 0.5):
             P = base + w.n * d
             p, q = self.num(self.lab, P), self.num(self.bat, P)
             libre &= (q == 0) | (q == b.num)
@@ -140,6 +140,14 @@ def ferme(b, w, site):
         w.face, w.libre = "aveugle", True
     elif w.face == "cote" and fam == "village" and v < 0.4:      # pignon de village percé de petites ouvertures seulement
         w.jour = True
+
+
+def sur_voie(b, w, site):
+    """Mur de derrière ou de côté qui se montre quand même depuis une rue : il est enduit comme la façade."""
+    if w.face != "jardin":
+        return w.face == "rue"
+    d, v = site.vers_rue(np.array(w.p((w.s0 + w.s1) / 2, 0)[:2]) + w.n * 0.6)
+    return bool(d < 14 and float(v @ w.n) > 0.5 and site.limites.devant(b, w, min(14.0, d + 1)))
 
 
 def principale(W):
