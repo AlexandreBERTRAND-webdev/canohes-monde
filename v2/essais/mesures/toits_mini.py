@@ -21,9 +21,13 @@ def coupe(D, dest, X, Y, C):
         r0, c0, n = int((2000 - y - C) / res), int(x / res), int((C + 2 * M) / res)
         np.save(os.path.join(dest, nom + ".npy"), np.array(a[r0:r0 + n, c0:c0 + n]))
     import photo20
-    A, _, _ = photo20.Photo(D, 4).fenetre(x - M, y - M, x + C + M - 0.01, y + C + M - 0.01)
     n = int((C + 2 * M) / 0.2)
-    Image.fromarray(A[:n, :n]).save(os.path.join(dest, "v_photo20", "0_0.jpg"), quality=95)
+    if os.path.exists(os.path.join(D, "v_photo20", "2_2.jpg")):
+        A, _, _ = photo20.Photo(D, 4).fenetre(x - M, y - M, x + C + M - 0.01, y + C + M - 0.01)
+        Image.fromarray(A[:n, :n]).save(os.path.join(dest, "v_photo20", "0_0.jpg"), quality=95)
+    else:                                                        # données plus anciennes : la photo de ce coin seulement
+        photo20.N, photo20.COTE = n, C
+        photo20.telecharge(dest, X, Y)
     boite = shapely.box(X - M, Y - M, X + C + M, Y + C + M)
     for f in os.listdir(D):
         if f.endswith(".geojson"):
