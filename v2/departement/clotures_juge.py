@@ -98,15 +98,15 @@ def lignes(z):
 ECHELLE = {"nd": lambda t: min(max(t["nd"], -0.2), 0.4) * 5, "bas": lambda t: t["bas"] * 2, "mul": lambda t: t["mul"] * 2, "veg": lambda t: t["veg"] * 2, "rug": lambda t: min(t["rug"], 0.25) * 8, "h": lambda t: t["h"],
            "seul": lambda t: t["seul"] * 2, "part": lambda t: t["part"] * 3, "pv": lambda t: t["part"] * t["veg"] * 3, "epais": lambda t: t["epais"], "rue": lambda t: float(t["rue"]), "fond": lambda t: 1.0 - float(t["rue"])}
 MODELES = {
-    "presence": (("seul", "fond", "nd", "pv"), (1.492, 0.642, 1.486, 1.738, -0.296)),
-    "vegetal": (("nd", "bas", "mul", "veg"), (1.39, -1.25, -1.54, 1.85, -2.99)),
-    "claire": (("bas", "rug", "rue"), (1.09, 1.07, 1.34, -2.94)),      # grille ou grillage plutôt que mur plein
-    "murhaie": (("h", "rue"), (1.42, 1.11, -4.82)),                    # un muret sous la haie
+    "presence": (("seul", "fond", "nd", "pv"), (1.104, 0.057, 2.12, 1.633, 0.633)),
+    "vegetal": (("nd", "bas", "mul", "veg"), (1.485, -1.135, -1.315, 1.737, -3.008)),
+    "claire": (("bas", "rug", "rue"), (1.209, 0.75, 1.439, -2.813)),      # grille ou grillage plutôt que mur plein
+    "murhaie": (("h", "rue"), (1.403, 1.052, -4.82)),                    # un muret sous la haie
 }
 SEUIL = (0.0, 0.5)                                              # note de présence demandée entre deux jardins, côté rue : moins d'une clôture en trop sur cinq
 RIEN = 0.08                                                     # en dessous, le laser n'a rien vu : un grillage nu lui échappe
 LISSE = (0.5, 0.05)                                             # poids, dans le choix du genre, d'une autre limite de la même propriété côté rue, et d'une voisine
-HAUT = {MUR: (0.5, 0.85), GRILLE: (0.3, 1.0), GRILLAGE: (0.3, 1.0), HAIE: (0.6, 0.9), MURHAIE: (0.4, 0.9)}      # hauteur vraie = pente * hauteur laser + constante
+HAUT = {MUR: (0.19, 1.42), GRILLE: (0.18, 1.16), GRILLAGE: (0.18, 1.16), HAIE: (0.85, 0.65), MURHAIE: (0.18, 1.51)}      # hauteur vraie = pente * hauteur laser + constante
 
 
 def note(quoi, t):
