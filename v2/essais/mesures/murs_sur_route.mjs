@@ -2,6 +2,7 @@
 // Usage : node v2/essais/mesures/murs_sur_route.mjs <adresse du jeu ou dossier de blocs> <sortie> ix_iy [ix_iy ...]
 // CLOT=<dossier> remplace les clôtures publiées par <dossier>/<bloc>_clot.json ({ p: [x0,y0,x1,y1,...] en mètres, g: [genre,...] }) : même compteur avant et après un essai de pose.
 // Sort un <bloc>.json par bloc : { stats, touches: [{ quoi, genre, x, y, long, coupe, route }] } en Lambert-93. « sur la chaussée » = le point et ses quatre voisins à 35 cm sont dans l'enrobé dessiné (couche chaussee).
+// Les maisons simplifiées (vues à plus de 125 m, remplacées par la vraie quand on approche) sont comptées à part : rien à heurter, mais elles ne doivent pas barrer la vue d'une rue.
 // « coupe » = l'objet passe à moins d'un mètre de l'axe d'une route : une voiture qui suit l'axe le touche.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -70,7 +71,18 @@ async function mesure(cle) {
   routes(M, d.tab);
   const T = {};
   for (const [f, C] of [[d, M.couches || []], [n, (n && n.entete.couches) || []]])
-    for (const c of C) if (['chaussee', 'murs', 'ouvrage', 'trottoir', 'bordure'].includes(c.nom)) for (const q of couche(c, f.tab)) (T[c.nom] ||= []).push(triangles(q));
+    for (const c of C) if (['chaussee', 'murs', 'ouvrage', 'trottoir', 'bordure'].includes(c.nom)) for (const q of couche(c, f.tab)) {
+        const P = triangles(q);
+        if (c.nom !== 'murs' || !q.parLots) (T[c.nom] ||= []).push(P);
+        else {
+          // chaque lot de bâtiments porte trois paquets : toujours, de près, de loin (une simple boîte, jamais affichée près de la voiture)
+          let k = 0;
+          for (const [num, nt] of q.cases) {
+            (T[num < 48 && num % 3 === 2 ? 'lointain' : 'murs'] ||= []).push(P.subarray(k * 9, (k + nt) * 9));
+            k += nt;
+          }
+        }
+      }
   // axes des routes
   const A = new Cases(12),
     R = M.routes || [];
@@ -202,7 +214,7 @@ async function mesure(cle) {
     }
   // 2. maillages : ce qui monte de plus de 25 cm au-dessus de l'enrobé, et commence à moins de 1,9 m
   const faces = { murs: new Cases(3), ouvrage: new Cases(3) };
-  for (const [nom, quoi] of [['murs', 'bâtiment'], ['ouvrage', 'ouvrage'], ['trottoir', 'talus ou trottoir'], ['bordure', 'muret de bord']])
+  for (const [nom, quoi] of [['murs', 'bâtiment'], ['lointain', 'maison simplifiée du lointain'], ['ouvrage', 'ouvrage'], ['trottoir', 'talus ou trottoir'], ['bordure', 'muret de bord']])
     for (const P of T[nom] || [])
       for (let k = 0; k < P.length; k += 9) {
         const t = P.subarray(k, k + 9),
@@ -223,7 +235,7 @@ async function mesure(cle) {
             if (!A.en(x, y).length) continue;
             const h = enrobe(x, y, z);
             if (h === null) continue;
-            if (nom === 'murs' ? haut < h + 0.3 || bas > h + 1.9 : z < h + 0.25 || z > h + 1.9) continue;
+            if (nom === 'murs' || nom === 'lointain' ? haut < h + 0.3 || bas > h + 1.9 : z < h + 0.25 || z > h + 1.9) continue;
             touche(quoi, nom, x, y, h, L / m);
           }
         }

@@ -264,3 +264,32 @@ def perce(passages, I, a, t):
         c = [r[0]] + sorted(x for x in C if r[0] + 0.05 < x < r[1] - 0.05) + [r[1]]
         out += [[u, v, *r[2:]] for u, v in zip(c[:-1], c[1:])]
     return out
+
+
+def recule(ctx, P, a, l, pas=0.4, mini=2.0):
+    """Rectangle (coins P dans le sens trigonométrique, côtés a et l) rogné côté par côté jusqu'à ne plus toucher la chaussée. Sert aux maisons simplifiées vues de loin."""
+    S = surface(ctx, -0.25)
+    if S.is_empty:
+        return P, a, l
+    u, v = (P[1] - P[0]) / max(a, 1e-6), (P[3] - P[0]) / max(l, 1e-6)
+    gx, gy = (np.linspace(0, 1, max(3, int(d / 0.35) + 2)) for d in (a, l)); X, Y = (g.ravel() for g in np.meshgrid(gx * a, gy * l))
+    dans = shapely.contains_xy(S, *(P[0] + X[:, None] * u + Y[:, None] * v).T)
+    if not dans.any():
+        return P, a, l
+    X, Y = X[dans], Y[dans]; c = [0.0, a, 0.0, l]
+    reste = lambda c: int(((X >= c[0]) & (X <= c[1]) & (Y >= c[2]) & (Y <= c[3])).sum())
+    n = reste(c)
+    for _ in range(40):
+        if not n:
+            break
+        E = []
+        for k in range(4):
+            for m in (1, 2, 4):                                 # un pas de trop peu ne change rien : regarde un peu plus loin
+                d = list(c); d[k] += pas * m * (1 if k % 2 == 0 else -1)
+                if d[1] - d[0] > mini and d[3] - d[2] > mini:
+                    E.append(((n - reste(d)) / (m * (c[3] - c[2] if k < 2 else c[1] - c[0])), d))
+        if not E or max(e[0] for e in E) <= 0:
+            break
+        c = max(E, key=lambda e: e[0])[1]; n = reste(c)
+    Q = P[0] + np.array([[c[0], c[2]], [c[1], c[2]], [c[1], c[3]], [c[0], c[3]]]) @ np.array([u, v])
+    return Q, c[1] - c[0], c[3] - c[2]
