@@ -158,6 +158,23 @@ def devant_porte(D, x, y):
     return any(abs(x - c[0]) + abs(y - c[1]) < 12 and abs((x - c[0]) * t[0] + (y - c[1]) * t[1]) < w and -1 < (x - c[0]) * n[0] + (y - c[1]) * n[1] < 4 for c, t, n, w in D.portes)
 
 
+def ouvert(D, R):
+    """Parking photographié un jour de fermeture (moins d'une place sur quatre prise à moins de 70 m devant une grande enseigne) : on le remplit au quart, au plus près des portes. R : rangées [(origine, u, v, [[signe, teinte]])], rendues."""
+    P = [(o + u * (k + 0.5) + v * 0.5, c) for o, u, v, S in R for k, c in enumerate(S) if c[0] in ".o"]
+    if len(P) < 8:
+        return R
+    X = np.array([p for p, _ in P])
+    for m in getattr(D.ctx, "_magasins", []):
+        if not m["W"] or m["forme"] not in ("boite", "cellule") or m["aire"] < 350 or not m["enseigne"]:
+            continue
+        d = X - (m["A"] + m["T"] * m["W"] / 2); r = np.hypot(*d.T); k = np.flatnonzero((r < 70) & (d @ m["N"] > 0)); pris = sum(P[i][1][0] == "o" for i in k); n = math.ceil(len(k) / 4) - pris
+        if len(k) >= 8 and n > 0:
+            h = D.ctx.alea(*X[k[0]], 23)
+            for i in sorted((i for i in k if P[i][1][0] == "."), key=lambda i: r[i] * h.uniform(0.5, 1.5))[:n]:
+                P[i][1][:] = ["o", 7]
+    return R
+
+
 def _stores(ctx):
     """Fonction qui dit si Bâtiments a déjà tendu un store sous un bandeau : on cherche l'angle avant du store parmi ses petits volumes."""
     from scipy.spatial import cKDTree

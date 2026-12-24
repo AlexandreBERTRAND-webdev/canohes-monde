@@ -245,13 +245,14 @@ def _lues(ctx, q, lu):
 
 def surfaces(D):
     """Pose les parkings du bloc : sol, rangées, bordures, places handicapées, voitures."""
+    from decor_commerces import ouvert
     from routes_maille import leve, pose
     ctx = D.ctx; f = os.path.join(ctx.COM, "parkings_places.json"); vo = getattr(ctx, "voirie", None)
     if not ctx.parkings:
         return
     lu = json.load(open(f)) if os.path.exists(f) else {}; total = dict(places=0, pmr=0, voitures=0, tri=0); e = N.lecture(ctx)
     for q in ctx.parkings:
-        R = _lues(ctx, q, lu); G, A = [], []                                                 # A : (sorte, origine, u, v, nombre de places)
+        R = ouvert(D, _lues(ctx, q, lu)); G, A = [], []                                                 # A : (sorte, origine, u, v, nombre de places)
         for o, u, v, S in R:
             i = 0
             while i < len(S):                                     # une bande par suite de places de même sorte
