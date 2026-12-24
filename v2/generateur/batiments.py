@@ -137,6 +137,21 @@ def intervalles(b, a, t, n, L, prof, site):
     return net
 
 
+def marches(prof):
+    """Coupe le sommet d'un mur là où un volume plus haut en touche un plus bas (maison à étage et son garage) : chaque partie aura ses étages. [(début, fin, profil)]."""
+    fin = prof[-1][0]
+    prof, res, i = list(prof), [], 0
+    for k in range(1, len(prof)):
+        (s0, z0), (s1, z1) = prof[k - 1], prof[k]
+        if s1 - s0 < 0.12 and abs(z1 - z0) > (1.4 if 1.0 < s1 < fin - 1.0 else 0.5):
+            if k - i > 1 or prof[k - 1][0] - prof[i][0] > 0.02:
+                res.append((prof[i][0], s0, prof[i:k]))
+            prof[k] = (s0, z1)
+            i = k
+    res.append((prof[i][0], fin, prof[i:]))
+    return [m for m in res if m[1] - m[0] > 0.02] or [(prof[0][0], fin, prof)]
+
+
 def sauts_internes(b):
     """Murs entre deux volumes d'un même bâtiment, là où l'un dépasse l'autre. Renvoie des murs à habiller."""
     if len({j for _, _, j in b.pans}) < 2:
@@ -174,8 +189,9 @@ def murs(M, b, site, ctx, details):
     creux = rentrants(P)
     W = []
     for (a, t, n, L, prof), face, coins in zip(P, faces, creux):
-        I = intervalles(b, a, t, n, L, prof, site)
-        for k, (s0, s1, zv) in enumerate(I):
+        I = [(max(s0, m0), min(s1, m1), zv, q) for s0, s1, zv in intervalles(b, a, t, n, L, prof, site) for m0, m1, q in marches(prof)]
+        I = [v for v in I if v[1] - v[0] > 0.02]
+        for k, (s0, s1, zv, prof) in enumerate(I):
             if s1 - s0 < 0.05:
                 continue
             w = FA.Mur(a, t, n, L, prof, s0, s1)
@@ -199,6 +215,7 @@ def murs(M, b, site, ctx, details):
             LI.ferme(b, w, site)
             W.append(w)
     entree = LI.principale(W) if b.type not in LI.SANS_VUE else None
+    FA.OU.place(b, W)
     if entree is not None:
         b.rue = (entree.A + entree.t * (entree.s0 + entree.s1) / 2, entree.n)
     b.poses = [((w.A + w.t * (w.s0 + w.s1) / 2).tolist(), w.n.tolist(), w.s1 - w.s0, w.face, w.jour, b.mur if w.face == "rue" else b.mur2, b.col if w.face == "rue" else b.col2) for w in W if w.s1 - w.s0 > 0.8]

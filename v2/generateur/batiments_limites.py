@@ -76,6 +76,16 @@ class Limites:
             fini |= autre | (p == 0) | self.ouverte[p]
         return float(lim.mean()), dist, bati, float(bouche.mean())
 
+    def devant(self, b, w):
+        """Une rue, un chemin ou un passage ouvert commence-t-il à moins de 6 m devant ce mur, sans bâtiment entre les deux ?"""
+        s = np.linspace(w.s0, w.s1, 5)[1:-1]
+        base, libre, vu = w.A + w.t * s[:, None], np.ones(3, bool), np.zeros(3, bool)
+        for d in np.arange(0.5, 6.1, 0.5):
+            P = base + w.n * d
+            p, q = self.num(self.lab, P), self.num(self.bat, P)
+            libre &= (q == 0) | (q == b.num)
+            vu |= libre & ((p == 0) | self.ouverte[p])
+        return vu.sum() >= 2
 
     def garages(self, L):
         """Parcelles où se trouve déjà un garage ou une remise à part : la maison n'en a pas besoin d'un autre."""
@@ -115,6 +125,8 @@ def ferme(b, w, site):
             w.face = "aveugle"
         return
     if w.face == "rue":
+        if lim >= 0.6 and not site.limites.devant(b, w):         # tourné vers la rue, mais le jardin ou la cour d'un voisin l'en sépare
+            w.face, w.repli = "aveugle", True
         return
     if b.type in ("annexe", "abri"):                             # garage, remise : rien d'autre que la porte
         w.face, w.libre = "aveugle", True
@@ -136,6 +148,8 @@ def principale(W):
     R = [w for w in W if w.face == "rue"]
     if not R:
         L = [w for w in W if (w.face in ("jardin", "cote") and not w.jour or w.libre) and w.zb <= w.sol[1] + 0.3 and larg(w) > 2.1]
+        if not L:                                                # enclavé de tous côtés : le mur tourné vers la rue garde ses ouvertures
+            L = [w for w in W if w.repli]
         if not L:
             return None
         m = max(L, key=lambda w: larg(w) + 3 * (w.face == "jardin"))

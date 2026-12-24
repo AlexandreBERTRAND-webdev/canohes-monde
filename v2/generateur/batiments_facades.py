@@ -1,6 +1,6 @@
 """Façades : maillage de chaque pan de mur, étages et travées réguliers. Les ouvertures sont choisies par batiments_ouvertures.py, les murs sans fenêtre par batiments_limites.py.
 Une bande = un ou plusieurs étages identiques sur la longueur du mur ; ses travées consécutives de même type forment un seul rectangle."""
-import math
+import copy, math
 import numpy as np
 import batiments_ouvertures as OU
 import batiments_vie
@@ -15,14 +15,14 @@ SANS_FENETRE = ("hangar", "agricole", "commerce", "annexe", "abri", "grange", "g
 
 class Mur:
     """Morceau de mur extérieur vertical entre A et B (l'intérieur est à gauche). s0..s1 : abscisses utiles ; profil : [(s, z)] du sommet."""
-    __slots__ = ("A", "t", "L", "n", "profil", "s0", "s1", "zb", "sol", "face", "abri", "coins", "pente", "jour", "libre", "seconde", "decale")
+    __slots__ = ("A", "t", "L", "n", "profil", "s0", "s1", "zb", "sol", "face", "abri", "coins", "pente", "jour", "libre", "seconde", "decale", "repli")
 
     def __init__(self, A, t, n, L, profil, s0, s1):
         self.A, self.t, self.n, self.L, self.profil, self.s0, self.s1 = A, t, n, L, profil, s0, s1
         self.abri = math.inf                                     # altitude du débord de toit qui abrite le mur, si le mur est droit
         self.coins = ""                                          # « g », « d » ou « gd » : bouts du mur qui touchent un angle rentrant
         self.pente = None                                        # altitude du sol au pied du mur en s0 et en s1
-        self.jour = self.libre = self.seconde = self.decale = False       # petits jours seulement ; nu par choix ; pas l'entrée ; étages comptés depuis le toit d'un voisin
+        self.jour = self.libre = self.seconde = self.decale = self.repli = False       # petits jours seulement ; nu par choix ; pas l'entrée ; étages comptés depuis le toit d'un voisin ; caché de la rue
 
     def p(self, s, z):
         return (self.A[0] + self.t[0] * s, self.A[1] + self.t[1] * s, z)
@@ -169,7 +169,7 @@ def dresse(M, b, w, z0, h, etages, prog, n, cw, marge, zbas):
 
 def en_aval(w, z0):
     """Façade de côté ou de jardin dont le sol est nettement sous le plancher (rue en pente)."""
-    return w.face != "rue" and w.hsol((w.s0 + w.s1) / 2, z0) > 0.9
+    return w.face != "rue" and (w.hsol((w.s0 + w.s1) / 2, z0) > 0.9 or z0 - w.sol[1] > 2.3)
 
 
 def seuil(w, z0):
@@ -182,6 +182,31 @@ def seuil(w, z0):
     if w.sol[1] - w.sol[0] <= 0.5:
         w.pente = (sol, sol)                                     # pied de mur réel, pour les salissures et les seuils
     return sol + 0.12
+
+
+def hautes(w, z):
+    """Plus longue partie du mur dont le sommet reste au-dessus de z : (début, fin), ou rien."""
+    x = np.linspace(w.s0, w.s1, max(5, int((w.s1 - w.s0) / 0.2)))
+    o, mieux, i = [w.haut(v) >= z for v in x], None, 0
+    while i < len(x):
+        j = i
+        while j < len(x) and o[j]:
+            j += 1
+        if j - i > 1 and (mieux is None or x[j - 1] - x[i] > mieux[1] - mieux[0]):
+            mieux = float(x[i]), float(x[j - 1])
+        i = max(j, i + 1)
+    return mieux
+
+
+def morceau(w, s0, s1):
+    """Le même mur, entre s0 et s1 seulement."""
+    m = copy.copy(w)
+    m.coins = ("g" if "g" in w.coins and s0 <= w.s0 + 0.01 else "") + ("d" if "d" in w.coins and s1 >= w.s1 - 0.01 else "")
+    if w.pente:
+        a, e = w.pente
+        m.pente = tuple(a + (e - a) * (s - w.s0) / (w.s1 - w.s0) for s in (s0, s1))
+    m.s0, m.s1 = s0, s1
+    return m
 
 
 PORTES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE", "VITRINE", "PFV", "BAIE")
@@ -249,7 +274,7 @@ def facade(M, b, w, site, details):
         b.mur, b.col, b.socle, b.cadres = garde
 
 
-def _facade(M, b, w, site, details):
+def _facade(M, b, w, site, details, entiere=True):
     larg = w.s1 - w.s0
     hts = [w.haut(w.s0), w.haut(w.s1)] + [q[1] for q in w.profil if w.s0 < q[0] < w.s1]
     zt = min(hts)                                                # ligne d'égout : au-dessus, c'est un pignon
@@ -262,6 +287,14 @@ def _facade(M, b, w, site, details):
     n, cw, marge = travees(b, larg)
     if b.type == "serre":
         n, cw, marge = max(1, n), larg / max(1, n), 0
+    if entiere and n and w.face != "aveugle" and zt - max(w.zb, z0) < 1.9 and max(hts) - max(w.zb, z0) > 2.5:       # toit qui descend très bas d'un côté : on perce la partie haute
+        q = hautes(w, max(w.zb, z0) + 2.4)
+        if q and q[1] - q[0] > 2.1:
+            for s0, s1 in ((w.s0, q[0]), (q[1], w.s1)):
+                if s1 - s0 > 0.02:
+                    voile(M, b, morceau(w, s0, s1), w.zb)
+            _facade(M, b, morceau(w, *q), site, details, False)
+            return
     if n == 0 or zt - max(w.zb, z0) < 1.9 or w.face == "aveugle":
         voile(M, b, w, w.zb)
         return
@@ -277,11 +310,13 @@ def _facade(M, b, w, site, details):
         z0, k0, k1, w.decale = w.zb - h, 1, 1 + ne, True
     else:
         k1 = max(k0, int((zt - z0) / hf + 0.22))
+        bas_seul = k0 == k1 == 0                                 # égout de ce mur plus bas que celui du bâtiment : un rez-de-chaussée moins haut, pas un mur nu
+        k1 += bas_seul
         if k1 <= k0:
             voile(M, b, w, w.zb)
             return
         h = (zt - z0) / k1
-        if abs(h - hf) > 0.22 * hf:
+        if abs(h - hf) > 0.22 * hf and not bas_seul:
             h = hf
     zfin = z0 + k1 * h
     bas = w.zb if k0 == 0 else None
@@ -311,7 +346,8 @@ def _facade(M, b, w, site, details):
             bas, aval = None, True
         else:
             sols = [w.s0 + marge + (k + 0.5) * cw for k in range(n)]
-            types = ["AVEUGLE" if -w.hsol(s, zr) > (0.35 if t in PORTES else 0.75) else "BAIE" if t == "PFV" and not aval else t for s, t in zip(sols, types)]     # terrain plus haut que l'appui ou le seuil ; pas de garde-corps au ras du sol
+            types = ["AVEUGLE" if -w.hsol(s, zr) > (0.35 if t in PORTES else 0.75) else b.fenetre if t in PORTES and t != "VITRINE" and not aval and w.hsol(s, zr) > 2.2 else
+                     "BAIE" if t == "PFV" and not aval else t for s, t in zip(sols, types)]     # terrain plus haut que l'appui ou le seuil ; pas de porte dans le vide, pas de garde-corps au ras du sol
             abords(b, w, types, cw, marge, zr, h, details)
             batiments_vie.rez(b, w, types, cw, marge, zr, h, site)
         if aval and bas is not None:
@@ -322,6 +358,8 @@ def _facade(M, b, w, site, details):
             while k < min(k1, 4) and rangs[k] == types:
                 k += 1
         bande(M, b, w, zr, h, k, types, cw, marge, bas, int(aval))
+        if aval:
+            balcons(b, w, types, cw, marge, zr, h, 1, details)
         batiments_vie.etages(b, w, types, cw, marge, z0 + h, h, k - 1)
         if zr < z0:
             aveugle(M, b, w, w.s0, w.s1, zr + h, z0 + h)
@@ -402,7 +440,7 @@ def abords(b, w, types, cw, marge, z0, h, details):
 
 def balcons(b, w, types, cw, marge, z0, h, etages, details):
     """Balcons saillants des immeubles et des chalets qui en ont."""
-    if w.face == "cote" or not b.balcon or w.seconde or w.decale:
+    if w.face == "cote" or not b.balcon or w.seconde and b.gf != "immeuble" or w.decale:
         return
     if b.type == "chalet":
         G = [("BAIE", 0, len(types))] if b.gf == "immeuble" or b.face_balcon == w.face else []

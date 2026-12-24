@@ -6,9 +6,15 @@ dans les diagnostics et sur les photos de rue pour le même genre de maison (v2/
 import numpy as np
 
 VILLAGE, MAISONS, IMMEUBLES = ("ville_ancien", "mas", "montagne_ancien"), ("villa", "pavillon", "contemporain", "montagne_enduit", "chalet"), ("immeuble", "hlm")
-# part des bâtiments à étage qui ont un balcon ou une porte-fenêtre à garde-corps
-BALCONS = dict(village=0.25, ville=0.55, maison=dict(ancien=0.24, moderne=0.25, recent=0.27, contemporain=0.25), montagne=0.45, immeuble=0.58, station=0.85)
-ROULANTS = dict(ancien=0.12, moderne=0.45, recent=0.58, contemporain=0.80)          # part des volets roulants
+# Part des bâtiments à étage qui ont un balcon ou une porte-fenêtre à garde-corps, et part des volets roulants : (construit avant, part). Relevé sur les 72 800 bâtiments
+# diagnostiqués du département, plus quelques points pour les garde-corps que le diagnostic ne voit pas ; au village, ils viennent des photos de rue.
+BALCONS = dict(village=[(9999, 0.27)], ville=[(9999, 0.42)], maison=[(1949, 0.16), (1968, 0.21), (1982, 0.25), (2006, 0.29), (2013, 0.26), (9999, 0.21)],
+               immeuble=[(1968, 0.58), (9999, 0.64)], petit=[(9999, 0.24)], montagne=[(9999, 0.45)], station=[(9999, 0.85)])
+ROULANTS = dict(village=[(9999, 0.28)], maison=[(1915, 0.34), (1949, 0.46), (1968, 0.57), (1982, 0.50), (1995, 0.44), (2006, 0.61), (2013, 0.77), (9999, 0.86)])
+
+
+def habitude(table, annee):
+    return next(p for fin, p in table if annee < fin)
 
 
 def tirage(b, w, sel):
@@ -19,6 +25,8 @@ def tirage(b, w, sel):
 def genre_facade(b):
     if b.type in ("public", "ecole", "annexe", "abri", "grange", "grange_plaine"):
         return b.type
+    if b.type == "chalet" and (b.logts >= 6 or b.g.area > 350 and b.h > 9):
+        return "immeuble"                                        # résidence de station
     if b.type in IMMEUBLES:
         return "ville" if b.epoque == "ancien" else "immeuble"
     if b.type in VILLAGE:
@@ -26,10 +34,10 @@ def genre_facade(b):
     return "maison" if b.type in MAISONS else "autre"
 
 
-def part(vus, habitude):
+def part(vus, usuelle):
     """Fréquence à appliquer : celle des voisins connus, ramenée vers l'habitude quand ils sont peu nombreux."""
     oui, n = vus
-    return (oui + 4 * habitude) / (n + 4)
+    return (oui + 4 * usuelle) / (n + 4)
 
 
 def reglages(b):
@@ -42,7 +50,7 @@ def reglages(b):
     collectif = b.logts >= 6 or b.type in IMMEUBLES
     # volets
     v = R.volets if R else None
-    roulants = v == "roulants" if v in ("battants", "roulants") else x[0] < part(b.v_roulants, ROULANTS[b.epoque] * (0.5 if haut else 1))
+    roulants = v == "roulants" if v in ("battants", "roulants") else x[0] < part(b.v_roulants, habitude(ROULANTS["village" if g in ("village", "ville") else "maison"], b.annee) * (0.5 if haut else 1))
     if g in ("maison", "village", "ville", "annexe"):
         b.fenetre = "FVR" if roulants or b.type == "contemporain" else "PIERRE" if b.type == "montagne_ancien" else "FVB"
     else:
@@ -51,22 +59,38 @@ def reglages(b):
         b.volets = getattr(b, "menuiserie", b.volets)
     # balcon ou garde-corps
     d = R.balcon if R else None
+    if d is None and R and g in ("maison", "immeuble") and b.g.area > 60 and b.niv > 1:      # résidence de plusieurs bâtiments : le diagnostic vaut pour tous
+        d = R.balcon_groupe
     if g in ("village", "ville"):                                # le diagnostic ne voit que ce qui fait de l'ombre : une porte-fenêtre à garde-corps lui échappe
-        b.balcon = bool(d) or x[1] < BALCONS[g]
+        b.balcon = bool(d) or x[1] < BALCONS[g][0][1]
     elif g == "maison" or g == "immeuble":
-        p = BALCONS["station" if haut and collectif else "montagne" if haut else "immeuble"] if g == "immeuble" or haut else BALCONS["maison"][b.epoque]
-        b.balcon = d if d is not None else x[1] < part(b.v_balcon, p)
+        n = ("station" if collectif else "montagne") if haut else "maison" if g == "maison" else "immeuble" if b.logts >= 6 or b.type == "hlm" else "petit"
+        b.balcon = d if d is not None else x[1] < part(b.v_balcon, habitude(BALCONS[n], b.annee))
     else:
         b.balcon = False
-    if g == "immeuble" and not b.logts:                          # bureaux, administrations, salles : jamais de loggia
+    if g == "immeuble" and not b.logts and not d:                # bureaux, administrations, salles : jamais de loggia
         b.balcon = False
-    b.loggias = x[2] < 0.67
+    b.loggias = x[2] < 0.67 and b.type != "chalet"
     b.colonnes = 2 + int(x[3] * 3), int(x[4] * 4)                # une colonne de balcons toutes les 2 à 4 travées
     b.face_balcon = "rue" if x[5] < (0.8 if g in ("village", "ville") else 0.55) else "jardin"
     # garage au rez-de-chaussée
     ailleurs = b.garage_a_part
     b.garage = x[6] < {"maison": 0.12 if ailleurs else 0.58, "village": 0.2 if ailleurs else 0.38, "ville": 0.15, "immeuble": 0.3}.get(g, 0)
     b.bardage_bois = b.type == "chalet" and (R.mur == "bois" or R.mur2 == "bois" if R and R.mur not in (None, "autre") else x[7] < 0.35)
+
+
+def place(b, W):
+    """Le garage va dans l'aile basse d'une maison quand elle en a une sur la rue. Le balcon prévu côté jardin (ou côté rue) passe de l'autre côté si ce mur-là n'existe pas, est aveugle ou n'a pas d'étage."""
+    if b.gf == "maison" and b.garage:
+        haut = lambda w: w.haut((w.s0 + w.s1) / 2)
+        m = next((w for w in W if w.face == "rue" and not w.seconde), None)
+        A = [w for w in W if w.face == "rue" and w.seconde and 2.7 < w.s1 - w.s0 < 7.5 and haut(w) < haut(m) - 1.2] if m else []
+        if A:
+            min(A, key=haut).seconde = "garage"
+            b.garage = False
+    E = {w.face for w in W if w.face in ("rue", "jardin") and not (w.seconde or w.jour) and w.s1 - w.s0 > 2.1 and min(w.haut(w.s0), w.haut(w.s1)) - b.z0 > 1.75 * b.hf}
+    if b.balcon and E and b.face_balcon not in E:
+        b.face_balcon = "rue" if "rue" in E else "jardin"
 
 
 # ---------- étage par étage ----------
@@ -111,10 +135,10 @@ def rez_village(b, w, n, r):
     if w.face == "cote":                                         # les mêmes travées du bas en haut
         return etage_village(b, w, n, r, 0, 1)
     if w.face != "rue":                                          # derrière : une porte ou une baie ouverte lors d'une rénovation, quelques fenêtres
-        t = seme(r, n, b.fenetre, 0.2, 0.15)
-        t[int(r.integers(n))] = "BAIE" if r.random() < 0.3 else "PORTE_A"
+        t = seme(r, n, b.fenetre, 0.15, 0.10)
+        t[int(r.integers(n))] = "BAIE" if r.random() < 0.5 else "PORTE_A"
         return t
-    t = seme(r, n, b.fenetre, 0.22, 0.12 if n > 2 else 0)
+    t = seme(r, n, b.fenetre, 0.18, 0.08 if n > 2 else 0)
     if w.seconde:
         return t
     p = int(r.integers(n)) if n > 3 else int(r.integers(2)) * (n - 1)
@@ -129,7 +153,7 @@ def rez_village(b, w, n, r):
 def etage_village(b, w, n, r, k, K):
     if w.face == "cote":
         return seme(r, n, b.fenetre, 0.18, 0.30)
-    t = [b.fenetre] * n if w.face == "rue" else seme(r, n, b.fenetre, 0.08, 0.10)
+    t = [b.fenetre] * n if w.face == "rue" else seme(r, n, b.fenetre, 0.08, 0.06)
     if b.balcon and b.face_balcon == w.face and not w.seconde and not w.decale:
         if b.gf == "ville" and w.face == "rue":                  # immeuble de ville ancien : le même garde-corps à toutes les travées, sauf sous le toit
             if k < K - 1 or K < 4:
@@ -151,6 +175,8 @@ def rez_maison(b, w, n, r):
         if n > 3 and r.random() < 0.4:
             t[(p + 1) % n] = "BAIE"
         return t
+    if w.seconde == "garage":
+        return ["GARAGE"] * (2 if n > 1 and w.s1 - w.s0 > 5.4 else 1) + ["AVEUGLE"] * (n - 2 if n > 1 and w.s1 - w.s0 > 5.4 else n - 1)
     t = seme(r, n, b.fenetre, 0.14, 0.12)
     if w.seconde:
         return t
@@ -189,7 +215,7 @@ def rez_immeuble(b, w, n, r):
 def etage_immeuble(b, w, n, r, k, K):
     if w.face == "cote" and n <= 4:
         return seme(r, n, b.fenetre, 0.3, 0.5)
-    if not b.balcon or w.decale:
+    if not b.balcon or w.decale or w.face == "cote" and not b.loggias:
         return [b.fenetre] * n
     pas, d = b.colonnes
     return [("LOGGIA" if b.loggias else "BAIE") if (i + d) % pas == 0 or n < pas and i == 0 else b.fenetre for i in range(n)]

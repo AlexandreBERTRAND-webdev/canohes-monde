@@ -87,7 +87,7 @@ def batiment(ctx, b, site):
         larg = max(q[0][:, 0].max() for q in L) - min(q[0][:, 0].min() for q in L)
         face = next((f[3] for f in b.poses if f[1][0] * math.cos(w) + f[1][1] * math.sin(w) > .9 and f[3] == "rue"), next((f[3] for f in b.poses if f[1][0] * math.cos(w) + f[1][1] * math.sin(w) > .9), "?"))
         if larg > 2:
-            res.append((face, mur(L, b.z0 - .6)))
+            res.append((face, mur(L, min(b.z0 - .6, max(b.z0 - 7, min(q[0][:, 1].min() for q in L) + .2)))))
     return sorted(res, key=lambda q: ["rue", "jardin", "cote", "aveugle", "?"].index(q[0]))
 
 
