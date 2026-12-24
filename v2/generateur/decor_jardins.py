@@ -67,23 +67,34 @@ def _teintes(D, G):
 
 
 def _hors_goudron(ctx, ln, preuve):
-    """Morceaux d'une clôture supposée (jamais vue par le laser) qui ne traversent pas une cour ou un parking goudronné : goudron des deux côtés, et ni l'un ni l'autre n'est la rue."""
+    """Morceaux d'une clôture qui ne traversent pas du goudron (des deux côtés, sans que ce soit la rue). Supposée : ni cour ni parking. Vue par le laser : seulement l'intérieur d'un parking connu,
+    où une rangée de voitures passe pour un mur. Tracée par la BD TOPO ou OpenStreetMap : laissée entière."""
     L = ln.length
     if ln.geom_type != "LineString" or L < 0.5:
         return []
     a, b = (np.array(c) for c in (ln.coords[0], ln.coords[-1])); u = (b - a) / L
-    if preuve != VOISINES:
+    if preuve in (TOPO, OSM):
         return [(a, b)]
     n = max(1, int(L / 0.5)); s = (np.arange(n) + 0.5) / n; P = a + (b - a) * s[:, None]; m = np.array([-u[1], u[0]]) * 2.2
-    dur = np.ones(n, bool)
+    dur = np.ones(n, bool) if preuve == VOISINES else shapely.contains_xy(_parkings(ctx), *P.T)
     for q in (P + m, P - m):
+        if not dur.any():
+            return [(a, b)]
         dans = ((q >= 0) & (q < ctx.COTE)).all(1)
         i, j = np.clip(((ctx.COTE - q[:, 1]) / 2).astype(int), 0, ctx.sol.shape[0] - 1), np.clip((q[:, 0] / 2).astype(int), 0, ctx.sol.shape[1] - 1)
         dur &= dans & np.isin(ctx.sol[i, j], GOUDRON) & ~_rue(ctx, q)
-    if not dur.any():
-        return [(a, b)]
     f = np.flatnonzero(np.diff(np.r_[0, (~dur).astype(int), 0]))
     return [(a + (b - a) * i / n, a + (b - a) * j / n) for i, j in zip(f[::2], f[1::2]) if (j - i) * L / n > 0.8]
+
+
+def _parkings(ctx):
+    """Intérieur des parkings connus (leur bord garde ses murs)."""
+    if not hasattr(ctx, "_dans_parking"):
+        G = [g for g, p in ctx.couche("equipement_de_transport", True) if p.get("nature") == "Parking" and "souterrain" not in str(p.get("nature_detaillee"))]
+        if os.path.exists(os.path.join(ctx.COM, "parkings.geojson")):
+            G += [g for g, _ in ctx.couche("parkings", True)]
+        ctx._dans_parking = shapely.union_all([shapely.force_2d(g).buffer(-2.0) for g in G if g.area > 100] or [Polygon()]); shapely.prepare(ctx._dans_parking)
+    return ctx._dans_parking
 
 
 def _rue(ctx, P):
