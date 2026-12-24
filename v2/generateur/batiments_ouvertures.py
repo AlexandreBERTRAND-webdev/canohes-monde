@@ -4,6 +4,7 @@ le jeu ne tire plus rien de la couleur du mur (les types RUE et COUR ne servent 
 Ordre de confiance pour un balcon ou des volets : le diagnostic énergétique du bâtiment (ctx.reel), puis ceux de ses voisins de même époque, puis la fréquence relevée
 dans les diagnostics et sur les photos de rue pour le même genre de maison (v2/essais/mesures/croise_dpe.py)."""
 import numpy as np
+from batiments_styles import S
 from reels import muets
 
 VILLAGE, MAISONS, IMMEUBLES = ("ville_ancien", "mas", "montagne_ancien"), ("villa", "pavillon", "contemporain", "montagne_enduit", "chalet"), ("immeuble", "hlm")
@@ -52,7 +53,7 @@ def part(vus, usuelle):
 def balcon_immeuble(b, R, u, haut):
     """Immeuble à balcons ou non. Un diagnostic qui en voit un suffit. Un diagnostic qui n'en voit pas ne parle que de son logement : il fait baisser la chance, il ne décide pas (reels.muets).
     Sans aucun logement (bureaux, administrations, salles) : jamais de balcon."""
-    if R and R.balcon_groupe:
+    if R and R.balcon_groupe or b.p.get("cleabs") in S["balcons_vus"]:
         return True
     lg = max(b.logts, R.logements_groupe if R and R.collectif else 0)
     if not lg:

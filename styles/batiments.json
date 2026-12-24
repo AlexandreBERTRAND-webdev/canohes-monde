@@ -60,6 +60,10 @@
   "66223": { "remparts": true, "matiere": "pierre", "teintes": ["#bda897", "#b19c8c"] },
   "66117": { "remparts": true, "matiere": "pierre", "teintes": ["#a89e92", "#b3a89b"] }
  },
+ "balcons_vus": {
+  "_lisez_moi": "immeubles dont une photo de rue montre les balcons alors qu'aucun diagnostic ne les déclare",
+  "BATIMENT0000000341520264": "Saint-Cyprien, barre du bord de mer (Panoramax, 30/06/2022)"
+ },
  "particuliers": {
   "_lisez_moi": "bâtiments connus que les données décrivent mal : type, matière, teinte et, si besoin, hauteur imposée (m) à la place du laser",
   "BATIMENT0000000341106451": { "nom": "école de Canohès, bardée de terre cuite", "type": "ecole", "matiere": "brique", "teinte": "#b07e64" },

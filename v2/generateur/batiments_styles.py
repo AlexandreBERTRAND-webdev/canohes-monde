@@ -245,11 +245,15 @@ def vrai_type(b, t):
     """Relit le type donné par genre() : un hangar, un magasin, une maison où les fichiers comptent plusieurs logements, ou qui ont trois niveaux, sont des immeubles.
     La BD TOPO n'a ni logements ni étages pour un bâtiment qu'elle n'a pas su relier aux fichiers fonciers (« Indifférencié » partout) : la BDNB le relie, et sa nature « Indifférenciée » dit déjà que ce n'est pas un hangar."""
     n, u, a, h, R = b.p.get("nature") or "", b.p.get("usage_1") or "", b.g.area, b.haut, b.reel
-    if getattr(b, "mags", None) or b.p.get("cleabs") in S["particuliers"] or n not in ("Indifférenciée", "", "Industriel, agricole ou commercial") or u == "Agricole":
-        return t
     propres, tole, banal = int(b.p.get("nombre_de_logements") or 0), t in ("hangar", "commerce"), n != "Industriel, agricole ou commercial"
     ensemble = R.logements_groupe if R and R.collectif else 0
     logements = max(propres, ensemble)
+    if getattr(b, "mags", None) or b.p.get("cleabs") in S["particuliers"]:
+        return t
+    if n == "Serre" or u == "Agricole":                          # petit immeuble noté « Serre » par erreur
+        return collectif(b, h, a) if logements >= 5 and h > 6.5 and a < 1500 and remplissage(b, logements) > 0.25 else t
+    if n not in ("Indifférenciée", "", "Industriel, agricole ou commercial"):
+        return t
     etages = max(int(b.p.get("nombre_d_etages") or 0), R.niveaux_groupe if R else 0)
     if tole and banal and u in ("Annexe", "Indifférencié", "Résidentiel") and ensemble and h < 3.6 and a < 420 and not propres:
         return "annexe"                                          # rangée de garages d'une résidence
