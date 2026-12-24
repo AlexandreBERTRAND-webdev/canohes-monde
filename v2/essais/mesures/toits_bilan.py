@@ -91,7 +91,8 @@ def bilan(d):
     pente = lambda b: b["laser"][0] >= 8 and b["laser"][2] > 0.6
     r = dict(bloc=d["bloc"], batiments=n, plats=len(P), part_plats=len(P) / n, surface_plats=S(lambda b: b["plat"]) / s,
              tuiles_foncier=N(tu), tuiles_foncier_plats=N(lambda b: tu(b) and b["plat"]), terre_cuite=N(tc), terre_cuite_plats=N(lambda b: tc(b) and b["plat"]),
-             plats_faux=N(lambda b: b["plat"] and (tc(b) or tu(b))), plats_pentus_laser=N(lambda b: b["plat"] and pente(b)))
+             plats_faux=N(lambda b: b["plat"] and (tc(b) or tu(b))), plats_pentus_laser=N(lambda b: b["plat"] and pente(b)),
+             pentes_plates_laser=N(lambda b: not b["plat"] and b["laser"][0] >= 12 and b["laser"][3] > 0.6), plats_laser=N(lambda b: b["laser"][0] >= 12 and b["laser"][3] > 0.6))
     # volumes plats à l'intérieur de toits en pente
     V = [(b, v) for b in B for v in b["volumes"]]
     vp = [(b, v) for b, v in V if v["genre"] == "plat"]
