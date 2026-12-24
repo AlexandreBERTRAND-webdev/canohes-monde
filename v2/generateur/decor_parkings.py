@@ -357,8 +357,9 @@ def _voitures(D, o, u, v, S, total):
 
 
 def _voiture(D, p, c, t, tir, total):
+    from decor_commerces import devant_porte
     ctx = D.ctx
-    if not ctx.dedans(*p):
+    if not ctx.dedans(*p) or devant_porte(D, *p):
         return
     d = np.array([math.cos(c), math.sin(c)]); r = np.array([d[1], -d[0]]); W = [p + d * a + r * b for a in np.arange(-1.7, 1.8, 0.85) for b in (-0.5, 0.5)]; W = [(int(ctx.COTE - 1 - w[1] // 1), int(w[0])) for w in W if ctx.dedans(*w)]
     if sum(bool(ctx.occ[q]) for q in W) > 3:                      # un arbre, un mur, une autre voiture

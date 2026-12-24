@@ -190,9 +190,10 @@ def habille(b):
     bardages = {g["bardage"] for g in F}
     vif = np.clip(b.photo, 0.05, 1)
     if b.cuit > 0.45:                                            # petit supermarché de village : toit de tuiles, plat ou en pente, et murs enduits
-        from batiments_styles import couleur_toit
-        b.toit, b.mur = "mecanique", "enduit"
-        b.coltoit = couleur_toit(b, np.random.default_rng(b.graine))
+        import batiments_styles as ST
+        b.mur = "enduit"
+        if hasattr(ST, "couleur_toit"):                          # sinon la couverture lue par batiments_couverture.py (chantier des toits) est gardée
+            b.toit = "mecanique"; b.coltoit = ST.couleur_toit(b, np.random.default_rng(b.graine))
         b.col = hexa("#e6dcc8" if not f["soubassement"] else f["soubassement"])
         b.sou = np.clip(b.col * 0.86, 0, 1)
     else:

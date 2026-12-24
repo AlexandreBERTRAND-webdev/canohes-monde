@@ -151,6 +151,13 @@ def devant_entree(D, a, b):
     return len(D.seuils.query(shapely.LineString([a[:2], b[:2]]), predicate="intersects")) > 0
 
 
+def devant_porte(D, x, y):
+    """Vrai si une voiture garée en (x, y) bouche les portes d'un magasin : moins de 4 m devant, sur 8 m de large au plus."""
+    if not hasattr(D, "portes"):
+        D.portes = [(m["A"] + m["T"] * m["W"] / 2, m["T"], m["N"], min(m["W"], 8) / 2) for m in getattr(D.ctx, "_magasins", []) if m["W"] and m["forme"] in ("boite", "cellule") and m["aire"] >= 350]
+    return any(abs(x - c[0]) + abs(y - c[1]) < 12 and abs((x - c[0]) * t[0] + (y - c[1]) * t[1]) < w and -1 < (x - c[0]) * n[0] + (y - c[1]) * n[1] < 4 for c, t, n, w in D.portes)
+
+
 def _stores(ctx):
     """Fonction qui dit si Bâtiments a déjà tendu un store sous un bandeau : on cherche l'angle avant du store parmi ses petits volumes."""
     from scipy.spatial import cKDTree
