@@ -52,6 +52,8 @@ def preparer(ctx):
             S = S.difference(shapely.union_all(iles))
         S = S.buffer(-0.3, **MITRE).buffer(0.3, **MITRE).simplify(0.08)
         S = shapely.union_all(_morceaux(S, 10.0) or [Polygon()])
+        if i in e.dalles and not S.is_empty:
+            S = _dalle(ctx, S)
         if S.is_empty:
             continue
         pris.append(dict(i=i, g=g, p=p, S=S, mat=int(e.matiere[i]), age=float(e.age[i])))
@@ -62,7 +64,7 @@ def preparer(ctx):
     _aplanit(ctx, U)
     if vo is not None and not vo.accotements.is_empty:
         dans = vo.accotements.intersection(shapely.union_all([q["g"] for q in pris]).buffer(0.2))
-        doux = [q for q in _morceaux(dans) if _marche(ctx, vo, q) < 0.45]
+        doux = [q for q in _troncons(dans) if _marche(ctx, vo, q) < 0.45]
         if doux:
             zone = shapely.union_all(doux); vo.accotements = shapely.union_all(_morceaux(vo.accotements.difference(zone.buffer(0.02)), 0.05) or [Polygon()])
             for q in pris:                                        # la bande rendue par l'accotement rejoint le parking
@@ -97,10 +99,43 @@ def _iles(ctx, e, i, g):
     return out
 
 
+def _troncons(g, pas=12.0):
+    """Coupe une longue bande en tronçons de 12 m : un seul talus au bout ne condamne pas toute la longueur."""
+    out = []
+    for q in _morceaux(g, 0.05):
+        x0, y0, x1, y1 = q.bounds
+        if max(x1 - x0, y1 - y0) < 1.5 * pas:
+            out.append(q); continue
+        x, y = np.meshgrid(np.arange(math.floor(x0 / pas), math.ceil(x1 / pas)) * pas, np.arange(math.floor(y0 / pas), math.ceil(y1 / pas)) * pas); c = shapely.box(x.ravel(), y.ravel(), x.ravel() + pas, y.ravel() + pas); shapely.prepare(q)
+        out += [w for v in shapely.intersection(c[shapely.intersects(q, c)], q) for w in _morceaux(v, 0.05)]
+    return out
+
+
 def _marche(ctx, vo, q):
     """Plus grand écart de hauteur entre la route et le terrain au droit d'un morceau d'accotement."""
     P = shapely.get_coordinates(q); z = vo.haut[0].z(P, 6.0, np.nan); t = relief.triangle(ctx, P)
     return float(np.nanmax(np.abs(z - t))) if np.isfinite(z).any() else 9.0
+
+
+def _dalle(ctx, S):
+    """Parking sur une dalle : le terrain est relevé au plan vu par le laser, là où ses quatre mailles sont dans le parking. Rend la partie plane ; le tour devient un talus de béton."""
+    n, pas = ctx.N, ctx.PAS; X, Y = ctx.gx.ravel(), ctx.gy.ravel(); shapely.prepare(S); k = np.flatnonzero(shapely.contains_xy(S, X, Y)); k = k[(X[k] > 1) & (X[k] < ctx.COTE - 1) & (Y[k] > 1) & (Y[k] < ctx.COTE - 1)]
+    k = k[shapely.contains(S.buffer(0.6), shapely.box(X[k] - pas, Y[k] - pas, X[k] + pas, Y[k] + pas))] if len(k) else k
+    if len(k) < 6:
+        return S
+    x, y = X[k], Y[k]; m = ctx.mnh; q = lambda a, b: m[np.clip(((ctx.COTE + ctx.MARGE - b) * 2).astype(int), 0, m.shape[0] - 1), np.clip(((a + ctx.MARGE) * 2).astype(int), 0, m.shape[1] - 1)]
+    z = ctx.Z.ravel()[k] + np.median([q(x + a, y + b) for a in (-1.5, 0, 1.5) for b in (-1.5, 0, 1.5)], 0); A = np.column_stack([x - x.mean(), y - y.mean(), np.ones(len(k))]); ok = np.ones(len(k), bool)
+    for _ in range(5):                                            # plan de la dalle, sans les arbres ni les abris
+        c = np.linalg.lstsq(A[ok], z[ok], rcond=None)[0]; r = z - A @ c; ok = np.abs(r) < max(0.4, 1.5 * np.median(np.abs(r)))
+        if ok.sum() < 6:
+            return S
+    if np.hypot(*c[:2]) > 0.12 or (np.abs(r) < 0.6).mean() < 0.5:
+        return S
+    Z = ctx.Z.copy(); Z.ravel()[k] = np.maximum(A @ c, Z.ravel()[k]); ctx.Z[...] = Z; haut = np.zeros(n * n, bool); haut[k] = True; H = haut.reshape(n, n); plein = H[:-1, :-1] & H[1:, :-1] & H[:-1, 1:] & H[1:, 1:]; i, j = np.nonzero(plein); gx, gy = ctx.gx, ctx.gy
+    if not len(i):
+        return S
+    T = shapely.union_all(shapely.box(np.minimum(gx[i, j], gx[i + 1, j + 1]), np.minimum(gy[i, j], gy[i + 1, j + 1]), np.maximum(gx[i, j], gx[i + 1, j + 1]), np.maximum(gy[i, j], gy[i + 1, j + 1]))); ctx.peint_dalles = getattr(ctx, "peint_dalles", []) + [S.difference(T)]; ctx.journal(f"parking sur dalle : {S.area:.0f} m2, relevé de {float(np.median(A @ c - z + q(x, y))):.1f} m")
+    return T.intersection(S)
 
 
 def _aplanit(ctx, U):
@@ -152,16 +187,22 @@ def _code(sorte, mat, sur):
     return FAMILLE + sorte + 8 * (0 if mat == N.BIT else 2 if sur in ("paving_stones", "sett", "cobblestone") else 1)
 
 
+def _signes(s):
+    """« .o3b » -> [[".", 0], ["o", 3], ["b", 0]] : signe de chaque place et teinte de la voiture."""
+    S = []
+    for ch in s:
+        if ch.isdigit():
+            S[-1][1] = int(ch)
+        else:
+            S.append([ch, 0])
+    return S
+
+
 def _rangees(ctx, q, connues):
     """Rangées du parking tenues dans son contour : [(origine, u (une place), v (profondeur), signes [(signe, teinte)])], découpées là où une place ne tient pas."""
     out = []
     for x, y, cr, cp, l, L, s, src in connues:
-        u, v = np.array([math.cos(cr), math.sin(cr)]) * l, np.array([math.cos(cp), math.sin(cp)]) * L; S = []
-        for ch in s:
-            if ch.isdigit():
-                S[-1][1] = int(ch)
-            else:
-                S.append([ch, 0])
+        u, v = np.array([math.cos(cr), math.sin(cr)]) * l, np.array([math.cos(cp), math.sin(cp)]) * L; S = _signes(s)
         o = np.array([x - ctx.XO, y - ctx.YO]) - u / 2; n = len(S); k = np.arange(n)[:, None]
         C = np.stack([o + u * k, o + u * (k + 1), o + u * (k + 1) + v, o + u * k + v, o + u * k], 1); P = shapely.polygons(C); ok = shapely.area(shapely.intersection(P, q["S"])) > 0.93 * shapely.area(P); ok &= np.array([c[0] != "x" for c in S])
         i = 0
@@ -206,8 +247,10 @@ def surfaces(D):
                     sty[m] = _code(sorte, q["mat"], q["p"].get("surface")); lar = abs(u[0] * v[1] - u[1] * v[0]) / np.hypot(*v); col[m, 1] = min(1.0, lar / 10); col[m, 2] = min(1.0, float(np.hypot(*v)) / 10)
                     total["pmr" if sorte == 2 else "places"] += n
             pose(ctx, "chaussee", leve(T, lambda w: hauteur(ctx, w)), uv, np.repeat(col[:, None], 3, 1), sty); total["tri"] += len(T)
-        ctx.peint_sol(q["S"].buffer(-0.5), 10 if q["mat"] == N.BIT else 18)
+        ctx.peint_sol([q["S"].buffer(-0.5)] + ([q["g"].buffer(-0.5).intersection(ctx.voirie.E0)] if q["mat"] == N.BIT else []), 10 if q["mat"] == N.BIT else 18)
         _bordures(ctx, e, q)
+    for g in getattr(ctx, "peint_dalles", []):
+        ctx.peint_sol(g, 18)
     ctx.journal(f"parkings : {len(ctx.parkings)} surfaces,", total)
 
 
@@ -277,21 +320,42 @@ def tirage(teinte, u):
 
 
 def _voitures(D, o, u, v, S, total):
-    ctx = D.ctx; cap = math.atan2(v[1], v[0]); lat = np.hypot(*u); large = 1 if lat > 4 else 2
+    """Voitures vues sur les places d'une rangée."""
+    cap = math.atan2(v[1], v[0]); lat = np.hypot(*u)
     for k, (ch, t) in enumerate(S):
-        if ch not in "oB":
-            continue
-        p = o + u * (k + 0.5) + v * 0.5
-        if not ctx.dedans(*p):
-            continue
-        h = ctx.alea(*p, 13); c = (math.atan2(u[1], u[0]) if lat > 4 else cap + (math.pi if h.random() < 0.22 else 0)) + h.normal(0, 0.015); p = p + v / np.hypot(*v) * h.normal(0, 0.12)
-        z = float(hauteur(ctx, np.array([p]))[0]); D.voitures += [float(p[0]), float(p[1]), z, c, tirage(t, h.random())]; total["voitures"] += 1
-        d = np.array([math.cos(c), math.sin(c)]); r = np.array([d[1], -d[0]])
-        for a in np.arange(-1.7, 1.8, 0.85):
-            for b in ((0.0,) if large == 1 else (-0.5, 0.5)):
-                w = p + d * a + r * b
-                if ctx.dedans(*w):
-                    ctx.occ[int(ctx.COTE - 1 - w[1] // 1), int(w[0])] = True
+        if ch in "oB":
+            p = o + u * (k + 0.5) + v * 0.5; h = D.ctx.alea(*p, 13)
+            _voiture(D, p + v / np.hypot(*v) * h.normal(0, 0.12), (math.atan2(u[1], u[0]) if lat > 4 else cap + (math.pi if h.random() < 0.22 else 0)) + h.normal(0, 0.015), t, h.random(), total)
+
+
+def _voiture(D, p, c, t, tir, total):
+    ctx = D.ctx
+    if not ctx.dedans(*p):
+        return
+    d = np.array([math.cos(c), math.sin(c)]); r = np.array([d[1], -d[0]]); W = [p + d * a + r * b for a in np.arange(-1.7, 1.8, 0.85) for b in (-0.5, 0.5)]; W = [(int(ctx.COTE - 1 - w[1] // 1), int(w[0])) for w in W if ctx.dedans(*w)]
+    if sum(bool(ctx.occ[q]) for q in W) > 3:                      # un arbre, un mur, une autre voiture
+        return
+    Q = np.array([p]); z = float(hauteur(ctx, Q)[0]) if ctx.parkings and ctx.parkings_union.contains(shapely.Point(*p)) else float(relief.triangle(ctx, Q)[0])
+    D.voitures += [float(p[0]), float(p[1]), z, c, tirage(t, tir)]; total["voitures"] += 1
+    for q in W:
+        ctx.occ[q] = True
+
+
+def voitures_seules(D):
+    """Voitures vues hors des places peintes, et sur les parkings de gravier ou de terre : à leur place et dans leur sens."""
+    ctx = D.ctx; f = os.path.join(ctx.COM, "parkings_places.json"); pk = N.parkings(ctx); total = dict(voitures=0)
+    if not pk or not os.path.exists(f):
+        return
+    lu = json.load(open(f)); durs = {q["p"]["id"] for q in ctx.parkings}
+    for g, p in pk:
+        q = lu.get(p["id"]) or {}
+        for x, y, a, t in q.get("v", []):
+            h = ctx.alea(x - ctx.XO, y - ctx.YO, 17); _voiture(D, np.array([x - ctx.XO, y - ctx.YO]), a + (math.pi if h.random() < 0.5 else 0), t, h.random(), total)
+        if p["id"] not in durs:                                    # sol souple : les voitures des rangées, sans les traits
+            for x, y, cr, cp, l, L, s, src in q.get("r", []):
+                u, v = np.array([math.cos(cr), math.sin(cr)]) * l, np.array([math.cos(cp), math.sin(cp)]) * L; _voitures(D, np.array([x - ctx.XO, y - ctx.YO]) - u / 2, u, v, _signes(s), total)
+    if total["voitures"]:
+        ctx.journal("voitures vues hors des places :", total["voitures"])
 
 
 # ---------------------------------------------------------------- ombrières et abris à chariots
@@ -387,4 +451,4 @@ def _magasins(ctx):
     return out
 
 
-ETAPES = [surfaces, fleches, ombrieres, abris]
+ETAPES = [surfaces, fleches, ombrieres, abris, voitures_seules]

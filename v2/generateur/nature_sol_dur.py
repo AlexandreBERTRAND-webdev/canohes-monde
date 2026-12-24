@@ -181,7 +181,7 @@ def lecture(ctx):
     if hasattr(ctx, "_sol_dur"):
         return ctx._sol_dur
     from nature_outils import valeurs
-    e = Lecture(); X, e.hm, e.nd, e.cl = mesures(ctx); P = probabilites(X); del X
+    e = Lecture(); X, e.hm, e.nd, e.cl = mesures(ctx); e.pk = parkings(ctx); e.ids = valeurs([(g, i + 1) for i, (g, _) in enumerate(e.pk)]); e.dalles = _dalles(e, X); P = probabilites(X); del X
     e.o, e.cles = ocsge(ctx); couv = [c.split("|")[0] for c in e.cles]
     P = P * np.array([AVANT.get(c, SANS_AVIS) for c in couv], np.float32)[e.o]; P /= P.sum(-1, keepdims=True)
     e.dur = np.isin(e.o, [i for i, c in enumerate(couv) if c == "CS1.1.1.2"]); e.art = np.isin(e.o, [i for i, c in enumerate(couv) if c.startswith("CS1.1")])
@@ -189,31 +189,31 @@ def lecture(ctx):
         s = SURFACES.get(p.get("surface"))
         if s is not None and p.get("genre") == "surface" and p.get("amenity") not in ("parking", "parking_space") and p.get("building") in (None, "no") and p.get("leisure") != "swimming_pool" and p.get("natural") is None:
             q = plaque([g]); P[q] *= np.where(np.arange(NB) == s, 12.0, 0.6)
-    e.pk = parkings(ctx); e.ids = valeurs([(g, i + 1) for i, (g, _) in enumerate(e.pk)])
     e.bati = plaque([g for g, _ in ctx.couche("batiment")]); rou = plaque([g.buffer(max(float(p.get("largeur_de_chaussee") or 0), 3.5) / 2) for g, p in ctx.couche("troncon_de_route") if p.get("nature") in GOUDRON and niveau(p) == 0])
     ref = e.cl[rou & (e.hm < 0.6) & (e.cl > 0.24)]; ref = float(np.median(ref)) if len(ref) > 300 else 0.56
     e.matiere, e.age, e.sur = np.zeros(len(e.pk), np.int8), np.full(len(e.pk), 0.5), np.zeros(len(e.pk))
-    connus = matieres_connues()
+    connus = matieres_connues(); f = os.path.join(ctx.COM, "parkings_places.json"); lu = json.load(open(f)) if e.pk and os.path.exists(f) else {}
     for i, b in enumerate(ndi.find_objects(e.ids, max_label=len(e.pk))):
         p = e.pk[i][1]; s = SURFACES.get(p.get("surface")); e.matiere[i] = BIT if s is None else s; e.sur[i] = s is not None
         if b is None:
             continue
-        vu = (e.ids[b] == i + 1) & (e.hm[b] < 0.7) & (e.cl[b] > 0.25) & ~rou[b] & ~e.bati[b]
-        if vu.sum() < 3:
-            continue
+        ici = e.ids[b] == i + 1; vu = ici & (e.hm[b] < 0.7) & (e.cl[b] > 0.25) & ~rou[b] & ~e.bati[b]
+        if vu.sum() < 3 or (vu & (e.nd[b] < 0.12)).sum() < 0.12 * ici.sum() and (e.hm[b] > 1.5)[ici].mean() > 0.5:      # sous les platanes, le sol ne se voit pas : un parking est goudronné, sauf avis contraire d'OpenStreetMap
+            P[b] = np.where(ici[..., None], P[b] * PARKING[e.matiere[i]], P[b]); continue
         e.age[i] = np.clip(0.45 + (float(np.median(e.cl[b][vu])) - ref) * 1.6, 0.12, 0.95)
-        q = P[b][vu].mean(0); e.sur[i] = q.max()
+        q = P[b][vu].mean(0); e.sur[i] = q.max(); q = q + q[CLA] * np.array([.35, -.7, .35, 0, 0])      # un parking de béton est rare : ce qui est clair est un vieil enrobé ou de la grave
         if p["id"] in connus:
             e.matiere[i] = connus[p["id"]]
         elif s is None:
-            e.matiere[i] = int((q * (1.9, 1, 1, .8, .45)).argmax())
+            # des places peintes lues sur la photo : on ne peint que sur du dur
+            peint = min(6.0, sum(len(r[6]) for r in (lu.get(p["id"]) or {}).get("r", []) if r[7] == "p") / 5); e.matiere[i] = int((q * (1.9 + peint, 1 + peint / 3, 1, .8, .45)).argmax())
         P[b] = np.where((e.ids[b] == i + 1)[..., None], P[b] * PARKING[e.matiere[i]], P[b])
     e.votes = None
     # un arbre, une ombrière ou une voiture cache le sol : on lit celui d'autour, et l'arbre reste un arbre posé dessus
     cache = ((e.hm > 1.5) | (e.cl < 0.22)) & ((e.ids > 0) | e.dur)
     poids = ndi.uniform_filter((~cache).astype(np.float32), 9)
     S = np.stack([ndi.uniform_filter(np.where(cache, 0, P[..., k]), 9) for k in range(NB)], -1) / np.maximum(poids, 0.02)[..., None]
-    P = np.where(cache[..., None], S, P); P /= P.sum(-1, keepdims=True) + 1e-9
+    P = np.where(cache[..., None], S, P); m = cache & (e.ids > 0); P[m] = (P[m] + 0.02) * PARKING[e.matiere[e.ids[m].astype(int) - 1]]; P /= P.sum(-1, keepdims=True) + 1e-9
     P = np.stack([ndi.gaussian_filter(P[..., k], 0.8) for k in range(NB)], -1)
     k = P.argmax(-1).astype(np.int8); fort = P.max(-1)
     k[(k == BIT) & (fort < 0.42) & (e.ids == 0)] = GRA             # dans le doute, pas de goudron hors d'un parking
@@ -226,6 +226,18 @@ def lecture(ctx):
             i = ndi.distance_transform_edt(pt, return_distances=False, return_indices=True); k = np.where(pt, k[i[0], i[1]], k)
     e.k, e.P = k, fort; ctx._sol_dur = e
     return e
+
+
+def _dalles(e, X):
+    """Parkings posés sur une dalle ou un toit : le laser les voit à plusieurs mètres au-dessus du terrain, plats et sans feuille. Leur hauteur est ramenée au niveau de la dalle."""
+    out = set()
+    for i, b in enumerate(ndi.find_objects(e.ids, max_label=len(e.pk))):
+        if b is None:
+            continue
+        m = e.ids[b] == i + 1; nu = m & (e.nd[b] < 0.1); h = e.hm[b][nu]
+        if nu.sum() > 60 and nu.sum() > 0.4 * m.sum() and (h > 1.5).mean() > 0.6 and np.median(X[b][nu][:, 17]) < 0.12:
+            d = ndi.median_filter(np.where(nu, e.hm[b], np.median(h)), 9); e.hm[b] = np.where(m, e.hm[b] - d, e.hm[b]); X[b][..., 16] = np.where(m, np.clip(e.hm[b], -1, 6), X[b][..., 16]); out.add(i)
+    return out
 
 
 def _plages(k, m, s):
