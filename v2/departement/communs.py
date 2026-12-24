@@ -87,7 +87,7 @@ if not present("osm_points.json"):
     print(f"OpenStreetMap : {len(pts)} points et lieux, {len(vit)} rues ; total {time.time() - t0:.0f} s")
 
 # Un module par sujet, dans cet ordre (chacun lit les fichiers des précédents) ; un module pas encore écrit est sauté.
-SUJETS = ("sols", "parkings", "magasins", "clotures", "batiments_reels")
+SUJETS = ("sols", "parkings", "magasins", "clotures", "batiments_reels", "couleurs_murs")
 for m in SUJETS:
     f = os.path.join(ICI, m + ".py")
     if os.path.exists(f):
