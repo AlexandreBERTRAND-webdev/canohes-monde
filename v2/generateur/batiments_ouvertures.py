@@ -7,8 +7,8 @@ import numpy as np
 
 VILLAGE, MAISONS, IMMEUBLES = ("ville_ancien", "mas", "montagne_ancien"), ("villa", "pavillon", "contemporain", "montagne_enduit", "chalet"), ("immeuble", "hlm")
 # Part des bâtiments à étage qui ont un balcon ou une porte-fenêtre à garde-corps, et part des volets roulants : (construit avant, part). Relevé sur les 72 800 bâtiments
-# diagnostiqués du département ; au village, les garde-corps de fer que le diagnostic ne voit pas viennent des photos de rue.
-BALCONS = dict(village=[(9999, 0.29)], ville=[(9999, 0.55)], maison=[(1949, 0.14), (1968, 0.18), (1982, 0.21), (2006, 0.26), (2013, 0.22), (9999, 0.17)],
+# diagnostiqués du département, plus quelques points pour les garde-corps que le diagnostic ne voit pas ; au village, ils viennent des photos de rue.
+BALCONS = dict(village=[(9999, 0.29)], ville=[(9999, 0.48)], maison=[(1949, 0.16), (1968, 0.21), (1982, 0.25), (2006, 0.29), (2013, 0.26), (9999, 0.21)],
                immeuble=[(1968, 0.58), (9999, 0.64)], petit=[(9999, 0.24)], montagne=[(9999, 0.45)], station=[(9999, 0.85)])
 ROULANTS = dict(village=[(9999, 0.28)], maison=[(1915, 0.34), (1949, 0.46), (1968, 0.57), (1982, 0.50), (1995, 0.44), (2006, 0.61), (2013, 0.77), (9999, 0.86)])
 
@@ -73,6 +73,20 @@ def reglages(b):
     ailleurs = b.garage_a_part
     b.garage = x[6] < {"maison": 0.12 if ailleurs else 0.58, "village": 0.2 if ailleurs else 0.38, "ville": 0.15, "immeuble": 0.3}.get(g, 0)
     b.bardage_bois = b.type == "chalet" and (R.mur == "bois" or R.mur2 == "bois" if R and R.mur not in (None, "autre") else x[7] < 0.35)
+
+
+def place(b, W):
+    """Le garage va dans l'aile basse d'une maison quand elle en a une sur la rue. Le balcon prévu côté jardin (ou côté rue) passe de l'autre côté si ce mur-là n'existe pas, est aveugle ou n'a pas d'étage."""
+    if b.gf == "maison" and b.garage:
+        haut = lambda w: w.haut((w.s0 + w.s1) / 2)
+        m = next((w for w in W if w.face == "rue" and not w.seconde), None)
+        A = [w for w in W if w.face == "rue" and w.seconde and 2.7 < w.s1 - w.s0 < 7.5 and haut(w) < haut(m) - 1.2] if m else []
+        if A:
+            min(A, key=haut).seconde = "garage"
+            b.garage = False
+    E = {w.face for w in W if w.face in ("rue", "jardin") and not (w.seconde or w.jour) and w.s1 - w.s0 > 2.1 and min(w.haut(w.s0), w.haut(w.s1)) - b.z0 > 1.75 * b.hf}
+    if b.balcon and E and b.face_balcon not in E:
+        b.face_balcon = "rue" if "rue" in E else "jardin"
 
 
 # ---------- étage par étage ----------
@@ -157,6 +171,8 @@ def rez_maison(b, w, n, r):
         if n > 3 and r.random() < 0.4:
             t[(p + 1) % n] = "BAIE"
         return t
+    if w.seconde == "garage":
+        return ["GARAGE"] * (2 if n > 1 and w.s1 - w.s0 > 5.4 else 1) + ["AVEUGLE"] * (n - 2 if n > 1 and w.s1 - w.s0 > 5.4 else n - 1)
     t = seme(r, n, b.fenetre, 0.14, 0.12)
     if w.seconde:
         return t
