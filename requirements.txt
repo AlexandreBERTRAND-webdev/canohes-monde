@@ -12,4 +12,3 @@ pyproj
 matplotlib
 osmium
 pyogrio
-scikit-learn

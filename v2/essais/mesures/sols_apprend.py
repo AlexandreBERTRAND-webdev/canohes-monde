@@ -5,8 +5,33 @@ Les points jugés à l'oeil (sols_verite.json, sols_yeux.json) ne servent qu'à 
 import collections, glob, json, os, sys
 import numpy as np
 ICI = os.path.dirname(os.path.abspath(__file__)); GEN = os.path.join(ICI, "..", "..", "generateur"); sys.path.insert(0, GEN)
-from sklearn.neural_network import MLPClassifier
 import nature_sol_dur as N
+
+
+
+def reseau(X, y, tailles=(40, 24), tours=16, lot=512, pas=2e-3, alpha=3e-3, graine=1):
+    """Petit réseau (ReLU, puis softmax) appris par Adam, en numpy : {w0, b0, w1, b1, w2, b2}."""
+    r = np.random.default_rng(graine); t = [X.shape[1], *tailles, 5]; W = [(r.normal(0, np.sqrt(2 / a), (a, b))).astype(np.float32) for a, b in zip(t, t[1:])]; B = [np.zeros(b, np.float32) for b in t[1:]]
+    Q = W + B; M1, M2, k = [np.zeros_like(q) for q in Q], [np.zeros_like(q) for q in Q], 0; n = len(X); total = tours * (n // lot)
+    for tour in range(tours):
+        o = r.permutation(n); perte = 0.0
+        for a in range(0, n - lot + 1, lot):
+            j = o[a:a + lot]; H = [X[j]]
+            for l in range(2):
+                H.append(np.maximum(H[-1] @ W[l] + B[l], 0))
+            z = H[-1] @ W[2] + B[2]; z -= z.max(1, keepdims=True); p = np.exp(z); p /= p.sum(1, keepdims=True); perte -= np.log(p[np.arange(lot), y[j]] + 1e-9).mean()
+            g = p; g[np.arange(lot), y[j]] -= 1; g /= lot; GW, GB = [None] * 3, [None] * 3
+            for l in (2, 1, 0):
+                GW[l], GB[l] = H[l].T @ g + alpha / 10 * W[l], g.sum(0)
+                if l:
+                    g = (g @ W[l].T) * (H[l] > 0)
+            k += 1; v = pas * (1 - 0.9 * k / total)
+            for q, d_, m1, m2 in zip(Q, GW + GB, M1, M2):
+                m1 += 0.1 * (d_ - m1); m2 += 0.001 * (d_ * d_ - m2); q -= v * (m1 / (1 - 0.9 ** k)) / (np.sqrt(m2 / (1 - 0.999 ** k)) + 1e-8)
+        if tour % 5 == 4 or tour == tours - 1:
+            print("tour", tour + 1, "perte", round(perte / (n // lot), 3), flush=True)
+    return {f"w{l}": W[l] for l in range(3)} | {f"b{l}": B[l] for l in range(3)}
+
 
 d = sys.argv[1]; SANS = set(sys.argv[3].split(",")) if len(sys.argv) > 3 else set()
 NOMS = ("bitume", "clair", "gravier", "terre", "vegetal")
@@ -34,12 +59,9 @@ ok = np.isfinite(X).all(1); X, y = X[ok], y[ok]
 m, s = X.mean(0), X.std(0) + 1e-4; Xn = np.clip((X - m) / s, -6, 6); cible = int(min(60000, np.median(n[n > 0]) * 1.5))
 i = np.concatenate([rng.choice(np.flatnonzero(y == k), cible, replace=n[k] < cible) for k in range(5) if n[k]]); rng.shuffle(i)
 Xb = Xn[i] + rng.normal(0, 0.12, (len(i), X.shape[1])).astype(np.float32)      # un peu de bruit : les étiquettes tirées des fichiers ne sont pas parfaites
-mod = MLPClassifier((40, 24), alpha=3e-3, batch_size=512, learning_rate_init=2e-3, max_iter=14, random_state=1).fit(Xb, y[i])
-S = dict(moyenne=m.astype(np.float32), ecart=s.astype(np.float32))
-for k, (w, b0) in enumerate(zip(mod.coefs_, mod.intercepts_)):
-    S[f"w{k}"], S[f"b{k}"] = w.astype(np.float32), b0.astype(np.float32)
-if S["w2"].shape[1] < 5:                                          # une matière absente des exemples : jamais proposée
-    W, b0 = np.zeros((S["w2"].shape[0], 5), np.float32), np.full(5, -9.0, np.float32); W[:, mod.classes_], b0[mod.classes_] = S["w2"], S["b2"]; S["w2"], S["b2"] = W, b0
+S = dict(moyenne=m.astype(np.float32), ecart=s.astype(np.float32), **reseau(Xb.astype(np.float32), y[i]))
+if (n == 0).any():
+    S["b2"][n == 0] = -9.0                                        # une matière absente des exemples : jamais proposée
 sortie = os.path.join(GEN, "nature_sol_modele.npz"); np.savez_compressed(sortie, **S); N._M = None
 print("modèle", os.path.getsize(sortie), "octets")
 
