@@ -2,6 +2,7 @@
 Les palettes sont dans styles/batiments.json."""
 import colorsys, json, math, os
 import numpy as np
+import batiments_couleurs
 from scipy.spatial import cKDTree
 from contexte import RACINE, hexa
 
@@ -243,6 +244,9 @@ def habille(ctx, b):
     b.machicoulis = S["machicoulis"].get(b.p.get("cleabs"), 0)
     vol = com.get("volets") or t["volets"]
     b.volets = S["volets"][vol[r.integers(len(vol))]]
+    vrai = None if mon or seul else batiments_couleurs.couleur(b, ctx)      # teinte relevée sur les photos de rue, ou tirée des fréquences du territoire
+    if vrai and vrai.mur is not None:
+        b.col, b.volets = vrai.mur, S["volets"][vrai.volets or vrai.menuiseries]
     b.toit = matiere_toit(b)
     b.coltoit = couleur_toit(b, r)
     n = int(b.p.get("nombre_d_etages") or 0)
@@ -253,6 +257,8 @@ def habille(ctx, b):
         n = 1
     b.niv = n
     b.socle = bool(b.type in ("ville_ancien", "mas", "ecole", "immeuble", "montagne_enduit") and b.mur in ("enduit", "rustique") and r.random() < 0.5)
+    if vrai and vrai.soubassement is not None and b.mur in ("enduit", "rustique"):
+        b.socle = vrai.soubassement
     b.cadres = b.machicoulis > 0 or bool(b.type in ("ville_ancien", "montagne_ancien", "mas", "ecole", "montagne_enduit") and r.random() < 0.45)
 
 
@@ -277,3 +283,4 @@ def prepare(ctx, L, lab):
         b.epoque = epoque(b, ans, [k for k in voisins[i] if k in ans and L[k].g.area > 40])
         b.type = genre(b, b.alt)
         habille(ctx, b)
+    batiments_couleurs.annexes(ctx, L)

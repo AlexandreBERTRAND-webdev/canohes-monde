@@ -1,0 +1,144 @@
+"""Couleur des murs, des volets et des menuiseries de chaque bâtiment, d'après le relevé des photos de rue (v2/departement/couleurs_murs.py).
+
+couleur(b, ctx) -> Couleur(mur, soubassement, volets, menuiseries, source)
+  mur           couleur sRGB (0 à 1) à mettre dans b.col : la teinte vraie, corrigée de la courbe de rendu du jeu (ECRAN)
+  soubassement  True si le pied du mur est d'une autre teinte
+  volets        nom d'une couleur de S["volets"] (styles/batiments.json), ou None quand la maison n'a pas de volets battants
+  menuiseries   nom de la couleur des portes et fenêtres
+  source        « releve » : ce bâtiment a été vu ; « voisin » : teinte d'une maison du même âge vue à côté ; « palette » : tirée des fréquences du territoire ; None : rien à dire (église, fort)
+Ne touche pas au hasard de b.r : les autres tirages du bâtiment ne changent pas."""
+import collections, json, os
+import numpy as np
+from contexte import RACINE
+
+DON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "donnees66"); DEP = os.path.join(RACINE, "v2", "departement")
+Couleur = collections.namedtuple("Couleur", "mur soubassement volets menuiseries source")
+TER = {c: t for t, L in json.load(open(os.path.join(DEP, "territoires_communes.json"), encoding="utf-8")).items() if t[0] != "_" for c in L}
+P = json.load(open(os.path.join(DON, "palettes_murs.json"), encoding="utf-8"))
+GROUPES = P["groupes"]
+CLASSES = ("ancien", "moderne", "recent", "contemporain", "immeuble", "activite", "annexe")      # même ordre que dans couleurs_murs.py
+ANCIENS = ("ville_ancien", "mas", "montagne_ancien", "grange", "grange_plaine")
+PIERRES = ("pierre", "cayrou", "brique")
+RAYON = 220                                                    # m : maisons vues qui renseignent sur leurs voisines
+
+
+# ---------- Lab ----------
+M = np.array([[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]]); BLANC = np.array([0.95047, 1.0, 1.08883]); MI = np.linalg.inv(M)
+
+
+def srgb(L):
+    fy = (L[0] + 16) / 116; f = np.array([fy + L[1] / 500, fy, fy - L[2] / 200]); c = np.clip(MI @ (np.where(f > 6 / 29, f ** 3, 3 * (6 / 29) ** 2 * (f - 4 / 29)) * BLANC), 0, 1)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+def ecran(L):
+    """Couleur à donner au jeu pour que le mur ait la teinte L à l'écran : la courbe de rendu réveille les teintes et dore les clairs. Coefficients mesurés sur des captures (couleurs_ecran.py)."""
+    e = P["ecran"]; k = (L[0] + 16) / 96; a, b = L[1] / k, L[2] / k                              # à clarté 80
+    return np.array([min(L[0], 90.0), (a - e["a0"]) / e["ka"] * k, (b - e["b0"]) / e["kb"] * k])
+
+
+def classe(b):
+    """Classe du relevé pour un bâtiment du jeu."""
+    t = b.type
+    if t in ("eglise", "fort", "abri", "serre"):
+        return None
+    if t in ("hangar", "commerce", "agricole"):
+        return "activite"
+    if t == "annexe":
+        return "annexe"
+    if t in ANCIENS or b.epoque == "ancien":
+        return "ancien"
+    if t in ("immeuble", "hlm"):
+        return "immeuble"
+    return {"villa": "moderne", "pavillon": "recent", "contemporain": "contemporain"}.get(t, b.epoque)
+
+
+class Table:
+    """Bâtiments vus de tout le département, lus une fois."""
+
+    def __init__(self, communs):
+        from scipy.spatial import cKDTree
+        f = os.path.join(communs, "couleurs_murs.npz"); self.n = 0
+        if os.path.exists(f):
+            d = np.load(f); self.cle, self.lab, self.cl, self.ma, self.sur, self.pied = d["cle"], d["lab"] / 2.0, d["classe"], d["matiere"], d["surete"], d["pied"] / 200.0; self.n = len(self.cle)
+            self.arbre = {}
+            for c in range(len(CLASSES)):
+                k = np.nonzero((self.cl == c) & (self.sur > 30))[0]
+                if len(k):
+                    self.arbre[CLASSES[c]] = (cKDTree(np.column_stack([d["x"][k], d["y"][k]]).astype(float)), k)
+
+    def vu(self, cleabs):
+        c = "".join(q for q in str(cleabs or "") if q.isdigit())
+        if not self.n or not c:
+            return None
+        k = int(np.searchsorted(self.cle, np.uint64(int(c)))); return k if k < self.n and int(self.cle[k]) == int(c) else None
+
+    def voisins(self, x, y, c, matiere):
+        if not self.n or c not in self.arbre:
+            return []
+        t, k = self.arbre[c]; d, i = t.query((x, y), k=min(8, len(k)), distance_upper_bound=RAYON)
+        return [int(k[j]) for j, e in zip(np.atleast_1d(i), np.atleast_1d(d)) if np.isfinite(e) and self.ma[k[j]] == matiere]
+
+
+def palette(ter, c, matiere):
+    """La palette la plus proche de la demande : territoire, puis groupe de territoires, puis département ; classe, puis toutes classes."""
+    m = P["murs"]
+    for z in (ter, GROUPES.get(ter), "tout"):
+        q = m.get(z, {}).get(c, {}).get(matiere)
+        if q:
+            return q
+    for z in (ter, GROUPES.get(ter), "tout"):
+        q = m.get(z, {}).get("toutes", {}).get(matiere)
+        if q:
+            return q
+    return m["tout"]["toutes"]["enduit"]
+
+
+def tire(T, r):
+    p = np.array([t[0] for t in T], float); return T[int(r.choice(len(T), p=p / p.sum()))]
+
+
+def volets(ter, c, r):
+    """(volets, menuiseries) : couleurs comptées à l'oeil sur les façades redressées, par territoire et par âge."""
+    V = P["volets"]; q = next((V[z][k] for k in (c, "toutes") for z in (ter, GROUPES.get(ter), "tout") if k in V.get(z, {})), None)
+    if not q:
+        return None, "blanc"
+    L = [(p, n) for n, p in q["battants"].items()]; m = [(p, n) for n, p in q["menuiseries"].items()]; v = tire(L, r)[1] if L and r.random() < q["part_battants"] else None
+    return v, tire(m, r)[1]
+
+
+def couleur(b, ctx):
+    if getattr(b, "_couleur", None):
+        return b._couleur
+    c = classe(b)
+    if c is None:
+        return Couleur(None, None, None, None, None)
+    T = ctx.__dict__.setdefault("_murs_vus", None) or Table(ctx.COM); ctx._murs_vus = T; r = np.random.default_rng([b.graine, 66]); ter = TER.get(b.insee or "", "plaine"); mat = "pierre" if b.mur in PIERRES else "enduit"
+    vol, men = volets(ter, c, r); k = T.vu(b.p.get("cleabs")); x, y = b.x + ctx.XO, b.y + ctx.YO; u = r.random(); g = r.normal(size=3); serre = P["serre"]; socle = None
+    pal = palette(ter, c, mat); t = np.array(tire(pal, r)[1:], float); pp = np.array([q[0] for q in pal]); med = np.array([np.interp(0.5, (np.cumsum(pp[o]) - pp[o] / 2) / pp.sum(), np.array([q[j] for q in pal])[o]) for j in (1, 2, 3) for o in [np.argsort([q[j] for q in pal])]])
+    if k is not None and T.sur[k] > 25 and (T.ma[k] == (mat == "pierre") or T.sur[k] > 60):
+        lab, src, socle = T.lab[k].copy(), "releve", bool(T.pied[k] > 0.12)
+    else:
+        lab, src, V = med + serre * (t - med), "palette", T.voisins(x, y, c, mat)
+        if len(V) >= 2 and u < P["part_voisins"]:              # une rue a sa gamme : la teinte d'une maison du même âge vue tout près
+            lab, src = T.lab[V[int(r.integers(len(V)))]].copy(), "voisin"
+        lab += g * [1.6, 0.7, 1.3]                             # deux maisons ne sont jamais exactement de la même teinte
+    b._couleur = Couleur(srgb(ecran(lab)), socle, vol, men, src)
+    return b._couleur
+
+
+def annexes(ctx, L):
+    """Un garage ou un appentis porte l'enduit et les menuiseries de la maison à laquelle il appartient : la plus proche à moins de 9 m, sauf s'il a été vu lui-même."""
+    from shapely.strtree import STRtree
+    G = [b for b in L if b.type == "annexe" and getattr(b, "_couleur", None) and b._couleur.source != "releve"]; H = [b for b in L if classe(b) not in (None, "annexe", "activite") and getattr(b, "_couleur", None)]
+    if not G or not H:
+        return
+    T = STRtree([b.g for b in H])
+    for b in G:
+        j = T.query_nearest(b.g, max_distance=9, all_matches=False)
+        if len(j) and b.mur not in PIERRES + ("bois",):
+            m = H[int(j[0])]
+            if m.mur in PIERRES:                               # maison de pierre, garage enduit : seulement les menuiseries
+                b.volets = m.volets
+            else:
+                b.col, b.volets = m.col.copy(), m.volets; b._couleur = m._couleur._replace(source="maison")
