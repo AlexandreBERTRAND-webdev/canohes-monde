@@ -7,9 +7,8 @@ os.environ["BATI_PROCESSUS"] = "1"                              # tout dans le m
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(ICI, "..", "..", "generateur"), ICI]
 import numpy as np
-import shapely
 from contexte import Ctx, journal
-import relief, routes, batiments, batiments_facades as FA, batiments_styles as ST
+import relief, routes, batiments, batiments_facades as FA, batiments_styles as ST, facades_regles
 
 COM, D, SORTIE, IX, IY = sys.argv[1:6]
 REGLES = "--regles" in sys.argv
@@ -85,61 +84,25 @@ FA.rect, FA.facade = rect, facade
 def main():
     ctx = Ctx(D, COM, IX, IY)
     bloc = f"{IX}_{IY}"
-    f = os.path.join(SORTIE, f"bati_{bloc}.csv")
-    infos = {r["cleabs"]: r for r in csv.DictReader(open(f))} if os.path.exists(f) else {}
+    infos = facades_regles.tables(os.environ.get("TABLES", SORTIE), bloc)
     if REGLES:
-        import facades_regles
         facades_regles.applique(ctx, infos)
     relief.preparer(ctx)
     routes.construire(ctx)
     batiments.construire(ctx)
-    # ---------- parcelles ----------
-    from rasterio import features
-    from rasterio.transform import from_origin
-    tr = from_origin(-ctx.MARGE, ctx.COTE + ctx.MARGE, 0.5, 0.5)
-    parc = [g for g, p in ctx.couche("cadastre")]
-    axes = [(ln, d) for ln, d, niv, nat in batiments.R.axes_routes(ctx) if niv == 0]
-    arbre = shapely.STRtree([a[0] for a in axes])
-    voie = np.zeros(len(parc) + 1, bool)
-    for i, g in enumerate(parc):
-        lg = sum(axes[k][0].intersection(g).length for k in arbre.query(g))
-        voie[i + 1] = lg > 8 and g.area / lg < 22               # rue de lotissement ou chemin cadastré : on y a vue sans gêner personne
-    lab = features.rasterize([(g, i + 1) for i, g in enumerate(parc)], out_shape=ctx.mns.shape, transform=tr, fill=0, dtype="int32")
-    bat = ctx._bati_lab
-    num = lambda G, P: G[np.clip(((ctx.COTE + ctx.MARGE - P[:, 1]) * 2).astype(int), 0, G.shape[0] - 1), np.clip(((P[:, 0] + ctx.MARGE) * 2).astype(int), 0, G.shape[1] - 1)]
-    batie = np.zeros(len(parc) + 1, bool)
-    for i in np.unique(lab[bat > 0]):
-        batie[i] = True
-    lignes, ecart = [], []
+    lim = facades_regles.Limites(ctx, ctx._bati_lab, [(ln, d) for ln, d, niv, nat in batiments.R.axes_routes(ctx) if niv == 0])
+    lignes = []
     for m in MURS:
         b, w = m["b"], m["w"]
         if not ctx.dedans(b.x, b.y):
             continue
-        s = np.linspace(w.s0, w.s1, max(3, int((w.s1 - w.s0) / 0.8) + 1))[1:-1] if w.s1 - w.s0 > 1 else np.array([(w.s0 + w.s1) / 2])
-        base = w.A + w.t * s[:, None]
-        if not hasattr(b, "parc"):
-            q = lab[bat == b.num] if b.g.area < 1 else num(lab, np.array(shapely.get_coordinates(b.g.buffer(-0.8).segmentize(1.0))) if not b.g.buffer(-0.8).is_empty else np.array([[b.x, b.y]]))
-            v, c = np.unique(q[q > 0], return_counts=True)
-            b.parc = set(v[c >= 0.12 * c.sum()].tolist()) if len(v) else set()
-        lim, bouche = np.zeros(len(s), bool), np.zeros(len(s), bool)
-        fini = np.zeros(len(s), bool)
-        dv = np.full(len(s), 9.0)
-        lm_batie = False
-        for d in (0.35, 0.7, 1.1, 1.5, 1.9):
-            P = base + w.n * d
-            p, q = num(lab, P), num(bat, P)
-            autre = (p > 0) & ~np.isin(p, list(b.parc)) & ~voie[p]
-            nouv = autre & ~fini
-            lim |= nouv
-            dv[nouv] = d
-            lm_batie |= bool(batie[p[nouv]].any()) if nouv.any() else False
-            bouche |= (q > 0) & (q != b.num)
-            fini |= autre | (p == 0) | voie[p]
+        part, dist, bati, bouche = lim.mesure(b, w)
+        P = w.p((w.s0 + w.s1) / 2, 0)
         o = m["o"]
         i = infos.get(b.p.get("cleabs"), {})
         lignes.append(dict(bloc=bloc, cleabs=b.p.get("cleabs"), type=b.type, epoque=b.epoque, a_jeu=b.annee, a_topo=ST.annee(b.p) or "", a_bdnb=i.get("a_ffo", ""), a_dpe=i.get("a_dpe2", ""), usage=b.p.get("usage_1"), logts=int(b.p.get("nombre_de_logements") or 0), aire=round(b.g.area, 1), h=round(b.h, 1), niv=b.niv, plat=int(b.plat),
-                           mitoyen=round(b.mitoyen, 2), densite=b.densite, commerces=len(b.commerces), loggias=int(getattr(b, "loggias", 0)), x=round(float(base.mean(0)[0]) + ctx.XO, 1), y=round(float(base.mean(0)[1]) + ctx.YO, 1), nx=round(float(w.n[0]), 3), ny=round(float(w.n[1]), 3),
-                           long=round(w.s1 - w.s0, 2), haut=round(w.haut((w.s0 + w.s1) / 2) - w.zb, 2), face=w.face, dessus=int(w.zb > w.sol[0] + 0.5), limite=round(float(lim.mean()), 2), d_limite=float(dv.min()), voisin_bati=int(lm_batie), bouche=round(float(bouche.mean()), 2),
+                           mitoyen=round(b.mitoyen, 2), densite=b.densite, commerces=len(b.commerces), loggias=int(getattr(b, "loggias", 0)), x=round(float(P[0]) + ctx.XO, 1), y=round(float(P[1]) + ctx.YO, 1), nx=round(float(w.n[0]), 3), ny=round(float(w.n[1]), 3),
+                           long=round(w.s1 - w.s0, 2), haut=round(w.haut((w.s0 + w.s1) / 2) - w.zb, 2), face=w.face, dessus=int(w.zb > w.sol[0] + 0.5), limite=round(part, 2), d_limite=dist, voisin_bati=int(bati), bouche=round(bouche, 2),
                            vraies=sum(v for k, v in o.items() if k[1:] in VRAIES), petites=o["rPETITE"] + o["ePETITE"], garage=o["rGARAGE"], porte=o["rPORTE_A"] + o["rPORTE_M"] + o["rHALL"] + o["rCOCHERE"], pfv_etage=o["ePFV"], pfv_rez=o["rPFV"], baie_etage=o["eBAIE"], baie_rez=o["rBAIE"], loggia=o["eLOGGIA"] + o["rLOGGIA"], balcon=m["bal"]))
     suf = "_regles" if REGLES else ""
     os.makedirs(SORTIE, exist_ok=True)
