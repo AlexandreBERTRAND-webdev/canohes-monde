@@ -1,5 +1,5 @@
 """Télécharge les données d'un bloc. Usage : python v2/generateur/donnees.py <communs> <données du bloc> ix iy
-Couches par bloc : bâtiments, routes, cadastre, végétation, haies, parcelles agricoles, relief laser, photo.
+Couches par bloc : bâtiments, routes, cadastre, végétation, haies, parcelles agricoles, relief laser, photo (1 m), couleurs et infrarouge (50 cm).
 Les couches peu denses (eau, rail, sport, pylônes...) viennent des données communes du département (v2/departement/communs.py)."""
 import io, json, os, sys, time, urllib.parse
 import numpy as np
@@ -46,6 +46,9 @@ for essai in range(6):
 else:
     raise RuntimeError("photo aérienne indisponible")
 np.save(os.path.join(D, "v_photo.npy"), np.asarray(im))
+from nature_sol_dur import images  # noqa: E402
+images(D, XO, YO)                                              # couleurs et infrarouge à 50 cm : matière du sol
+print(f"photos : {time.time() - t0:.0f} s", flush=True)
 
 # OpenStreetMap : points et objets nommés du département dans le cadre du bloc
 from pyproj import Transformer  # noqa: E402
