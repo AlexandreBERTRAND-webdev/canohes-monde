@@ -33,6 +33,9 @@
     "matieres": [["bardage", 8], ["beton", 2]], "volets": ["anthracite", "blanc", "gris"] },
   "agricole": { "facades": ["#c9bfa8", "#b8ae96", "#a9b09e", "#d3cab4", "#b9bfc0"],
     "matieres": [["bardage", 5], ["rustique", 2], ["beton", 1.5]], "volets": ["gris", "vert", "brun"] },
+  "public": { "facades": ["#f2ead9", "#efe2ca", "#f4efe6", "#e9d8bd", "#f1e6d6", "#e6d3b6", "#eceae4"],
+    "matieres": [["enduit", 8], ["beton", 1.5]],
+    "volets": ["blanc", "gris", "anthracite", "bleu_gris", "bois"] },
   "ecole": { "facades": ["#f0e2c8", "#ecd2ad", "#f3eadb", "#e7c4a0"],
     "matieres": [["enduit", 1]], "volets": ["blanc", "bleu", "anthracite", "vert"] },
   "eglise": { "facades": ["#c9b494", "#bfa98a", "#d2bf9f"], "matieres": [["pierre", 5], ["cayrou", 4]], "volets": ["brun", "bois"] },
@@ -47,7 +50,7 @@
   "66148": { "nom": "Port-Vendres", "facades": ["#efc883", "#e3a58f", "#f2e0bf", "#bccfd6", "#f3ebdc"], "volets": ["bleu", "vert", "blanc", "bois"] },
   "66048": { "nom": "Cerbère", "facades": ["#f1d8a8", "#e7b092", "#f3e8d4", "#c5d3d6"], "volets": ["bleu", "vert", "blanc"] },
   "66049": { "nom": "Céret", "facades": ["#e2c19c", "#d9ad8a", "#ecd6b6", "#d9966f", "#efe2cb"], "volets": ["vert", "bleu_gris", "bois", "bordeaux"] },
-  "66223": { "nom": "Villefranche-de-Conflent", "facades": ["#c9a78f", "#bf9c86", "#d6b9a0", "#cdb39b"], "matieres": [["pierre", 7], ["rustique", 3]], "volets": ["bordeaux", "bois", "vert"] },
+  "66223": { "nom": "Villefranche-de-Conflent", "facades": ["#c9a78f", "#bf9c86", "#d6b9a0", "#cdb39b"], "matieres": [["pierre", 6], ["rustique", 4]], "volets": ["bordeaux", "bois", "vert"] },
   "66117": { "nom": "Mont-Louis", "facades": ["#c5b8a6", "#d9ccb6", "#b7aa99", "#e3d8c5"], "matieres": [["pierre", 5], ["rustique", 5]], "volets": ["bois", "brun", "vert"] }
  },
  "monuments": {

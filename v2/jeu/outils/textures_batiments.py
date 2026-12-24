@@ -15,8 +15,8 @@ from scipy import ndimage as ndi
 ICI = os.path.dirname(os.path.abspath(__file__))
 SORTIE = os.path.join(os.path.dirname(ICI), "public", "bati")
 
-# nom Poly Haven, « enduit » ou None pour une matière fabriquée ici ; contraste ; part gardée de la variation de teinte
-MATIERES = [("enduit fin", 1, 1), ("enduit gratté", 1, 1), ("stone_wall", .95, .7), ("medieval_blocks_05", .8, .75), ("brick_wall_006", .85, .6), ("box_profile_metal_sheet", .8, 0),
+# nom Poly Haven, « enduit », « cayrou » ou None pour une matière fabriquée ici ; contraste ; part gardée de la variation de teinte
+MATIERES = [("enduit fin", 1, 1), ("enduit gratté", 1, 1), ("stone_wall", .95, .7), ("cayrou", 1, 1), ("brick_wall_006", .85, .6), ("box_profile_metal_sheet", .8, 0),
             ("concrete_wall_008", .9, .5), ("hinoki_planks", 1, .6), ("clay_roof_tiles_02", .85, .42), ("roof_09", .9, .6), ("roof_slates_03", 1, .6), ("roof_slates_02", .9, .6), ("corrugated_iron", .8, 0),
             ("gravel_floor_02", .8, .5), (None, 1, 1), ("brown_floor_tiles", .9, .6)]
 
@@ -51,6 +51,61 @@ def enduit(gratte):
     return np.repeat(c[..., None], 3, 2).astype(np.float32), (n * .5 + .5).astype(np.float32)
 
 
+def cayrou():
+    """Mur roussillonnais : lits de galets de rivière noyés dans la chaux, coupés de deux rangs de cayrous (briques longues et plates). 2,2 m de côté, se répète sans couture.
+    Renvoie (couleur autour de 0,5 ; relief codé en 0..1)."""
+    g, n, m = np.random.default_rng(66), 512, 2.2
+    y, x = (np.mgrid[0:n, 0:n] + .5) / n * m
+    bruit = lambda sigma: (lambda a: a / a.std())(ndi.gaussian_filter(g.normal(size=(n, n)), sigma, mode="wrap"))
+    fin, moyen = bruit(1.0), bruit(5)
+    h = .004 * moyen + .0012 * fin                               # relief en m ; le mortier est au nu, un peu creusé autour des pierres
+    c = np.array([1.12, 1.03, .88]) * (1 + .05 * fin + .05 * moyen)[..., None]
+    boucle = lambda d: (d + m / 2) % m - m / 2
+    y0 = 0.0
+    for k, (haut, briques, galets) in enumerate(((.50, 2, 3), (.36, 1, 2), (.46, 2, 2), (.41, 2, 2), (.47, 1, 3))):       # la main du maçon : jamais deux lits pareils
+        for rang in range(briques):
+            yb, a = y0 + .035 + rang * .066, g.uniform(0, .4)
+            fin_ = a + m
+            while a < fin_ - .1:
+                l = min(g.uniform(.24, .40), fin_ - a)
+                if fin_ - a - l < .12:
+                    l = fin_ - a
+                dx, dy = np.abs(boucle(x - (a + l / 2))) - (l / 2 - .009), np.abs(boucle(y - yb - .006 * np.sin(x / m * 2 * np.pi * (1 + k % 3) + k) - .003 * np.sin(a * 9))) - g.uniform(.020, .025)
+                d = np.maximum(dx, dy) + .0025 * moyen
+                z = d < 0
+                t = g.uniform(.76, 1.10) * np.array([1.12, .77, .60]) * (1 if g.random() > .15 else .82)
+                c[z] = t * (1 + .07 * fin[z] + .05 * moyen[z])[:, None]
+                h[z] = np.clip(-d[z] * 1.4, 0, .008) + .001 * fin[z]
+                a += l
+        bas_ = y0 + .035 + briques * .066
+        pas = (y0 + haut + .004 - bas_) / galets
+        for rang in range(galets):                               # galets en quinconce, parfois couchés en épi
+            yb, a, sens = bas_ - .028 + (rang + .5) * pas, g.uniform(0, .2), 1 if (k + rang) % 2 else -1
+            fin_ = a + m
+            while a < fin_ - .06:
+                l = g.uniform(.11, .22)
+                if fin_ - a - l < .08:
+                    l = fin_ - a
+                hb, inc, yy = pas * g.uniform(.78, 1.0), sens * g.uniform(.0, .45), yb + g.uniform(-.010, .010)
+                dx, dy = boucle(x - (a + l / 2)), boucle(y - yy)
+                u, v = dx * np.cos(inc) + dy * np.sin(inc), -dx * np.sin(inc) + dy * np.cos(inc)
+                r = (np.abs(u / (l / 2 * .97)) ** 2.5 + np.abs(v / (hb / 2)) ** 2.5) ** (1 / 2.5) + .03 * moyen
+                z = r < .93
+                t = g.uniform(.62, 1.08) * np.array([[.98, .95, .90], [1.02, .92, .80], [.88, .90, .92], [1.05, .88, .74]][int(g.integers(4))])
+                c[z] = t * (1.04 - .20 * r[z] ** 3 + .05 * fin[z] + .04 * moyen[z])[:, None]
+                h[z] = np.maximum(h[z], .024 * np.sqrt(np.clip(1 - r[z] ** 2, 0, 1)) + .0005 * fin[z])
+                a += l
+        y0 += haut
+    creux = ndi.gaussian_filter(h, 6, mode="wrap") - h           # les joints accrochent l'ombre
+    c = c * (1 - np.clip(creux * 26, 0, .32))[..., None]
+    c = .5 * c / c.mean((0, 1))
+    p = m / n
+    gy, gx = (np.roll(h, 1, k) - np.roll(h, -1, k) for k in (0, 1))
+    N_ = np.dstack([gx / (2 * p) * .8, -gy / (2 * p) * .8, np.ones_like(h)])
+    N_ /= np.linalg.norm(N_, axis=2, keepdims=True)
+    return c.astype(np.float32), (N_ * .5 + .5).astype(np.float32)
+
+
 def matieres(dos):
     A, B = np.zeros((2048, 2048, 3), np.float32), np.full((2048, 2048, 3), 0.5, np.float32)
     for k, (nom, contraste, nuance) in enumerate(MATIERES):
@@ -62,6 +117,8 @@ def matieres(dos):
             n = np.full((512, 512, 3), [0.5, 0.5, 1], np.float32)
         elif nom.startswith("enduit"):
             a, n = enduit(nom.endswith("gratté"))
+        elif nom == "cayrou":
+            a, n = cayrou()
         else:
             a, n = telecharge(nom, "Diffuse", dos), telecharge(nom, "nor_gl", dos)
             large = ndi.gaussian_filter(a.mean(2), 90, mode="wrap")[..., None]          # on ôte les grandes taches, qui trahissent la répétition

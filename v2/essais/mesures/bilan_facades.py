@@ -17,6 +17,13 @@ def etat(r):
     return "libre"
 
 
+def matiere(R):
+    c = collections.Counter()
+    for r in R:
+        c[r["mur"]] += F(r, "long")
+    return c
+
+
 def bilan(R):
     B = {}
     for r in R:
@@ -39,6 +46,13 @@ def bilan(R):
     imm = [b for b in L if b["type"] in ("immeuble", "hlm")]
     mod = [b for b in imm if b["epoque"] != "ancien"]
     o["immeubles du jeu"] = dict(n=len(imm), dits_modernes=len(mod), modernes_avec_loggia_ou_balcon=part(mod, lambda b: b["loggia"] + b["balcon"] > 0), modernes_sans_aucun_logement=sum(int(b["logts"]) == 0 for b in mod), modernes_sans_date=sum(b["a"] is None for b in mod))
+    grands = [b for b in L if F(b, "aire") > 40]
+    if grands and "a_reel" in grands[0]:
+        o["date connue des plus de 40 m2"] = dict(n=len(grands), bd_topo=part(grands, lambda b: b["a_topo"] != ""), avec_les_fichiers=part(grands, lambda b: b["a_reel"] != ""), renovations_corrigees=sum(b["douteuse"] == "1" for b in grands))
+        pub = [b for b in L if b["public"]]
+        o["bâtiments publics"] = dict(n=len(pub), genres=dict(collections.Counter(b["public"] for b in pub).most_common()), en_tole=sum(b["type"] in ("hangar", "commerce", "agricole") or b["mur"] == "bardage" for b in pub))
+        o["matière des murs anciens (part du linéaire)"] = {f: {k: round(v / sum(c.values()), 2) for k, v in c.most_common(5)} for f, c in ((f, matiere([r for r in R if r["epoque"] == "ancien" and r["type"] in ("ville_ancien", "mas", "montagne_ancien") and (r["face"] == "rue") == (f == "rue")])) for f in ("rue", "pignons et arrières")) if c}
+        o["volets roulants"] = {e: part([b for b in L if b["epoque"] == e and b["fenetre"] in ("FVB", "FVR") and int(b["logts"]) > 0], lambda b: b["fenetre"] == "FVR") for e in ("ancien", "moderne", "recent", "contemporain")}
     sans = [b for b in L if b["a"] is None and F(b, "aire") > 40]
     o["sans date de plus de 40 m2"] = dict(n=len(sans), types=dict(collections.Counter(b["type"] for b in sans).most_common(8)))
     ann = [b for b in L if b["type"] in ("annexe", "abri")]
@@ -54,6 +68,8 @@ def bilan(R):
         lon[e] += lg; tot[e] += FEN(r); avec[e] += lg * (FEN(r) > 0)
     T = sum(tot.values())
     o["fenêtres des maisons et immeubles"] = dict(total=int(T), impossibles=round(sum(v for k, v in tot.items() if k != "libre") / max(T, 1), 3), part_des_fenetres={k: round(v / max(T, 1), 3) for k, v in tot.most_common()}, murs_perces={k: round(avec[k] / lon[k], 3) for k in lon}, part_du_lineaire={k: round(v / sum(lon.values()), 3) for k, v in lon.most_common()})
+    rue = [r for r in R if r["type"] in ("ville_ancien", "villa", "pavillon", "contemporain", "montagne_ancien", "montagne_enduit", "chalet", "mas") and F(r, "long") >= 4 and F(r, "haut") >= 2.3 and r["dessus"] == "0" and r["face"] == "rue"]
+    o["façades sur rue de 4 m et plus sans aucune ouverture"] = dict(n=len(rue), nues=part(rue, lambda r: F(r, "vraies") + F(r, "petites") + F(r, "porte") + F(r, "garage") == 0))
     m = [b for b in L if b["type"] in ("villa", "pavillon", "contemporain", "ville_ancien", "mas") and int(b["logts"]) > 0]
     o["maisons dont une fenêtre au moins est impossible"] = part(m, lambda b: any(FEN(r) > 0 and etat(r) != "libre" for r in b["murs"]))
     return o
