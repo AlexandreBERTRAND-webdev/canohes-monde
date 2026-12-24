@@ -105,7 +105,7 @@ def fiches(ctx):
         p = b.p
         toujours = LO.toujours(b)
         loin = [(round(c.aire, 1), c.genre != "plat") for c in LO.corps(b) if c.aire >= 14]
-        F_.append(dict(id=p.get("cleabs"), x=round(b.x + ctx.XO, 1), y=round(b.y + ctx.YO, 1), aire=round(b.g.area, 1), h=round(b.h, 2), sol=round(b.sol, 1), hbd=p.get("hauteur"), usage=p.get("usage_1"), usage2=p.get("usage_2"), nature=p.get("nature"),
+        F_.append(dict(id=p.get("cleabs"), x=round(b.x + ctx.XO, 1), y=round(b.y + ctx.YO, 1), aire=round(b.g.area, 1), h=round(b.h, 2), haut=round(max([float((np.asarray(q.exterior.coords)[:, :2] @ pl[:2]).max() + pl[2]) for q, pl, _ in b.pans] or [b.sol + b.h]) - b.sol, 2), sol=round(b.sol, 1), hbd=p.get("hauteur"), usage=p.get("usage_1"), usage2=p.get("usage_2"), nature=p.get("nature"),
                        date=str(p.get("date_d_apparition") or "")[:10], mmur=p.get("materiaux_des_murs"), mtoit=p.get("materiaux_de_la_toiture"), etages=p.get("nombre_d_etages"), logements=p.get("nombre_de_logements"),
                        legere=bool(p.get("construction_legere")), rnb=p.get("identifiants_rnb"), zmintoit=p.get("altitude_minimale_toit"), zmaxtoit=p.get("altitude_maximale_toit"), app=p.get("origine_du_batiment"),
                        mesure=bool(b.mesure), pixels=getattr(b, "pixels", 0), err=round(b.err or 0, 3), errb=round(b.err_brute or 0, 3), souci=getattr(b, "souci", None),
