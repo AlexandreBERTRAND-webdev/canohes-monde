@@ -7,7 +7,7 @@ import numpy as np
 
 VILLAGE, MAISONS, IMMEUBLES = ("ville_ancien", "mas", "montagne_ancien"), ("villa", "pavillon", "contemporain", "montagne_enduit", "chalet"), ("immeuble", "hlm")
 # part des bâtiments à étage qui ont un balcon ou une porte-fenêtre à garde-corps
-BALCONS = dict(village=0.25, ville=0.55, maison=dict(ancien=0.24, moderne=0.25, recent=0.27, contemporain=0.25), montagne=0.45, immeuble=0.58, station=0.85)
+BALCONS = dict(village=0.29, ville=0.55, maison=dict(ancien=0.24, moderne=0.25, recent=0.27, contemporain=0.25), montagne=0.45, immeuble=0.58, station=0.85)
 ROULANTS = dict(ancien=0.12, moderne=0.45, recent=0.58, contemporain=0.80)          # part des volets roulants
 
 
@@ -19,6 +19,8 @@ def tirage(b, w, sel):
 def genre_facade(b):
     if b.type in ("public", "ecole", "annexe", "abri", "grange", "grange_plaine"):
         return b.type
+    if b.type == "chalet" and (b.logts >= 6 or b.g.area > 350 and b.h > 9):
+        return "immeuble"                                        # résidence de station
     if b.type in IMMEUBLES:
         return "ville" if b.epoque == "ancien" else "immeuble"
     if b.type in VILLAGE:
@@ -58,7 +60,7 @@ def reglages(b):
         b.balcon = False
     if g == "immeuble" and not b.logts:                          # bureaux, administrations, salles : jamais de loggia
         b.balcon = False
-    b.loggias = x[2] < 0.67
+    b.loggias = x[2] < 0.67 and b.type != "chalet"
     b.colonnes = 2 + int(x[3] * 3), int(x[4] * 4)                # une colonne de balcons toutes les 2 à 4 travées
     b.face_balcon = "rue" if x[5] < (0.8 if g in ("village", "ville") else 0.55) else "jardin"
     # garage au rez-de-chaussée
