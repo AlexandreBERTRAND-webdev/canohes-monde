@@ -75,7 +75,7 @@ def dessine(ctx, L, px, zone, mode="toits"):
             m = b.modeles[j]
             n = np.array([-pl[0], -pl[1], 1.0])
             k = 0.60 + 0.42 * max(0, float(n @ s) / np.linalg.norm(n))
-            c = tuple(int(255 * v) for v in np.clip(photo20.rvb(CO.affiche(photo20.lab([m.col])[0])) * k, 0, 1))      # telle que l'écran la montre
+            c = tuple(int(255 * v) for v in np.clip(photo20.rvb(CO.affiche(photo20.lab([m.col])[0], m.mat)) * k, 0, 1))      # telle que l'écran la montre
             if mode == "preuves" and m.genre == "plat":
                 c = couleurs[m.sur]
             d.polygon([((x - x0) * px, (y1 - y) * px) for x, y in q.exterior.coords], fill=c, outline=tuple(int(v * 0.75) for v in c))

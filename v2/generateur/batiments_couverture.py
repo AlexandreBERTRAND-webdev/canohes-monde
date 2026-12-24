@@ -1,12 +1,20 @@
-"""Matière et couleur des toits, d'après la couleur dominante lue à 20 cm (batiments_preuves), les fichiers fonciers, le type et l'altitude.
-Rien n'est tiré au sort, sauf canal ou mécanique quand rien ne les distingue. Un volume qui n'a ni la forme ni la teinte du reste du toit garde les siennes (Modele.mat, Modele.col)."""
+"""Matière et couleur des toits, d'après ce que la photo à 20 cm montre de chacun (photo20.Lecture, lue par batiments_preuves), les fichiers fonciers, le type et l'altitude.
+Rien n'est tiré au sort, sauf canal ou mécanique quand rien ne les distingue. Un volume n'a sa matière et sa teinte à lui (Modele.mat, Modele.col) que si la photo y est sûre :
+une cour, une ombre ou un panneau solaire ne font pas un toit de tuiles gris ou violet."""
 import math
 import numpy as np
 import photo20
 
 TUILES = ("canal", "mecanique")
+GRISES = ("ardoise", "lauze")
 VERRE = np.array([0.80, 0.88, 0.88])
 VIEUX = ("grange", "montagne_ancien", "eglise", "fort", "grange_plaine", "ville_ancien")
+TOLES = ("hangar", "agricole", "commerce")
+ARDOISES = 850                                                 # m : au-dessus, un toit sans tuiles est d'ardoise ou de lauze
+VALLEES = 450                                                  # m : au-dessus, le toit gris d'une maison aussi (Olette, Vernet, haut Vallespir) ; plus bas, c'est du fibrociment ou de la tuile grise
+MAISONS = ("ville_ancien", "montagne_ancien", "montagne_enduit", "chalet", "mas", "villa", "pavillon", "immeuble", "eglise", "ecole", "public", "grange")
+CLAIR = 82                                                     # clarté la plus haute d'une tôle blanche (la photo la brûle)
+TERRASSE = 0.10                                                # pente sous laquelle un toit sans tuiles est une étanchéité, pas une couverture
 
 
 def terre_cuite(m):
@@ -14,40 +22,92 @@ def terre_cuite(m):
     return m is not None and m[1] > 4 and m[2] > 7 and math.hypot(m[1], m[2]) > 12
 
 
-def matiere(b, m, plat, sur, toit):
-    """Couverture : clé de batiments_styles.TOIT. m : dominante Lab ; sur : toit plat prouvé ; toit : ce qu'en disent les fichiers (« tuiles », « ardoises »...) ou None."""
-    cuite, gris = terre_cuite(m), math.hypot(m[1], m[2]) < 9
+def croyable(l):
+    """La photo montre-t-elle la couverture ? Non si trop peu de pixels au soleil, si aucune couleur ne domine (cour, pergola, ombre coupée de soleil) ou si c'est le violet d'une tuile à l'ombre."""
+    if l is None or l.npx < 60 or l.part < 0.5:
+        return False
+    return not (l.coul[0] < 58 and l.coul[1] > 2 and l.coul[2] < 5) or l.coul[1] > 9 and l.part > 0.7          # mais un toit rouge sombre uni existe
+
+
+def tuile(b):
+    return "mecanique" if b.annee > 1960 and b.graine % 100 < (45 if b.annee < 1990 else 65) else "canal"
+
+
+def grise(b, l, pente, toit):
+    """(matière, Lab) d'un toit gris de montagne. L'ardoise brille : son versant au soleil sort presque blanc sur la photo et l'autre presque noir. Sa clarté est la moyenne des versants,
+    jamais celle du plus clair. De la tôle : un type qui en porte, une teinte de peinture, ou un toit peu pentu et clair partout ; jamais quand les fichiers disent ardoise."""
+    peint, clair = l.part > 0.45 and l.coul[0] > 58 and l.coul[2] < -9, l.bas > 66 and l.part > 0.6 and pente < 0.25
+    if toit != "ardoises" and (b.type in TOLES or clair or peint):
+        return "bac", np.array([min(l.coul[0], l.moy[0] + 8, CLAIR), *l.coul[1:]])
+    vieux = b.type in VIEUX and (l.moy[0] > 50 or l.moy[2] > 3)
+    return "lauze" if vieux else "ardoise", np.array([np.clip(l.moy[0] + 4, 46, 70), np.clip(l.moy[1], -3, 2), np.clip(l.moy[2], -11, 9)])
+
+
+def cuisson(l, expo):
+    """Teinte Lab d'un toit de terre cuite. Une photo surexposée (expo : clarté en trop, lue sur le bitume du bloc) délave les tuiles : sur 32 blocs, la médiane des toits perd 0,6 en a* et 1,0 en b* par point de
+    clarté en trop, qu'on leur rend ; la moyenne du toit garde le rouge des creux."""
+    m = l.coul if terre_cuite(l.coul) else l.cuit
+    a = max(m[1], 0.5 * (m[1] + l.moy[1])) if l.pcuit > 0.5 else m[1]
+    L, brule = m[0] - expo, max(0.0, m[0] - 80)                  # au-dessus de 80, le rouge de la photo est écrêté : le versant au soleil sort crème, l'autre reste orange
+    return np.array([L - 0.5 * max(0, L - 76), a + 0.5 * expo + 0.4 * brule, m[2] + 0.9 * expo + 0.25 * brule])
+
+
+def couverture(b, l, plat, sur, pente, toit, expo, morceau):
+    """(clé de batiments_styles.TOIT, couleur Lab). l : lecture de la photo ; sur : toit plat prouvé ; toit : ce qu'en disent les fichiers (« tuiles », « ardoises »...) ou None ; morceau : volume lu à part du reste du toit."""
+    m = l.coul
+    cuite, vif = terre_cuite(m), math.hypot(m[1], m[2])
     if b.type == "serre":
-        return "verre"
+        return "verre", m
     if plat:
-        return "dalle" if cuite or not sur or b.type in ("ville_ancien", "fort", "eglise") or b.g.area < 45 else "gravier"
+        if m[0] < 58 and m[1] > 2 and m[2] < 5 or m[0] < 50 and not sur:          # à l'ombre d'un mur ou d'un arbre : on n'en garde que le gris
+            m = np.array([60.0, 0.0, 5.0])
+        return "dalle" if cuite or not sur or b.type in ("ville_ancien", "fort", "eglise") or b.g.area < 45 else "gravier", m
     if cuite:
         if b.alt > 1000 and b.type in ("grange", "hangar", "agricole", "abri", "annexe") and toit != "tuiles":
-            return "bac"                                         # tôle rouillée des granges
-        return "mecanique" if b.annee > 1960 and b.graine % 100 < (45 if b.annee < 1990 else 65) else "canal"
-    if b.alt > 850 or toit == "ardoises":
-        if m[0] > 74 or b.type in ("hangar", "agricole", "commerce") and toit != "ardoises":
-            return "bac"
-        return "lauze" if b.type in VIEUX and (m[0] > 50 or m[2] > 3) else "ardoise"
-    if b.type in ("hangar", "commerce", "agricole", "annexe", "abri", "grange") and toit != "tuiles" and (gris or m[2] < 5):
-        return "bac"
-    return "canal" if b.annee < 1960 or b.graine % 100 < 50 else "mecanique"
+            return "bac", m                                      # tôle rouillée des granges
+        return tuile(b), cuisson(l, expo)
+    if b.alt > ARDOISES or toit == "ardoises":
+        return grise(b, l, pente, toit)
+    if l.pcuit > 0.35:                                           # panneaux solaires, véranda ou lucarnes posés sur un toit de tuiles
+        return tuile(b), cuisson(l, expo)
+    if toit != "tuiles" and (b.type in TOLES or b.type in ("annexe", "abri", "grange") and (vif < 9 or m[2] < 5)):
+        return "bac", np.array([min(m[0], CLAIR), *m[1:]])
+    if pente < TERRASSE:
+        return "gravier" if b.g.area > 45 else "dalle", m
+    if m[0] > 78 and (toit == "tuiles" and not morceau and m[2] > 3 or pente > 0.2 and m[1] > 1.5 and m[2] > 5.5):          # tuile claire, délavée par la photo
+        return tuile(b), np.array([78.0, max(m[1], 6.0), max(m[2], 13.0)])
+    if m[2] < -4 or m[1] < -4 or m[0] > 80 and vif < 10:
+        return "bac", np.array([min(m[0], CLAIR), *m[1:]])       # tôle laquée, bac blanc, véranda ou panneaux sur tout le toit
+    if vif < 10 and m[1] < 3:
+        if b.alt > VALLEES and b.type in MAISONS:
+            return grise(b, l, pente, toit)
+        if toit != "tuiles" and (b.annee < 1960 or b.type not in MAISONS):
+            return "bac", m                                      # plaques de fibrociment
+    return tuile(b), np.array([m[0], max(m[1], 0.0), max(m[2], 6.0 if m[1] > 4 else 1.0)])          # vraie tuile grise ou brune
 
 
-def affiche(m):
-    """Ce que l'écran montre, au soleil, d'une couleur de base Lab (n, 3). Mesuré sur 770 toits de cinq captures : plaine, Perpignan, Conflent, Cerdagne (v2/essais/mesures/toits_ecran.py).
-    La lumière dorée et la courbe de contraste poussent un rouge jaune vers le jaune, et un rouge sans jaune vers le rose."""
+# ---------- ce que l'écran fait d'une couleur ----------
+def affiche(m, mat=None):
+    """Ce que l'écran montre, au soleil, d'une couleur de base Lab (n, 3). Mesuré sur 1 400 toits de onze captures (v2/essais/mesures/toits_ecran.py) : la lumière dorée et la courbe de contraste
+    poussent un rouge jaune vers le jaune et un rouge sans jaune vers le rose, et tassent les clairs."""
     L, a, b = np.moveaxis(np.asarray(m, float), -1, 0)
-    return np.stack([0.87 * L + 10.5, 0.686 * a + 0.151 * b - 0.092 * L + 7.5 + 0.01 * a * a + 0.0035 * a * b - 0.0137 * b * b, 1.06 * b - 0.1 * a + 0.015 * L + 2.0], -1)
+    if mat in GRISES:
+        return np.stack([1.1 * L + 2.0, 1.15 * a + 0.04 * b + 0.7, 1.2 * b + 2.0], -1)
+    if mat == "bac":
+        return np.stack([0.95 * L + 7.0, a, b + 0.5], -1)
+    if mat in ("dalle", "gravier"):
+        return np.stack([0.77 * L + 15.8, 0.68 * a + 0.05 * b + 0.6, 0.91 * b + 2.6], -1)
+    return np.stack([0.931 * L - 0.502 * np.maximum(L - 76, 0) + 5.3, 0.399 * a + 0.155 * b - 0.2007 * np.maximum(L, 45) + 0.01418 * a * a + 0.0065 * a * b - 0.01204 * b * b + 16.96, 0.878 * b + 0.134 * a + 0.0007 * b * b + 3.15], -1)
 
 
-def teinte(m, r):
-    """Couleur de base sRGB d'une dominante Lab : celle que l'écran montrera comme la photo (inverse d'affiche), un rien plus chaude, car dans la lumière du jeu un gris est déjà doré."""
-    L, a, b = float(np.clip((m[0] - 10.5) / 0.87, 28, 90)) * r.uniform(0.985, 1.015), m[1], m[2]
-    for _ in range(12):
-        _, va, vb = affiche((L, a, b))
-        a, b = a + 0.8 * (0.95 * m[1] + 0.3 - va), b + 0.8 * (m[2] + 1.5 - vb)
-    return np.clip(photo20.rvb(np.array([L, a, b])), 0.03, 0.97)
+def teinte(m, r, mat=None):
+    """Couleur de base sRGB d'une couleur Lab vue sur la photo : celle que l'écran montrera pareille (inverse d'affiche)."""
+    but = np.array([m[0], m[1], m[2] * (0.8 if mat in GRISES else 1.0) + 0.5])
+    c = np.array(m, float)
+    for _ in range(14):
+        c = np.clip(c + 0.8 * (but - affiche(c, mat)), [20, -30, -40] if mat not in TUILES else [20, -8, -4], [96, 45, 50])          # hors des couleurs mesurées, l'inverse n'a plus de sens
+    c[0] = np.clip(c[0], 28, 90) * r.uniform(0.985, 1.015)
+    return np.clip(photo20.rvb(c), 0.03, 0.97)
 
 
 def de_loin(m):
@@ -56,17 +116,22 @@ def de_loin(m):
     return np.clip((c ** 2.2 * [0.975, 0.965, 0.92]) ** (1 / 2.2), 0, 1) if getattr(m, "mat", None) in TUILES else c
 
 
+# ---------- tout le bloc ----------
 def sans_photo(L):
-    """Toit caché par un arbre ou dans l'ombre : couleur médiane des plus proches toits de même forme."""
+    """Toit caché par un arbre, à l'ombre, ou dont la photo ne dit rien de sûr : couleur médiane des plus proches toits de même forme."""
     from scipy.spatial import cKDTree
-    vus = [b for b in L if b.coul is not None and b.npx >= 40]
+    sur = [b.lu is not None and b.lu.npx >= 40 and (b.plat or terre_cuite(b.lu.coul) or b.lu.pcuit > 0.35 or croyable(b.lu) or b.alt > ARDOISES) for b in L]
+    vus = [b for b, k in zip(L, sur) if k]
     for plat in (False, True):
         V = [b for b in vus if b.plat == plat] or vus
         T = cKDTree([[b.x, b.y] for b in V]) if V else None
-        for b in L:
-            if (b.coul is None or b.npx < 40) and b.plat == plat:
-                k = np.atleast_1d(T.query([b.x, b.y], k=min(7, len(V)))[1]) if T else []
-                b.coul = np.median([V[j].coul for j in k], 0) if len(k) else np.array([70.0, 14.0, 20.0])
+        for b, k in zip(L, sur):
+            if k or b.plat != plat:
+                continue
+            j = np.atleast_1d(T.query([b.x, b.y], k=min(7, len(V)))[1]) if T else []
+            m, moy = (np.median(c, 0) for c in zip(*[(l.coul if terre_cuite(l.coul) or l.pcuit < 0.35 else l.cuit, l.moy) for l in (V[i].lu for i in j)])) if len(j) else (np.array([70.0, 14.0, 20.0]),) * 2
+            b.lu = photo20.Lecture.supposee(m, moy)
+            b.coul = m
 
 
 def habille(ctx, b):
@@ -75,15 +140,31 @@ def habille(ctx, b):
     toit = {"1": "tuiles", "2": "ardoises", "3": "zinc", "4": "beton"}.get(str(b.p.get("materiaux_de_la_toiture") or "")[:1]) or (reel.toit if reel else None)
     pierre = b.type in ("fort", "eglise")
 
-    def pose(m, plat, sur):
-        mat, col = matiere(b, m, plat, sur, toit), teinte(m, r)
+    def pose(l, plat, sur, pente, morceau=False):
+        mat, m = couverture(b, l, plat, sur, pente, toit, ctx.expo, morceau)
         if mat == "verre":
-            col = VERRE
-        elif pierre and mat == "dalle":                          # terrasse de château ou de tour : la pierre de ses murs
+            return mat, VERRE
+        col = teinte(m, r, mat)
+        if pierre and mat == "dalle":                            # terrasse de château ou de tour : la pierre de ses murs
             col = 0.5 * col + 0.5 * b.col
         return mat, col
-    b.toit, b.coltoit = pose(b.coul, b.plat, any(m.sur for m in b.modeles))
-    for m in b.modeles:
+    pentes = [m.aretes[1] if m.genre == "squelette" else float(np.hypot(m.plans[:, 0], m.plans[:, 1]).max()) for m in b.modeles]
+    aire = sum(m.Q.area for m in b.modeles) or 1
+    b.toit, b.coltoit = pose(b.lu, b.plat, any(m.sur for m in b.modeles), sum(p * m.Q.area for p, m in zip(pentes, b.modeles)) / aire)
+    for m, p in zip(b.modeles, pentes):
         plat = m.genre == "plat"
-        a_part = len(b.modeles) > 1 and m.npx >= 60 and m.Q.area > 6 and (np.hypot(*(m.coul - b.coul)[1:]) > 9 or abs(m.coul[0] - b.coul[0]) > 22)
-        m.mat, m.col = pose(m.coul if a_part else b.coul, plat, m.sur) if a_part or plat != b.plat else (b.toit, b.coltoit)
+        seul = len(b.modeles) > 1 and m.Q.area > 6 and a_part(b, m, plat)
+        m.mat, m.col = pose(m.lu if seul else b.lu, plat, m.sur, p, seul) if seul or plat != b.plat else (b.toit, b.coltoit)
+
+
+def a_part(b, m, plat):
+    """Ce volume a-t-il sa couleur à lui ? Il faut que la photo y soit sûre, et que l'écart ne soit pas celui d'un versant à l'ombre."""
+    l, t = m.lu, b.lu
+    if l is None or l.npx < (25 if terre_cuite(l.coul) and l.pcuit > 0.5 else 60):
+        return False
+    teintes = math.hypot(*(l.coul - t.coul)[1:]) > 9
+    if plat:
+        return teintes or abs(l.coul[0] - t.coul[0]) > 22
+    if b.alt > ARDOISES and not terre_cuite(l.coul):
+        return teintes and l.part > 0.45 and (l.coul[0] > 45 or m.Q.area > 60)
+    return (teintes or abs(l.coul[0] - t.coul[0]) > 22) and (terre_cuite(l.coul) or l.pcuit > 0.35 or croyable(l) and (m.Q.area > 20 or not terre_cuite(t.coul)))

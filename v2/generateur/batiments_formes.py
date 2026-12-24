@@ -25,6 +25,11 @@ def polygones(g, aire=1.0):
     return [q for q in getattr(g, "geoms", [g]) if q.geom_type == "Polygon" and q.area > aire] if not g.is_empty else []
 
 
+def valides(g, aire=0.02):
+    """Les morceaux valides d'un polygone : un angle très aigu arrondi au micron peut se croiser, et toute union qui le touche échoue ensuite (bâtiment absent du bloc)."""
+    return [g] if g.is_valid else polygones(shapely.make_valid(g), aire)
+
+
 def direction(poly):
     """Direction dominante des murs (radians, modulo 90 degrés), pondérée par leur longueur."""
     c = np.asarray(poly.exterior.coords)[:, :2]
@@ -69,6 +74,8 @@ def convexe(poly):
 
 def coupe(poly, conditions):
     """Partie de `poly` où toutes les fonctions affines (a, b, c) : a x + b y + c <= 0."""
+    if poly.is_empty:                                            # sans bornes : tout le calcul qui suit donnerait des coordonnées nulles (NaN)
+        return poly
     for a, b, c in conditions:
         n = math.hypot(a, b)
         if n < 1e-5:                                             # plans parallèles : tout ou rien
@@ -119,13 +126,13 @@ class Modele:
     """Toit d'un morceau. genre : plat, pan, deux, croupe, squelette. plans : fonctions affines (a, b, c) en repère tourné ;
     la surface est le minimum des plans (sauf squelette : un plan par face). n : points du laser qui l'ont décidé (0 : aucun).
     Posés par batiments_preuves : sur (« laser » ou « photo » quand un toit plat est prouvé, sinon None), coul (dominante Lab), npx ; par batiments_couverture : mat, col."""
-    __slots__ = ("genre", "plans", "err", "Q", "aretes", "cout", "ang", "n", "sur", "coul", "npx", "mat", "col")
+    __slots__ = ("genre", "plans", "err", "Q", "aretes", "cout", "ang", "n", "sur", "coul", "npx", "lu", "mat", "col")
 
     def __init__(self, genre, plans, err, penalite, aretes=None):
         self.genre, self.plans, self.err, self.aretes = genre, np.atleast_2d(np.asarray(plans, float)), err, aretes
         self.cout = err * penalite + 0.0002 * len(self.plans)
         self.Q, self.ang, self.n = None, 0.0, 0
-        self.sur, self.coul, self.npx, self.mat, self.col = None, None, 0, None, None
+        self.sur, self.coul, self.npx, self.lu, self.mat, self.col = None, None, 0, None, None, None
 
     def dans(self, ang):
         """Plans et emprise de ce modèle vus dans le repère tourné de `ang`."""
@@ -198,6 +205,27 @@ def presque_rectangle(Q):
     """Emprise à petits décrochements : elle remplit presque son cadre (repère tourné), ses croupes sont celles du cadre."""
     x0, y0, x1, y1 = Q.bounds
     return Q.area > 0.82 * (x1 - x0) * (y1 - y0)
+
+
+def ailes(Q, reste=8):
+    """Emprise (repère tourné) coupée en ailes à peu près rectangulaires par des droites passant aux angles rentrants : pour un grand bâtiment que le laser n'a pas vu."""
+    vide = lambda q: (q.bounds[2] - q.bounds[0]) * (q.bounds[3] - q.bounds[1]) - q.area
+    if reste < 2 or Q.area < 120 or presque_rectangle(Q):
+        return [Q]
+    x0, y0, x1, y1 = Q.bounds
+    mieux = None
+    for p in rentrants(Q):
+        for axe, c in enumerate(p):
+            D = (box(x0 - 1, y0 - 1, c, y1 + 1), box(c, y0 - 1, x1 + 1, y1 + 1)) if axe == 0 else (box(x0 - 1, y0 - 1, x1 + 1, c), box(x0 - 1, c, x1 + 1, y1 + 1))
+            P = [q for d in D for q in polygones(Q.intersection(d), 0.5)]
+            if len(P) < 2 or min(min(q.bounds[2] - q.bounds[0], q.bounds[3] - q.bounds[1]) for q in P) < 4.5:
+                continue
+            v = sum(vide(q) for q in P) + 1.5 * len(P)
+            if mieux is None or v < mieux[0]:
+                mieux = (v, P)
+    if mieux is None or mieux[0] > 0.85 * vide(Q):
+        return [Q]
+    return [r for q in mieux[1] for r in ailes(q, reste - len(mieux[1]) + 1)]
 
 
 def essaie_croupes(U, z, Q):
@@ -417,7 +445,7 @@ def decoupe(P, z, poly, reste, larg_min=1.8, aire_min=9.0, seuil=SEUIL, ang=None
 # ---------- des modèles aux pans ----------
 def pans(m, Q=None):
     """Pans (polygone, plan) d'un modèle, dans le repère du bloc. Q : emprise élargie du débord (repère tourné), par défaut celle du morceau."""
-    return [(tourne_poly(q, -m.ang), vers_local(pl, m.ang)) for q, pl in _pans(m, Q)]
+    return [(v, vers_local(pl, m.ang)) for q, pl in _pans(m, Q) for v in valides(tourne_poly(q, -m.ang))]
 
 
 def _pans(m, Q):
@@ -535,5 +563,5 @@ def noues(modeles):
                     r = coupe(zone, autres + [P - pa] + [pa - A.plans[l] for l in range(len(A.plans)) if l != q])
                     for w in polygones(r, 0.15):
                         if w.buffer(0.05).intersects(A.Q):
-                            ajouts.append((i, j, tourne_poly(w, -A.ang), vers_local(pa, A.ang)))
+                            ajouts += [(i, j, v, vers_local(pa, A.ang)) for v in valides(tourne_poly(w, -A.ang))]
     return ajouts
