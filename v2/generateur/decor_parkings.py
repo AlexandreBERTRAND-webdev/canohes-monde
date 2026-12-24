@@ -52,6 +52,8 @@ def preparer(ctx):
             S = S.difference(shapely.union_all(iles))
         S = S.buffer(-0.3, **MITRE).buffer(0.3, **MITRE).simplify(0.08)
         S = shapely.union_all(_morceaux(S, 10.0) or [Polygon()])
+        if i in e.dalles and not S.is_empty:
+            S = _dalle(ctx, S)
         if S.is_empty:
             continue
         pris.append(dict(i=i, g=g, p=p, S=S, mat=int(e.matiere[i]), age=float(e.age[i])))
@@ -101,6 +103,27 @@ def _marche(ctx, vo, q):
     """Plus grand écart de hauteur entre la route et le terrain au droit d'un morceau d'accotement."""
     P = shapely.get_coordinates(q); z = vo.haut[0].z(P, 6.0, np.nan); t = relief.triangle(ctx, P)
     return float(np.nanmax(np.abs(z - t))) if np.isfinite(z).any() else 9.0
+
+
+def _dalle(ctx, S):
+    """Parking sur une dalle : le terrain est relevé au plan vu par le laser, là où ses quatre mailles sont dans le parking. Rend la partie plane ; le tour devient un talus de béton."""
+    n, pas = ctx.N, ctx.PAS; X, Y = ctx.gx.ravel(), ctx.gy.ravel(); shapely.prepare(S); k = np.flatnonzero(shapely.contains_xy(S, X, Y)); k = k[(X[k] > 1) & (X[k] < ctx.COTE - 1) & (Y[k] > 1) & (Y[k] < ctx.COTE - 1)]
+    k = k[shapely.contains(S.buffer(0.6), shapely.box(X[k] - pas, Y[k] - pas, X[k] + pas, Y[k] + pas))] if len(k) else k
+    if len(k) < 6:
+        return S
+    x, y = X[k], Y[k]; m = ctx.mnh; q = lambda a, b: m[np.clip(((ctx.COTE + ctx.MARGE - b) * 2).astype(int), 0, m.shape[0] - 1), np.clip(((a + ctx.MARGE) * 2).astype(int), 0, m.shape[1] - 1)]
+    z = ctx.Z.ravel()[k] + np.median([q(x + a, y + b) for a in (-1.5, 0, 1.5) for b in (-1.5, 0, 1.5)], 0); A = np.column_stack([x - x.mean(), y - y.mean(), np.ones(len(k))]); ok = np.ones(len(k), bool)
+    for _ in range(5):                                            # plan de la dalle, sans les arbres ni les abris
+        c = np.linalg.lstsq(A[ok], z[ok], rcond=None)[0]; r = z - A @ c; ok = np.abs(r) < max(0.4, 1.5 * np.median(np.abs(r)))
+        if ok.sum() < 6:
+            return S
+    if np.hypot(*c[:2]) > 0.12 or (np.abs(r) < 0.6).mean() < 0.5:
+        return S
+    Z = ctx.Z.copy(); Z.ravel()[k] = np.maximum(A @ c, Z.ravel()[k]); ctx.Z[...] = Z; haut = np.zeros(n * n, bool); haut[k] = True; H = haut.reshape(n, n); plein = H[:-1, :-1] & H[1:, :-1] & H[:-1, 1:] & H[1:, 1:]; i, j = np.nonzero(plein); gx, gy = ctx.gx, ctx.gy
+    if not len(i):
+        return S
+    T = shapely.union_all(shapely.box(np.minimum(gx[i, j], gx[i + 1, j + 1]), np.minimum(gy[i, j], gy[i + 1, j + 1]), np.maximum(gx[i, j], gx[i + 1, j + 1]), np.maximum(gy[i, j], gy[i + 1, j + 1]))); ctx.peint_dalles = getattr(ctx, "peint_dalles", []) + [S.difference(T)]; ctx.journal(f"parking sur dalle : {S.area:.0f} m2, relevé de {float(np.median(A @ c - z + q(x, y))):.1f} m")
+    return T.intersection(S)
 
 
 def _aplanit(ctx, U):
@@ -214,6 +237,8 @@ def surfaces(D):
             pose(ctx, "chaussee", leve(T, lambda w: hauteur(ctx, w)), uv, np.repeat(col[:, None], 3, 1), sty); total["tri"] += len(T)
         ctx.peint_sol(q["S"].buffer(-0.5), 10 if q["mat"] == N.BIT else 18)
         _bordures(ctx, e, q)
+    for g in getattr(ctx, "peint_dalles", []):
+        ctx.peint_sol(g, 18)
     ctx.journal(f"parkings : {len(ctx.parkings)} surfaces,", total)
 
 
