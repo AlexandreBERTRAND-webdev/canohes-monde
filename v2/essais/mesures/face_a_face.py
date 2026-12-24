@@ -1,0 +1,144 @@
+"""Face à face : la photo réelle et la capture du jeu, au même endroit, dans la même direction, avec le même champ. C'est la planche qui juge avant et après.
+
+1. python face_a_face.py prepare <lieux.json> <dossier>
+   télécharge les photos, les redresse en vue droite et écrit <dossier>/vues.txt : la liste à donner à essai.yml ;
+2. gh workflow run essai.yml --ref <branche> -f url=<adresse du jeu, ou run_blocs=...> -f vues="$(cat <dossier>/vues.txt)"
+   puis gh run download <numéro> -n captures -D <dossier>/jeu
+3. python face_a_face.py planche <lieux.json> <dossier> <sortie.jpg> [dossier de captures d'une autre version]
+   met côte à côte : photo réelle, jeu, et s'il est donné le jeu d'une autre version (avant, après) ;
+4. python face_a_face.py note <lieux.json> <dossier> <sortie.json>      (torch et transformers : sur GitHub, voir note_face_a_face dans ce fichier)
+   segmente les deux images avec le même modèle et note l'écart : parts de bâtiment, ciel, végétation, route, trottoir, mur et clôture, couleur des façades.
+
+lieux.json : liste de { "nom", "titre", "x", "y" (Lambert-93), "cap" (degrés, 0 = nord), et la source réelle :
+  "panoramax": identifiant de la photo (x, y et cap lus dans le catalogue s'ils manquent), avec "appareil", "angle", "auteur", "sd" remplis par « choisit » ;
+  "image": adresse d'une photo libre (Wikimedia Commons), avec "angle" ; "credit" obligatoire ;
+  "ciel": largeur en mètres : photo aérienne IGN 20 cm vue d'en haut, nord en haut (toits, cours, parkings), sans photo de rue }
+Facultatif : "tangage" (degrés), "champ" (champ horizontal de la vue droite, 80 par défaut), "oeil" (hauteur de l'objectif, 1.6)."""
+import io, json, math, os, sys, time, urllib.error, urllib.parse, urllib.request
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+ICI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, ICI)
+from photo_geometrie import Photo, optique  # noqa: E402
+
+L, H = 960, 640                                                # taille des vues comparées
+UA = {"User-Agent": "mesure-batiments/1.0"}
+
+
+def lit(u):
+    """Une requête à la fois, 0,7 s entre deux : les serveurs de photos refusent au-delà (réponse 429)."""
+    for k in range(6):
+        time.sleep(0.7 if not k else 8 * 2 ** k)
+        try:
+            return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=90).read()
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 502, 503) or k == 5:
+                raise
+
+
+def panoramax(e):
+    """Complète un lieu avec la fiche de la photo dans le catalogue."""
+    if all(k in e for k in ("x", "y", "cap", "sd")):
+        return e
+    f = json.loads(lit("https://api.panoramax.xyz/api/search?ids=" + e["panoramax"]))["features"][0]; p = f["properties"]
+    from pyproj import Transformer
+    x, y = Transformer.from_crs(4326, 2154, always_xy=True).transform(*f["geometry"]["coordinates"]); o = p.get("pers:interior_orientation") or {}
+    e.setdefault("x", round(x, 1)); e.setdefault("y", round(y, 1)); e.setdefault("cap", p.get("view:azimuth") or 0); e["cap_photo"] = p.get("view:azimuth") or 0
+    e.update(appareil=o.get("camera_model"), angle=o.get("field_of_view"), auteur=f["providers"][0]["name"], sd=f["assets"]["sd"]["href"], date=p["datetime"][:10], licence=p["license"])
+    e.setdefault("credit", f"{e['auteur']}, Panoramax, {p['license']}, {e['date']}")
+    return e
+
+
+def reel(e, dos):
+    f = os.path.join(dos, "reel", e["nom"] + ".jpg")
+    if os.path.exists(f):
+        return
+    c = e.get("champ", 80)
+    if "ciel" in e:
+        w = e["ciel"]; h = w * H / L
+        p = dict(SERVICE="WMS", VERSION="1.3.0", REQUEST="GetMap", LAYERS="HR.ORTHOIMAGERY.ORTHOPHOTOS", STYLES="", CRS="EPSG:2154", BBOX=f"{e['x'] - w / 2},{e['y'] - h / 2},{e['x'] + w / 2},{e['y'] + h / 2}", WIDTH=L, HEIGHT=H, FORMAT="image/jpeg")
+        im = Image.open(io.BytesIO(lit("https://data.geopf.fr/wms-r?" + urllib.parse.urlencode(p)))).convert("RGB"); e.setdefault("credit", "IGN, BD ORTHO")
+    else:
+        b = Image.open(io.BytesIO(lit(e["sd"] if "panoramax" in e else e["image"]))).convert("RGB")
+        g, a = optique(e.get("appareil"), e.get("angle"), e.get("auteur"))
+        ph = Photo(np.asarray(b), 0, 0, 0, e.get("cap_photo", e["cap"]), g, a, e.get("tangage", 0), e.get("roulis", 0))
+        im = Image.fromarray(ph.droite(e["cap"], c, L, H)[0])
+    im.save(f, quality=90)
+
+
+def vue(e):
+    """Argument de captures.mjs. Champ vertical de la caméra du jeu déduit du champ horizontal voulu."""
+    if "ciel" in e:
+        z = 130; h = e["ciel"] * H / L; return f"{e['nom']}:{e['x']}:{e['y']}:1.5708:oeil{z}_-89.9,champ{2 * math.degrees(math.atan(h / 2 / z)):.2f},ec{L}_{H},q3"
+    v = 2 * math.degrees(math.atan(math.tan(math.radians(e.get("champ", 80)) / 2) * H / L)); a = math.radians(90 - e["cap"])
+    return f"{e['nom']}:{e['x']}:{e['y']}:{math.atan2(math.sin(a), math.cos(a)):.4f}:oeil{e.get('oeil', 1.6)}_0,champ{v:.2f},ec{L}_{H},q3"
+
+
+def police(t):
+    for f in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",):
+        if os.path.exists(f):
+            return ImageFont.truetype(f, t)
+    return ImageFont.load_default()
+
+
+def planche(E, dos, sortie, autre=None, col=2, l=600):
+    """col lieux par ligne ; pour chacun : réel, jeu (et jeu d'une autre version)."""
+    n = 3 if autre else 2; h = l * H // L; t = 26; F = police(15); W = Image.new("RGB", (col * (n * l + 14), math.ceil(len(E) / col) * (h + t + 8)), "white"); d = ImageDraw.Draw(W)
+    for k, e in enumerate(E):
+        x, y = (k % col) * (n * l + 14), (k // col) * (h + t + 8); d.text((x + 4, y + 4), f"{k + 1}. {e.get('titre', e['nom'])}   [{e.get('credit', '')}]", fill="black", font=F)
+        for j, f in enumerate([os.path.join(dos, "reel", e["nom"] + ".jpg"), os.path.join(dos, "jeu", e["nom"] + ".png")] + ([os.path.join(autre, e["nom"] + ".png")] if autre else [])):
+            if os.path.exists(f):
+                W.paste(Image.open(f).convert("RGB").resize((l, h), Image.LANCZOS), (x + j * l + j * 2, y + t))
+            else:
+                d.text((x + j * l + 20, y + t + 40), "capture absente", fill="red", font=F)
+    W.save(sortie, quality=86)
+
+
+# ---------- note automatique ----------
+GROUPES = {"bati": ("building",), "mur_cloture": ("wall", "fence", "guard rail"), "vegetation": ("vegetation",), "terrain": ("terrain",), "route": ("road",), "trottoir": ("sidewalk",), "ciel": ("sky",)}
+
+
+def note(E, dos, sortie, jeu="jeu"):
+    """Même modèle de segmentation sur la photo et sur la capture : écart des parts de l'image (0 = identiques, 100 = rien en commun) et écart de couleur des façades (delta E)."""
+    import torch
+    from skimage.color import rgb2lab
+    from transformers import AutoImageProcessor, SegformerForSemanticSegmentation
+    M = "nvidia/segformer-b2-finetuned-cityscapes-1024-1024"; P = AutoImageProcessor.from_pretrained(M); N = SegformerForSemanticSegmentation.from_pretrained(M).eval(); noms = N.config.id2label
+    ids = {g: [i for i, n in noms.items() if n in v] for g, v in GROUPES.items()}
+
+    def voit(f):
+        im = Image.open(f).convert("RGB").resize((L, H))
+        with torch.no_grad():
+            o = N(**P(images=im, size={"height": 640, "width": 960}, return_tensors="pt")).logits
+        c = torch.nn.functional.interpolate(o, size=(H, L), mode="bilinear").argmax(1)[0].numpy(); a = np.asarray(im); m = np.isin(c, ids["bati"]); lab = rgb2lab(a[m][None])[0] if m.sum() > 3000 else None
+        mob = ~np.isin(c, sum(ids.values(), []))                  # voitures, piétons, poteaux : hors de la comparaison
+        return {g: float(np.isin(c, i).sum() / max(1, (~mob).sum())) for g, i in ids.items()}, None if lab is None else np.median(lab, 0).tolist()
+    R = []
+    for e in E:
+        if "ciel" in e:
+            continue
+        f = os.path.join(dos, jeu, e["nom"] + ".png")
+        if not os.path.exists(f):
+            continue
+        (a, ca), (b, cb) = voit(os.path.join(dos, "reel", e["nom"] + ".jpg")), voit(f)
+        r = dict(nom=e["nom"], ecart=round(50 * sum(abs(a[g] - b[g]) for g in a), 1), reel={g: round(v * 100, 1) for g, v in a.items()}, jeu={g: round(v * 100, 1) for g, v in b.items()})
+        if ca and cb:
+            r["delta_e_facade"] = round(math.dist(ca, cb), 1); r["lab_reel"] = [round(v) for v in ca]; r["lab_jeu"] = [round(v) for v in cb]
+        R.append(r); print(json.dumps(r, ensure_ascii=False), flush=True)
+    S = dict(lieux=len(R), ecart_moyen=round(float(np.mean([r["ecart"] for r in R])), 1), delta_e_median=round(float(np.median([r["delta_e_facade"] for r in R if "delta_e_facade" in r])), 1),
+             **{f"{g}_reel_jeu": [round(float(np.mean([r["reel"][g] for r in R])), 1), round(float(np.mean([r["jeu"][g] for r in R])), 1)] for g in GROUPES})
+    json.dump(dict(resume=S, lieux=R), open(sortie, "w"), ensure_ascii=False, indent=1); print(json.dumps(S, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    quoi, fl, dos = sys.argv[1:4]; E = json.load(open(fl, encoding="utf-8")); os.makedirs(os.path.join(dos, "reel"), exist_ok=True)
+    if quoi == "prepare":
+        for e in E:
+            if "panoramax" in e:
+                panoramax(e)
+            reel(e, dos); print(e["nom"], e.get("credit"))
+        json.dump(E, open(fl, "w", encoding="utf-8"), ensure_ascii=False, indent=1); open(os.path.join(dos, "vues.txt"), "w").write(" ".join(vue(e) for e in E))
+    elif quoi == "planche":
+        planche(E, dos, sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else None)
+    elif quoi == "note":
+        note(E, dos, sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "jeu")
