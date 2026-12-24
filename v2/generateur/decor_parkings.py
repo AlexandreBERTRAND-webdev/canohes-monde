@@ -9,6 +9,7 @@
 import json, math, os
 import numpy as np
 import shapely
+from shapely import affinity
 from scipy import ndimage as ndi
 from shapely.geometry import LineString, Polygon
 import nature_sol_dur as N
@@ -234,6 +235,31 @@ def _bordures(ctx, e, q):
     pose(ctx, "bordure", tri, np.zeros((len(tri), 3, 2)), [0.42] * 3, REV["bordure"])
 
 
+def fleches(D):
+    """Flèches au sol des allées à sens unique (OpenStreetMap) : une à l'entrée de l'allée, puis tous les 25 m."""
+    from routes_maille import delaunay, leve, pose
+    from routes_marquage import BLANC, DZ
+    from routes_peinture import _place, fleche
+    ctx = D.ctx; n = 0
+    if not ctx.parkings:
+        return
+    libre = ctx.parkings_union.buffer(-0.4); shapely.prepare(libre); forme = affinity.scale(fleche({"through"}), 0.75, 0.85, origin=(0, 0))
+    for g, p in N.osm(ctx):
+        if p.get("genre") != "ligne" or p.get("service") != "parking_aisle" or p.get("oneway") not in ("yes", "-1", "true", "1") or g.geom_type != "LineString" or g.length < 12:
+            continue
+        if p["oneway"] == "-1":
+            g = g.reverse()
+        for s in np.arange(5.0, g.length - 6.0, 25.0):
+            a, b = (np.array(g.interpolate(t).coords[0]) for t in (s, s + 3.0)); L = np.hypot(*(b - a))
+            if L < 2.8 or not ctx.dedans(*a):
+                continue
+            q = _place(forme, a, (b - a) / L)
+            if libre.contains(q):
+                T = delaunay(q); pose(ctx, "marquage", leve(T, lambda w: hauteur(ctx, w) + DZ), np.zeros((len(T), 3, 2)), BLANC * 0.88, 0); n += 1
+    if n:
+        ctx.journal("flèches de parking :", n)
+
+
 # ---------------------------------------------------------------- voitures : le jeu tire le modèle et la peinture du même nombre (objets/garees.js)
 
 TEINTES = np.array([[236, 236, 234], [200, 203, 205], [130, 134, 138], [52, 54, 58], [44, 58, 92], [70, 110, 160], [165, 40, 42], [70, 95, 80], [196, 182, 150], [214, 130, 60]], float)
@@ -361,4 +387,4 @@ def _magasins(ctx):
     return out
 
 
-ETAPES = [surfaces, ombrieres, abris]
+ETAPES = [surfaces, fleches, ombrieres, abris]
