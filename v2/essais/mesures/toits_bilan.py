@@ -142,6 +142,7 @@ def bilan(d):
     r["loin_plat_a_tort"] = sum(part(b) > 0.25 for b in petits)
     r["trop_hauts"] = N(lambda b: b["mesure"] and b["hbd"] and b["h"] > b["hbd"] + 4 and b["h"] > 1.7 * b["hbd"])
     r["terrasses_en_pente"] = sum(v["genre"] != "plat" and v["laser"][0] >= 12 and v["laser"][3] > 0.6 and v["npx"] >= 60 and v["mat"] in TUILES and not terre_cuite(v["coul"] + [0, *d["blancs"]]) for b, v in V)
+    r["soucis"] = sum(bool(b["souci"]) for b in B)               # toits retombés sur un seul volume plat après une erreur : doit être nul
     r |= teintes_fausses(V)
     r["loin_surface_fausse"], r["loin_surface"] = (round(v) for v in loin_faux(d))
     r["leger"] = len(d["leger"])
