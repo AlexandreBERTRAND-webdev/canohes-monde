@@ -158,7 +158,7 @@ if __name__ == "__main__":
     if cache and not os.path.exists(cache):
         json.dump(L, open(cache, "w")); sys.exit("liste écrite")
     print(len(L), "photos au total", dict(collections.Counter(q[9] for q in L)), flush=True); json.dump([[q[0], q[9]] for q in L], open(f"{S}/choix.json", "w")) if k == 0 else None
-    L = [q for q in L[k::n] if q[0] not in deja][:int(os.environ.get("MAX", 10 ** 6))]; print(len(L), "pour cette machine", flush=True)
+    L = [q for q in L[k::n][int(os.environ.get("SAUTE", 0)):] if q[0] not in deja][:int(os.environ.get("MAX", 10 ** 6))]; print(len(L), "pour cette machine", flush=True)
     c = mp.get_context("spawn"); NW = int(os.environ.get("OUVRIERS", 4)); E, F = c.Queue(NW * 2), c.Queue(); W = [c.Process(target=ouvrier, args=(E, F, gpkg, S)) for _ in range(NW)]; [w.start() for w in W]
     import threading
     perdues = []
