@@ -441,23 +441,34 @@ def colore(ctx, L, rangs):
 
 def rabaisse(ctx, L, lab, zones, net):
     """Remise sous un arbre, ou au pied d'une tour : le laser a mesuré le feuillage ou le voisin. Bien plus haut que la BD TOPO et sans aucun plan net, le bâtiment reprend la hauteur de la BD TOPO ;
-    sa forme et sa couleur viennent alors du quartier. Renvoie le nombre de bâtiments corrigés."""
+    sa forme et sa couleur viennent alors du quartier. De même pour un seul de ses volumes (local en longueur dont un bout est sous les arbres). Renvoie le nombre de bâtiments corrigés."""
     n = 0
+    trop = lambda z, h: z > h + 2.5 and z > 1.6 * h
     for i, b in enumerate(L):
         h = float(b.p.get("hauteur") or 0)
-        if not b.mesure or b.monument or h <= 0 or b.h < h + 2.5 or b.h < 1.6 * h or b.p.get("cleabs") in S["particuliers"] or b.p.get("cleabs") in S["hauteurs"] or zones[i] is None:
+        if not b.mesure or b.monument or h <= 0 or b.p.get("cleabs") in S["particuliers"] or b.p.get("cleabs") in S["hauteurs"] or zones[i] is None:
+            continue
+        hauts = [float(m.aretes[0] if m.genre == "squelette" else m.z(np.array([m.Q.centroid.coords[0]]))[0]) - b.sol for m in b.modeles]
+        if not trop(b.h, h) and not any(trop(z, h) for z in hauts):
             continue
         X, r, c = R.points(ctx, zones[i], lab[zones[i]] == i + 1)
         d = net["z"][r, c] - b.z_toit(X)
-        d = d[np.isfinite(d)]
-        if len(d) and math.sqrt(np.mean(np.minimum(d * d, F.ECRETE ** 2))) < (0.33 if b.h > h + 4 else 0.45):
-            continue                                             # toit net : c'est la BD TOPO qui se trompe
-        b.modeles, b.libre = R.sans_mesure(ctx, b), False
+        vu = np.isfinite(d)
+        X, d = X[vu], d[vu]
+        flou = lambda d, z: not len(d) or math.sqrt(np.mean(np.minimum(d * d, F.ECRETE ** 2))) >= (0.33 if z > h + 4 else 0.45)          # sinon toit net : c'est la BD TOPO qui se trompe
+        if trop(b.h, h) and flou(d, b.h):
+            b.modeles, b.libre = R.sans_mesure(ctx, b), False
+            if b.lu is None or b.lu.vert > 0.3 or not terre_cuite(b.coul):
+                b.lu, b.coul, b.npx = None, None, 0
+            b.modeles[0].lu, b.modeles[0].coul, b.modeles[0].npx = b.lu, b.coul, b.npx
+        else:
+            faux = [k for k, (m, z) in enumerate(zip(b.modeles, hauts)) if trop(z, h) and flou(d[shapely.contains_xy(F.tourne_poly(m.Q, -m.ang), X[:, 0], X[:, 1])], z)]
+            if not faux:
+                continue
+            for k in faux:
+                b.modeles[k] = modele("plat", [[0.0, 0.0, b.sol + h]], b.modeles[k])
         R.pose_pans(b)
         R.resume(ctx, b)
-        if b.lu is None or b.lu.vert > 0.3 or not terre_cuite(b.coul):
-            b.lu, b.coul, b.npx = None, None, 0
-        b.modeles[0].lu, b.modeles[0].coul, b.modeles[0].npx = b.lu, b.coul, b.npx
         n += 1
     return n
 
