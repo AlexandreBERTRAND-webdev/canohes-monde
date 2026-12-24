@@ -136,13 +136,13 @@ def couleur(b, ctx):
         m = "pierre" if matiere in PIERRES else "enduit"
         pal = palette(ter, c, m); med = mediane(pal)
         if k is not None and T.sur[k] >= 15 and MATIERES[T.ma[k]] == m:      # vu en rue : sa teinte, un peu ramenée vers celle du pays quand il n'a été vu qu'une fois, de loin ou en partie
-            c0, c1 = P["confiance"]; return med + min(1.0, c0 + c1 * T.sur[k] / 255) * (T.lab[k] - med), "releve"
+            c0, c1 = P["confiance"]; return med + np.array([1.0, *[min(1.0, c0 + c1 * T.sur[k] / 255)] * 2]) * (T.lab[k] - med), "releve"
         V = T.voisins(b.x + ctx.XO, b.y + ctx.YO, c, m) if u < P["part_voisins"] else []
         if len(V) >= 2:                                        # une rue a sa gamme : la teinte d'une maison du même âge vue tout près
             lab, src = T.lab[V[int(h[i] * len(V))]], "voisin"
         else:
             p = np.cumsum([t[0] for t in pal]); lab, src = np.array(pal[int(np.searchsorted(p, h[i] * p[-1] * 0.9999))][1:], float), "palette"
-        return med + P["serre"] * (lab - med) + g * [1.6, 0.7, 1.3], src                # deux maisons ne sont jamais exactement de la même teinte
+        return med + np.array([1.0, P["serre"], P["serre"]]) * (lab - med) + g * [3.5, 0.7, 1.3], src                # deux maisons ne sont jamais exactement de la même teinte
     lab, src = mur(b.mur, 0); col = srgb(ecran(lab)); mur2 = getattr(b, "mur2", b.mur)
     if mur2 == b.mur:
         dos = col

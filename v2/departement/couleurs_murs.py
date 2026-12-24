@@ -17,6 +17,7 @@ import numpy as np
 ICI = os.path.dirname(os.path.abspath(__file__))
 REL = os.path.join(ICI, "releves"); DON = os.path.join(ICI, "..", "generateur", "donnees66")
 ENROBE = (0.040, -0.075)                                       # ln(R/G), ln(B/G) linéaires d'un enrobé vieilli : sRGB (103, 101, 97)
+SUR_CLARTE = 0.77                                              # part vraie d'un écart de clarté : 11 points d'écart-type mesurés, dont 7 de bruit (murs vus deux fois au soleil)
 RHO_ROUTE, RHO_BLANC = 0.15, 0.85                              # part de lumière renvoyée par un enrobé vieilli et par un mur blanc
 CLASSES = ("ancien", "moderne", "recent", "contemporain", "immeuble", "activite", "annexe")
 MATIERES = ("enduit", "pierre")
@@ -296,6 +297,15 @@ def clarte_de(uv, R):
     return lambda u: np.clip(X(np.atleast_2d(u)) @ t, 45, 92)
 
 
+def clartes(R):
+    """Clarté de chaque bâtiment. Mesurée au soleil pour un sur cinq : ramenée vers la clarté de sa teinte de ce que la mesure a d'incertain. Pour les autres, la clarté de leur teinte et un écart tiré parmi ceux
+    qui ont été mesurés (toujours le même pour un bâtiment) : sans cela tous les murs auraient la même clarté, et les murs blancs seraient gris."""
+    uv = np.array([(r[6], r[7]) for r in R]); L = np.array([r[8] for r in R], float); f = clarte_de(None, R)(uv); vu = np.isfinite(L); e = np.sort((L - f)[vu]) * SUR_CLARTE
+    if len(e) < 60:
+        return np.where(vu, L, f)
+    return np.clip(np.where(vu, f + (np.nan_to_num(L) - f) * SUR_CLARTE, f + e[[zlib.crc32(str(r[0]).encode() + str(k * (r[0] == 0)).encode()) % len(e) for k, r in enumerate(R)]]), 45, 93)
+
+
 # ---------- palettes ----------
 def _debruit(v, bruit):
     """La même série de valeurs, avec l'éventail qu'elle aurait sans le bruit de lecture."""
@@ -326,7 +336,7 @@ def groupes_de(lab, n, graine=1, poids=None):
 
 def fait_palettes(R, mini=45, n=14, bruit=(0, 0)):
     """« bruit » : écart-type d'une lecture (a, b à L = 80). L'éventail lu sur les photos est plus large que le vrai : chaque écart à la médiane est réduit d'autant. {territoire: {classe: {matiere: [[part, L, a, b], ...]}}}, avec les rangs plus larges (« groupe », « tout ») où l'on se replie quand un territoire a trop peu de murs vus."""
-    f = clarte_de(None, R); uv = np.array([(r[6], r[7]) for r in R]); L = np.array([r[8] for r in R]); L = np.where(np.isfinite(L), L, f(uv)); lab = teinte(uv, L); P, N = {}, {}
+    lab = teinte(np.array([(r[6], r[7]) for r in R]), clartes(R)); P, N = {}, {}
     ter, cl, ma = (np.array([r[k] for r in R]) for k in (3, 4, 5)); gr = np.array([GROUPES[t] for t in ter]); w = np.clip([r[9] for r in R], 0.1, 1.0)
     for ou, zones in ((ter, TERRITOIRES), (gr, sorted(set(GROUPES.values()))), (np.full(len(R), "tout"), ("tout",))):
         for z in zones:
@@ -410,7 +420,7 @@ def balance(lieux, communs=None):
 
 def ecrit(R, communs):
     """<communs>/couleurs_murs.npz, trié par clé : une teinte par bâtiment vu."""
-    R = [r for r in R if r[9] > 0.2]; uv = np.array([(r[6], r[7]) for r in R]); L = np.array([r[8] for r in R]); f = clarte_de(None, R)(uv); vue = np.isfinite(L); L = np.where(vue, 0.7 * np.nan_to_num(L) + 0.3 * f, f); lab = teinte(uv, L); o = np.argsort([r[0] for r in R])
+    R = [r for r in R if r[9] > 0.2]; lab = teinte(np.array([(r[6], r[7]) for r in R]), clartes(R)); o = np.argsort([r[0] for r in R])
     np.savez_compressed(os.path.join(communs, "couleurs_murs.npz"), cle=np.array([r[0] for r in R], np.uint64)[o], lab=np.round(lab[o] * 2).astype(np.int16), x=np.array([r[1] for r in R], np.float32)[o], y=np.array([r[2] for r in R], np.float32)[o],
                         classe=np.array([CLASSES.index(r[4]) if r[4] else 255 for r in R], np.uint8)[o], matiere=np.array([MATIERES.index(r[5]) for r in R], np.uint8)[o], surete=np.clip([r[9] * 50 for r in R], 0, 255).astype(np.uint8)[o], pied=np.nan_to_num(np.clip(np.array([r[11] for r in R]) * 200, 0, 255)).astype(np.uint8)[o]); return len(R)
 
