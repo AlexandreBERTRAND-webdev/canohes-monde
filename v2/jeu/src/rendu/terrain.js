@@ -33,7 +33,7 @@ const NATURES = [
   [ROCHE, 8, 0.5, 1.6, '#96918a'], // 7 roche
   [SABLE, 4, 0.25, 0.8, '#d9c8a2'], // 8 sable
   [GRAVIER, 3, 0.4, 0.8, '#aea48f'], // 9 cour, gravier
-  [BITUME, 2, 0.12, 0.2, '#787673'], // 10 bitume : grain fin et presque plat, comme la surface des parkings (routes.js)
+  [BITUME, 2, 0.12, 0.2, '#6f7072'], // 10 bitume : grain fin et presque plat, comme la surface des parkings (routes.js)
   [ALPAGE, 8, 0.6, 0.8, '#8f9160'], // 11 pelouse alpine
   [HERBE, 4, 0.45, 0.6, '#828c54'], // 12 prairie
   [GALETS, 2, 0.15, 1.3, '#a39c8c'], // 13 fond d'eau

@@ -127,6 +127,20 @@ def parkings(ctx):
     return _autour(ctx, "parkings")
 
 
+def ombrieres(ctx):
+    """Ombrières solaires lues sur la photo (communs/parkings_ombrieres.json, posées après le relevé laser) : { id du parking : [(centre, moitié de la longueur, moitié de la largeur, contour)] }."""
+    if not hasattr(ctx, "_ombrieres"):
+        f = os.path.join(ctx.COM, "parkings_ombrieres.json"); ctx._ombrieres = {}; bat = [g for g, _ in ctx.couche("batiment")]; B = shapely.STRtree(bat) if bat else None
+        for i, L in (json.load(open(f)) if os.path.exists(f) else {}).items():
+            for x, y, a, lo, la in L:
+                c = np.array([x - ctx.XO, y - ctx.YO])
+                if (np.abs(c - ctx.COTE / 2) < ctx.COTE / 2 + 100).all():
+                    u, v = np.array([np.cos(a), np.sin(a)]) * lo / 2, np.array([-np.sin(a), np.cos(a)]) * la / 2; g = shapely.Polygon([c - u - v, c + u - v, c + u + v, c - u + v])
+                    if B is None or sum(bat[k].intersection(g).area for k in B.query(g)) < 0.3 * g.area:                 # sinon le toit est déjà dessiné comme un bâtiment
+                        ctx._ombrieres.setdefault(i, []).append((c, u, v, g))
+    return ctx._ombrieres
+
+
 def ocsge(ctx):
     """Plaque OCS GE 2024 : (rang par pixel, clés « couverture|usage »)."""
     f = os.path.join(ctx.COM, "ocsge_2m.tif"); n = L // 2

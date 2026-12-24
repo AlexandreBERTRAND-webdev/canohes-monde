@@ -219,6 +219,26 @@ def _rangees(ctx, q, connues):
     return out
 
 
+def _lues(ctx, q, lu):
+    """Rangées lues sur la photo, et celles que cachent les ombrières : dessous, deux rangées dos à dos (une seule si le toit fait moins de 9 m), aussi remplies que le reste du parking."""
+    L = (lu.get(q["p"]["id"]) or {}).get("r", []); O = N.ombrieres(ctx).get(q["p"]["id"])
+    if not O:
+        return _rangees(ctx, q, L)
+    signes = [c for r in L for c in _signes(r[6]) if c[0] != "x"]; prises = [t for c, t in signes if c in "oB"]; plein = len(prises) / len(signes) if len(signes) > 12 else 0.4; neuves = []
+    for c, u, v, _ in O:
+        lo, la = 2 * np.hypot(*u), 2 * np.hypot(*v); a = u / np.hypot(*u); b = v / np.hypot(*v); nb = 2 * max(1, round(lo / 5.0)); l = lo / nb
+        for s, r in ((1, 5.0), (-1, 5.0)) if la >= 9 else ((1, 2.5),):                                      # les poteaux tombent entre deux places
+            d, e = a * s, b * s; o = c - d * (lo / 2 - l / 2) - e * r; h = ctx.alea(*o, 17)
+            t = "".join(f"o{prises[h.integers(len(prises))] if prises else 7}" if h.random() < plein else "." for _ in range(nb))
+            neuves.append([o[0] + ctx.XO, o[1] + ctx.YO, math.atan2(d[1], d[0]), math.atan2(e[1], e[0]), l, 5.0, t, "o"])
+    pris = shapely.union_all([o[3] for o in O] + [Polygon([o, o + u * len(S), o + u * len(S) + v, o + v]) for o, u, v, S in _rangees(ctx, q, neuves)]); vues = []
+    for r in L:                                                   # ce qui a été lu sur le toit n'est pas une place
+        S = _signes(r[6]); u, v = np.array([math.cos(r[2]), math.sin(r[2])]) * r[4], np.array([math.cos(r[3]), math.sin(r[3])]) * r[5]; o = np.array([r[0] - ctx.XO, r[1] - ctx.YO]) - u / 2; k = np.arange(len(S))[:, None]
+        P = shapely.polygons(np.stack([o + u * k, o + u * (k + 1), o + u * (k + 1) + v, o + u * k + v, o + u * k], 1)); sous = shapely.area(shapely.intersection(P, pris)) > 0.15 * shapely.area(P)
+        vues.append([*r[:6], "".join("x" if m else c + (str(t) if c in "oB" else "") for (c, t), m in zip(S, sous)), r[7]])
+    return _rangees(ctx, q, neuves + vues)
+
+
 def surfaces(D):
     """Pose les parkings du bloc : sol, rangées, bordures, places handicapées, voitures."""
     from routes_maille import leve, pose
@@ -227,7 +247,7 @@ def surfaces(D):
         return
     lu = json.load(open(f)) if os.path.exists(f) else {}; total = dict(places=0, pmr=0, voitures=0, tri=0); e = N.lecture(ctx)
     for q in ctx.parkings:
-        R = _rangees(ctx, q, (lu.get(q["p"]["id"]) or {}).get("r", [])); G, A = [], []                                                 # A : (sorte, origine, u, v, nombre de places)
+        R = _lues(ctx, q, lu); G, A = [], []                                                 # A : (sorte, origine, u, v, nombre de places)
         for o, u, v, S in R:
             i = 0
             while i < len(S):                                     # une bande par suite de places de même sorte
@@ -366,8 +386,20 @@ def voitures_seules(D):
 
 # ---------------------------------------------------------------- ombrières et abris à chariots
 
+def _toit(D, c, u, v, h):
+    """Une ombrière : u = toute la longueur, v = toute la largeur, h = hauteur. Modules de 5 m répétés ; un toit de plus de 16 m de large est fait de plusieurs bandes."""
+    ctx = D.ctx; Lo, La = np.hypot(*u), np.hypot(*v); nb = max(1, round(Lo / 5.0)); nl = max(1, math.ceil((La - 2) / 14.0)); cap = math.atan2(u[1], u[0]); n = 0; pieds = []
+    for i in range(nl):
+        a = c - u / 2 + v * ((i + 0.5) / nl - 0.5)
+        for k in range(nb):                                       # p = largeur entière + hauteur / 10
+            w = a + u * (k + 0.5) / nb; pieds.append(shapely.Point(w).buffer(0.4))
+            n += D.pose("ombriere", float(w[0]), float(w[1]), float(hauteur(ctx, np.array([w]))[0]), cap, max(1, round(La / nl)) + min(0.65, h / 10))
+    ctx.occ |= ctx.plateau([shapely.union_all(pieds)])
+    return n
+
+
 def ombrieres(D):
-    """Toits plats et minces au-dessus des places, vus par le laser (2,2 à 6,5 m, sans feuille) ou notés dans OpenStreetMap, et pas déjà dessinés comme un bâtiment."""
+    """Toits plats et minces au-dessus des places, lus sur la photo (parkings_ombrieres.json) ou vus par le laser (2,2 à 6,5 m, sans feuille), et pas déjà dessinés comme un bâtiment."""
     from rasterio import features
     from rasterio.transform import from_origin
     from contexte import COTE, MARGE
@@ -375,7 +407,10 @@ def ombrieres(D):
     if not ctx.parkings:
         return
     bat = [g for g, _ in ctx.couche("batiment")]; B = shapely.STRtree(bat) if bat else None
-    notes = [g for g, p in N.osm(ctx) if p.get("genre") == "surface" and (p.get("building") in ("roof", "carport") or p.get("generator:source") == "solar" or p.get("amenity") == "trolley_bay")]
+    vus = N.ombrieres(ctx); V = [o for q in ctx.parkings for o in vus.get(q["p"]["id"], [])]
+    for c, u, v, g in V:                                          # hauteur : celle du laser s'il l'a vue, 3 m sinon
+        i, j = (np.clip(w, 2, len(ctx.mnh) - 3) for w in (int((COTE + MARGE - c[1]) * 2), int((c[0] + MARGE) * 2))); z = float(np.median(ctx.mnh[i - 2:i + 3, j - 2:j + 3]))
+        n += _toit(D, c, 2 * u, 2 * v, z if 2.4 < z < 6.5 else 3.0)
     for q in ctx.parkings:
         g = q["g"]; x0, y0, x1, y1 = g.bounds; r0, r1, c0, c1 = max(0, int((COTE + MARGE - y1) * 2)), int((COTE + MARGE - y0) * 2) + 1, max(0, int((x0 + MARGE) * 2)), int((x1 + MARGE) * 2) + 1
         H = ctx.mnh[r0:r1, c0:c1]
@@ -398,11 +433,9 @@ def ombrieres(D):
             Lo, La = np.hypot(*u), np.hypot(*v)
             if La < 4.0 or La > 16 or Lo < 5:
                 continue
-            c = r.centroid; h = float(np.median(H[features.rasterize([(s, 1)], out_shape=H.shape, transform=tr, fill=0, dtype="uint8") > 0])); nb = max(1, round(Lo / 5.0)); a = np.array([c.x, c.y]) - u / 2; cap = math.atan2(u[1], u[0])
-            for k in range(nb):                                   # un module de 5 m, répété ; p = largeur entière + hauteur / 10
-                w = a + u * (k + 0.5) / nb
-                n += D.pose("ombriere", float(w[0]), float(w[1]), float(hauteur(ctx, np.array([w]))[0]), cap, round(La) + min(0.65, h / 10))
-            ctx.occ |= ctx.plateau([shapely.union_all([LineString([a + u * k / nb - v * 0.02, a + u * k / nb + v * 0.02]).buffer(0.4) for k in range(nb + 1)])])
+            if any(o[3].intersection(r).area > 0.2 * r.area for o in V):
+                continue
+            n += _toit(D, np.array([r.centroid.x, r.centroid.y]), u, v, float(np.median(H[features.rasterize([(s, 1)], out_shape=H.shape, transform=tr, fill=0, dtype="uint8") > 0])))
     if n:
         ctx.journal("ombrières :", n, "modules")
 
@@ -421,7 +454,7 @@ def abris(D):
         for q in ctx.parkings:
             if q["p"]["id"] not in mg["parkings"]:
                 continue
-            R = [r for r in _rangees(ctx, q, (lu.get(q["p"]["id"]) or {}).get("r", [])) if len(r[3]) >= 5]; nb = sum(len(r[3]) for r in R)
+            R = [r for r in _lues(ctx, q, lu) if len(r[3]) >= 5]; nb = sum(len(r[3]) for r in R)
             for r in sorted(R, key=lambda r: np.hypot(*(r[0] + r[1] * len(r[3]) / 2 - mg["entree"])))[:4 * max(1, nb // 100)]:
                 if len([1 for w in poses if np.hypot(w[0] - r[0][0], w[1] - r[0][1]) < 45]) or len(poses) >= 1 + nb // 100:
                     continue

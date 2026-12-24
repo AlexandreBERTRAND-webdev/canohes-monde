@@ -31,7 +31,11 @@ def propre(g):
 
 
 def places():
-    """Places lues une fois pour toutes sur la photo aérienne (parkings_places.py) : livrées avec le code, dépliées ici."""
+    """Places et ombrières lues une fois pour toutes sur la photo aérienne (parkings_places.py, parkings_ombrieres.py) : livrées avec le code, dépliées ici."""
+    o = os.path.join(ICI, "parkings_ombrieres.json")
+    if os.path.exists(o):
+        with open(o, "rb") as q, open(os.path.join(DEST, "parkings_ombrieres.json"), "wb") as s:
+            s.write(q.read())
     f = os.path.join(ICI, "parkings_places.json.gz")
     if os.path.exists(f):
         with gzip.open(f) as q, open(os.path.join(DEST, "parkings_places.json"), "wb") as s:
