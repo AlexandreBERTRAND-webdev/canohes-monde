@@ -105,7 +105,7 @@ def ouvrier(entree, sortie, gpkg, S):
     from PIL import Image
     from photo_classes import Classes
     from photo_geometrie import Photo, cap_centre, optique
-    from photo_recalage import murs, recale, rendu
+    from photo_recalage import affine, murs, recale, rendu
     cv2.setNumThreads(1); modele = os.environ.get("MODELE", "upernet"); C = Classes(modele); vu = C.masque
     if not C.onnx:
         C.torch.set_num_threads(1)
@@ -116,7 +116,10 @@ def ouvrier(entree, sortie, gpkg, S):
             seg = C(im, g == "tour"); h, l = (2 * v for v in seg.shape); R["t_seg"] = round(time.time() - t, 1); B, W = murs(gpkg, x, y)
             if not W:
                 raise ValueError("aucun mur")
-            p, zc, av, ap = recale(A.shape, x, y, cap, vu(seg, "bati", "mur"), vu(seg, "ciel", "sol"), B, W, g, champ); R.update(accord=[round(av, 2), round(ap, 2)], pose=[round(float(v), 1) for v in p], t_cale=round(time.time() - t, 1))
+            p, zc, av, ap = recale(A.shape, x, y, cap, vu(seg, "bati", "mur"), vu(seg, "ciel", "sol"), B, W, g, champ)
+            if not os.environ.get("SANS_AFFINE"):
+                p, ap, R["couleurs"] = affine(A, x, y, cap, fiche[3] or 0, p, zc, vu(seg, "bati", "mur"), vu(seg, "ciel", "sol"), B, W, g, champ, app)
+            R.update(accord=[round(av, 2), round(ap, 2)], pose=[round(float(v), 1) for v in p], t_cale=round(time.time() - t, 1))
             pt = np.asarray(im.resize((l // 2, h // 2), Image.BOX)); bas = np.zeros(seg.shape, bool); bas[int(seg.shape[0] * 0.52):] = True
             if g == "tour":
                 bas[int(seg.shape[0] * 0.80):] = False         # toit de la voiture
@@ -143,7 +146,7 @@ def ouvrier(entree, sortie, gpkg, S):
                 haut = mm & (ht > 0.9) & (ht < z1 - z0 - 0.8); pied = mm & mb & (ht > 0.05) & (ht < 0.7); T = dominante(I[haut])
                 if not T:
                     continue
-                f = dict(n=n, cleabs=q["cleabs"], cx=round(q["x"], 1), cy=round(q["y"], 1), cap_mur=round(math.degrees(math.atan2(nn[0], nn[1])) % 360, 1), dist=round(dm, 1), incidence=round(inc), longueur=round(Lg, 1), hauteur=round(q["zt"] - q["z"], 1), part=round(part, 2), pixels=int(nb[i]), teintes=T, pied=dominante(I[pied], 2), grain=grain(I, haut),
+                f = dict(n=n, cleabs=q["cleabs"], cx=round(q["x"], 1), cy=round(q["y"], 1), fx=round(float(a2[0] + b2[0]) / 2, 1), fy=round(float(a2[1] + b2[1]) / 2, 1), cap_mur=round(math.degrees(math.atan2(nn[0], nn[1])) % 360, 1), dist=round(dm, 1), incidence=round(inc), longueur=round(Lg, 1), hauteur=round(q["zt"] - q["z"], 1), part=round(part, 2), pixels=int(nb[i]), teintes=T, pied=dominante(I[pied], 2), grain=grain(I, haut),
                          brule=round(float((I[haut].max(1) >= 252).mean()), 2), clot=round(float(((cl | mu) & ok & (ht < 1.8)).sum() / max(1, (ok & (ht < 1.8)).sum())), 2), aire=round(q["aire"]), h=q["h"], etages=q["etages"], usage=q["usage"], nature=q["nature"], logements=q["logements"], murs=q["murs"], annee=q["annee"], z=round(q["z"]))
                 R["facades"].append(f); Image.fromarray(I).save(f"{S}/vues/{pid}_{n}.jpg", quality=82); n += 1
         except Exception as ex:
@@ -158,6 +161,8 @@ if __name__ == "__main__":
     if cache and not os.path.exists(cache):
         json.dump(L, open(cache, "w")); sys.exit("liste écrite")
     print(len(L), "photos au total", dict(collections.Counter(q[9] for q in L)), flush=True); json.dump([[q[0], q[9]] for q in L], open(f"{S}/choix.json", "w")) if k == 0 else None
+    if os.environ.get("SEULES"):                               # essai sur une liste de photos (couleurs_paires.txt : bâtiments vus par deux appareils ou deux jours différents)
+        veut = set(open(os.environ["SEULES"]).read().split()); L = [q for q in L if q[0] in veut]
     L = [q for q in L[k::n][int(os.environ.get("SAUTE", 0)):] if q[0] not in deja][:int(os.environ.get("MAX", 10 ** 6))]; print(len(L), "pour cette machine", flush=True)
     c = mp.get_context("spawn"); NW = int(os.environ.get("OUVRIERS", 4)); E, F = c.Queue(NW * 2), c.Queue(); W = [c.Process(target=ouvrier, args=(E, F, gpkg, S)) for _ in range(NW)]; [w.start() for w in W]
     import threading

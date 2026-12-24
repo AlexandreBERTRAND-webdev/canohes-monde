@@ -3,7 +3,7 @@
 couleur(b, ctx) -> Couleur(mur, soubassement, volets, menuiseries, source, arriere)
   mur           couleur sRGB (0 à 1) à mettre dans b.col : la teinte vraie, corrigée de la courbe de rendu du jeu (ECRAN)
   soubassement  True si le pied du mur est d'une autre teinte
-  volets        nom d'une couleur de S["volets"] (styles/batiments.json), ou None quand la maison n'a pas de volets battants
+  volets        nom d'une couleur de S["volets"] (styles/batiments.json) : celle des volets battants, si la maison en a (les façades en décident ; la part vue sur les photos est dans palettes_murs.json, « part_battants »)
   menuiseries   nom de la couleur des portes et fenêtres
   arriere       couleur sRGB des pignons et des murs de derrière (matière b.mur2)
   source        « releve » : ce bâtiment a été vu ; « voisin » : teinte d'une maison du même âge vue à côté ; « palette » : tirée des fréquences du territoire ; None : rien à dire (église, fort)
@@ -108,7 +108,7 @@ def volets(ter, c, r):
     V = P["volets"]; q = next((V[z][k] for k in (c, "toutes") for z in (ter, GROUPES.get(ter), "tout") if k in V.get(z, {})), None)
     if not q:
         return None, "blanc"
-    L = [(p, n) for n, p in q["battants"].items()]; m = [(p, n) for n, p in q["menuiseries"].items()]; v = tire(L, r)[1] if L and r.random() < q["part_battants"] else None
+    L = [(p, n) for n, p in q["battants"].items()]; m = [(p, n) for n, p in q["menuiseries"].items()]; v = tire(L, r)[1] if L else None
     return v, tire(m, r)[1]
 
 

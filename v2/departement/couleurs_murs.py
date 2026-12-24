@@ -160,6 +160,7 @@ class Releve:
         self.ombre = np.where(self.cos > 0.12, 0.0, 1.0); noir = (self.ombre > 0) & sur2[self.photo]; ref = np.where(noir[:, None], r2[self.photo], np.where(sur[self.photo][:, None], r[self.photo], E + D[self.app]))     # un mur à l'ombre se compare à la chaussée à l'ombre
         w = (ref - E - D[self.app]).clip(-0.5, 0.5); ombre = self.ombre * ~noir; ok = (self.t1[:, 3] > 0.12) & (self.brule < 0.6) & (self.t1[:, 0] > 8)
         poids = ok * np.sqrt(np.clip(self.t1[:, 3], 0, 1)) * np.clip((self.accord - 0.48) / 0.2, 0.05, 1) * np.clip(12 / np.maximum(self.dist, 6), 0.4, 1) * np.where(self.brule > 0.25, 0.5, 1.0) * np.where(self.t1[:, 0] < 20, 0.5, 1.0) + 1e-6
+        poids = poids * np.exp(-(np.maximum(np.abs(np.where(sur[self.photo][:, None], r[self.photo] - E - D[self.app], 0)).max(1) - 0.15, 0) / 0.2) ** 2)      # photo à la dominante folle (chaussée turquoise ou violette) : elle ne compte presque plus
         # deux sources pour la part de la chaussée et l'effet de l'ombre : les bâtiments vus sur plusieurs photos (un même mur doit donner une même couleur),
         # et l'ensemble des façades d'un territoire (les murs au soleil et les murs à l'ombre y sont en moyenne les mêmes : ce qui les sépare vient de la lumière)
         _, b = np.unique(self.cle, return_inverse=True); deux = np.bincount(b)[b] > 1; self.b = b
