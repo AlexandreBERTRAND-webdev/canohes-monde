@@ -121,6 +121,8 @@ def charge(ctx, L):
             continue
         for i, c in enumerate(q["batiments"]):
             for b in par.get(c, []):
+                if not m["enseigne"] and not b.plat and b.sol > 900:   # en montagne, une boutique sans grande enseigne tient dans un bâtiment du pays
+                    continue
                 b.mags.append(m)
                 b.annexe = i > 0 and (b.annexe or b.mag is None)
                 if b.mag is None or (i == 0 and (b.annexe or m["aire"] > b.mag["aire"])):

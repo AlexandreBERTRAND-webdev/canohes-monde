@@ -20,10 +20,12 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 D66 = os.path.join(RACINE, "v2", "generateur", "donnees66")
 DEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 DONNE = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
-VERSION = 2                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
+VERSION = 3                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
 VERSION_OSM = 1
 
-ENSEIGNES = json.load(open(os.path.join(D66, "enseignes.json"), encoding="utf-8"))["enseignes"]
+ENSEIGNES = json.load(open(os.path.join(D66, "enseignes.json"), encoding="utf-8"))
+MARQUES = re.compile("|".join(f"(?:{a['motif']})" for a in ENSEIGNES["autres"]), re.I)      # chaînes sans fiche complète : couleurs seulement
+ENSEIGNES = ENSEIGNES["enseignes"]
 for _e in ENSEIGNES:
     _e["re"] = re.compile(_e["motif"], re.I)
 GRANDS = {"supermarket", "convenience", "doityourself", "garden_centre", "furniture", "sports", "electronics", "appliance", "variety_store", "hardware", "mall", "department_store", "wholesale", "frozen_food",
@@ -580,6 +582,21 @@ def corrige(M):
     return M
 
 
+def vraie_boite(m, b):
+    """Un commerce sans grande enseigne ne prend l'allure d'un magasin que dans un vrai bâtiment commercial : ni cave coopérative, ni domaine, ni restaurant de village, ni chalet. Les autres gardent leur bâtiment et leur enseigne de rue."""
+    if m["enseigne"] or m["nature"] != "magasin" or m["forme"] not in ("boite", "cellule") or not b:
+        return True
+    if m["genre"] in ("wine", "alcohol", "farm", "winery") and m["forme"] == "boite" or re.search(r"coop|\bcaves? d|\bcellier|vigneron|vignoble|ch[aâ]teau|domaine|\bmas\b|\bsica\b|producteur", m["nom"], re.I) and m["genre"] in ("wine", "alcohol", "farm", "greengrocer", "cheese", "restaurant"):
+        return False
+    if MARQUES.search(m["nom"]):
+        return True
+    if b.get("nature") == "Industriel, agricole ou commercial":
+        return m["genre"] not in ("restaurant", "cafe", "bar") or (b.get("hauteur") or 5) < 9
+    if (b.get("hauteur") or 5) > 9 or not m["entree"]:
+        return False
+    return m["genre"] not in ("restaurant", "cafe", "bar", "hairdresser", "beauty", "laundry") or m["forme"] == "cellule" and m["sur"] in ("parking", "main", "porte")
+
+
 def main():
     sortie = compresse("magasins.json")
     t0 = time.time()
@@ -635,6 +652,9 @@ def main():
     R = stations(R, B, toits)
     aire = lambda i: B.G[i].area
     centres(R, B); partage(R, aire)
+    n = len(R)
+    R = [m for m in R if vraie_boite(m, B.B[m["_b"]] if m["_b"] is not None else None)]
+    print("  commerces laissés à leur enseigne de rue (cave, domaine, restaurant ou boutique hors d'un bâtiment commercial) :", n - len(R), flush=True)
     for m in R:
         if m.get("_ks"):
             q = Point((m["entree"][0] + m["entree"][2]) / 2, (m["entree"][1] + m["entree"][3]) / 2) if m["entree"] else Point(m["x"], m["y"])
