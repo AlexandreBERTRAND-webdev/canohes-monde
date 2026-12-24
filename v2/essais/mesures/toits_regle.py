@@ -240,7 +240,8 @@ def corrige(ctx, L, lab, photo):
             vrai = nv >= 12 and pf > 0.5
             neuf = not b.mesure or (seul and abs(float(b.p.get("hauteur") or b.h) - b.h) > 1.6) or (an or 0) >= 2021
             zm = float(np.median(z)) if len(z) >= 6 and b.mesure else float(m.plans[0][2])
-            tuiles = ch or (foncier == "1" and not vrai)
+            taille = not seul and npx >= 150 and not ch and coul[0] > 60      # morceau éclairé, sans tuiles, dans un toit : terrasse taillée ; le code foncier vaut pour le bâtiment, pas pour elle
+            tuiles = ch or (foncier == "1" and not vrai and not taille)
             if vrai and not (seul and ch and (neuf or foncier == "1") and aire < 450):       # tuiles sur la photo, dalle au laser : la maison a été couverte après le relevé
                 compte("plat confirmé au laser" + (", carrelé" if ch else ""))
                 b.surs.add(id(m))
@@ -261,7 +262,7 @@ def corrige(ctx, L, lab, photo):
                     compte("plat confirmé (points)")
                     continue
             b.modeles = [t for k, t in enumerate(garde) if k not in retire]
-            if not seul and (w < 2.6 or m.Q.area < 0.12 * aire) and absorbe(b, b.modeles.index(m), b.sol + 1.7):
+            if not seul and (w < 2.6 or (m.Q.area < 0.12 * aire and not taille)) and absorbe(b, b.modeles.index(m), b.sol + 1.7):
                 retire.add(j)
                 change = True
                 compte("lamelle rendue au pan voisin")
