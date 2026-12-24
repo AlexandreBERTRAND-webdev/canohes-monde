@@ -1,0 +1,30 @@
+Intermarché|343_3086
+Lidl|343_3087
+ALDI|343_3088
+Leroy Merlin|344_3087
+Boulanger|344_3087
+Auchan|345_3087
+E.Leclerc Perpignan Sud|345_3088
+Castorama|345_3087
+Decathlon|345_3087
+Grand Frais|345_3087
+McDonald's Perpignan Porte d'Espagne|345_3087
+Intermarché Super|344_3085
+Électro Dépôt|345_3085
+Brico Cash|345_3085
+But|345_3087
+Norauto|345_3087
+Super U|340_3085
+Lidl|340_3085
+Intermarché|340_3084
+Carrefour|346_3093
+IKEA|347_3089
+Carrefour Contact|310_3078
+Bricomarché|343_3079
+Centre Commercial E. Leclerc|343_3079
+Auchan Supermarché|349_3083
+Weldom|350_3083
+Jardiland|346_3086
+GiFi|346_3092
+Super U|334_3087
+Carrefour|347_3089

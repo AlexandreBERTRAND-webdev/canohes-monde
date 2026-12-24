@@ -17,7 +17,7 @@
 {"id":"vival","nom":"Vival","motif":"^vival\\b","genre":"superette"},
 {"id":"proxi","nom":"Proxi","motif":"^proxi\\b","genre":"superette"},
 {"id":"8_a_huit","nom":"8 à Huit","motif":"^8 [àa] huit","genre":"superette"},
-{"id":"monoprix","nom":"Monoprix","motif":"^monop","genre":"superette"},
+{"id":"monoprix","nom":"Monoprix","motif":"^monop(rix|'|’)","genre":"superette"},
 {"id":"grand_frais","nom":"Grand Frais","motif":"^grand frais","genre":"supermarche"},
 {"id":"biocoop","nom":"Biocoop","motif":"^biocoop","genre":"superette"},
 {"id":"vie_claire","nom":"La Vie Claire","motif":"^la vie claire","genre":"superette"},

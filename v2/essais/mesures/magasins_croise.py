@@ -44,8 +44,8 @@ def magasins():
         if o["g"] != "magasin":
             continue
         t = o["t"]; s, a = t.get("shop", ""), t.get("amenity", "")
-        e = enseigne(t.get("brand"), t.get("name"), t.get("operator") if a == "fuel" else None)
-        station = a == "fuel" or s in ("gas", "fuel") or "gas" in s.split(";")
+        e = enseigne(t.get("name"), t.get("brand"), t.get("operator") if a == "fuel" else None)
+        station = a == "fuel" or s == "fuel"                      # shop=gas veut dire « bouteilles de gaz »
         if not e and not (station or s in ("supermarket", "doityourself", "garden_centre", "furniture", "wholesale", "department_store", "mall")):
             continue
         if s in ("travel_agency", "optician", "copyshop", "ticket", "books", "alcohol", "hairdresser", "florist") and e:
@@ -104,28 +104,44 @@ def facades(g):
             yield (a + b) / 2, np.array([b[1] - a[1], a[0] - b[0]]) / l, l, a, b
 
 
-def entree(i, pk):
-    """Façade d'entrée supposée : celle qui a devant elle le plus de parking (de 4 à 45 m), sans autre bâtiment entre les deux."""
-    g = GB[i]
+def ensemble(i):
+    """Le bâtiment et ceux qui le touchent (galerie marchande, auvent, réserve) : la BD TOPO découpe un même magasin en plusieurs morceaux."""
+    pris, file = {i}, [i]
+    while file and len(pris) < 40:
+        g = GB[file.pop()]
+        for k in TB.query(g.buffer(0.6)):
+            if k not in pris and GB[k].distance(g) < 0.6 and B[k].get("usage_1") != "Résidentiel" and GB[k].distance(GB[i]) < 120:
+                pris.add(int(k)); file.append(int(k))
+    return pris
+
+
+def entree(i, pk, x, y):
+    """Façade d'entrée supposée : le côté du bâtiment qui a devant lui le plus de parking (de 4 à 75 m), sans autre bâtiment entre les deux. Les pans de même direction (à 20 degrés) comptent ensemble."""
     if pk is None or pk.is_empty:
         return None
-    voisins = shapely.unary_union([GB[k] for k in TB.query(g.buffer(50)) if k != i]) if len(TB.query(g.buffer(50))) > 1 else Polygon()
-    shapely.prepare(pk); R = []
+    pris = ensemble(i)
+    g = shapely.unary_union([GB[k].buffer(0.4) for k in pris]).buffer(-0.4)
+    g = max(g.geoms, key=lambda q: q.area) if hasattr(g, "geoms") else g
+    ks = [k for k in TB.query(g.buffer(80)) if k not in pris and GB[k].distance(g) < 80]
+    voisins = shapely.unary_union([GB[k] for k in ks]) if ks else Polygon()
+    shapely.prepare(pk); shapely.prepare(voisins); R = []
     for m, n, l, a, b in facades(g):
-        s = 0
-        for k in np.linspace(0.08, 0.92, max(3, int(l / 5))):
-            p = a + (b - a) * k
-            for d in range(4, 46, 3):
-                q = p + n * d
-                if voisins.contains(Point(*q)) or g.contains(Point(*q)):
+        s, N = 0, max(3, int(l / 5))
+        for k in np.linspace(0.08, 0.92, N):
+            for d in range(4, 76, 4):
+                q = a + (b - a) * k + n * d
+                if shapely.contains_xy(voisins, *q) or g.contains(Point(*q)):
                     break
-                s += shapely.contains_xy(pk, *q) * l / max(3, int(l / 5))
+                s += shapely.contains_xy(pk, *q) * l / N
         R.append((s, m, n, l))
-    R.sort(key=lambda r: -r[0])
-    if not R or R[0][0] <= 0:
+    if not R or max(r[0] for r in R) <= 0:
         return None
-    s, m, n, l = R[0]
-    return dict(x=round(float(m[0]), 1), y=round(float(m[1]), 1), cap=round(math.atan2(n[1], n[0]), 3), l=round(l, 1), score=round(s), second=round(R[1][0]) if len(R) > 1 else 0)
+    note = [sum(r[0] for r in R if float(r[2] @ q[2]) > 0.94) for q in R]
+    k = max(range(len(R)), key=lambda k: (round(note[k]), R[k][0]))
+    # le magasin n'occupe qu'une partie d'une galerie : on garde, de ce côté, le pan le plus proche de lui
+    s, m, n, l = min((r for r in R if float(r[2] @ R[k][2]) > 0.94 and r[0] > 0.12 * note[k]), key=lambda r: math.hypot(*(r[1] - (x, y))) - 0.4 * r[3])
+    autres = [note[j] for j in range(len(R)) if float(R[j][2] @ n) < 0.94]
+    return dict(x=round(float(m[0]), 1), y=round(float(m[1]), 1), cap=round(math.atan2(n[1], n[0]), 3), l=round(l, 1), score=round(note[k]), second=round(max(autres)) if autres else 0)
 
 
 M = magasins()
@@ -179,10 +195,10 @@ for m in M:
         q = B[i]
         f["batiment"] = dict(id=q["id"], aire=round(GB[i].area), h=q.get("hauteur"), nature=q.get("nature"), usage=q.get("usage_1"), date=(q.get("date_d_apparition") or "")[:4] or None, toit=q.get("materiaux_de_la_toiture"), murs=q.get("materiaux_des_murs"), etages=q.get("nombre_d_etages"))
         g = GB[i]
-        ks = [k for k in TP.query(g.buffer(45)) if PK[k][0].distance(g) < 45]
+        ks = [k for k in TP.query(g.buffer(60)) if PK[k][0].distance(g) < 60]
         pk = shapely.unary_union([PK[k][0] for k in ks]) if ks else None
         f["parking"] = dict(n=len(ks), aire=round(pk.area) if pk is not None else 0, osm=sum(PK[k][1] == "osm" for k in ks), bdtopo=sum(PK[k][1] == "bdtopo" for k in ks), capacite=[PK[k][2].get("capacity") for k in ks if PK[k][2].get("capacity")])
-        f["entree"] = entree(i, pk)
+        f["entree"] = entree(i, pk, m["x"], m["y"])
         if pk is not None:
             f["sol_parking"] = sols(pk.difference(g), b)
     if len(XA) and m["enseigne"]:
@@ -200,7 +216,7 @@ for m in M:
     q = jeu(b)
     if q:
         X, Y = [int(v) * 2000 for v in b.split("_")]
-        c = [o for o in q[0]["commerces"] if (o[7].strip()[:42] == m["nom"].strip()[:42] or enseigne(o[7]) and enseigne(o[7])["id"] == m["enseigne"]) and (o[6] == "amenity:fuel") == (m["nature"] == "station" and "convenience" not in m["shop"]) and math.hypot(o[8] + X - m["x"], o[9] + Y - m["y"]) < 60]
+        c = [o for o in q[0]["commerces"] if (o[7].strip()[:42] == m["nom"].strip()[:42] or enseigne(o[7]) and enseigne(o[7])["id"] == m["enseigne"]) and (o[6] == "amenity:fuel") == (m["nature"] == "station") and math.hypot(o[8] + X - m["x"], o[9] + Y - m["y"]) < 60]
         c.sort(key=lambda o: math.hypot(o[8] + X - m["x"], o[9] + Y - m["y"]))
         if c:
             o = c[0]

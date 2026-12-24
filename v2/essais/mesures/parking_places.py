@@ -91,7 +91,9 @@ def analyse(b, parking=None, seuil=0.30):
         zone = libre & peint([list(q.exterior.coords) for q in (parking.geoms if hasattr(parking, "geoms") else [parking]) if q.geom_type == "Polygon"])
     bleu = (rgb[..., 2] - rgb[..., 0] > 6) & (gris < 95) & (vert < 0.03) & zone                                      # panneaux solaires au-dessus des places : sombres et bleus
     bleu = ndi.binary_opening(ndi.uniform_filter(bleu.astype(np.float32), 5) > 0.6, iterations=8)
-    omb, _, _ = composants(bleu, 60)
+    pres = ndi.binary_dilation(bat, iterations=int(9 / PAS))                                                        # au ras d'un bâtiment, une tache sombre et bleue est son ombre
+    _, lab, ids = composants(bleu, 60)
+    omb = np.isin(lab, [i for i in ids if pres[lab == i].mean() < 0.6])
     arbres = ndi.binary_opening(zone & (ndi.gaussian_filter(vert, 2) > 0.045) & ~omb, iterations=4)
     z2 = zone & ~omb & ~arbres
     r = dict(im=im, bat=bat, zone=zone, omb=omb, arbres=arbres, aire=float(zone.sum() * PAS ** 2), aire_ombrieres=float(omb.sum() * PAS ** 2), aire_arbres=float(arbres.sum() * PAS ** 2), places=[], P=np.zeros_like(zone), sens=None)
@@ -105,7 +107,7 @@ def analyse(b, parking=None, seuil=0.30):
         for i in ids:
             q = lab == i
             r["places"].append(dict(sens=round(math.degrees(a + k * math.pi / 2) % 180, 1), aire=round(float(q.sum() * PAS ** 2)), pas=round(float(np.median(E[k][1][q])), 2)))
-    r["sens"] = round(math.degrees(a), 1)
+    r["sens"] = round(math.degrees(a), 1); r["gris"], r["z2"] = gris, z2
     r["ciel"] = [float(v) for v in np.median(rgb[z2 & ~r["P"]], 0)] if (z2 & ~r["P"]).any() else None                 # teinte du sol
     return r
 
