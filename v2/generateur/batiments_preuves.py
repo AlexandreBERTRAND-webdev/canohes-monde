@@ -10,7 +10,7 @@ Puis la géométrie : pente relue au laser si elle y est, sinon lamelle rendue a
 seul un plat prouvé reçoit un parapet (batiments_toits).
 
 Pose aussi sur chaque bâtiment et chaque volume sa couleur dominante (coul, npx), et ctx.blancs, l'écart de teinte de la photo du bloc lu sur le bitume des routes."""
-import math
+import math, os
 import numpy as np
 import shapely
 from scipy import ndimage as ndi
@@ -340,6 +340,19 @@ def decide(i):
     return b.modeles, notes
 
 
+def essaie(i):
+    """decide(i), sans qu'un bâtiment à la géométrie tordue prive le bloc des autres : il garde alors sa forme d'avant."""
+    b = _G[1][i]
+    avant = b.modeles
+    try:
+        return decide(i)
+    except (ValueError, IndexError, np.linalg.LinAlgError, shapely.errors.GEOSException) as e:
+        if os.environ.get("BATI_STRICT"):
+            raise
+        print("toit laissé tel quel :", b.p.get("cleabs"), repr(e), flush=True)
+        b.modeles = avant
+
+
 # ---------- le quartier ----------
 class Quartier:
     """Habitudes autour de chaque bâtiment, d'après les toits que le laser a bien vus."""
@@ -382,7 +395,7 @@ def _paquet(a):
     quoi, rangs = a
     ctx, L, lab, photo = _G[:4]
     if quoi == "decide":
-        return [(i, decide(i)) for i in rangs]
+        return [(i, essaie(i)) for i in rangs]
     res = []
     for i in rangs:
         b = L[i]
@@ -432,11 +445,16 @@ def prouve(ctx, L, lab):
     for i, r in _partout("decide", [i for i in ordre if any(m.genre == "plat" for m in L[i].modeles)]):
         if r is None:
             continue
-        L[i].modeles, L[i].notes = r
+        b, avant = L[i], L[i].modeles
+        b.modeles, b.notes = r
+        try:
+            R.pose_pans(b)
+        except (ValueError, shapely.errors.GEOSException) as e:  # un cas tordu garde sa forme d'avant
+            b.modeles, b.souci = avant, repr(e)
+            R.pose_pans(b)
+        R.resume(ctx, b)
         for n in r[1]:
             compte[n[5]] = compte.get(n[5], 0) + 1
-        R.pose_pans(L[i])
-        R.resume(ctx, L[i])
         change.append(i)
     _G = (ctx, L, lab, photo)
     colore(ctx, L, [i for i in change if len(L[i].modeles) > 1])          # un volume agrandi d'une lamelle a changé d'emprise

@@ -522,7 +522,7 @@ def noues(modeles):
             x0, y0, x1, y1 = A.Q.bounds
             lim = (x0, x1) if axe == 0 else (y0, y1)
             haut = float(np.linalg.solve(np.array([[A.plans[0][axe], -1], [A.plans[1][axe], -1]]), -A.plans[:, 2])[1])
-            zb = max(float((np.asarray(q.exterior.coords)[:, :2] @ Bp[:, :2].T + Bp[:, 2]).min(1).max()) for q in polygones(Bq))
+            zb = max(float((np.asarray(q.exterior.coords)[:, :2] @ Bp[:, :2].T + Bp[:, 2]).min(1).max()) for q in polygones(Bq, 0.0))
             if haut > zb + 0.6:                                  # aile plus haute que le corps : elle le domine, pas de noue
                 continue
             bande = box(lim[0], -GRAND, lim[1], GRAND) if axe == 0 else box(-GRAND, lim[0], GRAND, lim[1])
