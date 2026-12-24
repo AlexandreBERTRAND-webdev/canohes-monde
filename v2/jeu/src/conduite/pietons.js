@@ -157,14 +157,14 @@ export function creePietons(J, hasard, vue, traversees) {
   }
 
   // Hauteur sous les pieds. Le relief passe sous la voirie dessinée : à côté de la chaussée, on part du bord de la route,
-  // plus la hauteur de la bordure là où le générateur a posé un trottoir (nature de sol 10).
+  // ou du trottoir, de l'accotement ou du parking réellement dessiné là (vehicules/bas_cote.js).
   function pied(o) {
     const M = J.monde,
       z = M.hauteurEn(o.x, o.y, o.z);
     if (o.dehors) return z;
     const r = M.routeEn(o.x, o.y, o.z ?? z, 2.5, q => q.n < 5);
     if (!r || r.d < r.r.l / 2 || Math.abs(r.z - z) > 0.7) return z;
-    return Math.max(z, r.z + (M.natureEn(o.x, o.y) === 10 ? BORDURE : 0));
+    return Math.max(z, M.basCote?.(o.x, o.y, r.z) ?? r.z);
   }
 
   const m = new THREE.Matrix4(),
