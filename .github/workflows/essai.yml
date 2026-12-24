@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       run_blocs:
-        description: "Numéros des calculs « Blocs » (séparés par des espaces, du plus ancien au plus récent), ou « ligne » : tout le département, lu sur le site d'essai ; vide si url"
+        description: "Numéros des calculs « Blocs » (séparés par des espaces, du plus ancien au plus récent), ou « ligne » : tout le département, lu sur le site d'essai ; « ligne 123 » : le département en ligne avec les blocs du calcul 123 à la place des siens (avec compare, l'avant garde ceux du site) ; vide si url"
         default: ""
       url: { description: "Adresse du jeu en ligne à tester à la place", default: "" }
       vues:
@@ -38,9 +38,10 @@ jobs:
       - if: inputs.url == ''
         run: |
           mkdir -p site/blocs donnees
-          if [ "$RUNS" = ligne ]; then
+          if [ "${RUNS%% *}" = ligne ]; then
             for f in carte.json carte.webp communes.json lieux.json lointain.bin lointain.webp lointain_detail.webp lointain_loin.webp lointain_plaine.webp reseau.bin; do curl -sfS --retry 4 "$LIGNE/donnees/$f" -o "donnees/$f"; done
-            curl -sfS --retry 4 "$LIGNE/blocs.json" | jq --arg l "${LIGNE%/*}/" '.bases |= map(sub("^\\.\\./"; $l))' > zones.json; RUNS=""
+            curl -sfS --retry 4 "$LIGNE/blocs.json" | jq --arg l "${LIGNE%/*}/" '.bases |= map(sub("^\\.\\./"; $l))' > zones.json; RUNS="${RUNS#ligne}"
+            mkdir -p ligne && cp zones.json ligne/ && cp -r donnees ligne/donnees
           fi
           for id in $RUNS; do
             rm -rf t && mkdir t && gh run download "$id" -R "$REPO" -p 'blocs-*' -D t && for d in t/*/; do cp -r "$d". site/blocs/; done
@@ -48,10 +49,13 @@ jobs:
             rm -rf t && mkdir t && gh run download "$id" -R "$REPO" -n donnees -D t && cp -r t/. donnees/ || true
           done
           ls site/blocs | wc -l
+          if [ -f zones.json ]; then   # les blocs calculés remplacent ceux du site
+            ls site/blocs | jq -R . | jq -s . > ici.json && jq --slurpfile n ici.json '(.bases | length) as $k | .bases += ["blocs/"] | .blocs += ($n[0] | map({(.): $k}) | add // {})' ligne/zones.json > zones.json
+          fi
           assemble() { npm ci --no-audit --no-fund && if [ -f "$2/zones.json" ]; then SANS_COMPTE=1 DONNEES_COMMUNES="$2/donnees" node outils/assembler.mjs "$1" --zones "$2/zones.json"; else DONNEES_COMMUNES="$2/donnees" node outils/assembler.mjs "$1" blocs/ "$2/site/blocs"; fi; }
           ici=$PWD; (cd v2/jeu && assemble "$ici/site" "$ici")
           if [ -n "$COMPARE" ]; then
-            git fetch -q origin "$COMPARE" && git worktree add -q --detach avant FETCH_HEAD && (cd avant/v2/jeu && assemble "$ici/site_avant" "$ici")
+            git fetch -q origin "$COMPARE" && git worktree add -q --detach avant FETCH_HEAD && avant="$ici"; [ ! -d ligne ] || avant="$ici/ligne"; (cd avant/v2/jeu && assemble "$ici/site_avant" "$avant")
             [ -f zones.json ] || ln -s ../site/blocs site_avant/blocs
           fi
         env: { COMPARE: "${{ inputs.compare }}", LIGNE: "https://alexandrebertrand-webdev.github.io/canohes-monde-essai",  RUNS: "${{ inputs.run_blocs }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", LISIBLE: "${{ contains(inputs.perf, 'coupe') && '1' || '' }}" } # « coupe » : profil par fonction, noms gardés
