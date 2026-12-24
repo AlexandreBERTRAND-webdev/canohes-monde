@@ -38,7 +38,7 @@ for i in range(0, len(blocs), 6):
                 P[int(X.cle[k])].append((S.most_common(1)[0][0], sum(S.values())))
 R = []
 for cle, L in P.items():
-    r = B[cle]; g = C.ab80(C.srgb2lab(np.array(max(L, key=lambda q: q[1])[0]) / 255)); e = np.array([E["a0"] + E["ka"] * g[0], E["b0"] + E["kb"] * g[1]]); v = C.teinte(np.array([r[6], r[7]]))[1:]; R.append(dict(cle=str(cle), x=round(float(r[1])), y=round(float(r[2])), territoire=r[3], classe=r[4], matiere=r[5], hors=C.hors(cle), jeu=[round(float(q), 1) for q in e], vrai=[round(float(q), 1) for q in v], ecart=round(float(np.hypot(*(e - v))), 1)))
+    r = B[cle]; g = C.ab80(C.srgb2lab(np.array(max(L, key=lambda q: q[1])[0]) / 255)); e = np.array([E["a0"] + E["ka"] * g[0], E["b0"] + E["kb"] * g[1]]); v = C.vraisemblable(C.teinte(np.array([r[6], r[7]])))[1:]; R.append(dict(cle=str(cle), x=round(float(r[1])), y=round(float(r[2])), territoire=r[3], classe=r[4], matiere=r[5], hors=C.hors(cle), jeu=[round(float(q), 1) for q in e], vrai=[round(float(q), 1) for q in v], ecart=round(float(np.hypot(*(e - v))), 1)))
 S = {}; br = C.bruit(X)
 def eventail(L):
     """Écart moyen, rang par rang, entre les teintes du jeu et les teintes vraies d'un territoire (bruit de lecture ôté) : dit si le jeu a la bonne part de murs pâles et de murs colorés."""

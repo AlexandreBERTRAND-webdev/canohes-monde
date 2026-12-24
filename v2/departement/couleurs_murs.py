@@ -67,6 +67,14 @@ def teinte(uv, clarte=80.0):
     return lin2lab(c * (y / Y)[..., None])
 
 
+def vraisemblable(t):
+    """Teintes de mur (Lab à clarté 80) débarrassées du bleu du ciel. Regardées à l'oeil, 80 façades lues bleues ou mauves (b sous 3) sont blanches, crème ou grises à l'ombre, sauf les vrais roses (a au-dessus de 9)
+    et trois murs bleutés : un b trop bas est ramené entre 2 et 6, le mauve qui va avec est ôté, un vert franc est celui d'un store ou d'un arbre."""
+    t = np.array(t, float); a, b = t[..., 1], t[..., 2]; w = np.clip((6 - b) / 6, 0, 1); s = np.clip((a - 6) / 5, 0, 1); s = s * s * (3 - 2 * s)
+    t[..., 1] = np.where(a > 1.5, a - w * (1 - s) * (a - 1.5), np.where(a < -2, -2 + 0.2 * (a + 2), a)); t[..., 2] = np.where(b < 6, 6 - 4 * (1 - np.exp(-np.clip(6 - b, 0, None) / 5)), b)
+    return t
+
+
 # ---------- table du relevé ----------
 CH_P = ("photo", "appareil", "auteur", "date", "x", "y", "territoire", "accord", "route", "route_ombre", "trottoir")
 CH_F = ("photo", "cle", "x", "y", "cap", "dist", "incidence", "part", "brule", "grain", "clot", "t1", "t2", "pied", "annee", "usage", "nature", "h", "aire", "logements", "murs", "z", "n", "point")
@@ -306,6 +314,13 @@ def clartes(R):
     return np.clip(np.where(vu, f + (np.nan_to_num(L) - f) * SUR_CLARTE, f + e[[zlib.crc32(str(r[0]).encode() + str(k * (r[0] == 0)).encode()) % len(e) for k, r in enumerate(R)]]), 45, 93)
 
 
+def teintes_murs(R):
+    """Lab de chaque bâtiment : teinte vraisemblable, clarté mesurée ou tirée. Un jaune franc n'est jamais sombre (ce serait un brun, qu'on ne voit pas dans les rues), un rouge franc jamais clair (ce serait un rose)."""
+    t = vraisemblable(teinte(np.array([(r[6], r[7]) for r in R]))); a, b = t[:, 1], t[:, 2]; L = clartes(R); jaune = np.clip(1 - np.clip(a, 0, None) / np.maximum(0.45 * b, 1e-3), 0, 1)
+    L = np.maximum(L, np.where(b > 18, 60 + 0.32 * (b - 18), 0) * np.sqrt(jaune)); L = np.minimum(L, np.where(a > 22, 64 - 0.5 * (a - 22), 99)); k = (L + 16) / 96
+    return np.column_stack([L, a * k, b * k])
+
+
 # ---------- palettes ----------
 def _debruit(v, bruit):
     """La même série de valeurs, avec l'éventail qu'elle aurait sans le bruit de lecture."""
@@ -336,7 +351,7 @@ def groupes_de(lab, n, graine=1, poids=None):
 
 def fait_palettes(R, mini=45, n=14, bruit=(0, 0)):
     """« bruit » : écart-type d'une lecture (a, b à L = 80). L'éventail lu sur les photos est plus large que le vrai : chaque écart à la médiane est réduit d'autant. {territoire: {classe: {matiere: [[part, L, a, b], ...]}}}, avec les rangs plus larges (« groupe », « tout ») où l'on se replie quand un territoire a trop peu de murs vus."""
-    lab = teinte(np.array([(r[6], r[7]) for r in R]), clartes(R)); P, N = {}, {}
+    lab = teintes_murs(R); P, N = {}, {}
     ter, cl, ma = (np.array([r[k] for r in R]) for k in (3, 4, 5)); gr = np.array([GROUPES[t] for t in ter]); w = np.clip([r[9] for r in R], 0.1, 1.0)
     for ou, zones in ((ter, TERRITOIRES), (gr, sorted(set(GROUPES.values()))), (np.full(len(R), "tout"), ("tout",))):
         for z in zones:
@@ -351,7 +366,7 @@ def fait_palettes(R, mini=45, n=14, bruit=(0, 0)):
 # ---------- essai sur des bâtiments mis de côté ----------
 def paires(X, uv):
     """Écarts (a, b à L = 80) entre deux photos d'un même bâtiment : même appareil, puis deux appareils."""
-    v = teinte(uv)[:, 1:]; ok = X.poids > 0.15; o = np.argsort(X.cle, kind="stable"); d = ([], [])
+    v = vraisemblable(teinte(uv))[:, 1:]; ok = X.poids > 0.15; o = np.argsort(X.cle, kind="stable"); d = ([], [])
     for j in np.split(o, np.nonzero(np.diff(X.cle[o]))[0] + 1):
         j = j[ok[j]]
         for a in range(len(j)):
@@ -386,7 +401,7 @@ def verifie(sortie=None, communs=None):
         with tempfile.TemporaryDirectory() as d:
             ecrit(table_, d); BC.P = dict(P0, murs=palettes_, ecran=dict(a0=0, ka=1, b0=0, kb=1), **reglage); ctx = types.SimpleNamespace(COM=d, **ctx0)
             for r in B:
-                g = ab80(srgb2lab(np.array(BC.couleur(_Faux(r, ter[r[3]]), ctx).mur))); v = teinte(np.array([r[6], r[7]]))[1:]
+                g = ab80(srgb2lab(np.array(BC.couleur(_Faux(r, ter[r[3]]), ctx).mur))); v = vraisemblable(teinte(np.array([r[6], r[7]])))[1:]
                 for t in (r[3], "tout"):
                     E.setdefault(t, []).append(float(np.hypot(*(g - v)))); W.setdefault(t, []).append((g, v))
         BC.P = P0; F = {}
@@ -420,7 +435,7 @@ def balance(lieux, communs=None):
 
 def ecrit(R, communs):
     """<communs>/couleurs_murs.npz, trié par clé : une teinte par bâtiment vu."""
-    R = [r for r in R if r[9] > 0.2]; lab = teinte(np.array([(r[6], r[7]) for r in R]), clartes(R)); o = np.argsort([r[0] for r in R])
+    R = [r for r in R if r[9] > 0.2]; lab = teintes_murs(R); o = np.argsort([r[0] for r in R])
     np.savez_compressed(os.path.join(communs, "couleurs_murs.npz"), cle=np.array([r[0] for r in R], np.uint64)[o], lab=np.round(lab[o] * 2).astype(np.int16), x=np.array([r[1] for r in R], np.float32)[o], y=np.array([r[2] for r in R], np.float32)[o],
                         classe=np.array([CLASSES.index(r[4]) if r[4] else 255 for r in R], np.uint8)[o], matiere=np.array([MATIERES.index(r[5]) for r in R], np.uint8)[o], surete=np.clip([r[9] * 50 for r in R], 0, 255).astype(np.uint8)[o], pied=np.nan_to_num(np.clip(np.array([r[11] for r in R]) * 200, 0, 255)).astype(np.uint8)[o]); return len(R)
 
