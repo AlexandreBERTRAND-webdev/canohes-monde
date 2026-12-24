@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage as ndi
 from batiments_maille import Maille, T
-import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_loin as LO, batiments_ornements, batiments_remparts, batiments_vie as VIE, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
+import batiments_details, batiments_facades as FA, batiments_formes as F, batiments_four, batiments_loin as LO, batiments_magasins as MAG, batiments_ornements, batiments_remparts, batiments_vie as VIE, batiments_releve as R, batiments_styles as ST, batiments_toits as TO
 
 _G = None
 DENSE = 6000                                                   # au-delà de ce nombre de bâtiments dans un bloc, les détails se font plus sobres
@@ -233,6 +233,10 @@ def mur_interne(M, b, site, details, a, t, n, s0, s1, za, ze, va, ve):
 
 def orientation(b, P, site):
     """Face de chaque mur : rue (le mieux tourné vers la rue la plus proche), jardin (opposé), cote."""
+    if b.mags:
+        r = MAG.faces(b, P)
+        if r:
+            return r
     notes = []
     for a, t, n, L, prof in P:
         m = a + t * L / 2 + n * 0.6
@@ -268,6 +272,8 @@ def niveau(ctx, b, site):
     z = ctx.z(m)
     b.z0 = float(z[int(np.argmin(d))]) + 0.12
     b.z0 = max(b.z0, float(np.median(z)) - 1.2)
+    if b.mags and MAG.seuil(ctx, b) is not None:
+        b.z0 = MAG.seuil(ctx, b) + 0.08
     h = b.egout - b.z0
     if h < 2.0:                                                  # rue plus haute que l'égout : on se cale sur le terrain le plus bas
         b.z0 = float(z.min()) + 0.1
@@ -318,6 +324,7 @@ def batit(ctx, b, site):
     M = Maille()
     FA.reglages(b)
     b.vitrines, b.objets, b.rangs = [], [], []
+    b.fronts, b.enseignes, b.saillies, b.libres = {}, [], [], []
     niveau(ctx, b, site)
     b.ouvert = auvent(b)
     TO.couvre(M, b, site)
@@ -326,6 +333,7 @@ def batit(ctx, b, site):
     else:
         details = []
         murs(M, b, site, ctx, details)
+        MAG.finit(M, b, site, ctx)
         passage(M, b, ctx)
         batiments_details.pose(M, b, site, details, ctx)
         VIE.toiture(b)
@@ -349,7 +357,7 @@ def _paquet(a):
             if os.environ.get("BATI_STRICT"):
                 raise
             d = dict(souci=f"{b.p.get('cleabs')} {e!r}")
-        res.append((i, d, {k: getattr(b, k, v) for k, v in dict(vitrines=[], rue=None, z0=None, ouvert=False, compte={}, objets=[], rangs=[]).items()}))
+        res.append((i, d, {k: getattr(b, k, v) for k, v in dict(vitrines=[], enseignes=[], saillies=[], rue=None, z0=None, ouvert=False, compte={}, objets=[], rangs=[]).items()}))
     return res
 
 
@@ -410,11 +418,12 @@ def construire(ctx):
     R.mitoyennete(ctx, tous, lab)
     ST.prepare(ctx, tous, lab)
     cheminees(ctx, tous, lab, Z)
+    MAG.equipements(ctx, tous, lab, Z)
     ctx._bati_lab = lab
     site = Site(ctx, lab, Z, len(tous))
     _G = (ctx, tous, site)
     vitrines, entrees, occ, soucis, pieces = [], [], [], [], []
-    ouvrages = {}
+    ouvrages, ctx._enseignes = {}, []
     for i, d, suite in en_parallele(R.processus(), len(tous), _paquet):
         b = tous[i]
         if not ctx.dedans(b.x, b.y):
@@ -434,6 +443,8 @@ def construire(ctx):
                 q = q.difference(c["poly"])
             occ.append(q)
         vitrines += [v + [b.commerces[k % len(b.commerces)][2] if b.commerces else -1] for k, v in enumerate(vit)]
+        ctx._enseignes += suite["enseignes"]
+        occ += suite["saillies"]
         k = 0 if b.mairie else 1 if b.ecole and b.type == "ecole" else 2 if b.type == "eglise" else None
         if k is not None and rue is not None:
             entrees.append([round(float(rue[0][0]), 2), round(float(rue[0][1]), 2), round(z0, 2), round(math.atan2(rue[1][1], rue[1][0]), 3), k])

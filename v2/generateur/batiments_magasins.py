@@ -1,0 +1,492 @@
+"""Magasins et grandes enseignes : volume, habillage, façade d'entrée, quai de livraison, toit et enseigne. Domaine Bâtiments.
+
+Données : communs/magasins.json (v2/departement/magasins.py : bâtiment, annexes, mur d'entrée, accès de chaque magasin du département) et donnees66/enseignes.json
+(couleurs, forme et pose de l'enseigne de chaque marque, sans aucun logo). Rien n'est tiré au sort : un magasin sans fiche reçoit une enseigne neutre, blanche à lettres sombres.
+
+- charge(ctx, L) : rattache chaque magasin à ses bâtiments : b.mags (magasins dont l'entrée est peut-être sur ce bâtiment), b.mag (celui qui l'habille) ;
+- habille(b) : bardage, soubassement, couverture ;
+- faces(b, P) : façade d'entrée = le mur relevé par l'inventaire, quai à l'opposé ;
+- mur(M, b, w, zt) : un mur entier, façade d'entrée comprise ;
+- finit(M, b, site, ctx) : portique, tour, auvent, équipements de toit et support de l'enseigne ; b.enseignes = lettres à poser par le jeu.
+
+b.enseignes : [[x, y, z du bas des lettres, cap, largeur du texte, hauteur des capitales, pose, couleur du fond ou "", couleur des lettres, texte, rang dans ctx._magasins], ...]"""
+import functools, json, math, os, re
+import numpy as np
+import shapely
+from scipy import ndimage as ndi
+from batiments_maille import T
+from batiments_styles import MUR
+from contexte import RACINE, hexa
+import batiments_facades as FA
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+UNI = {k: T["UNI"] + 32 * v for k, v in MUR.items()}
+ECART = 3.6                                                    # distance (m) admise entre le mur relevé dans la BD TOPO et le mur nettoyé
+H_MIN, H_MAX = 0.4, 2.2                                        # hauteur des lettres
+BLANC, SOMBRE = "#ffffff", "#2f3438"
+ATELIERS = {"car_repair", "auto", "tyres", "car_parts", "motorcycle_repair", "tool_hire"}
+# modèle d'un magasin dont la marque n'a pas de fiche, d'après son genre : volume, part vitrée, pose, hauteur des lettres
+MODELES = {"car": ("vitree", 0.7, "haut", 0.8), "supermarche": ("boite", 0.35, "panneau", 1.1), "supermarket": ("boite", 0.35, "panneau", 1.0), "mall": ("portique", 0.25, "haut", 1.2),
+           "garden_centre": ("boite", 0.45, "panneau", 0.9), "restaurant": ("tuiles", 0.45, "panneau", 0.6), "fast_food": ("boite", 0.5, "panneau", 0.6), "bakery": ("boite", 0.5, "panneau", 0.6),
+           "furniture": ("boite", 0.6, "panneau", 1.0), "kitchen": ("boite", 0.65, "panneau", 0.8), "trade": ("boite", 0.2, "panneau", 0.8), "variety_store": ("boite", 0.3, "panneau", 0.8)}
+
+
+# ---------- fiches ----------
+@functools.lru_cache(None)
+def table():
+    d = json.load(open(os.path.join(ICI, "donnees66", "enseignes.json"), encoding="utf-8"))
+    return {f["id"]: f for f in d["enseignes"]}, [(re.compile(f["motif"], re.I), f) for f in d["enseignes"]], [(re.compile(a["motif"], re.I), a) for a in d["autres"]]
+
+
+def _lum(h):
+    c = hexa(h)
+    return float(c @ [0.3, 0.59, 0.11])
+
+
+def lisible(lettres, fond, ecart=0.26):
+    """La couleur des lettres si elle se détache du fond, sinon blanc ou sombre."""
+    if abs(_lum(lettres) - _lum(fond)) >= ecart:
+        return lettres
+    return BLANC if _lum(fond) < 0.55 else SOMBRE
+
+
+@functools.lru_cache(4096)
+def fiche(nom, genre="", ident=None):
+    """Tout ce qu'il faut pour dessiner un magasin. connue : la marque a une fiche complète ; marque : on connaît au moins ses couleurs."""
+    ids, motifs, autres = table()
+    e = ids.get(ident) or next((f for r, f in motifs if nom and r.search(nom)), None)
+    vol, vit, pose, hl = MODELES.get(genre, ("boite", 0.45, "panneau", 0.7))
+    f = dict(id=None, nom=propre(nom), connue=False, marque=False, fond=BLANC, lettres=SOMBRE, bardage=None, soubassement=None, accent=None, entree=None, volume=vol, vitrage=vit, pose=pose, hl=hl, totem=None, atelier=genre in ATELIERS)
+    if e:
+        c, v, p = e.get("couleurs", {}), e.get("batiment", {}), e.get("enseigne", {})
+        let, fond = c.get("lettres") or BLANC, c.get("panneau")
+        f |= dict(id=e["id"], nom=e["nom"], connue=True, marque=True, lettres=let, fond=fond, bardage=c.get("bardage"), soubassement=c.get("soubassement"), accent=c.get("accent") or c.get("dominante"), entree=v.get("teinte_entree"),
+                  volume=v.get("volume", vol), vitrage=v.get("vitrage") or vit, pose=p.get("pose", pose), hl=p.get("hauteur_lettres", hl), totem=e.get("totem"), atelier=e["genre"] == "auto", dominante=c.get("dominante"))
+        return f
+    a = next((a for r, a in autres if nom and r.search(nom)), None)
+    if a:
+        f |= dict(marque=True, fond=a["fond"], lettres=a["lettres"], accent=a["fond"], dominante=a["fond"])
+    return f
+
+
+def propre(nom):
+    """Nom tel qu'il tient sur une enseigne : sans raison sociale ni précision entre parenthèses, coupé entre deux mots."""
+    n = re.sub(r"\s*\(.*?\)|\s+[-–]\s.*$|\b(SARL|SAS|EURL|S\.A\.)(?=\s|$)", "", nom or "").strip()
+    while len(n) > 24 and " " in n:
+        n = n[: n.rindex(" ")].rstrip(" ,&")
+    return n[:24]
+
+
+@functools.lru_cache(None)
+def _lettres():
+    f = os.path.join(RACINE, "jeu", "src", "objets", "lettres.json")
+    return {k: v[0] / 100 for k, v in json.load(open(f, encoding="utf-8"))["lettres"].items()} if os.path.exists(f) else {}
+
+
+def largeur(texte):
+    """Largeur d'un texte pour des capitales de 1 m, dans la police du jeu."""
+    L = _lettres()
+    return max(0.5, sum(L.get(c, L.get(c.upper(), 0.35 if c == " " else 0.8)) for c in texte))
+
+
+# ---------- rattachement ----------
+def charge(ctx, L):
+    for b in L:
+        b.mags, b.mag, b.annexe = [], None, False
+    ctx._magasins = M = []
+    f = os.path.join(ctx.COM, "magasins.json")
+    if not os.path.exists(f):
+        return
+    par = {}
+    for b in L:
+        par.setdefault(b.p.get("cleabs"), []).append(b)
+    o, k = np.array([ctx.XO, ctx.YO]), 0
+    for q in json.load(open(f, encoding="utf-8"))["magasins"]:
+        x, y = q["x"] - ctx.XO, q["y"] - ctx.YO
+        if not (-400 < x < ctx.COTE + 400 and -400 < y < ctx.COTE + 400):
+            continue
+        m = dict(q, x=x, y=y, f=fiche(q["nom"], q["genre"], q["enseigne"]), rang=len(M), W=None)
+        if q.get("entree"):
+            a, e = np.array(q["entree"][:2]) - o, np.array(q["entree"][2:]) - o
+            w = float(np.hypot(*(e - a)))
+            if w > 1.5:
+                t = (e - a) / w
+                m |= dict(A=a, T=t, W=w, N=np.array([t[1], -t[0]]))
+        for cle in ("acces", "totem", "canopee"):
+            if q.get(cle):
+                m[cle] = [q[cle][0] - ctx.XO, q[cle][1] - ctx.YO, *q[cle][2:]]
+        M.append(m)
+        if q["forme"] in ("pied", "galerie"):                    # au pied d'un immeuble ou dans une galerie : le bâtiment garde son style
+            continue
+        for i, c in enumerate(q["batiments"]):
+            for b in par.get(c, []):
+                b.mags.append(m)
+                b.annexe = i > 0 and (b.annexe or b.mag is None)
+                if b.mag is None or (i == 0 and (b.annexe or m["aire"] > b.mag["aire"])):
+                    b.mag, b.annexe = m, i > 0
+                k += 1
+    ctx.journal("magasins :", len(M), "dans le bloc et ses bords,", k, "bâtiments habillés")
+
+
+def habille(b):
+    """Matières d'un magasin ou de son annexe, à la place de celles du genre « commerce »."""
+    F = [m["f"] for m in b.mags if m["nature"] != "station" or b.g.area > 60]
+    if not F:
+        return
+    f = b.mag["f"]
+    rouge = b.photo[0] / max(b.photo[2], 0.05)
+    bardages = {g["bardage"] for g in F}
+    if not b.plat and rouge > 1.38:                              # petit supermarché de village : toit de tuiles, murs enduits
+        b.toit, b.mur = "mecanique", "enduit"
+        from batiments_styles import couleur_toit
+        b.coltoit = couleur_toit(b, np.random.default_rng(b.graine))
+        b.col = hexa("#e6dcc8" if not f["soubassement"] else f["soubassement"])
+        b.sou = np.clip(b.col * 0.86, 0, 1)
+    else:
+        b.mur = "bardage"
+        b.col = hexa(f["bardage"] if len(bardages) == 1 and f["bardage"] else "#cfd3d5")
+        b.sou = hexa(f["soubassement"]) if f["soubassement"] and len(bardages) == 1 else np.clip(b.col * 0.45 + 0.36, 0, 1)
+    b.volets, b.socle, b.cadres, b.niv = 1, False, False, 1       # menuiseries anthracite
+
+
+# ---------- façade d'entrée ----------
+def recouvre(m, a, t, n, L, s0=0.0, s1=None):
+    """Morceau du mur (a, t, n, L) où se trouve l'entrée du magasin m : (début, fin, abscisse du bout gauche de la façade du magasin) ou None."""
+    if not m["W"] or t @ m["T"] < 0.85:
+        return None
+    o = float((m["A"] - a) @ t)
+    sa, sb = max(s0, o), min(L if s1 is None else s1, o + m["W"])
+    if sb - sa < 1.2 or abs(float((a + t * (sa + sb) / 2 - m["A"]) @ m["N"])) > ECART:
+        return None
+    return sa, sb, o
+
+
+def faces(b, P):
+    """Rôle de chaque mur d'un magasin (rue = entrée, jardin = quai, cote), ou None si l'inventaire n'a pas donné l'entrée de ce bâtiment."""
+    S = [m for m in b.mags if m["W"]]
+    if not S:
+        return None
+    dedans = [any(recouvre(m, a, t, n, L) for m in S) for a, t, n, L, _ in P]
+    if not any(dedans) and not b.annexe:
+        return None
+    N = b.mag["N"] if b.mag["W"] else S[0]["N"]
+    k = dedans.index(True) if any(dedans) else int(np.argmax([n @ N for _, _, n, _, _ in P]))
+    b.rue = (P[k][0] + P[k][1] * P[k][3] / 2, P[k][2])
+    return ["rue" if d else "jardin" if n @ N < -0.6 and not b.annexe else "cote" for d, (_, _, n, _, _) in zip(dedans, P)]
+
+
+def seuil(ctx, b):
+    """Altitude du sol devant l'entrée du magasin : celle du parking, pas celle de la rue la plus proche."""
+    S = [m for m in b.mags if m["W"]]
+    if not S or b.annexe:
+        return None
+    m = b.mag if b.mag["W"] else S[0]
+    return float(np.median(ctx.z(m["A"] + m["T"] * np.linspace(0.25, 0.75, 5)[:, None] * m["W"] + m["N"] * 1.2)))
+
+
+# ---------- murs ----------
+def morceau(w, sa, sb):
+    """Le mur w réduit aux abscisses sa..sb."""
+    v = FA.Mur(w.A, w.t, w.n, w.L, w.profil, sa, sb)
+    v.zb, v.sol, v.face, v.abri = w.zb, w.sol, w.face, w.abri
+    if w.pente:
+        k = max(0.01, w.s1 - w.s0)
+        v.pente = tuple(w.pente[0] + (w.pente[1] - w.pente[0]) * (s - w.s0) / k for s in (sa, sb))
+    v.coins = ("g" if "g" in w.coins and sa < w.s0 + 0.01 else "") + ("d" if "d" in w.coins and sb > w.s1 - 0.01 else "")
+    return v
+
+
+def plein(M, b, w, zt, za=None, col=None, sou=None, hs=1.0):
+    """Mur sans ouverture : soubassement de béton puis bardage ; tout enduit sous un toit de tuiles."""
+    if w.s1 - w.s0 < 0.03:
+        return
+    col = b.col if col is None else col
+    if za is None:
+        zs = max(w.sol) + hs if w.zb < max(w.sol) + 0.1 else w.zb   # mur au-dessus d'un voisin plus bas : pas de soubassement
+        if zs > w.zb + 0.05:
+            zs = min(zs, zt)
+            FA.aveugle(M, b, w, w.s0, w.s1, w.zb, zs, "beton" if b.mur == "bardage" else b.mur, b.sou if sou is None else sou)
+        za = zs
+    if zt - za > 0.03:
+        FA.aveugle(M, b, w, w.s0, w.s1, za, zt, b.mur, col)
+
+
+def baies(M, b, w, types, z0, hb, zt, col, sou):
+    """Rez-de-chaussée ouvert sur toute la largeur de w, bardage au-dessus. Les travées enterrées restent pleines."""
+    n = len(types)
+    cw = (w.s1 - w.s0) / n
+    types = ["AVEUGLE" if -w.hsol(w.s0 + (k + 0.5) * cw, z0) > (0.8 if t == "VITRINE" else 0.45) else t for k, t in enumerate(types)]
+    FA.bande(M, b, w, z0, hb, 1, types, cw, 0.0, w.zb, 0, "beton", sou)
+    plein(M, b, w, zt, z0 + hb, col)
+
+
+def mur(M, b, w, zt):
+    """Un mur de magasin, de son pied au sommet zt."""
+    b.__dict__.setdefault("sou", np.clip(b.col * 0.45 + 0.36, 0, 1))
+    z0, h = b.z0, zt - b.z0
+    if w.zb > z0 + 0.3 or h < 2.4:
+        plein(M, b, w, zt)
+        return
+    S = []
+    for m in b.mags:
+        r = recouvre(m, w.A, w.t, w.n, w.L, w.s0, w.s1)
+        if r:
+            S.append([*r, m])
+    S.sort(key=lambda r: r[0])
+    if not S and w.face == "rue":                                # commerce hors inventaire : vitrine au milieu, sans couleur inventée
+        L = w.s1 - w.s0
+        d = min(L, max(3.0, 0.55 * L))
+        a = w.s0 + (L - d) / 2
+        for x, y in ((w.s0, a), (a + d, w.s1)):
+            plein(M, b, morceau(w, x, y), zt)
+        n = max(1, round(d / 3.2))
+        v = morceau(w, a, a + d)
+        baies(M, b, v, ["VITRINE"] * n, z0, min(3.3, h), zt, None, b.sou)
+        b.libres.append(("vitrine", w, a, a + d, z0, min(3.3, h) / 0.96))
+        return
+    if not S:
+        quai(M, b, w, zt, z0, h)
+        return
+    s = w.s0
+    for i, (sa, sb, o, m) in enumerate(S):
+        sa = max(sa, s)
+        if sb - sa < 0.6:
+            continue
+        plein(M, b, morceau(w, s, sa), zt)
+        entree(M, b, morceau(w, sa, sb), o, m, zt, z0, h)
+        s = sb
+    plein(M, b, morceau(w, s, w.s1), zt)
+
+
+def quai(M, b, w, zt, z0, h):
+    """Mur arrière : une à trois portes sectionnelles selon la surface, si le sol est de plain-pied."""
+    L = w.s1 - w.s0
+    n = 0 if w.face != "jardin" or b.g.area < 450 or L < 9 or h < 3.4 or not b.mag else 1 + (b.g.area > 2200) + (b.g.area > 6000)
+    if not n or max(abs(w.hsol(w.s0 + L * k, z0)) for k in (0.3, 0.5, 0.7)) > 1.4:
+        plein(M, b, w, zt)
+        return
+    n = min(n, int(L / 5))
+    d, a = 3.6 * n, w.s0 + L * 0.62 - 1.8 * n
+    a = min(max(a, w.s0 + 0.5), w.s1 - d - 0.5)
+    plein(M, b, morceau(w, w.s0, a), zt)
+    v = morceau(w, a, a + d)
+    pied = float(np.mean(v.pente)) if v.pente else z0
+    baies(M, b, v, ["INDUS"] * n, pied, min(4.0, zt - pied - 0.2), zt, None, b.sou)
+    plein(M, b, morceau(w, a + d, w.s1), zt)
+
+
+def entree(M, b, w, o, m, zt, z0, h):
+    """La part de façade d'un magasin portée par le mur w ; o : abscisse du bout gauche de sa façade."""
+    f, W = m["f"], m["W"]
+    col = b.col if b.mur != "bardage" or not f["bardage"] else hexa(f["bardage"])
+    sou = b.sou if not f["soubassement"] or b.mur != "bardage" else hexa(f["soubassement"])
+    vol = f["volume"] if W > 7 else "boite"
+    if f["atelier"]:                                             # une vitrine pour le bureau, puis des portes d'atelier
+        n = max(1, round((w.s1 - w.s0 - 1.0) / 4.0))
+        hb = min(4.0, h - 0.7) if h > 3.4 else h - 0.2
+        L = min(w.s1 - w.s0, 4.0 * min(n, 7))
+        a = w.s0 + (w.s1 - w.s0 - L) / 2
+        types = ["INDUS"] * min(n, 7)
+        if n > 1:
+            types[0 if m["rang"] % 2 else -1] = "VITRINE"
+        g0, g1 = a, a + L
+    else:
+        L = min(W - 0.5, max(min(W - 0.5, 4.2), W * f["vitrage"]))
+        hb = min(5.4, h - 1.0) if vol == "vitree" and h > 4.4 else min(3.3, h - 0.55 if h > 3.6 else h - 0.12)
+        g0, g1 = max(w.s0, o + (W - L) / 2), min(w.s1, o + (W + L) / 2)
+        types = ["VITRINE"] * max(1, round((g1 - g0) / 3.1))
+        if len(types) > 2:
+            types[len(types) // 2] = "HALL"
+    if g1 - g0 > 1.5:
+        plein(M, b, morceau(w, w.s0, g0), zt, None, col, sou)
+        baies(M, b, morceau(w, g0, g1), types, z0, hb, zt, col, sou)
+        plein(M, b, morceau(w, g1, w.s1), zt, None, col, sou)
+    else:
+        plein(M, b, w, zt, None, col, sou)
+    c = o + W / 2
+    note = (w.s0 <= c <= w.s1, w.s1 - w.s0)
+    if m["rang"] not in b.fronts or note > b.fronts[m["rang"]][0]:
+        b.fronts[m["rang"]] = (note, m, w, min(max(c, w.s0 + 0.5), w.s1 - 0.5), g0, g1, hb, zt, vol, col)
+
+
+# ---------- volumes et enseignes ----------
+def _boite(M, w, c, d0, d1, za, zb, larg, col, mat="bardage", faces=12, couche="murs"):
+    """Boîte accrochée au mur w : centre c le long du mur, de d0 à d1 m devant lui, de za à zb."""
+    if zb - za < 0.02 or larg < 0.02:
+        return
+    p = np.array(w.p(c, 0)[:2]) + w.n * (d0 + d1) / 2
+    M.boite(couche, (p[0], p[1], (za + zb) / 2), (larg, d1 - d0, zb - za), math.atan2(w.t[1], w.t[0]), hexa(col) if isinstance(col, str) else col, UNI[mat], faces)
+
+
+def _emprise(w, c, larg, d0, d1):
+    a, n, t = np.array(w.p(c, 0)[:2]), w.n, w.t
+    return shapely.Polygon([a + t * s * larg / 2 + n * d for s, d in ((-1, d0), (1, d0), (1, d1), (-1, d1))])
+
+
+def finit(M, b, site, ctx):
+    """Tout ce qui dépasse des murs, puis l'enseigne de chaque magasin."""
+    M.marque = "magasin"
+    pris = []
+    for note, m, w, c, g0, g1, hb, zt, vol, col in sorted(b.fronts.values(), key=lambda v: (-v[1]["W"], v[1]["rang"])):
+        facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris)
+    toiture(M, b, ctx)
+
+
+def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
+    f, z0 = m["f"], b.z0
+    haut = min(w.haut(s) for s in (max(w.s0, c - 2), c, min(w.s1, c + 2)))
+    L, za = w.s1 - w.s0, z0 + hb                                 # largeur de la façade sur ce mur, dessus des baies
+    texte = f["nom"] if m["nature"] == "magasin" else ""
+    un = largeur(texte) if texte else 0
+    H = min(H_MAX, max(H_MIN, f["hl"] * min(1.35, max(0.55, math.sqrt(m["W"] / 35)))))
+    place = L - 0.6
+    if un * H > 0.8 * place:
+        H = max(0.3, 0.8 * place / un)
+    prof = next((d for d in ((1.3, 0.6) if vol == "portique" else (0.9, 0.5)) if all(site.libre(np.array(w.p(c + s, 0)[:2]) + w.n * (d + 0.5)) for s in (-2.5, 0, 2.5))), 0.25)
+    teinte = f["entree"] or f["accent"]
+    pose = f["pose"] if b.plat or f["pose"] != "toit" else "haut"
+    d, support, fond = 0.0, None, f["fond"]
+    mat_fond = "#%02x%02x%02x" % tuple(int(v * 255) for v in np.clip(col, 0, 1))
+    if vol in ("portique", "tour") and haut - z0 > 3.4 and L > 7:
+        e = min(max(0.24 * m["W"], 6), 13) if vol == "portique" else min(max(0.2 * m["W"], 5), 9)
+        e = min(0.85 * L, max(e, min(0.5 * m["W"], un * H * 1.08)))
+        if un * H > 0.94 * e:
+            H = max(0.35, 0.94 * e / un)
+        c = min(max(c, w.s0 + e / 2), w.s1 - e / 2)
+        top = haut + (1.2 if vol == "portique" else 1.9)
+        bas = min(za + 0.1, z0 + 3.5)
+        pil = 0.7 if vol == "portique" else min(2.2, max(0.6, (e - 3.8) / 2))
+        teinte = teinte or mat_fond
+        pied = min(w.sol) - 0.4
+        for s in (-1, 1):
+            _boite(M, w, c + s * (e - pil) / 2, 0.0, prof, pied, bas, pil, teinte, "enduit", 8)
+            if prof > 0.55:
+                b.saillies.append(_emprise(w, c + s * (e - pil) / 2, pil, 0.0, prof))
+        _boite(M, w, c, -0.5, prof, bas, top, e, teinte, "enduit", 12)
+        support, d = "portique", prof
+        place, z1, z2 = e, bas + 0.25, top - 0.25
+        if pose == "toit":
+            pass
+        elif fond and pose == "panneau" and abs(_lum(fond) - _lum(teinte)) < 0.04:
+            fond, mat_fond = None, teinte                        # tour déjà de la couleur du panneau
+        else:
+            mat_fond = teinte
+        haut = top
+    else:
+        z1, z2 = za + 0.15, haut - 0.2
+        if vol == "vitree":                                      # rive métallique tout le long, panneau au bout de la façade
+            _boite(M, w, (w.s0 + w.s1) / 2, 0.0, 0.32, haut - 0.42, haut + 0.05, L, "#9aa1a8", "bardage", 12)
+            if pose == "panneau":
+                c = w.s1 - 0.8 - min(0.4 * L, (un + 1.2) * H / 2)
+        elif vol in ("boite", "tuiles", "auvent") and pose != "bandeau" and not f["atelier"] and g1 - g0 > 4 and haut - za > 0.9 and m["aire"] > 350:
+            av = min(1.7, prof + 0.8)
+            _boite(M, w, (g0 + g1) / 2, 0.0, av, za + 0.02, za + 0.26, g1 - g0 + 0.8, np.clip(np.asarray(col) * 0.62, 0, 1) if b.mur == "bardage" else [0.86, 0.84, 0.80], "bardage", 12)
+            z1 = za + 0.4
+    if f["accent"] and f["connue"] and vol == "boite" and b.mur == "bardage" and b.plat and f["accent"] != f["bardage"]:      # filet de couleur en tête de façade
+        _boite(M, w, (w.s0 + w.s1) / 2, 0.0, 0.07, haut - 0.22, haut + 0.02, L, f["accent"], "enduit", 10)
+        z2 -= 0.1
+    if not texte:
+        return
+    # l'enseigne
+    lettres = f["lettres"]
+    z2 = max(z2, z1 + 0.05)
+    if pose == "bandeau":
+        lw = min(L - 0.1, max(g1 - g0 + 0.6, un * H + 1.0))
+        c = min(max((g0 + g1) / 2, w.s0 + lw / 2), w.s1 - lw / 2)
+        lh = max(0.7, 1.6 * H)
+        zb = za + 0.02
+        fond = fond or mat_fond
+        _boite(M, w, c, 0.0, d + 0.12, zb, zb + lh, lw, fond, "enduit", 12)
+        z, dd = zb + (lh - H) / 2, d + 0.12
+        lettres = lisible(lettres, fond)
+    elif pose == "toit":
+        z, dd = haut + 0.12, d - 0.25 if support else -0.2
+        fond = None
+        _boite(M, w, c, dd - 0.10, dd - 0.02, haut - 0.02, haut + 0.14, un * H, SOMBRE, "enduit", 10, "details")
+        if _lum(lettres) > 0.93:
+            lettres = f.get("dominante") or lettres
+    else:
+        if pose == "haut" and (not fond or fond == BLANC or _lum(fond) > 0.85) and lisible(lettres, mat_fond) == lettres:
+            fond = None
+        if pose == "haut" and fond is None and lisible(lettres, mat_fond) != lettres:
+            lettres = lisible(lettres, mat_fond)
+        if fond:
+            lh = 1.75 * H
+            if lh > z2 - z1:                                     # pas assez de mur au-dessus des baies : lettres plus petites, puis panneau qui dépasse du toit
+                H = max(min(H, 0.5), (z2 - z1) / 1.75)
+                lh = 1.75 * H
+            lw = min(place, (un + 1.3) * H)
+            zb = max(z1, min(z2 - lh, z1 + 0.55 * (z2 - z1 - lh)))
+            _boite(M, w, c, 0.0 if not support else d - 0.02, d + 0.14, zb, zb + lh, lw, fond, "enduit", 12)
+            z, dd = zb + (lh - H) / 2, d + 0.14
+            lettres = lisible(lettres, fond)
+        else:
+            if 1.25 * H > z2 - z1:
+                H = max(min(H, H_MIN), (z2 - z1) / 1.25)
+            z, dd = z1 + max(0.0, 0.6 * (z2 - z1 - H)), d
+    lt = un * H
+    p = np.array(w.p(c, 0)[:2]) + w.n * (dd + 0.02)
+    b.enseignes.append([round(float(p[0]), 2), round(float(p[1]), 2), round(float(z), 2), round(math.atan2(w.n[1], w.n[0]), 3), round(lt, 2), round(H, 2), pose, fond or "", lettres, texte, m["rang"]])
+
+
+# ---------- toit ----------
+def equipements(ctx, L, lab, Z):
+    """Climatiseurs, extracteurs et édicules des grands toits plats, relevés sur le laser : [(x, y, z du toit, longueur, largeur, hauteur)] par bâtiment."""
+    grands = [b for b in L if b.type in ("commerce", "hangar", "immeuble", "ecole") and b.plat and b.g.area > 300]
+    for b in L:
+        b.equipements = []
+    if not grands:
+        return
+    num = np.zeros(int(lab.max()) + 1, bool)
+    num[[b.num for b in grands]] = True
+    d = np.where(np.isfinite(Z), ctx.mns - np.nan_to_num(Z), 0)
+    dedans = ndi.binary_erosion(num[lab], iterations=2)
+    for ax in (0, 1):
+        for s in (2, -2):
+            dedans &= np.roll(lab, s, ax) == lab
+    q, n = ndi.label((d > 0.55) & dedans)
+    if not n:
+        return
+    par = {b.num: b for b in grands}
+    for k, sl in enumerate(ndi.find_objects(q), 1):
+        r, c = np.nonzero(q[sl] == k)
+        if not 4 <= len(r) <= 260:
+            continue
+        r, c = r + sl[0].start, c + sl[1].start
+        b = par.get(int(np.bincount(lab[r, c]).argmax()))
+        h = float(np.percentile(d[r, c], 75))
+        if b is None or not 0.6 < h < 3.2 or len(b.equipements) > 24:
+            continue
+        P = np.column_stack([(c + 0.5) * 0.5 - ctx.MARGE, ctx.COTE + ctx.MARGE - (r + 0.5) * 0.5])
+        u, v = np.array([math.cos(b.ang), math.sin(b.ang)]), np.array([-math.sin(b.ang), math.cos(b.ang)])
+        s, t = P @ u, P @ v
+        l, g = float(np.ptp(s)) + 0.5, float(np.ptp(t)) + 0.5
+        if len(r) * 0.25 < 0.4 * l * g or max(l, g) > 14:        # forme trop éclatée : pas un appareil
+            continue
+        o = u * (s.max() + s.min()) / 2 + v * (t.max() + t.min()) / 2
+        b.equipements.append((float(o[0]), float(o[1]), float(np.nanmedian(Z[r, c])), l, g, h))
+
+
+def toiture(M, b, ctx):
+    """Appareils relevés sur le toit, et lanterneaux de désenfumage sur les grands toits plats (un pour 200 m2, la règle des magasins)."""
+    if not b.plat:
+        return
+    M.marque = "toit magasin"
+    gris = [0.72, 0.74, 0.75]
+    for x, y, z, l, g, h in b.equipements:
+        M.boite("details", (x, y, z + h / 2 + 0.1), (l, g, max(0.2, h - 0.2)), b.ang, gris, UNI["bardage"], 10)
+    if b.g.area < 900 or b.type != "commerce":
+        return
+    pas = 14.0
+    u, v = np.array([math.cos(b.ang), math.sin(b.ang)]), np.array([-math.sin(b.ang), math.cos(b.ang)])
+    dans = b.g.buffer(-3.0)
+    C = np.asarray(b.g.exterior.coords)[:, :2]
+    S, U = C @ u, C @ v
+    X = np.array([u * s + v * t for s in np.arange(S.min() + 6, S.max() - 5, pas) for t in np.arange(U.min() + 6, U.max() - 5, pas)]).reshape(-1, 2)
+    if not len(X):
+        return
+    X = X[shapely.contains_xy(dans, X[:, 0], X[:, 1])][:60]
+    z = b.z_toit(X)
+    for (x, y), k in zip(X, z):
+        if np.isfinite(k) and all(math.hypot(x - q[0], y - q[1]) > 1.5 + max(q[3], q[4]) / 2 for q in b.equipements):
+            M.boite("details", (x, y, k + 0.2), (1.6, 1.6, 0.4), b.ang, [0.90, 0.92, 0.92], UNI["enduit"], 10)

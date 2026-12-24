@@ -279,15 +279,6 @@ def rez(b, n, w, face):
             if n == 1:
                 t = ["INDUS"]
         return t
-    if ty == "commerce":
-        t = ["AVEUGLE"] * n
-        if face == "rue":
-            a, e = int(n * 0.2), max(1, int(round(n * 0.6)))
-            for k in range(a, min(n, a + e)):
-                t[k] = "VITRINE"
-        elif n > 3 and r.random() < 0.5:
-            t[int(r.integers(n))] = "INDUS"
-        return t
     if ty == "eglise":
         t = ["AVEUGLE"] * n
         if face == "rue":
@@ -410,13 +401,20 @@ def facade(M, b, w, site, details):
     if zt - w.zb < 0.05:
         pignon(M, b, w, w.zb)
         return
+    if b.type == "commerce":
+        import batiments_magasins as MAG
+        MAG.mur(M, b, w, zt)
+        pignon(M, b, w, zt)
+        details += b.libres
+        b.libres = []
+        return
     n, cw, marge = travees(b, larg)
     if b.type == "serre":
         n, cw, marge = max(1, n), larg / max(1, n), 0
     if n == 0 or zt - max(w.zb, z0) < 1.9 or w.face == "aveugle":
         voile(M, b, w, w.zb)
         return
-    if b.type in ("hangar", "agricole", "commerce", "eglise", "fort", "serre"):
+    if b.type in ("hangar", "agricole", "eglise", "fort", "serre"):
         grand_volume(M, b, w, zt, n, cw, marge)
         pignon(M, b, w, zt)
         return
@@ -497,7 +495,7 @@ def facade(M, b, w, site, details):
 
 
 def grand_volume(M, b, w, zt, n, cw, marge):
-    """Hangars, commerces, églises, forts, serres : un seul grand niveau."""
+    """Hangars, églises, forts, serres : un seul grand niveau. Les commerces sont dans batiments_magasins.py."""
     z0, h = b.z0, zt - b.z0
     if b.type == "serre":
         ns = max(1, int(round(h / 2.4)))
@@ -506,7 +504,7 @@ def grand_volume(M, b, w, zt, n, cw, marge):
     if w.zb > z0 + 0.3:
         aveugle(M, b, w, w.s0, w.s1, w.zb, zt)
         return
-    hb = min(h, dict(hangar=4.4, agricole=4.2, commerce=3.6, eglise=4.8, fort=4.0)[b.type])
+    hb = min(h, dict(hangar=4.4, agricole=4.2, eglise=4.8, fort=4.0)[b.type])
     bande(M, b, w, z0, hb, 1, rez(b, n, w, w.face), cw, marge, w.zb)
     z = z0 + hb
     if b.type == "eglise" and h > 6.5 and w.s1 - w.s0 > 4:
@@ -527,13 +525,6 @@ def grand_volume(M, b, w, zt, n, cw, marge):
             t = ["PETITE" if (k + b.graine) % 3 != 1 else "AVEUGLE" for k in range(n)]
             bande(M, b, w, z, hv, 2 if zt - z > 9.5 else 1, t, cw, marge)
             z += hv * (2 if zt - z > 9.5 else 1)
-    if b.type == "commerce" and h > 4.6 and w.face != "aveugle":  # bandeau de couleur en tête de façade
-        from contexte import hexa
-        pal = ["#d6202a", "#1e5bc6", "#f0a400", "#00915a", "#8f979c", "#f4f4f2", "#2f3438", "#e2e4e5"]
-        zb = max(z, zt - 1.3)
-        aveugle(M, b, w, w.s0, w.s1, z, zb)
-        aveugle(M, b, w, w.s0, w.s1, zb, zt, "enduit", hexa(pal[b.graine % len(pal)]))
-        return
     aveugle(M, b, w, w.s0, w.s1, z, zt)
 
 
