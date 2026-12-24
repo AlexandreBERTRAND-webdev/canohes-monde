@@ -3,7 +3,7 @@
 - troncons : TOUS les tronçons carrossables du département (réseau du pilote automatique et des itinéraires) ;
 - couches BD TOPO peu denses (eau, rail, sport, pylônes, constructions, activités, aérodromes...) ;
 - osm_points.json : points et objets nommés OpenStreetMap ; osm_routes.json : rues OSM avec maxspeed, lanes, destination...."""
-import json, os, sys, time, urllib.request
+import json, os, subprocess, sys, time, urllib.request
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.dirname(os.path.dirname(ICI))
@@ -85,3 +85,11 @@ if not present("osm_points.json"):
     json.dump(vit, open(os.path.join(DEST, "osm_routes.json"), "w"), ensure_ascii=False)
     os.remove(PBF)
     print(f"OpenStreetMap : {len(pts)} points et lieux, {len(vit)} rues ; total {time.time() - t0:.0f} s")
+
+# Un module par sujet, dans cet ordre (chacun lit les fichiers des précédents) ; un module pas encore écrit est sauté.
+SUJETS = ("sols", "parkings", "magasins", "clotures", "batiments_reels")
+for m in SUJETS:
+    f = os.path.join(ICI, m + ".py")
+    if os.path.exists(f):
+        subprocess.run([sys.executable, f, DEST], check=True)
+        print(f"{m} : {time.time() - t0:.0f} s", flush=True)

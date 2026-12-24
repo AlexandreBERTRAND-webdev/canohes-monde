@@ -1,10 +1,11 @@
 """Couleur des murs, des volets et des menuiseries de chaque bâtiment, d'après le relevé des photos de rue (v2/departement/couleurs_murs.py).
 
-couleur(b, ctx) -> Couleur(mur, soubassement, volets, menuiseries, source)
+couleur(b, ctx) -> Couleur(mur, soubassement, volets, menuiseries, source, arriere)
   mur           couleur sRGB (0 à 1) à mettre dans b.col : la teinte vraie, corrigée de la courbe de rendu du jeu (ECRAN)
   soubassement  True si le pied du mur est d'une autre teinte
   volets        nom d'une couleur de S["volets"] (styles/batiments.json), ou None quand la maison n'a pas de volets battants
   menuiseries   nom de la couleur des portes et fenêtres
+  arriere       couleur sRGB des pignons et des murs de derrière (matière b.mur2)
   source        « releve » : ce bâtiment a été vu ; « voisin » : teinte d'une maison du même âge vue à côté ; « palette » : tirée des fréquences du territoire ; None : rien à dire (église, fort)
 Ne touche pas au hasard de b.r : les autres tirages du bâtiment ne changent pas."""
 import collections, json, os
@@ -12,13 +13,15 @@ import numpy as np
 from contexte import RACINE
 
 DON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "donnees66"); DEP = os.path.join(RACINE, "v2", "departement")
-Couleur = collections.namedtuple("Couleur", "mur soubassement volets menuiseries source")
+Couleur = collections.namedtuple("Couleur", "mur soubassement volets menuiseries source arriere")
 TER = {c: t for t, L in json.load(open(os.path.join(DEP, "territoires_communes.json"), encoding="utf-8")).items() if t[0] != "_" for c in L}
 P = json.load(open(os.path.join(DON, "palettes_murs.json"), encoding="utf-8"))
 GROUPES = P["groupes"]
 CLASSES = ("ancien", "moderne", "recent", "contemporain", "immeuble", "activite", "annexe")      # même ordre que dans couleurs_murs.py
 ANCIENS = ("ville_ancien", "mas", "montagne_ancien", "grange", "grange_plaine")
 PIERRES = ("pierre", "cayrou", "brique")
+MATIERES = ("enduit", "pierre")                                # même ordre que dans couleurs_murs.py
+RIEN = Couleur(None, None, None, None, None, None)
 RAYON = 220                                                    # m : maisons vues qui renseignent sur leurs voisines
 
 
@@ -49,6 +52,8 @@ def classe(b):
     if t in ANCIENS or b.epoque == "ancien":
         return "ancien"
     if t in ("immeuble", "hlm"):
+        return "immeuble"
+    if t in ("public", "ecole"):                                # posés à part par les façades : la gamme des immeubles de leur âge
         return "immeuble"
     return {"villa": "moderne", "pavillon": "recent", "contemporain": "contemporain"}.get(t, b.epoque)
 
@@ -107,23 +112,46 @@ def volets(ter, c, r):
     return v, tire(m, r)[1]
 
 
+def mediane(T):
+    """Teinte médiane d'une palette, chaque teinte comptant pour sa part."""
+    p, q = np.array([t[0] for t in T]), np.array([t[1:] for t in T], float); m = []
+    for j in range(3):
+        o = np.argsort(q[:, j]); c = np.cumsum(p[o]) - p[o] / 2; m.append(np.interp(p.sum() / 2, c, q[o, j]))
+    return np.array(m)
+
+
 def couleur(b, ctx):
     if getattr(b, "_couleur", None):
         return b._couleur
     c = classe(b)
-    if c is None:
-        return Couleur(None, None, None, None, None)
-    T = ctx.__dict__.setdefault("_murs_vus", None) or Table(ctx.COM); ctx._murs_vus = T; r = np.random.default_rng([b.graine, 66]); ter = TER.get(b.insee or "", "plaine"); mat = "pierre" if b.mur in PIERRES else "enduit"
-    vol, men = volets(ter, c, r); k = T.vu(b.p.get("cleabs")); x, y = b.x + ctx.XO, b.y + ctx.YO; u = r.random(); g = r.normal(size=3); serre = P["serre"]; socle = None
-    pal = palette(ter, c, mat); t = np.array(tire(pal, r)[1:], float); pp = np.array([q[0] for q in pal]); med = np.array([np.interp(0.5, (np.cumsum(pp[o]) - pp[o] / 2) / pp.sum(), np.array([q[j] for q in pal])[o]) for j in (1, 2, 3) for o in [np.argsort([q[j] for q in pal])]])
-    if k is not None and T.sur[k] > 25 and (T.ma[k] == (mat == "pierre") or T.sur[k] > 60):
-        lab, src, socle = T.lab[k].copy(), "releve", bool(T.pied[k] > 0.12)
-    else:
-        lab, src, V = med + serre * (t - med), "palette", T.voisins(x, y, c, mat)
-        if len(V) >= 2 and u < P["part_voisins"]:              # une rue a sa gamme : la teinte d'une maison du même âge vue tout près
-            lab, src = T.lab[V[int(r.integers(len(V)))]].copy(), "voisin"
-        lab += g * [1.6, 0.7, 1.3]                             # deux maisons ne sont jamais exactement de la même teinte
-    b._couleur = Couleur(srgb(ecran(lab)), socle, vol, men, src)
+    if c is None or b.mur == "bois":
+        return RIEN
+    T = getattr(ctx, "_murs_vus", None)
+    if T is None:
+        T = ctx._murs_vus = Table(ctx.COM)
+    r = np.random.default_rng([b.graine, 66]); ter = TER.get(b.insee or "", "plaine"); vol, men = volets(ter, c, r); k = T.vu(b.p.get("cleabs")); u, g, h = r.random(), r.normal(size=3), r.random(2)
+
+    def mur(matiere, i):
+        """Lab d'un mur de cette matière, et d'où il vient."""
+        m = "pierre" if matiere in PIERRES else "enduit"
+        if k is not None and T.sur[k] > 25 and MATIERES[T.ma[k]] == m:
+            return T.lab[k], "releve"
+        pal = palette(ter, c, m); V = T.voisins(b.x + ctx.XO, b.y + ctx.YO, c, m) if u < P["part_voisins"] else []
+        if len(V) >= 2:                                        # une rue a sa gamme : la teinte d'une maison du même âge vue tout près
+            lab, src = T.lab[V[int(h[i] * len(V))]], "voisin"
+        else:
+            p = np.cumsum([t[0] for t in pal]); lab, src = np.array(pal[int(np.searchsorted(p, h[i] * p[-1] * 0.9999))][1:], float), "palette"
+        med = mediane(pal); return med + P["serre"] * (lab - med) + g * [1.6, 0.7, 1.3], src                # deux maisons ne sont jamais exactement de la même teinte
+    lab, src = mur(b.mur, 0); col = srgb(ecran(lab)); mur2 = getattr(b, "mur2", b.mur)
+    if mur2 == b.mur:
+        dos = col
+    elif mur2 in PIERRES:
+        dos = srgb(ecran(mur(mur2, 1)[0]))
+    elif mur2 == "bois":
+        dos = getattr(b, "col2", col)
+    else:                                                      # arrière au crépi plus gris et plus terne que la façade
+        dos = 0.6 * (col if b.mur not in PIERRES else srgb(ecran(mur(mur2, 1)[0]))) + 0.4 * np.array([0.78, 0.72, 0.63])
+    b._couleur = Couleur(col, bool(T.pied[k] > 0.12) if src == "releve" and T.pied[k] > 0 else None, vol, men, src, dos)
     return b._couleur
 
 
@@ -141,4 +169,4 @@ def annexes(ctx, L):
             if m.mur in PIERRES:                               # maison de pierre, garage enduit : seulement les menuiseries
                 b.volets = m.volets
             else:
-                b.col, b.volets = m.col.copy(), m.volets; b._couleur = m._couleur._replace(source="maison")
+                b.col, b.volets = m.col.copy(), m.volets; b.col2 = b.col; b._couleur = m._couleur._replace(source="maison")

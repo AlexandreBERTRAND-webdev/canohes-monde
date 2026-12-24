@@ -1,0 +1,271 @@
+"""Ce qu'on voit sur chaque façade : portes, garages, fenêtres, volets, garde-corps, balcons. Tout est décidé ici, bâtiment par bâtiment puis étage par étage ;
+le jeu ne tire plus rien de la couleur du mur (les types RUE et COUR ne servent plus qu'à relire d'anciens blocs).
+
+Ordre de confiance pour un balcon ou des volets : le diagnostic énergétique du bâtiment (ctx.reel), puis ceux de ses voisins de même époque, puis la fréquence relevée
+dans les diagnostics et sur les photos de rue pour le même genre de maison (v2/essais/mesures/croise_dpe.py)."""
+import numpy as np
+
+VILLAGE, MAISONS, IMMEUBLES = ("ville_ancien", "mas", "montagne_ancien"), ("villa", "pavillon", "contemporain", "montagne_enduit", "chalet"), ("immeuble", "hlm")
+# part des bâtiments à étage qui ont un balcon ou une porte-fenêtre à garde-corps
+BALCONS = dict(village=0.25, ville=0.55, maison=dict(ancien=0.24, moderne=0.25, recent=0.27, contemporain=0.25), montagne=0.45, immeuble=0.58, station=0.85)
+ROULANTS = dict(ancien=0.12, moderne=0.45, recent=0.58, contemporain=0.80)          # part des volets roulants
+
+
+def tirage(b, w, sel):
+    """Hasard propre à un mur : le même d'un calcul à l'autre."""
+    return np.random.default_rng([b.graine & 0xFFFFFF, sel, *(int(x * 40) & 0xFFFF for x in w.p((w.s0 + w.s1) / 2, 0)[:2])])
+
+
+def genre_facade(b):
+    if b.type in ("public", "ecole", "annexe", "abri", "grange", "grange_plaine"):
+        return b.type
+    if b.type in IMMEUBLES:
+        return "ville" if b.epoque == "ancien" else "immeuble"
+    if b.type in VILLAGE:
+        return "ville" if b.type == "ville_ancien" and (b.niv >= 4 or b.niv == 3 and b.logts >= 3) else "village"
+    return "maison" if b.type in MAISONS else "autre"
+
+
+def part(vus, habitude):
+    """Fréquence à appliquer : celle des voisins connus, ramenée vers l'habitude quand ils sont peu nombreux."""
+    oui, n = vus
+    return (oui + 4 * habitude) / (n + 4)
+
+
+def reglages(b):
+    """Choix valables pour tout le bâtiment."""
+    x = np.random.default_rng([b.graine & 0xFFFFFF, 77]).random(12)
+    R = b.reel
+    b.logts = max(int(b.p.get("nombre_de_logements") or 0), R.logements if R else 0)
+    b.gf = g = genre_facade(b)
+    haut = b.alt > 800
+    collectif = b.logts >= 6 or b.type in IMMEUBLES
+    # volets
+    v = R.volets if R else None
+    roulants = v == "roulants" if v in ("battants", "roulants") else x[0] < part(b.v_roulants, ROULANTS[b.epoque] * (0.5 if haut else 1))
+    if g in ("maison", "village", "ville", "annexe"):
+        b.fenetre = "FVR" if roulants or b.type == "contemporain" else "PIERRE" if b.type == "montagne_ancien" else "FVB"
+    else:
+        b.fenetre = {"immeuble": "IMM", "public": "FVB" if b.epoque == "ancien" else "IMM", "ecole": "ECOLE"}.get(g, "PIERRE")
+    if b.fenetre != "FVB":                                       # pas de volets battants : portes, cadres et coffres prennent la couleur des menuiseries
+        b.volets = getattr(b, "menuiserie", b.volets)
+    # balcon ou garde-corps
+    d = R.balcon if R else None
+    if g in ("village", "ville"):                                # le diagnostic ne voit que ce qui fait de l'ombre : une porte-fenêtre à garde-corps lui échappe
+        b.balcon = bool(d) or x[1] < BALCONS[g]
+    elif g == "maison" or g == "immeuble":
+        p = BALCONS["station" if haut and collectif else "montagne" if haut else "immeuble"] if g == "immeuble" or haut else BALCONS["maison"][b.epoque]
+        b.balcon = d if d is not None else x[1] < part(b.v_balcon, p)
+    else:
+        b.balcon = False
+    if g == "immeuble" and not b.logts:                          # bureaux, administrations, salles : jamais de loggia
+        b.balcon = False
+    b.loggias = x[2] < 0.67
+    b.colonnes = 2 + int(x[3] * 3), int(x[4] * 4)                # une colonne de balcons toutes les 2 à 4 travées
+    b.face_balcon = "rue" if x[5] < (0.8 if g in ("village", "ville") else 0.55) else "jardin"
+    # garage au rez-de-chaussée
+    ailleurs = b.garage_a_part
+    b.garage = x[6] < {"maison": 0.12 if ailleurs else 0.58, "village": 0.2 if ailleurs else 0.38, "ville": 0.15, "immeuble": 0.3}.get(g, 0)
+    b.bardage_bois = b.type == "chalet" and (R.mur == "bois" or R.mur2 == "bois" if R and R.mur not in (None, "autre") else x[7] < 0.35)
+
+
+# ---------- étage par étage ----------
+def seme(r, n, courant, petite=0.0, nu=0.0):
+    """n travées du type courant, dont quelques-unes réduites à une petite fenêtre ou nues ; jamais toutes nues."""
+    x = r.random(n)
+    t = ["AVEUGLE" if v < nu else "PETITE" if v < nu + petite else courant for v in x]
+    if n and all(k == "AVEUGLE" for k in t):
+        t[int(np.argmax(x))] = courant if x.max() > 0.5 * nu else "PETITE"
+    return t
+
+
+def jours(b, w, n, k):
+    """Petits jours en hauteur sur un mur en limite : un à deux par étage, les uns au-dessus des autres, souvent aucun au rez-de-chaussée."""
+    r = tirage(b, w, 21)
+    a = int(r.integers(n))
+    c = {a, (a + 2) % n} if n > 3 and r.random() < 0.5 else {a}
+    if k == 0 and r.random() < 0.5:
+        c = set()
+    return ["PETITE" if i in c else "AVEUGLE" for i in range(n)]
+
+
+def rangee(b, w, n, k, K):
+    """Types des n travées de l'étage k (0 = rez-de-chaussée) d'une façade de K étages."""
+    if w.jour:
+        return jours(b, w, n, k)
+    f = globals()[("rez_" if k == 0 else "etage_") + {"village": "village", "ville": "village", "maison": "maison", "immeuble": "immeuble", "public": "public", "ecole": "public",
+                                                      "annexe": "annexe", "abri": "annexe", "grange": "grange", "grange_plaine": "grange"}.get(b.gf, "maison")]
+    return f(b, w, n, tirage(b, w, 31 + (k > 0 and w.face != "cote")), *(() if k == 0 else (k, K)))
+
+
+def vitrines(b, w, n, r, porte):
+    t = ["VITRINE"] * n
+    if n > 2 or porte == "HALL" and n > 1:
+        t[0 if r.random() < 0.5 else n - 1] = porte
+    return t
+
+
+def rez_village(b, w, n, r):
+    if w.face == "rue" and b.commerces:
+        return vitrines(b, w, n, r, "PORTE_A")
+    if w.face == "cote":                                         # les mêmes travées du bas en haut
+        return etage_village(b, w, n, r, 0, 1)
+    if w.face != "rue":                                          # derrière : une porte ou une baie ouverte lors d'une rénovation, quelques fenêtres
+        t = seme(r, n, b.fenetre, 0.2, 0.15)
+        t[int(r.integers(n))] = "BAIE" if r.random() < 0.3 else "PORTE_A"
+        return t
+    t = seme(r, n, b.fenetre, 0.22, 0.12 if n > 2 else 0)
+    if w.seconde:
+        return t
+    p = int(r.integers(n)) if n > 3 else int(r.integers(2)) * (n - 1)
+    t[p] = "COCHERE" if n > 2 and r.random() < 0.10 else "PORTE_A"
+    if n > 1 and b.garage and t[p] != "COCHERE":
+        t[p + 1 if p + 1 < n else p - 1] = "GARAGE"
+    if n > 4 and (b.logts > 1 or r.random() < 0.35):             # deux maisons derrière une même façade
+        t[(p + n // 2) % n] = "PORTE_A"
+    return t
+
+
+def etage_village(b, w, n, r, k, K):
+    if w.face == "cote":
+        return seme(r, n, b.fenetre, 0.18, 0.30)
+    t = [b.fenetre] * n if w.face == "rue" else seme(r, n, b.fenetre, 0.08, 0.10)
+    if b.balcon and b.face_balcon == w.face and not w.seconde and not w.decale:
+        if b.gf == "ville" and w.face == "rue":                  # immeuble de ville ancien : le même garde-corps à toutes les travées, sauf sous le toit
+            if k < K - 1 or K < 4:
+                return ["PFV"] * n
+        elif k == 1:
+            t[n // 2 if n % 2 else int(r.integers(n))] = "PFV"
+    return t
+
+
+def rez_maison(b, w, n, r):
+    if w.face == "rue" and b.commerces:
+        return vitrines(b, w, n, r, "PORTE_M")
+    if w.face == "cote":
+        return etage_maison(b, w, n, r, 0, 1)
+    if w.face != "rue":
+        t = seme(r, n, b.fenetre, 0.08, 0.18)
+        p = int(r.integers(n))
+        t[p] = "BAIE"
+        if n > 3 and r.random() < 0.4:
+            t[(p + 1) % n] = "BAIE"
+        return t
+    t = seme(r, n, b.fenetre, 0.14, 0.12)
+    if w.seconde:
+        return t
+    p = int(r.integers(n))
+    t[p] = "PORTE_M"
+    if n > 1 and b.garage:
+        t[p + 1 if p + 1 < n and (p == 0 or r.random() < 0.5) else p - 1] = "GARAGE"
+    if n > 3 and r.random() < 0.3:
+        t[(p + 2) % n] = "BAIE"
+    return t
+
+
+def etage_maison(b, w, n, r, k, K):
+    if w.face == "cote":
+        return seme(r, n, b.fenetre, 0.22, 0.33)
+    t = seme(r, n, b.fenetre, 0.08, 0.10)
+    if b.balcon and b.face_balcon == w.face and not w.seconde and not w.decale:
+        t[int(r.integers(n))] = "BAIE" if b.type == "chalet" else "PFV"
+    return t
+
+
+def rez_immeuble(b, w, n, r):
+    if w.face == "rue" and b.commerces:
+        return vitrines(b, w, n, r, "HALL")
+    if w.face == "cote" and n <= 4:
+        return seme(r, n, b.fenetre, 0.3, 0.55)
+    t = seme(r, n, b.fenetre, 0, 0.12)
+    if w.face == "rue" and not w.seconde:
+        for i in range(n // 2 if n < 8 else 3, n, 7):
+            t[i] = "HALL"
+        if b.garage and n > 3:
+            t[0] = "GARAGE"
+    return t
+
+
+def etage_immeuble(b, w, n, r, k, K):
+    if w.face == "cote" and n <= 4:
+        return seme(r, n, b.fenetre, 0.3, 0.5)
+    if not b.balcon or w.decale:
+        return [b.fenetre] * n
+    pas, d = b.colonnes
+    return [("LOGGIA" if b.loggias else "BAIE") if (i + d) % pas == 0 or n < pas and i == 0 else b.fenetre for i in range(n)]
+
+
+def rez_public(b, w, n, r):
+    genre, vieux, rue = b.public or "bureau", b.epoque == "ancien", w.face == "rue"
+    if b.type == "ecole":
+        t = ["ECOLE"] * n if w.face != "cote" or n > 4 else seme(r, n, "ECOLE", 0, 0.4)
+    elif vieux:                                                  # mairie ou école d'autrefois : façade symétrique, porte au milieu
+        t = [b.fenetre] * n if w.face != "cote" else seme(r, n, b.fenetre, 0.1, 0.4)
+    elif genre == "salle":
+        t = seme(r, n, "ECOLE", 0, 0.6 if rue else 0.75)
+    elif genre == "pompiers" and rue and n > 2:
+        t = ["INDUS"] * n
+        t[-1] = "IMM"
+    else:
+        t = seme(r, n, "ECOLE" if genre in ("culture", "mairie", "poste") and w.face != "cote" else b.fenetre, 0, 0.1 if w.face != "cote" else 0.4)
+        if genre == "soin" and w.face == "jardin":
+            t = ["BAIE" if i % 3 == 0 else v for i, v in enumerate(t)]
+    if rue and not w.seconde:
+        m = n // 2 if genre != "pompiers" or n < 3 else n - 2
+        t[m] = "HALL" if not vieux else "COCHERE" if n > 2 and b.g.area > 180 else "PORTE_A"
+    elif genre == "salle" and n > 2 and w.face != "cote":
+        t[int(r.integers(n))] = "PORTE_M"
+    return t
+
+
+def etage_public(b, w, n, r, k, K):
+    genre, vieux = b.public or "bureau", b.epoque == "ancien"
+    if b.type == "ecole":
+        return ["ECOLE"] * n if w.face != "cote" or n > 4 else seme(r, n, "ECOLE", 0, 0.4)
+    if vieux:
+        t = [b.fenetre] * n if w.face != "cote" else seme(r, n, b.fenetre, 0.1, 0.4)
+        if genre == "mairie" and w.face == "rue" and k == 1 and n > 2 and not w.seconde:
+            t[n // 2] = "PFV"                                    # le balcon des mairies
+        return t
+    if genre == "salle":                                         # grand volume : des fenêtres hautes, une travée sur deux
+        return ["ECOLE" if k == K - 1 and i % 2 == 0 and w.face != "cote" else "AVEUGLE" for i in range(n)]
+    return [b.fenetre] * n if w.face != "cote" or n > 4 else seme(r, n, b.fenetre, 0, 0.45)
+
+
+def rez_annexe(b, w, n, r):
+    t = ["AVEUGLE"] * n
+    if w.face != "rue" or w.seconde:
+        return t
+    larg = w.s1 - w.s0
+    if b.type == "annexe" and b.g.area > 13 and larg > 2.4:
+        m = 2 if n > 1 and b.g.area > 34 else 1
+        t[:m] = ["GARAGE"] * m
+        if n > m and r.random() < 0.5:
+            t[m] = "PORTE_M"
+    else:
+        t[n // 2] = "PORTE_M" if b.type == "annexe" else "PORTE_A"
+    return t
+
+
+def etage_annexe(b, w, n, r, k, K):
+    return seme(r, n, b.fenetre, 0.3, 0.3) if w.face == "rue" else ["AVEUGLE"] * n
+
+
+def rez_grange(b, w, n, r):
+    t = seme(r, n, "PIERRE", 0, 0.7) if w.face != "rue" else ["AVEUGLE"] * n
+    if w.face == "rue" and not w.seconde:
+        t[n // 2] = "GRANGE"
+        if n > 2:
+            t[(n // 2 + 1) % n] = "PORTE_A"
+    return t
+
+
+def etage_grange(b, w, n, r, k, K):
+    return seme(r, n, "PIERRE", 0, 0.6)
+
+
+def loin(b, face):
+    """(type, mélange) d'un côté percé vu de loin : des fenêtres, et des balcons seulement sur les immeubles qui en ont."""
+    if b.gf == "immeuble" and b.balcon and face != "cote":
+        return "IMM" if b.loggias else "BAIE", True
+    return b.fenetre, face == "cote" and b.fenetre in ("FVB", "FVR", "PIERRE")

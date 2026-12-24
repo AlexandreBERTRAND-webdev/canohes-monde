@@ -65,6 +65,18 @@ class Ctx:
             self._couches[cle] = res
         return self._couches[cle]
 
+    def reel(self, p):
+        """Ce que les fichiers publics savent du bâtiment BD TOPO de propriétés p (voir reels.py), ou None."""
+        import reels
+        self._reels = getattr(self, "_reels", None) or reels.Tables(self.COM)
+        return self._reels.reel(p)
+
+    def parcelle_publique(self, idu):
+        """Groupe du propriétaire d'une parcelle publique (1 État, 2 Région, 3 Département, 4 Commune, 9 établissement public), 0 si elle est privée ou inconnue."""
+        self.reel({})
+        g = self._reels.parcelle(idu)
+        return g if g != 5 else 0
+
     def dedans(self, x, y):
         """Le point appartient à ce bloc (bord ouest et sud inclus)."""
         return 0 <= x < COTE and 0 <= y < COTE

@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 import batiments_facades as FA
 import batiments_formes as F
+import batiments_ouvertures as OU
 import batiments_styles as ST
 import batiments_toits as TO
 from batiments_maille import Maille, T
@@ -15,6 +16,7 @@ from batiments_maille import Maille, T
 LOT, TUILE = 125.0, 500.0
 GRAND = 420.0                                                  # m2 : au-delà, le vrai volume se voit de loin
 DEBORD = 0.3
+PERCES = ("village", "ville", "maison", "immeuble", "public", "ecole")          # les autres sont des murs unis de loin
 
 
 def toujours(b):
@@ -52,6 +54,25 @@ def rectangle(q):
     return c + (P - P.mean(0)) * k, a * k, l * k
 
 
+def cote(b, A, t, n, L):
+    """Ce que sont, vus de près, les murs de ce côté : (face ou None si presque tout est aveugle, matière, couleur). Même mur nu de loin que de près."""
+    perce = nu = 0.0
+    face, matiere = {}, {}
+    for m, nw, lg, f, jour, mur, col in b.poses:
+        d = (m[0] - A[0]) * n[0] + (m[1] - A[1]) * n[1]
+        s = (m[0] - A[0]) * t[0] + (m[1] - A[1]) * t[1]
+        if nw[0] * n[0] + nw[1] * n[1] > 0.75 and -0.5 * L - 4 < d < 3 and -1 < s < L + 1:
+            if f == "aveugle" or jour:
+                nu += lg
+            else:
+                perce += lg
+                face[f] = face.get(f, 0) + lg
+            q = matiere.setdefault(mur, [0, col])
+            q[0] += lg
+    mur, col = max(((v[0], k, v[1]) for k, v in matiere.items()), key=lambda q: q[0])[1:] if matiere else (b.mur, b.col)
+    return ("rue" if "rue" in face else max(face, key=face.get)) if perce > 0.8 * nu and perce else None, mur, col
+
+
 def boite(M, b, P, a, l, zh, site):
     """Boîte : quatre murs avec leurs travées de fenêtres, toit à deux pans le long du grand côté (ou plat)."""
     deux = not b.plat and l < 20
@@ -69,18 +90,21 @@ def boite(M, b, P, a, l, zh, site):
         if ((lab > 0) & (lab != b.num) & (zv > ze - 0.8)).all():
             continue                                            # mur mitoyen, caché par le voisin
         w = FA.Mur(A, t, n, L, [(0, ze), (L, ze)], 0, L)
-        w.zb, w.sol, w.pente, w.face = b.zbas, (b.z0, b.z0), (b.z0, b.z0), "cote"
-        rue = getattr(b, "rue", None)
-        face = "rue" if rue is not None and float(n @ rue[1]) > 0.8 else "jardin"
+        w.zb, w.sol, w.pente = b.zbas, (b.z0, b.z0), (b.z0, b.z0)
         nb, cw, marge = FA.travees(b, L)
-        prog = FA.programme(b, nb, face) if b.type in FA.ANCIENS + FA.MODERNES + ("immeuble", "hlm") else (b.fenetre, True) if b.type in ("montagne_ancien", "contemporain", "ecole") and 0 < nb <= 26 else None
-        if prog and ze - b.z0 > 2.0:
-            FA.dresse(M, b, w, b.z0, (ze - b.z0) / niv, 0, niv, prog, nb, cw, marge, w.zb)
-        else:
-            FA.voile(M, b, w, w.zb)
-        if deux and i % 2 == 1:                                 # pignon
-            f = lambda s, z: FA.uv_mur(s / FA.CEL, 5.9, 31, b.volets)
-            M.tri("murs", [[w.p(0, ze), w.p(L, ze), w.p(L / 2, zf)]], [[f(0, ze), f(L, ze), f(L / 2, zf)]], b.col, T["AVEUGLE"] + 32 * ST.MUR[b.mur])
+        garde = b.mur, b.col, b.socle
+        w.face, b.mur, b.col = cote(b, A, t, n, L)
+        b.socle = b.socle and b.mur in ("enduit", "rustique")
+        try:
+            if w.face and b.gf in PERCES and 0 < nb <= 26 and ze - b.z0 > 2.0:
+                FA.dresse(M, b, w, b.z0, (ze - b.z0) / niv, niv, OU.loin(b, w.face), nb, cw, marge, w.zb)
+            else:
+                FA.voile(M, b, w, w.zb)
+            if deux and i % 2 == 1:                             # pignon
+                f = lambda s, z: FA.uv_mur(s / FA.CEL, 5.9, 31, b.volets)
+                M.tri("murs", [[w.p(0, ze), w.p(L, ze), w.p(L / 2, zf)]], [[f(0, ze), f(L, ze), f(L / 2, zf)]], b.col, T["AVEUGLE"] + 32 * ST.MUR[b.mur])
+        finally:
+            b.mur, b.col, b.socle = garde
     toit(M, b, P, a, l, ze, zf, deux)
 
 
