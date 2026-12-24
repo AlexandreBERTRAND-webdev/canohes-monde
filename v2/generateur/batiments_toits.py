@@ -9,6 +9,7 @@ from batiments_maille import T
 from batiments_styles import TOIT, MUR
 from contexte import triangule
 
+TUILES = ("canal", "mecanique")
 EP = 0.16                                                      # épaisseur visible de la couverture
 
 
@@ -45,8 +46,8 @@ def zp(pl, p):
     return p[..., 0] * pl[0] + p[..., 1] * pl[1] + pl[2]
 
 
-def surface(M, b, q, pl, couche="murs", dz=0.0):
-    """Pan de toit triangulé, uv en mètres : u le long de l'égout, v en remontant la pente."""
+def surface(M, b, q, pl, m, couche="murs", dz=0.0):
+    """Pan de toit triangulé du volume m, uv en mètres : u le long de l'égout, v en remontant la pente."""
     t = triangule(q)
     if not len(t):
         return
@@ -56,7 +57,7 @@ def surface(M, b, q, pl, couche="murs", dz=0.0):
     u = t @ np.array([e[1], -e[0]])
     P = np.dstack([t, zp(pl, t) + dz])
     M.marque = "pan"
-    M.tri(couche, P, np.dstack([u - math.floor(u.min()), v - v.min()]), b.coltoit, T["TOIT"] + 32 * TOIT[b.toit])
+    M.tri(couche, P, np.dstack([u - math.floor(u.min()), v - v.min()]), m.col, T["TOIT"] + 32 * TOIT[m.mat])
 
 
 def aretes_libres(b, m, site):
@@ -74,6 +75,13 @@ def aretes_libres(b, m, site):
     return res
 
 
+def terrasse(b, m, sobre):
+    """Volume plat bordé d'un parapet. Un parapet ne se suppose pas : le toit plat doit être prouvé."""
+    petit = b.type in ("ville_ancien", "annexe", "abri", "villa", "pavillon", "mas") and m.Q.area < (120 if sobre else 40)
+    prouve = m.sur or b.monument or getattr(b, "creneaux", False) or b.type in ("fort", "eglise")
+    return m.genre == "plat" and prouve and b.type != "serre" and not petit and (m.Q.area > 22 or b.libre)
+
+
 def couvre(M, b, site):
     """Tous les toits d'un bâtiment. Renvoie la surélévation (acrotère) de chaque volume."""
     egout, rive = debord(b)
@@ -81,8 +89,7 @@ def couvre(M, b, site):
     deja = {}
     for j, m in enumerate(b.modeles):
         libre = aretes_libres(b, m, site)
-        petit = b.type in ("ville_ancien", "annexe", "abri", "villa", "pavillon", "mas") and m.Q.area < (120 if site.sobre else 40)
-        if m.genre == "plat" and b.type != "serre" and not petit and (m.Q.area > 22 or b.libre):
+        if terrasse(b, m, site.sobre):
             acro.append(0.55 if b.type in ("immeuble", "hlm", "hangar", "commerce", "ecole") else 0.9 if b.creneaux else 0.4)
             continue
         acro.append(0.0)
@@ -115,9 +122,9 @@ def couvre(M, b, site):
             for w, _ in plus:
                 P = [(q2, pl) for q, pl in P for q2 in F.polygones(q.difference(w), 0.05)]
         for q, pl in P + plus:
-            surface(M, b, q, pl)
-            if b.toit in ("canal", "mecanique"):
-                note_faitages(faitages, q, pl)
+            surface(M, b, q, pl, m)
+            if m.mat in TUILES:
+                note_faitages(faitages, q, pl, m.col)
         if d is not None:
             bordure(M, b, m, P, d, egout)
     pose_faitages(b, faitages)
@@ -130,7 +137,7 @@ def toit_plat(M, b, m, h, site):
     z = float(m.plans[0][2])
     pl = np.array([0.0, 0.0, z])
     q = F.tourne_poly(m.Q, -m.ang)
-    surface(M, b, q, pl)
+    surface(M, b, q, pl, m)
     if b.creneaux:                                               # une tourelle au milieu de la terrasse n'empêche pas de créneler le pourtour
         q = Polygon(q.exterior)
     ep = 0.22 if not b.creneaux else 0.7
@@ -191,7 +198,7 @@ def bordure(M, b, m, P, d, egout):
     c, t, n, l = F.aretes(m.Q)
     c, t, n = F.tourne(c, -m.ang), F.tourne(t, -m.ang), F.tourne(n, -m.ang)
     M.marque = "debord"
-    genoise = b.type in ("ville_ancien", "mas", "grange_plaine", "ecole") and b.toit == "canal"
+    genoise = b.type in ("ville_ancien", "mas", "grange_plaine", "ecole") and m.mat == "canal"
     zinc = {"villa": [0.86, 0.85, 0.82], "pavillon": [0.88, 0.87, 0.84], "contemporain": [0.30, 0.31, 0.33]}.get(b.type, [0.60, 0.62, 0.62])
     dessous = [0.36, 0.25, 0.17] if b.type in ("chalet", "montagne_ancien", "montagne_enduit", "grange") else np.clip(b.col * 0.5 + 0.45, 0, 1)
     for q, pl in P:
@@ -208,14 +215,14 @@ def bordure(M, b, m, P, d, egout):
                 plat = abs(za - ze) < 0.06 * L
                 ga = genoise and plat
                 bas = EP if not ga else 0.11
-                col = np.array(zinc) if plat and not genoise else b.coltoit * 0.86
+                col = np.array(zinc) if plat and not genoise else m.col * 0.86
                 if b.type in ("annexe", "abri", "hangar", "commerce") or d[k] < 0.12:      # petit débord : la rive suffit
                     bas = 0.14
-                    if b.toit in ("canal", "mecanique"):
-                        col = b.coltoit * 0.8
-                if plat and b.toit in ("canal", "mecanique"):
+                    if m.mat in TUILES:
+                        col = m.col * 0.8
+                if plat and m.mat in TUILES and m.genre != "plat":
                     haut = float(pl[0] * n[k][0] + pl[1] * n[k][1]) < -0.02       # bord haut d'un toit à une pente : le toit descend vers l'intérieur, des tuiles d'égout y pointeraient vers le ciel
-                    batiments_vie.rang(b, a, u, L, za, 0.0 if haut else pente(pl), haut)
+                    batiments_vie.rang(b, a, u, L, za, 0.0 if haut else pente(pl), haut, m.col)
                 bout = "ONDE" if ga else "UNI"                   # bouts de tuiles visibles le long de l'égout des toits canal
                 M.quad("details", [*a, za - bas], [*e, ze - bas], [*e, ze], [*a, za], (0, 0), (L, 0), (L, bas), (0, bas), col, T[bout] + 32 * MUR["enduit"])
                 if bas == 0.14:
@@ -229,13 +236,13 @@ def bordure(M, b, m, P, d, egout):
                 break
 
 
-def note_faitages(F_, q, pl):
+def note_faitages(F_, q, pl, col):
     """Repère les arêtes communes à deux pans."""
     r = np.asarray(shapely.geometry.polygon.orient(q, 1.0).exterior.coords)[:, :2]
     for a, e in zip(r[:-1], r[1:]):
         if np.hypot(*(e - a)) > 0.6:
             cle = tuple(np.round((a + e) / 2, 1)) + (round(float(np.hypot(*(e - a))), 1),)
-            F_.setdefault(cle, []).append((a, e, pl))
+            F_.setdefault(cle, []).append((a, e, pl, col))
 
 
 def pose_faitages(b, faitages, mini=0.8):
@@ -243,7 +250,7 @@ def pose_faitages(b, faitages, mini=0.8):
     for v in faitages.values():
         if len(v) != 2:
             continue
-        a, e, p1 = v[0]
+        a, e, p1, col = v[0]
         p2 = v[1][2]
         L = float(np.hypot(*(e - a)))
         if L < mini:
@@ -256,7 +263,7 @@ def pose_faitages(b, faitages, mini=0.8):
         if float((p1[:2] - p2[:2]) @ g) > -0.08:
             continue
         za, ze = float(zp(p1, a)), float(zp(p1, e))
-        batiments_vie.rang(b, a, (e - a) / L, L, za, (ze - za) / L, True)
+        batiments_vie.rang(b, a, (e - a) / L, L, za, (ze - za) / L, True, col)
 
 
 def cheminee(M, b, x, y, z, simple=False):

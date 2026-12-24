@@ -54,7 +54,7 @@ const PAR_IMAGE = 150; // boîtes traitées avant de rendre la main
 
 /** Ce qu'il faut pour remplir un maillage : tampons, positions courantes. */
 function chantier(b, B) {
-  const D = Object.fromEntries(['x', 'y', 'a', 'l', 'w', 'z', 'h', 'm', 'toit', 'mur'].map(k => [k, b.tab(B[k])])),
+  const D = Object.fromEntries(['x', 'y', 'a', 'l', 'w', 'z', 'h', 'p', 'm', 'toit', 'mur'].map(k => [k, B[k] && b.tab(B[k])])),
     n = B.n;
   const Index = n * 16 > 65535 ? Uint32Array : Uint16Array;
   return { D, n, P: new Float32Array(n * 48), C: new Uint8Array(n * 48), I: new Index(n * 42), v: 0, q: 0, zmin: 1e9, zmax: -1e9, fin: [] };
@@ -73,7 +73,7 @@ function tri(E, i, j, k) {
   E.I[E.q++] = k;
 }
 
-/** Ajoute la boîte k : murs visibles, puis toit à deux pans ou plat. */
+/** Ajoute la boîte k : murs visibles, puis toit. Forme (octet m) : 0 plat, 16 deux pans, 32 croupes, 48 un seul pan (64 : il monte vers -t). Le faîtage suit u, la pente suit t. */
 function boite(E, k) {
   const { D } = E,
     an = (D.a[k] / 256) * Math.PI,
@@ -82,48 +82,51 @@ function boite(E, k) {
     L = D.l[k] / 4,
     W = D.w[k] / 4,
     X = D.x[k] / 4,
-    Y = D.y[k] / 4;
-  const zb = D.z[k] / 5,
-    zh = zb + D.h[k] / 4,
-    pans = D.m[k] & 16,
-    d = pans ? W * 0.15 : 0,
-    bord = pans ? DEBORD : 0;
-  const tour = (plus, z, coul) => {
+    Y = D.y[k] / 4,
+    forme = D.m[k] & 48,
+    haut = D.m[k] & 64 ? -1 : 1;
+  // montée du toit, en m ; les blocs calculés avant le 24/12/2026 n'ont pas de champ p et donnent la hauteur moyenne du toit
+  const H = D.p ? D.p[k] / 10 : forme ? W * 0.3 : 0,
+    zb = D.z[k] / 5,
+    ze = zb + D.h[k] / 4 - (D.p ? 0 : H / 2),
+    bord = forme ? DEBORD : 0;
+  const point = (u, t, z, coul) => sommet(E, X + c * u - s * t, Y + s * u + c * t, z, coul, k);
+  const tour = (plus, z, coul, pan) => {
     const p = E.v;
-    for (const [i, j] of COINS) {
-      const u = i * (L + plus),
-        t = j * (W + plus);
-      sommet(E, X + c * u - s * t, Y + s * u + c * t, z, coul, k);
-    }
+    for (const [i, j] of COINS) point(i * (L + plus), j * (W + plus), pan && j === haut ? z + H : z, coul);
     return p;
   };
-  const faite = (sens, plus, coul) => sommet(E, X + c * sens * (L + plus), Y + s * sens * (L + plus), zh + d, coul, k);
-  const p = tour(0, zb, D.mur);
-  tour(0, zh - d, D.mur);
+  const p = tour(0, zb, D.mur, false);
+  tour(0, ze, D.mur, forme === 48);
   for (let i = 0; i < 4; i++)
     if (D.m[k] & (1 << i)) {
       const j = (i + 1) & 3;
       tri(E, p + i, p + j, p + 4 + j);
       tri(E, p + i, p + 4 + j, p + 4 + i);
     }
-  if (pans) {
-    tri(E, p + 5, p + 6, faite(1, 0, D.mur));
-    tri(E, p + 7, p + 4, faite(-1, 0, D.mur));
+  if (forme === 16) {
+    tri(E, p + 5, p + 6, point(L, 0, ze + H, D.mur));
+    tri(E, p + 7, p + 4, point(-L, 0, ze + H, D.mur));
   }
-  const t = tour(bord, zh - d - bord * 0.25, D.toit);
-  if (pans) {
-    const f0 = faite(-1, bord, D.toit),
-      f1 = faite(1, bord, D.toit);
+  const t = tour(bord, forme === 48 ? ze : ze - bord * 0.25, D.toit, forme === 48);
+  if (forme === 16 || forme === 32) {
+    const bout = forme === 16 ? L + bord : Math.max(0, L - W), // croupes : faîtage raccourci à chaque bout
+      f0 = point(-bout, 0, ze + H, D.toit),
+      f1 = point(bout, 0, ze + H, D.toit);
     tri(E, t, t + 1, f1);
     tri(E, t, f1, f0);
     tri(E, t + 2, t + 3, f0);
     tri(E, t + 2, f0, f1);
+    if (forme === 32) {
+      tri(E, t + 1, t + 2, f1);
+      tri(E, t + 3, t, f0);
+    }
   } else {
     tri(E, t, t + 1, t + 2);
     tri(E, t, t + 2, t + 3);
   }
   E.zmin = Math.min(E.zmin, zb);
-  E.zmax = Math.max(E.zmax, zh + d);
+  E.zmax = Math.max(E.zmax, ze + H);
   E.fin.push(E.q);
 }
 

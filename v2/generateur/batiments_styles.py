@@ -2,7 +2,7 @@
 Les palettes sont dans styles/batiments.json."""
 import colorsys, json, math, os
 import numpy as np
-import batiments_couleurs
+import batiments_couleurs, batiments_couverture
 from scipy.spatial import cKDTree
 from contexte import RACINE, hexa
 
@@ -122,17 +122,6 @@ def pays(ctx, b):
 # matière, teinte, part des vieilles façades sur rue sans enduit, part des vieux pignons et arrières sans enduit
 PIERRES = dict(plaine=("cayrou", [0.74, 0.63, 0.52], 0.07, 0.42), cote=("pierre", [0.57, 0.51, 0.44], 0.03, 0.15), cerdagne=("pierre", [0.62, 0.58, 0.53], 0.32, 0.62),
                conflent=("pierre", [0.65, 0.58, 0.51], 0.25, 0.58), vallespir=("pierre", [0.58, 0.52, 0.45], 0.20, 0.52), fenouilledes=("pierre", [0.73, 0.68, 0.59], 0.14, 0.45))
-
-
-def couleurs_photo(ctx, L, lab):
-    """Couleur moyenne du toit de chaque bâtiment sur la photo aérienne (0..1)."""
-    from scipy import ndimage as ndi
-    l1 = lab[::2, ::2]
-    ix = np.arange(1, len(L) + 1)
-    n = np.maximum(ndi.sum(l1 > 0, l1, ix), 1)
-    C = np.stack([ndi.sum(ctx.photo[..., k].astype(np.float32), l1, ix) / n / 255 for k in range(3)], 1)
-    for b, c, k in zip(L, C, n):
-        b.photo = c if k > 3 else ctx.teinte(b.x, b.y, 1)
 
 
 def communes(ctx, L):
@@ -266,39 +255,6 @@ def teinte_mur(b, mur, col):
     return 0.18 * col + 0.82 * np.array([0.70, 0.49, 0.37]) if mur == "brique" else np.array([0.60, 0.47, 0.34]) * (0.8 + 0.4 * col.mean()) if mur == "bois" and b.type != "abri" else col
 
 
-def matiere_toit(b):
-    """Couverture : fichiers fonciers, puis couleur vue sur la photo et altitude."""
-    c = b.photo
-    rouge = c[0] / max(c[2], 0.05)
-    m = str(b.p.get("materiaux_de_la_toiture") or "")[:1]
-    if b.type == "serre":
-        return "verre"
-    if b.plat:
-        return "dalle" if b.type in ("ville_ancien", "fort", "eglise") else "gravier"
-    if b.type in ("hangar", "commerce", "agricole"):
-        return "mecanique" if rouge > 1.45 and b.g.area < 900 else "bac"
-    if b.alt > 850 and rouge < 1.28 or m == "2":
-        return "lauze" if b.type in ("grange", "montagne_ancien", "eglise", "fort") else "ardoise"
-    if m == "3" and rouge < 1.25:
-        return "bac"
-    if rouge < 1.08 and m != "1" and b.type in ("annexe", "abri", "contemporain"):
-        return "bac"
-    if b.type in ("villa", "pavillon", "contemporain", "chalet", "montagne_enduit", "annexe", "abri", "ecole") and b.annee > 1960:
-        return "mecanique" if (b.graine % 100) < (45 if b.annee < 1990 else 65) else "canal"
-    return "canal"
-
-
-def couleur_toit(b, r):
-    """Teinte de la couverture : la photo donne la nuance, une couleur de référence évite les toits noirs d'ombre ou blancs de soleil."""
-    ref = dict(canal=[0.63, 0.46, 0.33], mecanique=[0.62, 0.42, 0.30], ardoise=[0.36, 0.38, 0.42], lauze=[0.50, 0.48, 0.45], bac=[0.62, 0.65, 0.67],
-               gravier=[0.70, 0.69, 0.66], verre=[0.80, 0.88, 0.88], dalle=[0.72, 0.62, 0.53])[b.toit]
-    c, ref = np.clip(b.photo, 0.04, 1), np.array(ref)
-    cible = 0.5 * ref.mean() + 0.5 * min(0.8, max(0.28, float(c.mean())))
-    c = c / c.mean() * cible
-    k = 0.5 if b.toit in ("canal", "mecanique") else 0.25             # tôles et graviers restent gris : la photo les voit souvent rosés
-    return np.clip((c * k + ref / ref.mean() * cible * (1 - k)) * r.uniform(0.86, 1.06), 0.05, 0.98)
-
-
 def patine(col, r, vive=False):
     """Teinte d'un mur au soleil depuis des années : pigments passés, blanc jamais pur, un peu plus clair ou plus sombre d'une maison à l'autre."""
     h, s, v = colorsys.rgb_to_hsv(*np.clip(col, 0, 1))
@@ -339,8 +295,7 @@ def habille(ctx, b):
     if vrai and vrai.mur is not None:
         b.col, b.col2, b.menuiserie = vrai.mur, vrai.arriere, S["volets"][vrai.menuiseries]
         b.volets = S["volets"][vrai.volets] if vrai.volets else b.menuiserie
-    b.toit = matiere_toit(b)
-    b.coltoit = couleur_toit(b, r)
+    batiments_couverture.habille(ctx, b)
     n = int(b.p.get("nombre_d_etages") or 0)
     haut = 3.15 if b.type in ("ville_ancien", "immeuble") and b.epoque == "ancien" else 3.3 if b.type == "public" else 2.8
     if not (n and 2.25 <= b.h / n <= 4.1):                       # étages déclarés incohérents avec la hauteur mesurée
@@ -385,7 +340,7 @@ def prepare(ctx, L, lab):
     commerces(ctx, L)
     ecoles(ctx, L)
     publics(ctx, L)
-    couleurs_photo(ctx, L, lab)
+    batiments_couverture.sans_photo(L)
     communes(ctx, L)
     dependances(L)
     P = np.array([[b.x, b.y] for b in L]).reshape(-1, 2)

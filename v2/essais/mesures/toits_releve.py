@@ -1,0 +1,151 @@
+"""Relevé des toits d'un ou plusieurs blocs : ce que le générateur a choisi, et ce que disent le laser, les fichiers fonciers et la photo à 20 cm.
+Usage : python v2/essais/mesures/toits_releve.py <communs> <sortie> ix_iy [ix_iy ...]     (TOITS_DONNEES=dossier : données gardées ou reprises dans <dossier>/d_<bloc>)
+Écrit <sortie>/toits_<bloc>.json.gz : une fiche par bâtiment (emprise, attributs, volumes choisis, pentes laser, échantillons de couleur).
+Aucune décision n'est prise ici : voir toits_bilan.py. Une seule requête à la fois vers l'IGN."""
+import gzip, json, os, subprocess, sys, time
+import numpy as np
+import shapely
+from scipy import ndimage as ndi
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+GEN = os.path.join(os.path.dirname(os.path.dirname(ICI)), "generateur")
+sys.path[:0] = [GEN, os.path.dirname(os.path.dirname(os.path.dirname(ICI)))]
+import batiments_formes as F, batiments_loin as LO, batiments_preuves as PR, batiments_releve as R, batiments_styles as ST, batiments_toits as TO, leger  # noqa: E402
+import batiments as B  # noqa: E402
+from contexte import Ctx  # noqa: E402
+
+PX = 0.2                                                       # m par pixel de la photo
+NE = 150                                                       # couleurs gardées par bâtiment
+NV = 60                                                        # et par volume
+
+
+def ortho(ctx):
+    """Photo aérienne du bloc à 20 cm (marge comprise), d'après les images de photo20.py."""
+    import photo20
+    photo20.telecharge(ctx.D, ctx.XO, ctx.YO)
+    C, M = ctx.COTE, ctx.MARGE
+    return photo20.Photo(ctx.D).fenetre(-M, -M, C + M, C + M)[0]
+
+
+def pentes_laser(ctx, lab, k=2):
+    """Pente locale (plan ajusté sur 2,5 m x 2,5 m) et défaut de planéité, là où toute la fenêtre est dans le même bâtiment."""
+    z = ctx.mns - ctx.mns.mean()
+    n = 2 * k + 1
+    x = (np.arange(n) - k) * 0.5
+    un, vx = np.ones(n), x / (x ** 2).sum() / n
+    gx = ndi.correlate1d(ndi.correlate1d(z, vx, 1), un, 0)
+    gy = ndi.correlate1d(ndi.correlate1d(z, vx, 0), un, 1)
+    m = ndi.uniform_filter(z, n)
+    v = np.maximum(ndi.uniform_filter(z * z, n) - m * m - (gx ** 2 + gy ** 2) * (x ** 2).mean(), 0)
+    d = (ndi.minimum_filter(lab, n) == ndi.maximum_filter(lab, n)) & (lab > 0)
+    return np.hypot(gx, gy), np.sqrt(v), d
+
+
+def raster(L, ctx, res, dtype="int32"):
+    from rasterio import features
+    from rasterio.transform import from_origin
+    n = int((ctx.COTE + 2 * ctx.MARGE) / res)
+    g = [(q, i + 1) for i, q in enumerate(L) if not q.is_empty]
+    return features.rasterize(g, out_shape=(n, n), transform=from_origin(-ctx.MARGE, ctx.COTE + ctx.MARGE, res, res), fill=0, dtype=dtype) if g else np.zeros((n, n), dtype)
+
+
+def tire(lab, n, combien, rng):
+    """Indices de `combien` pixels au plus pour chaque étiquette 1..n."""
+    k = np.flatnonzero(lab.ravel())
+    v = lab.ravel()[k]
+    o = np.lexsort((rng.random(len(k), dtype=np.float32), v))
+    k, v = k[o], v[o]
+    deb = np.searchsorted(v, np.arange(1, n + 2))
+    return [k[deb[i]:min(deb[i + 1], deb[i] + combien)] for i in range(n)], np.diff(deb)
+
+
+def fiches(ctx):
+    L, lab = R.releve(ctx)
+    PR.prouve(ctx, L, lab)
+    Z = R.grille_toits(ctx, L, lab)
+    R.mesure_erreurs(ctx, L, lab, Z)
+    print("erreur des toits :", R.bilan(ctx, L), flush=True)
+    R.mitoyennete(ctx, L, lab)
+    ST.prepare(ctx, L, lab)
+    P, res, d = pentes_laser(ctx, lab)
+    photo = ortho(ctx)
+    rng = np.random.default_rng(1)
+    vol = [(i, j, F.tourne_poly(m.Q, -m.ang), m) for i, b in enumerate(L) for j, m in enumerate(b.modeles)]
+    lb = raster([b.g.buffer(-0.5, join_style="mitre") for b in L], ctx, PX)
+    ib, nb = tire(lb, len(L), NE, rng)
+    lv = raster([q.buffer(-0.4, join_style="mitre") for _, _, q, _ in vol], ctx, PX)
+    iv, nv = tire(lv, len(vol), NV, rng)
+    del lb, lv
+    plat = photo.reshape(-1, 3)
+    lv5 = raster([q for _, _, q, _ in vol], ctx, 0.5)
+    lv5[~d | (res > 0.12)] = 0                                 # fenêtres planes, dans un seul bâtiment
+    # pente laser médiane par bâtiment et par volume, part franchement en pente
+    def resume(l, n):
+        k = np.flatnonzero(l)
+        v, p = l.ravel()[k], P.ravel()[k]
+        o = np.lexsort((p, v)); v, p = v[o], p[o]
+        deb = np.searchsorted(v, np.arange(1, n + 2))
+        c = np.concatenate([[0], np.cumsum(p > 0.12)])
+        c5 = np.concatenate([[0], np.cumsum(p < 0.05)])
+        nn = np.diff(deb)
+        return [(int(nn[i]), round(float(p[(deb[i] + deb[i + 1]) // 2]), 3), round(float((c[deb[i + 1]] - c[deb[i]]) / nn[i]), 3), round(float((c5[deb[i + 1]] - c5[deb[i]]) / nn[i]), 3)) if nn[i] else (0, None, None, None) for i in range(n)]
+    lb5 = np.where(d & (res <= 0.12), lab, 0)
+    sb, sv = resume(lb5, len(L)), resume(lv5, len(vol))
+    par = {}
+    for k, (i, j, q, m) in enumerate(vol):
+        s = m.aretes[1] if m.genre == "squelette" else float(np.hypot(m.plans[:, 0], m.plans[:, 1]).max())
+        b = L[i]
+        par.setdefault(i, []).append(dict(mat=m.mat, col=[round(float(t), 4) for t in m.col], parapet=bool(TO.terrasse(b, m, len(L) > B.DENSE)), sur=m.sur,
+                                          genre=m.genre, aire=round(q.area, 1), pente=round(s, 3), pans=len(m.plans), n=m.n, err=round(float(np.sqrt(max(0, m.err))), 3) if m.err else 0, z=round(float(m.plans[0][2]), 2) if m.genre == "plat" else None,
+                                          laser=sv[k], g=shapely.to_wkt(q, rounding_precision=2), rvb=plat[iv[k]].ravel().tolist(), npx=int(nv[k])))
+    F_ = []
+    for i, b in enumerate(L):
+        if not ctx.dedans(b.x, b.y):
+            continue
+        p = b.p
+        toujours = LO.toujours(b)
+        loin = [(round(c.aire, 1), c.genre != "plat") for c in LO.corps(b) if c.aire >= 14]
+        F_.append(dict(id=p.get("cleabs"), x=round(b.x + ctx.XO, 1), y=round(b.y + ctx.YO, 1), aire=round(b.g.area, 1), h=round(b.h, 2), sol=round(b.sol, 1), hbd=p.get("hauteur"), usage=p.get("usage_1"), usage2=p.get("usage_2"), nature=p.get("nature"),
+                       date=str(p.get("date_d_apparition") or "")[:10], mmur=p.get("materiaux_des_murs"), mtoit=p.get("materiaux_de_la_toiture"), etages=p.get("nombre_d_etages"), logements=p.get("nombre_de_logements"),
+                       legere=bool(p.get("construction_legere")), rnb=p.get("identifiants_rnb"), zmintoit=p.get("altitude_minimale_toit"), zmaxtoit=p.get("altitude_maximale_toit"), app=p.get("origine_du_batiment"),
+                       mesure=bool(b.mesure), pixels=getattr(b, "pixels", 0), err=round(b.err or 0, 3), errb=round(b.err_brute or 0, 3), souci=getattr(b, "souci", None),
+                       plat=bool(b.plat), toit=b.toit, type=b.type, annee=b.annee, epoque=b.epoque, mitoyen=round(b.mitoyen, 2), densite=int(b.densite), insee=b.insee, col=[round(float(v), 4) for v in b.coltoit], mur=[round(float(v), 4) for v in b.col],
+                       notes=getattr(b, "notes", None), laser=sb[i], rvb=plat[ib[i]].ravel().tolist(), npx=int(nb[i]), volumes=par.get(i, []), toujours=bool(toujours), loin=loin, g=shapely.to_wkt(b.g, rounding_precision=2)))
+    # version légère (au-delà du détail)
+    ctx._bati = [b for b in L if ctx.dedans(b.x, b.y)]
+    lg = []
+    for q, zb, c, mur in B.simplifiee(ctx):
+        r = LO.rectangle(q, c.sens) if q.area >= leger.SURFACE_MIN else None
+        if r:
+            p = q.representative_point()
+            lg.append([round(p.x, 1), round(p.y, 1), round(q.area, 1), "boite" if r[3] or q.area < leger.GRAND or c.genre != "plat" else "extrude", c.genre != "plat", [round(float(t), 3) for t in c.m.col]])
+    return F_, lg
+
+
+def main():
+    com, sortie, blocs = sys.argv[1], sys.argv[2], sys.argv[3:]
+    os.makedirs(sortie, exist_ok=True)
+    for bl in blocs:
+        ix, iy = bl.split("_")
+        garde = os.environ.get("TOITS_DONNEES")
+        d = os.path.join(garde or os.environ.get("RUNNER_TEMP", sortie), "d_" + bl)
+        t = time.time()
+        for essai in range(0 if os.path.exists(os.path.join(d, "v_photo20", "2_2.jpg")) else 3):
+            if subprocess.run([sys.executable, os.path.join(GEN, "donnees.py"), com, d, ix, iy]).returncode == 0:
+                break
+        try:
+            ctx = Ctx(d, com, ix, iy)
+            f, lg = fiches(ctx)
+            with gzip.open(os.path.join(sortie, f"toits_{bl}.json.gz"), "wt") as s:
+                json.dump(dict(bloc=bl, blancs=ctx.blancs.round(2).tolist(), batiments=f, leger=lg), s, ensure_ascii=False)
+            print(bl, len(f), "bâtiments,", round(time.time() - t), "s", flush=True)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            print(bl, "ECHEC", flush=True)
+        if not garde:
+            subprocess.run(["rm", "-rf", d])
+
+
+if __name__ == "__main__":
+    main()

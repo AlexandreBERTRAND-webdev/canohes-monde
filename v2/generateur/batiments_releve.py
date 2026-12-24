@@ -143,14 +143,9 @@ def points(ctx, sl, m):
 
 
 def sans_mesure(ctx, b, impose=None):
-    """Toit déduit des seuls attributs quand le laser ne voit rien (bâtiment plus récent que le relevé, ou trop petit)."""
+    """Hauteur déduite des seuls attributs quand le laser ne voit rien (bâtiment plus récent que le relevé, ou trop petit). La forme reste à décider : voir batiments_preuves."""
     h = impose or float(b.p.get("hauteur") or 0) or S["hauteurs"].get(b.p.get("cleabs")) or (6.0 if b.g.area > 300 else 3.0)
-    z = b.sol + max(2.3, min(h, 30))
-    x0, y0, x1, y1 = b.g.bounds
-    if 40 < b.g.area < 260 and b.p.get("usage_1") == "Résidentiel" and F.convexe(b.g) and len(b.g.exterior.coords) == 5:
-        m = F.Modele("croupe", [[0.32 * n[0], 0.32 * n[1], z - 0.32 * float(c @ n)] for c, _, n, _ in zip(*F.aretes(F.tourne_poly(b.g, b.ang)))], 0, 1)
-    else:
-        m = F.Modele("plat", [[0, 0, z]], 0, 1)
+    m = F.Modele("plat", [[0, 0, b.sol + max(2.3, min(h, 30))]], 0, 1)
     m.Q, m.ang = F.tourne_poly(b.g, b.ang), b.ang
     b.mesure = False
     return [m]
@@ -207,7 +202,7 @@ def terrasses(b):
 
 
 def assagit(b):
-    """Le laser d'une petite construction accrochée à une façade voit souvent le toit du voisin : pente ou hauteur absurdes, on simplifie."""
+    """Le laser d'une petite construction accrochée à une façade voit souvent le toit du voisin : pente ou hauteur absurdes, on ne garde que la hauteur (forme : batiments_preuves)."""
     if b.monument or b.g.area > 70:
         return
     pente = max(float(np.hypot(p[0], p[1])) for m in b.modeles for p in m.plans)

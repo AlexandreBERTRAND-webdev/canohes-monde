@@ -117,13 +117,15 @@ def regle(monument, montagne):
 
 class Modele:
     """Toit d'un morceau. genre : plat, pan, deux, croupe, squelette. plans : fonctions affines (a, b, c) en repère tourné ;
-    la surface est le minimum des plans (sauf squelette : un plan par face)."""
-    __slots__ = ("genre", "plans", "err", "Q", "aretes", "cout", "ang", "n")
+    la surface est le minimum des plans (sauf squelette : un plan par face). n : points du laser qui l'ont décidé (0 : aucun).
+    Posés par batiments_preuves : sur (« laser » ou « photo » quand un toit plat est prouvé, sinon None), coul (dominante Lab), npx ; par batiments_couverture : mat, col."""
+    __slots__ = ("genre", "plans", "err", "Q", "aretes", "cout", "ang", "n", "sur", "coul", "npx", "mat", "col")
 
     def __init__(self, genre, plans, err, penalite, aretes=None):
         self.genre, self.plans, self.err, self.aretes = genre, np.atleast_2d(np.asarray(plans, float)), err, aretes
         self.cout = err * penalite + 0.0002 * len(self.plans)
         self.Q, self.ang, self.n = None, 0.0, 0
+        self.sur, self.coul, self.npx, self.mat, self.col = None, None, 0, None, None
 
     def dans(self, ang):
         """Plans et emprise de ce modèle vus dans le repère tourné de `ang`."""
@@ -192,9 +194,15 @@ def essaie_deux(U, z, axe):
     return m
 
 
+def presque_rectangle(Q):
+    """Emprise à petits décrochements : elle remplit presque son cadre (repère tourné), ses croupes sont celles du cadre."""
+    x0, y0, x1, y1 = Q.bounds
+    return Q.area > 0.82 * (x1 - x0) * (y1 - y0)
+
+
 def essaie_croupes(U, z, Q):
-    """Pans partant de toutes les arêtes (croupes), ou de toutes sauf une, pour une emprise convexe."""
-    c, t, n, l = aretes(Q)
+    """Pans partant de toutes les arêtes (croupes), ou de toutes sauf une, pour une emprise convexe ou presque rectangulaire."""
+    c, t, n, l = aretes(Q if convexe(Q) else box(*Q.bounds))
     if len(c) > 8:
         return None
     D = np.stack([(U - c[k]) @ n[k] for k in range(len(c))])     # distance à chaque arête
@@ -227,13 +235,25 @@ def essaie_squelette(U, z, Q):
     return m
 
 
+def tranche(c, d, U, z, zc):
+    """Croupe c contre deux pans d : là où les deux toits s'écartent, le laser dit lequel est vrai. S'il voit la croupe, elle ne paie plus sa complication."""
+    zd = d.z(U)
+    k = np.abs(zc - zd) > 0.25
+    if k.sum() >= max(8, 0.05 * len(z)) and erreur(z[k] - zc[k]) < 0.6 * erreur(z[k] - zd[k]):
+        c.cout = c.err * 1.05 + 0.0004
+
+
 def meilleur(U, z, Q, vite=False):
     """Le modèle simple qui colle le mieux au laser sur le morceau Q."""
     res = [essaie_plat(U, z)]
     if len(z) >= 12:
         res += [essaie_pan(U, z, 0), essaie_pan(U, z, 1), essaie_deux(U, z, 0), essaie_deux(U, z, 1)]
         if not vite and len(z) >= 40:
-            res.append(essaie_croupes(U, z, Q) if convexe(Q) else essaie_squelette(U, z, Q))
+            c = essaie_croupes(U, z, Q) if convexe(Q) or presque_rectangle(Q) else essaie_squelette(U, z, Q)
+            d = min((q for q in res if q is not None), key=lambda q: q.cout)
+            if c is not None and d.genre == "deux":
+                tranche(c, d, U, z, c.aretes[0] + c.aretes[1] * shapely.distance(Q.exterior, shapely.points(U)) if c.genre == "squelette" else c.z(U))
+            res.append(c)
     m = min((q for q in res if q is not None), key=lambda q: q.cout)
     m.Q = Q
     return m
@@ -329,6 +349,25 @@ def essaie_coupe(U, z, Q, forme, aire_min):
     return (ma.err * n + mb.err * (len(z) - n)) / len(z), A, B
 
 
+def naves(U, z, Q):
+    """Grand toit à plusieurs faîtages parallèles (halle, cave, usine) : bandes coupées aux noues, lues sur le profil moyen. Une seule coupe n'y gagne presque rien, il les faut toutes. [] si ce n'en est pas un."""
+    from scipy import ndimage as ndi, signal
+    x0, y0, x1, y1 = Q.bounds
+    mieux = (0.0, [])
+    for axe, a, b in ((0, x0, x1), (1, y0, y1)):
+        n = int((b - a) / 0.5)
+        if n < 24:
+            continue
+        k = np.clip(((U[:, axe] - a) * 2).astype(int), 0, n - 1)
+        p = np.asarray(ndi.median(z, k, np.arange(n)), float)
+        p = ndi.gaussian_filter1d(np.interp(np.arange(n), np.flatnonzero(np.isfinite(p)), p[np.isfinite(p)]), 1.2)
+        c, d = signal.find_peaks(-p, prominence=0.45, distance=8)
+        if len(c) and d["prominences"].sum() > mieux[0]:
+            t = [a - 1, *(a + (c + 0.5) * 0.5), b + 1]
+            mieux = (d["prominences"].sum(), [box(u, y0 - 1, v, y1 + 1) if axe == 0 else box(x0 - 1, u, x1 + 1, v) for u, v in zip(t[:-1], t[1:])])
+    return [q for f in mieux[1] for q in polygones(Q.intersection(f), 0.5)]
+
+
 def decoupe(P, z, poly, reste, larg_min=1.8, aire_min=9.0, seuil=SEUIL, ang=None):
     """Liste de modèles simples couvrant l'emprise `poly` (repère du bloc). `reste` : nombre de volumes encore permis.
     On coupe tant que l'erreur est forte, puis on élague : une coupe qui n'a pas assez servi est annulée."""
@@ -351,9 +390,13 @@ def decoupe(P, z, poly, reste, larg_min=1.8, aire_min=9.0, seuil=SEUIL, ang=None
     essais = [e for e in (essaie_coupe(Us, zs, Q, f, aire_min) for f in formes) if e]
     mieux = min(essais, key=lambda e: e[0]) if essais else None
     if mieux is None or mieux[0] > (0.97 if m.err > 0.05 else 0.8) * m.err:
-        return [m]
+        parts = naves(U, z, Q) if Q.area > 250 else []
+        if not parts:
+            return [m]
+    else:
+        parts = mieux[1] + mieux[2]
     res = []
-    for q in mieux[1] + mieux[2]:
+    for q in parts:
         d = shapely.contains_xy(q, U[:, 0], U[:, 1])
         n, qp = int(d.sum()), tourne_poly(q, -ang)
         if n < 6:
@@ -366,7 +409,7 @@ def decoupe(P, z, poly, reste, larg_min=1.8, aire_min=9.0, seuil=SEUIL, ang=None
     e = sum(r.err * r.n for r in res) / max(1, sum(r.n for r in res))
     # élagage : chaque volume de plus doit gagner assez
     k = len(res) - 1
-    if e > m.err * 0.93 ** k * 0.88 or math.sqrt(m.err) - math.sqrt(e) < 0.03 + 0.004 * k:
+    if e > m.err * 0.93 ** min(k, 6) * 0.88 or math.sqrt(m.err) - math.sqrt(e) < 0.03 + 0.004 * k:
         return [m]
     return res
 
@@ -479,7 +522,7 @@ def noues(modeles):
             x0, y0, x1, y1 = A.Q.bounds
             lim = (x0, x1) if axe == 0 else (y0, y1)
             haut = float(np.linalg.solve(np.array([[A.plans[0][axe], -1], [A.plans[1][axe], -1]]), -A.plans[:, 2])[1])
-            zb = max(float((np.asarray(q.exterior.coords)[:, :2] @ Bp[:, :2].T + Bp[:, 2]).min(1).max()) for q in polygones(Bq))
+            zb = max(float((np.asarray(q.exterior.coords)[:, :2] @ Bp[:, :2].T + Bp[:, 2]).min(1).max()) for q in polygones(Bq, 0.0))
             if haut > zb + 0.6:                                  # aile plus haute que le corps : elle le domine, pas de noue
                 continue
             bande = box(lim[0], -GRAND, lim[1], GRAND) if axe == 0 else box(-GRAND, lim[0], GRAND, lim[1])
