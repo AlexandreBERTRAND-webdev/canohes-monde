@@ -218,7 +218,7 @@ def applique(ctx, infos):
             lim, _, _, bouche = L["lim"].mesure(b, w)
             c = int(round(np.arctan2(w.n[1], w.n[0]) / (np.pi / 2))) % 4
             vieux = b.epoque == "ancien" and b.type in ("ville_ancien", "immeuble", "mas")
-            if lim >= 0.6 or bouche >= 0.6:
+            if (lim >= 0.6 and w.face != "rue") or bouche >= 0.6:   # la façade principale reste percée : devant elle, la parcelle est un chemin ou une placette mal classés
                 if vieux and bouche < 0.6 and w.zb < w.sol[0] and b.souffrance[c]:
                     w.face, b.jour = "cote", True
                 else:
