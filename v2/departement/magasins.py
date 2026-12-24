@@ -20,7 +20,7 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 D66 = os.path.join(RACINE, "v2", "generateur", "donnees66")
 DEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 DONNE = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
-VERSION = 8                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
+VERSION = 9                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
 VERSION_OSM = 1
 
 ENSEIGNES = json.load(open(os.path.join(D66, "enseignes.json"), encoding="utf-8"))
@@ -299,6 +299,13 @@ class Bati:
         # un point posé devant une rangée : le bâtiment commercial l'emporte sur la maison à peine plus proche
         return min(V, key=lambda k: s.G[k].distance(p) + (8 if s.loge(k) else 0) + (4 if s.G[k].area < 60 else 0))
 
+    def reserve(s, k, i):
+        """Petit bâtiment sans usage ni logement connu, collé à une grande boîte commerciale et à aucune maison : sa réserve ou son sas, pas une maison."""
+        b, a = s.B[k], s.B[i]
+        if b.get("nombre_de_logements") is not None or b.get("usage_1") not in ("Indifférencié", None) or b.get("usage_2") == "Résidentiel" or a.get("nature") != "Industriel, agricole ou commercial" or s.G[i].area < 800 or (b.get("hauteur") or 0) > (a.get("hauteur") or 0) + 4:
+            return False
+        return not any((s.B[int(q)].get("nombre_de_logements") or 0) > 0 for q in s.T.query(s.G[k].buffer(0.6)) if int(q) != k and s.G[int(q)].distance(s.G[k]) < 0.6)
+
     def ensemble(s, i):
         """Le bâtiment et ceux qui le touchent sans logement (galerie, auvent, réserve) : la BD TOPO découpe un même magasin en plusieurs morceaux."""
         if i in s.groupes:
@@ -308,7 +315,7 @@ class Bati:
             k0 = file.pop()
             for k in s.T.query(s.G[k0].buffer(0.6)):
                 k = int(k)
-                if k in pris or s.G[k].distance(s.G[k0]) > 0.6 or s.loge(k) or s.B[k].get("usage_1") in ("Religieux", "Sportif", "Annexe") and s.G[k].area > 60 or s.G[k].distance(s.G[i]) > 120:
+                if k in pris or s.G[k].distance(s.G[k0]) > 0.6 or s.loge(k) and not s.reserve(k, i) or s.B[k].get("usage_1") in ("Religieux", "Sportif", "Annexe") and s.G[k].area > 60 or s.G[k].distance(s.G[i]) > 120:
                     continue
                 if s.B[k].get("usage_1") not in ("Commercial et services", "Industriel") and s.B[k].get("nature") != "Industriel, agricole ou commercial" and s.G[k].area > max(400, 0.5 * s.G[i].area):
                     continue                                       # un grand voisin sans usage connu n'est pas une annexe
@@ -666,7 +673,7 @@ def main():
             q = Point((m["entree"][0] + m["entree"][2]) / 2, (m["entree"][1] + m["entree"][3]) / 2) if m["entree"] else Point(m["x"], m["y"])
             m["_pk"] = min(m["_ks"], key=lambda k: PK[k][0].distance(q) - 0.004 * min(PK[k][0].area, 6000)); m["parking"] = PK[m["_pk"]][1]
     # annexes : chaque bâtiment collé va au magasin de son groupe dont le bâtiment est le plus proche ; un bâtiment déjà occupé par un autre reste à lui
-    occupe = {m["_b"] for m in R if m["_b"] is not None}
+    occupe = {m["_b"] for m in R if m["_b"] is not None and m["forme"] != "galerie"}   # une boutique de galerie n'a pas de façade : son bâtiment est habillé comme le magasin
     a_qui = {}
     for m in R:
         for k in m["_groupe"] - occupe:

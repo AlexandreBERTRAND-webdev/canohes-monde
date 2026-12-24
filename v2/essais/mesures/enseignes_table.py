@@ -50,7 +50,7 @@ T = {
 "decathlon": ("#3642b8", "L", "#ffffff", "#3642b8", "#8d9396", None, None, "boite", "panneau", 2.0, .25, [8, 2.2, "#3642b8", "#ffffff"], "C 3 photos", "panneau rectangulaire bleu à lettres blanches sur boîte grise", "la forme fléchée du signe"),
 "but": ("#ed1c24", "L", "#ffffff", "#ed1c24", "#2f3a4d", None, "#ed1c24", "tour", "panneau", 2.0, .25, [7, 2, "#ed1c24", "#ffffff"], "C 2 photos", "bardage bleu nuit, carré rouge au coin", "le dessin du mot"),
 "boulanger": ("#fd5300", "L S", "#fd5300", None, "#2b2a29", None, "#fd5300", "boite", "haut", 1.6, .25, [7, 2, "#fd5300", "#ffffff"], "D 344_3087 ; C 2 photos", "à Perpignan Sud : long bardage noir partagé avec Kiabi, lettres orange, cylindre gris au bout ; ailleurs : bardage bleu clair et portique orange", "le signe devant le mot"),
-"bricomarche": ("#ed1d24", "L", "#ed1d24", None, "#584642", None, "#ffffff", "boite", "haut", 1.2, .25, [6, 1.8, "#ed1d24", "#ffffff"], "C 3 photos", "lames de bois verticales brun foncé, lettres rouges et blanches, cour des matériaux", "le dessin du mot"),
+"bricomarche": ("#ed1d24", "L", "#ffffff", "#ed1d24", "#584642", None, "#ffffff", "boite", "panneau", 1.2, .25, [6, 1.8, "#ed1d24", "#ffffff"], "C 3 photos", "lames de bois verticales brun foncé, lettres rouges et blanches, cour des matériaux", "le dessin du mot"),
 "mr_bricolage": ("#eb0029", "L", "#eb0029", "#ffffff", "#e6e4df", None, "#43b02a", "boite", "toit", 1.2, .3, [6, 1.8, "#eb0029", "#ffffff"], "C 1 photo", "lettres rouges debout sur le toit, auvent blanc devant l'entrée", "le personnage"),
 }
 # --- fiches complétées le 24/12/2026. L : code couleur lu dans le fichier SVG du logo (enseignes_couleurs.py) ; X : couleur connue de l'enseigne, choisie à l'oeil, à confirmer sur photo ;
