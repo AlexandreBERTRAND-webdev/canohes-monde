@@ -71,8 +71,13 @@ def aretes_libres(b, m, site):
         if m.genre in ("deux", "croupe"):
             z = np.min([zp(F.vers_local(p, m.ang), P) for p in m.plans], axis=0)
         lab, zt = site.voisin(P)
-        res.append(bool(l[k] > 0.7 and ((lab == 0) | (zt < z - 1.2)).all() and not (lab == b.num).any() and not roulable.barre(site.ctx, P, z - 0.4, z).any()))      # ni débord bas au-dessus d'une rue
+        res.append(bool(l[k] > 0.7 and ((lab == 0) | (zt < z - 1.2)).all() and not (lab == b.num).any() and not _sur_rue(site.ctx, c[k] - n[k] * 0.45, t[k] * l[k], m.ang, float(z.min()))))
     return res
+
+
+def _sur_rue(ctx, a, v, ang, z):
+    """Un débord bas au-dessus d'une rue plus haute que la maison (rue en pente) : une voiture le prendrait dans le pare-brise."""
+    return bool(roulable.barre(ctx, F.tourne(a + v * np.linspace(-0.03, 1.03, 12)[:, None], -ang), z - 0.4, z).any())
 
 
 def couvre(M, b, site):

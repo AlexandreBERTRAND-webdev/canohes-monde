@@ -191,7 +191,7 @@ def filet(ctx, couches=("ouvrage", "bordure", "trottoir")):
     vo = getattr(ctx, "voirie", None)
     if vo is None or not vo.voies:
         return 0
-    V = [v for v in vo.voies if len(v.P) > 1 and v.niv in vo.haut]; T = shapely.STRtree([LineString(v.P[:, :2]) for v in V]); demi = np.array([min(1.0, float(np.mean(v.hw)) / 2) for v in V]); niv = np.array([v.niv for v in V]); n = 0
+    V = [v for v in vo.voies if len(v.P) > 1 and v.niv in vo.haut]; T = shapely.STRtree([LineString(v.P[:, :2]) for v in V]); demi = np.array([min(1.0, float(np.median(v.hw)) / 2) + 0.06 for v in V]); niv = np.array([v.niv for v in V]); n = 0
     for c in couches:
         for t in ctx.acc.get(c, {}).values():
             if not t["pos"]:

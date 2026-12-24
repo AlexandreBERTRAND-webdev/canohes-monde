@@ -93,10 +93,13 @@ def _seuils(D, M, P):
     if not len(P) or not M:
         return M, []
     vantail = 1.62; bati = shapely.STRtree(D.B.bati) if D.B.bati else None
-    A = shapely.STRtree(shapely.linestrings([[m[0], m[1]] for m in M])); coupes, plus = {}, []
+    A = shapely.STRtree(shapely.linestrings([[m[0], m[1]] for m in M])); passages, plus = [], []
     centres = np.array([p[0] for p in P])
     for p in P:
-        c, _, _, t = p; v = np.array([t[1], -t[0]]); liens = []; proches = A.query(shapely.Point(c), predicate="dwithin", distance=8.0)
+        c, _, _, t = p; v = np.array([t[1], -t[0]])
+        if any(math.dist(c, g[0]) < 3.5 for g in garde):
+            continue                                            # deux portails l'un sur l'autre
+        liens = []; proches = A.query(shapely.Point(c), predicate="dwithin", distance=8.0)
         for s in (-1, 1):
             best = (6.0, None)
             for i in proches:
@@ -128,16 +131,15 @@ def _seuils(D, M, P):
         if liens is None or any(roulable.dedans(ctx, [l[0] + (l[1] - l[0]) * f for f in (0.25, 0.5, 0.75, 1.0)], 0.3).any() for l in liens):
             continue
         garde.append(p); plus += [l for l in liens if math.dist(l[0], l[1]) > 0.1]
-        passage = Polygon([c + t * a + v * b for a, b in ((-vantail, -1.3), (vantail, -1.3), (vantail, 1.3), (-vantail, 1.3))])
-        for i in A.query(passage, predicate="intersects"):
-            coupes.setdefault(int(i), []).append(passage)
-    out = []
-    for i, m in enumerate(M):
-        if i not in coupes:
+        passages.append(Polygon([c + t * a + v * b for a, b in ((-vantail, -1.3), (vantail, -1.3), (vantail, 1.3), (-vantail, 1.3))]))
+    out, M = [], M + plus; T = shapely.STRtree(passages)
+    for m in M:
+        ln = LineString([m[0], m[1]]); k = T.query(ln, predicate="intersects")
+        if not len(k):
             out.append(m); continue
-        q = shapely.difference(LineString([m[0], m[1]]), shapely.union_all(coupes[i]))
+        q = shapely.difference(ln, shapely.union_all([passages[i] for i in k]))
         out += [[np.array(g.coords[0]), np.array(g.coords[-1]), *m[2:]] for g in shapely.get_parts(q) if g.geom_type == "LineString" and g.length > 0.2]
-    return out + plus, garde
+    return out, garde
 
 
 def _gabarits(V, m=0.0):
