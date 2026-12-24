@@ -70,5 +70,19 @@ export function geometrie(nom, niveau = 0) {
   memoire.set(cle, g);
   return g;
 }
+/** Ajoute à la bibliothèque un objet fabriqué par le jeu : ses trois niveaux de détail, déjà au format des attributs ci-dessus. */
+export function enregistre(nom, niveaux) {
+  if (!J_ || J_[nom]) return;
+  J_[nom] = {
+    n: niveaux.map((g, k) => {
+      g.computeBoundingBox();
+      g.userData.partage = true;
+      g.setIndex(new THREE.BufferAttribute(new Uint16Array(g.index.array), 1));
+      memoire.set(nom + k, g);
+      const { min, max } = g.boundingBox;
+      return { o: min.toArray(), e: max.clone().sub(min).toArray(), k: [0, g.attributes.position.count], i: [0, g.index.count] };
+    }),
+  };
+}
 /** Oublie une géométrie recopiée dans le tampon commun. */
 export const oublie = (nom, niveau) => memoire.delete(nom + niveau);

@@ -69,10 +69,10 @@ class Vue:
 class Repere:
     """Repère tourné : t le long des traits (axe des places), s en travers. Grille de pas R centrée sur o."""
 
-    def __init__(self, o, a, D):
+    def __init__(self, o, a, D, saut=1):
         self.o, self.a, self.k = o, a, int(2 * D / R) + 2
         self.u, self.v = np.array([math.sin(a), -math.cos(a)]), np.array([math.cos(a), math.sin(a)])      # u : en travers (s), v : le long (t)
-        c = (np.arange(self.k) - self.k / 2 + 0.5) * R; self.c = c; s, t = np.meshgrid(c, c)
+        c = (np.arange(self.k) - self.k / 2 + 0.5) * R; self.c = c; s, t = np.meshgrid(c, c[::saut])
         self.X, self.Y = o[0] + s * self.u[0] + t * self.v[0], o[1] + s * self.u[1] + t * self.v[1]
 
     def monde(self, s, t):
@@ -94,21 +94,22 @@ def peigne(V, M, rep, pas=PAS, fen=13.0):
     return C.max(0) * (W > 0), C, F * (W > 0), L, W
 
 
-def _traits(V, M, rep, I, W, ecart):
+def _traits(V, M, rep, I, W, ecart, saut=1):
     """Profil en travers des places : peinture (clair, mince) moins carrosseries (larges, centrées entre deux traits)."""
-    n = int(4.0 / R) | 1; m = ndi.uniform_filter1d(I, n, axis=0); d = int(ecart / R); L = np.maximum(m - 0.5 * (np.roll(m, d, 1) + np.roll(m, -d, 1)), -0.2)
+    n = int(4.0 / R / saut) | 1; m = ndi.uniform_filter1d(I, n, axis=0); d = int(ecart / R); L = np.maximum(m - 0.5 * (np.roll(m, d, 1) + np.roll(m, -d, 1)), -0.2)
     b = ndi.uniform_filter1d(V.lit(V.auto * M, rep.X, rep.Y), n, axis=0); b = b - ndi.uniform_filter1d(b, int(2.6 / R) | 1, axis=1)
     return (L - 0.9 * b) * W
 
 
 def direction(V, M, o, D, prises=()):
     """Direction des traits (radians) la plus nette dans le masque, et son rapport au bruit."""
+    Mt = V.t * M
     def note(a):
-        rep = Repere(o, a, D); I, W = V.lit(V.t * M, rep.X, rep.Y), V.lit(M, rep.X, rep.Y, 0)
-        L = _traits(V, M, rep, I, W, 0.8)[::8]
+        rep = Repere(o, a, D, 4); I, W = V.lit(Mt, rep.X, rep.Y), V.lit(M, rep.X, rep.Y, 0)
+        L = _traits(V, M, rep, I, W, 0.8, 4)[::2]
         n = max(1024, 2 ** int(math.ceil(math.log2(L.shape[1])))); P = (np.abs(np.fft.rfft(L, n=n, axis=1)) ** 2).sum(0); f = np.fft.rfftfreq(n, R)
         b = (f > 1 / 2.95) & (f < 1 / 2.2); fond = np.median(P[(f > 0.2) & (f < 1.3)]) + 1e-6
-        return P[b].max() / (W[::8].sum() + 1), P[b].max() / fond
+        return P[b].max() / (W[::2].sum() + 1), P[b].max() / fond
     A = np.radians(np.arange(0, 180, 3)); N = np.array([note(a)[0] for a in A])
     for p in prises:                                              # directions déjà servies : on ne les reprend pas
         N[np.abs((A - p + math.pi / 2) % math.pi - math.pi / 2) < math.radians(6)] = 0

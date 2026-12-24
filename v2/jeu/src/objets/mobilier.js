@@ -9,6 +9,7 @@ import { clotures, rangeClotures } from './clotures.js';
 import { traces, equipe } from './terrains.js';
 import { garees } from './garees.js';
 import { lumieres } from './lumieres.js';
+import { GENRES_PARKING, prepare as piecesParking } from './parkings.js';
 
 // visibles de loin : posés dès que le bloc est chargé, les autres avec leur tuile de 250 m
 const LOIN = new Set(
@@ -130,6 +131,7 @@ function plage(m, p, h) {
 
 /** Du genre du générateur aux pièces. m(nom, { dx, dy, dz, c, e, teinte }) pose une pièce, décalée dans le repère de l'objet. */
 const GENRES = {
+  ...GENRES_PARKING,
   pylone(m, p) {
     m('pylone', { e: p });
     for (const s of [-1, 1])
@@ -214,6 +216,7 @@ export async function init(J) {
   const T = J.objets && J.objets.tuiles;
   if (!T) return;
   await charge();
+  piecesParking();
   const M = T.M,
     sol = J.monde.solEn,
     L = (J.objets.lots = lots(J, M));

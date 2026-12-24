@@ -3,9 +3,10 @@ Numéros des natures : voir v2/CONTRAT.md."""
 import numpy as np
 from scipy import ndimage as ndi
 from contexte import MARGE
+import nature_sol_dur
 from nature_outils import actif, coeur, majorite, plaque, reduit, valeurs, lis, routes
 
-HERBE, GARRIGUE, TERRE, VIGNE, VERGER, SB_FEUILLU, SB_RESINEUX, ROCHE, SABLE, GRAVIER, BITUME, ALPINE, PRAIRIE, FOND, SPORT, JARDIN, BATTUE, BALLAST = range(18)
+HERBE, GARRIGUE, TERRE, VIGNE, VERGER, SB_FEUILLU, SB_RESINEUX, ROCHE, SABLE, GRAVIER, BITUME, ALPINE, PRAIRIE, FOND, SPORT, JARDIN, BATTUE, BALLAST, BETON, DALLAGE = range(20)
 # groupes de cultures du RPG (champ code_group), plus sûrs que les codes de culture : VRG = verger (groupe 20), VRC = vigne de cuve (groupe 21)
 GROUPES = {"11": HERBE, "14": TERRE, "15": TERRE, "16": PRAIRIE, "17": GARRIGUE, "18": PRAIRIE, "19": PRAIRIE,
            "20": VERGER, "21": VIGNE, "22": VERGER, "23": VERGER, "24": TERRE, "25": TERRE, "28": GARRIGUE}
@@ -58,7 +59,7 @@ ACTIVITES = ("Zone industrielle", "Centre commercial", "Marché", "Espace public
 
 
 def urbain(ctx, I, a):
-    """Villes et villages : jardins, cours, parkings d'après la photo, près des bâtiments et des zones d'activités."""
+    """Villes et villages : jardin par défaut autour des maisons ; les sols durs sont lus ensuite (nature_sol_dur.carte)."""
     bat = [g for g, _ in ctx.couche("batiment")]
     d_bat = ndi.distance_transform_edt(~plaque(bat)) * 2
     ctx._nature_dbat = d_bat
@@ -69,23 +70,12 @@ def urbain(ctx, I, a):
     dense = ndi.uniform_filter((d_bat < 1).astype(np.float32), 41)                     # part de bâti à 40 m à la ronde
     ville |= (dense > 0.13) & (d_bat < 25)
     ctx._nature_ville = ville; ctx._nature_dense = dense
-    v, c, s = (ndi.uniform_filter(I[k], 3) for k in ("vert", "clarte", "sat"))
-    gris = (s < 0.17) & (v < 0.045)
-    # jardin par défaut autour des maisons ; dallage ou gravier seulement où la photo est vraiment claire et neutre
     a[ville] = JARDIN
-    a[ville & (v < 0.03) & (c > 0.56) & (s < 0.24)] = GRAVIER
-    coeur_ville = ville & (dense > 0.42) & (v < 0.05)                                 # vieux centres : tout est dallé
-    a[coeur_ville] = GRAVIER
     # entre le trottoir et la façade, un sol minéral : ni pelouse ni terre au pied des immeubles et des maisons de rue
     voirie = np.pad(ctx.sol > 0, int(round(MARGE / 2.0)))                             # déjà peint par Routes ; la marge du bloc reste vide
     if voirie.any():
         d_voie = ndi.distance_transform_edt(~voirie) * 2
-        a[ville & (d_bat + d_voie < 9) & (d_bat < 7) & (v < 0.07)] = GRAVIER
-    pro = act & ville                                                                 # zones d'activités, écoles, places : béton et bitume
-    a[pro & gris & (c > 0.50)] = GRAVIER
-    a[pro & gris & (c <= 0.50) & (c > 0.27)] = BITUME
-    grand = plaque([g for g, _ in ctx.couche("cadastre") if g.area >= 2500 and g.intersects(ctx.cadre_m)])
-    a[grand & (d_bat < 45) & gris & (c > 0.27) & (c <= 0.5) & (dense > 0.04)] = BITUME      # parkings
+        ctx._nature_seuil = ville & (d_bat + d_voie < 9) & (d_bat < 7) & (ndi.uniform_filter(I["vert"], 3) < 0.07)
     return d_bat
 
 
@@ -122,6 +112,11 @@ def construire(ctx, eau):
     couvert = ndi.uniform_filter((I["haut"] > 2.2).astype(np.float32), 5) > 0.45
     sb = (foret & couvert) | (couvert & ~ctx._nature_ville & ~np.isin(a, (VERGER, VIGNE)))
     a[sb] = np.where((conif | (mixte & (z > 1100)) | (z > 1550))[sb], SB_RESINEUX, SB_FEUILLU)
+    pk = nature_sol_dur.lecture(ctx).ids > 0
+    libre = (rpg == 0) & ~vx & ~vg & (~sb | pk)                                        # un parking planté d'arbres reste un parking
+    a = nature_sol_dur.carte(ctx, a, libre)
+    if hasattr(ctx, "_nature_seuil"):                                                  # le pas des portes : jamais de terre ni d'herbe entre le trottoir et une façade de rue
+        s = ctx._nature_seuil & np.isin(a, (HERBE, TERRE, JARDIN, BATTUE, GARRIGUE)); a[s] = np.where(ctx._nature_dense > 0.3, DALLAGE, GRAVIER)[s]
     sports(ctx, a)
     for q in eau["sable"]:
         a[q] = SABLE
