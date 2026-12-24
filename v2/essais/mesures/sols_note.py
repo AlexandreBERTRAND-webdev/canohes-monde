@@ -8,10 +8,10 @@ VR = {"bitume": "bitume", "dur clair": "clair", "gravier": "clair", "herbe": "ve
 JEU = {10: "bitume", 9: "clair", 8: "clair", 2: "terre", 3: "terre", 16: "terre", 17: "rail", 13: "eau", 7: "clair"}
 G = ["bitume", "clair", "terre", "vegetal"]
 for d in sys.argv[1:]:
-    B = {b: np.fromfile(os.path.join(d, b + ".sol"), np.uint8).reshape(1000, 1000) for b in {v[0] for v in V}}
+    B = {b: np.fromfile(os.path.join(d, b + ".sol"), np.uint8).reshape(1000, 1000) for b in sorted({v[0] for v in V}) if os.path.exists(os.path.join(d, b + ".sol"))}
     M = collections.Counter(); par = collections.defaultdict(lambda: [0, 0])
     for b, x, y, genre, e in V:
-        if e not in VR:
+        if e not in VR or b not in B:
             continue
         ix, iy = map(int, b.split("_")); k = int(B[b][int((iy * 2000 + 2000 - y) // 2), int((x - ix * 2000) // 2)])
         p, v = JEU.get(k, "vegetal"), VR[e]

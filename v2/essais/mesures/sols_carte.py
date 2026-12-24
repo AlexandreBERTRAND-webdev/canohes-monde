@@ -69,6 +69,11 @@ def mesures(b):
     t2 = np.repeat(np.repeat(np.asarray(mnt[150:2150, 150:2150]), 2, 0), 2, 1)
     hm, r2 = par_bandes(laser, mns[300:4300, 300:4300], t2); del t2
     F += [np.clip(hm, -1, 12), r2, ndi.uniform_filter(r2, 5)]
+    # enrobé de référence du quartier : couleur médiane des routes goudronnées à 100 m à la ronde ; chaque pixel est comparé à lui
+    rt = pl([g.buffer(1.2) for g, p in geojson(d + "troncon_de_route.geojson") if p["nature"] in ("Route à 1 chaussée", "Rond-point", "Bretelle", "Route à 2 chaussées")], b) & (hm < 0.6) & (F[0] > 0.24)
+    po = ndi.gaussian_filter(rt.astype(np.float32), 50) + 1e-6
+    for a in (F[0], F[1], F[3]):
+        F.append(a - (ndi.gaussian_filter(np.where(rt, a, 0).astype(np.float32), 50) + 1e-6 * np.median(a[rt]) if rt.any() else 0) / po)
     return np.stack(F, -1).astype(np.float32), hm, coupe(c)
 
 
@@ -117,6 +122,7 @@ def carte(b, X, hm, modele):
         gr = pl([g for g, p in OSM if p.get("amenity") == "parking" and p["genre"] == "surface" and mou(p) and g.intersects(cadre(b))], b)
         pk = pl(A, b)
         P[pk & ~gr] *= (6, 2, .5, .5); P[gr] *= (.3, 4, 2, .7)
+        P[pk & ~gr & (X[..., 3] < 0.12)] *= (1, 1, .1, .1)             # sans feuille à l'infrarouge, un parking n'est ni pelouse ni terre
     P /= P.sum(-1, keepdims=True)
     # un arbre ou une ombrière cache le sol : on lit celui d'autour, et l'arbre reste un arbre posé dessus
     cache = (hm > 1.8) & (pk | dur)
@@ -137,8 +143,8 @@ def carte(b, X, hm, modele):
     o[~fixe & (k == BIT)] = 10; o[~fixe & (k == CLA)] = 9
     o[~fixe & (k == TER) & ~np.isin(a, (2, 3, 4, 16))] = 2
     ver = ~fixe & (k == VEG) & np.isin(a, (2, 9, 10, 16)); o[ver] = np.where(X[..., 3] > 0.16, 15, 0)[ver]
-    # les voies déjà peintes par Routes restent telles quelles
-    rte = pl([g.buffer((float(p.get("largeur_de_chaussee") or 0) or 4) / 2) for g, p in geojson(d + "troncon_de_route.geojson") if p["nature"] not in ("Sentier", "Escalier")], b); o[rte] = a[rte]
+    # les voies déjà peintes par Routes et le dessous des bâtiments restent tels quels
+    rte = pl([g.buffer((float(p.get("largeur_de_chaussee") or 0) or 4) / 2) for g, p in geojson(d + "troncon_de_route.geojson") if p["nature"] not in ("Sentier", "Escalier")] + [g for g, _ in geojson(d + "batiment.geojson")], b); o[rte] = a[rte]
     return o, P, pk
 
 
