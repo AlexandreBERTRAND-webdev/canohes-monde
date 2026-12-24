@@ -136,7 +136,7 @@ def note(E, dos, sortie, jeu="jeu"):
         return {g: float(np.isin(c, i).sum() / max(1, (~mob).sum())) for g, i in ids.items()}, None if lab is None else np.median(lab, 0).tolist()
     R = []
     for e in E:
-        if "ciel" in e:
+        if "ciel" in e or "hors_note" in e:                      # vues du dessus : pas une scène de rue ; hors_note : cadrage pas assez sûr
             continue
         f = next((g for g in (os.path.join(dos, jeu, e["nom"] + s) for s in (".png", ".jpg")) if os.path.exists(g)), None)
         if not f:

@@ -248,7 +248,8 @@
   "angle": 64,
   "champ": 64,
   "credit": "Canohès - Place de l'Eglise, Wikimedia Commons, CC BY-SA 4.0, 2016-06-24",
-  "pose": "estimée"
+  "pose": "estimée",
+  "hors_note": "position et direction estimées à l'oeil : la vue du jeu ne cadre pas la même chose"
  },
  {
   "nom": "c_poste",
@@ -327,7 +328,7 @@
  },
  {
   "nom": "d_village",
-  "titre": "Village des Fenouillèdes, place (panorama)",
+  "titre": "Maury, rue de la Carayrade (panorama)",
   "panoramax": "f9b3e88d-e455-49ef-90ac-537ff79ab7e0",
   "x": 666792.7,
   "y": 6190272.3,
@@ -340,7 +341,8 @@
   "date": "2025-09-22",
   "licence": "etalab-2.0",
   "credit": "ign_majec_aix-en-provence, Panoramax, etalab-2.0, 2025-09-22",
-  "champ": 80
+  "champ": 80,
+  "hors_note": "position GPS de la photo contre un mur : à recaler avant de la noter"
  },
  {
   "nom": "d_villefranche",
