@@ -288,16 +288,25 @@ def processus():
 
 
 def pose_pans(b):
-    """Pans du toit dans le repère du bloc, ailes prolongées jusqu'au corps principal."""
-    b.pans = []
-    aj = F.noues(b.modeles) if len(b.modeles) > 1 else []
+    """Pans du toit dans le repère du bloc, ailes prolongées jusqu'au corps principal. Une noue impossible à couper ne coûte que la noue, jamais le toit."""
+    try:
+        aj = F.noues(b.modeles) if len(b.modeles) > 1 else []
+        b.pans = _pans(b, aj)
+    except shapely.errors.GEOSException:
+        aj = []
+        b.pans = _pans(b, aj)
     b.noues = aj
+
+
+def _pans(b, aj):
+    pans = []
     for j, m in enumerate(b.modeles):
         P = F.pans(m)
         plus = [(w, pa, i) for i, k, w, pa in aj if k == j]
         for w, _, _ in plus:
             P = [(q2, pl) for q, pl in P for q2 in F.polygones(q.difference(w), 0.05)]
-        b.pans += [(q, pl, j) for q, pl in P] + [(w, pa, i) for w, pa, i in plus]
+        pans += [(q, pl, j) for q, pl in P] + [(w, pa, i) for w, pa, i in plus]
+    return pans
 
 
 def surface_laser(ctx, lab):

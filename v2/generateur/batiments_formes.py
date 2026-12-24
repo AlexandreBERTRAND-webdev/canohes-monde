@@ -69,6 +69,8 @@ def convexe(poly):
 
 def coupe(poly, conditions):
     """Partie de `poly` où toutes les fonctions affines (a, b, c) : a x + b y + c <= 0."""
+    if poly.is_empty:                                            # sans bornes : tout le calcul qui suit donnerait des coordonnées nulles (NaN)
+        return poly
     for a, b, c in conditions:
         n = math.hypot(a, b)
         if n < 1e-5:                                             # plans parallèles : tout ou rien

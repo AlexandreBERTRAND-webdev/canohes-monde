@@ -115,9 +115,9 @@ def cuites(A):
     return (A[:, 0] > 35) & (A[:, 1] > 4) & (A[:, 2] > 6) & (np.hypot(A[:, 1], A[:, 2]) > 11)
 
 
-def ecarts(A, m):
-    """Distance de chaque pixel à la couleur m, la clarté comptant pour moitié (un même toit a un pan clair et un pan sombre)."""
-    return np.sqrt((((A - m) * [0.5, 1, 1]) ** 2).sum(1))
+def ecarts(A, m, clarte=0.5):
+    """Distance de chaque pixel à la couleur m, la clarté comptant peu (un même toit a un pan clair et un pan sombre)."""
+    return np.sqrt((((A - m) * [clarte, 1, 1]) ** 2).sum(1))
 
 
 def dominante(A):
@@ -155,7 +155,7 @@ class Lecture:
         self.n, self.vert, self.uni = len(A), float(v.mean()), np.median(A, 0)
         self.puni = float((ecarts(A, self.uni) < 8).mean())
         B = A[~v] if (~v).sum() >= 8 else A
-        self.moy, self.bas, self.part = B.mean(0), float(np.percentile(B[:, 0], 20)), float((ecarts(B, self.coul) < 8).mean())
+        self.moy, self.bas, self.part = B.mean(0), float(np.percentile(B[:, 0], 20)), float((ecarts(B, self.coul, 0.3) < 8).mean())
         c = cuites(B)
         self.pcuit = float(c.mean())
         self.cuit = dominante(B[c])[0] if c.sum() >= 8 else None
@@ -164,5 +164,5 @@ class Lecture:
     def supposee(cls, m, moy):
         """Lecture d'un toit que la photo ne montre pas, d'après ses voisins."""
         l = cls(np.tile(np.asarray(m, float), (8, 1)))
-        l.npx, l.n, l.moy = 0, 0, np.asarray(moy, float)
+        l.npx, l.n, l.moy, l.bas = 0, 0, np.asarray(moy, float), float(moy[0])
         return l
