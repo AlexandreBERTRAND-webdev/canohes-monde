@@ -105,7 +105,7 @@ def ouvrier(entree, sortie, gpkg, S):
     from PIL import Image
     from photo_classes import Classes
     from photo_geometrie import Photo, cap_centre, optique
-    from photo_recalage import affine, murs, recale, rendu
+    from photo_recalage import murs, recale, rendu
     cv2.setNumThreads(1); modele = os.environ.get("MODELE", "upernet"); C = Classes(modele); vu = C.masque
     if not C.onnx:
         C.torch.set_num_threads(1)
@@ -117,8 +117,6 @@ def ouvrier(entree, sortie, gpkg, S):
             if not W:
                 raise ValueError("aucun mur")
             p, zc, av, ap = recale(A.shape, x, y, cap, vu(seg, "bati", "mur"), vu(seg, "ciel", "sol"), B, W, g, champ)
-            if not os.environ.get("SANS_AFFINE"):
-                p, ap, R["couleurs"] = affine(A, x, y, cap, fiche[3] or 0, p, zc, vu(seg, "bati", "mur"), vu(seg, "ciel", "sol"), B, W, g, champ, app)
             R.update(accord=[round(av, 2), round(ap, 2)], pose=[round(float(v), 1) for v in p], t_cale=round(time.time() - t, 1))
             pt = np.asarray(im.resize((l // 2, h // 2), Image.BOX)); bas = np.zeros(seg.shape, bool); bas[int(seg.shape[0] * 0.52):] = True
             if g == "tour":

@@ -1,5 +1,7 @@
 """Rattacher une photo de rue aux volumes de la BD TOPO : murs tournés vers l'objectif, dessin de ces murs dans l'image, recherche de la pose qui fait coïncider les deux.
-Partagé par facades_photos.py (ouvertures) et couleurs_photos.py (couleurs)."""
+Partagé par facades_photos.py (ouvertures) et couleurs_photos.py (couleurs).
+Limite connue : dans une rue de maisons accolées de même hauteur, la silhouette ne dit pas de quelle maison il s'agit ; d'un passage à l'autre, la même clé montre souvent la voisine.
+Glisser la pose jusqu'à ce que les limites entre maisons tombent sur les changements de couleur a été essayé (146 photos de maisons vues deux fois) : aucun gain, retiré."""
 import math
 import numpy as np
 import cv2, shapely
@@ -92,50 +94,3 @@ def recale(taille, x, y, cap, plein, vide, B, W, g, champ):
             if not mieux:
                 break
     return best, zc, float(av), float(s0)
-
-
-# décalage habituel de la position donnée par l'appareil, le long de sa route (mètres, vers l'avant) : retard du GPS des caméras de vélo, position de l'antenne de la voiture
-AVANCE = {"HERO5 Black": -2.0, "HERO13 Black": -2.0, "FDR-X3000": -1.5, None: -2.0, "QooCam 3 Ultra": 1.5}
-
-
-def affine(image, x, y, cap, route, p, zc, plein, vide, B, W, g, champ, appareil=None):
-    """Glisse la pose le long de la rue jusqu'à ce que les limites entre maisons tombent sur les changements de couleur.
-    Dans une rue de maisons accolées de même hauteur, les silhouettes (recale) ne disent pas de quelle maison il s'agit ; la couleur, si. route : cap de la route (degrés).
-    Rend la pose, le recouvrement, et la part de la variation de couleur expliquée par les bâtiments, avant et après."""
-    w, h = 256, 256 * image.shape[0] // image.shape[1]; plein, vide = (cv2.resize(m.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0 for m in (plein, vide)); petit = np.zeros((image.shape[0], image.shape[1], 3), np.uint8)
-    I = cv2.cvtColor(cv2.resize(image, (w, h), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2LAB).astype(np.float32); X = np.stack([I[..., 0] * 100 / 255 * 0.35, I[..., 1] - 128, I[..., 2] - 128], -1); a = math.radians(route); av = np.array([math.sin(a), math.cos(a)]); qui = np.array([0] + [k + 1 for k, _, _ in W]); mu = AVANCE.get(appareil, 0.0); memo = {}
-
-    def note(q):
-        c = tuple(np.round(q, 2))
-        if c in memo:
-            return memo[c]
-        m = qui[rendu(Photo(petit, x + q[0], y + q[1], zc + q[4], cap + q[2], g, champ, q[3], q[5]), B, W, w, h)]; d = m > 0; i, u = (d & plein).sum(), ((d & (vide | plein)) | plein).sum(); iou = i / max(1, u); k = d & plein; v, e = X[k], m[k]; r = 0.0
-        if len(v) > 300:
-            n, seuil = np.bincount(e), 0.012 * len(v); garde = n[e] >= max(40, seuil); v, e = v[garde], e[garde]; G = np.unique(e)
-            if len(G) > 1:
-                t = np.abs(v - np.median(v, 0)).sum(); s = sum(np.abs(v[e == b] - np.median(v[e == b], 0)).sum() for b in G); r = 1 - (s / max(1, len(v) - 25 * len(G))) / max(1e-6, t / len(v))
-        l = (q[0] * av[0] + q[1] * av[1] - mu) / 3.0; memo[c] = (iou + 0.9 * r - 0.012 * l * l - 0.002 * abs(q[2]) - 0.01 * abs(q[4]), iou, r); return memo[c]
-    p = np.array(p, float); n0 = note(p); long = p[0] * av[0] + p[1] * av[1]; tr = p[:2] - long * av; E = []
-    for d in np.arange(-7, 7.01, 0.7):
-        for c in (-2.0, 0.0, 2.0):
-            q = p.copy(); q[:2] = tr + d * av; q[2] = np.clip(p[2] + c, -8, 8); E.append((note(q)[0], tuple(q)))
-    best, s = p, n0[0]
-    for _, q in sorted(E, reverse=True)[:3]:                   # descente depuis les trois meilleures positions
-        q = np.array(q); sq = note(q)[0]
-        for pas in ((0.7, 0.7, 1.0, 1.0), (0.35, 0.35, 0.5, 0.5)):
-            for _ in range(4):
-                mieux = False
-                for k in range(4):
-                    for sg in (-1, 1):
-                        t = q.copy()
-                        if k < 2:
-                            t[:2] += sg * pas[k] * (av if k == 0 else np.array([av[1], -av[0]]))
-                        else:
-                            t[k] += sg * pas[k]
-                        if math.hypot(t[0], t[1]) <= 8.5 and abs(t[2]) <= 9 and (n := note(t)[0]) > sq + 1e-4:
-                            sq, q, mieux = n, t, True
-                if not mieux:
-                    break
-        if sq > s:
-            s, best = sq, q
-    n1 = note(best); return best, float(n1[1]), (round(float(n0[2]), 3), round(float(n1[2]), 3))

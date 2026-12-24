@@ -28,10 +28,9 @@ for i in range(0, len(blocs), 6):
     T = cKDTree(M[:, :2])
     for b in lot:
         for k in F[b]:
-            v = [j for j in T.query_ball_point((X.x[k], X.y[k]), 5.5) if abs((M[j, 3] - X.cap[k] + 180) % 360 - 180) < 32]
-            if not v:
-                continue
-            c = np.radians(X.cap[k]); n = np.array([np.sin(c), np.cos(c)]); v = [j for j in v if abs((M[j, :2] - (X.x[k], X.y[k])) @ n) < 1.6]     # le même plan de façade, pas la maison d'en face
+            # le mur du jeu : même orientation, même plan. Relevé calé sur les limites entre maisons : la façade est connue par son point ; relevé d'avant : par le centre du bâtiment, d'où une fenêtre à la taille de la maison
+            c = np.radians(X.cap[k]); n = np.array([np.sin(c), np.cos(c)]); g = 0 if X.point[k] else np.sqrt(np.clip(X.aire[k], 30, 900)); q = [j for j in T.query_ball_point((X.x[k], X.y[k]), 5.5 + 0.9 * g) if abs((M[j, 3] - X.cap[k] + 180) % 360 - 180) < 32]; e = M[q][:, :2] - (X.x[k], X.y[k]) if q else np.zeros((0, 2)); av, co = e @ n, abs(e @ np.array([n[1], -n[0]]))
+            v = [j for j, u, w in zip(q, av, co) if (abs(u) < 1.6 if X.point[k] else 0.15 * g < u < 0.8 * g + 2 and w < 0.3 * g)]     # pas la maison d'en face ni celle d'à côté
             if v:
                 S = collections.Counter()
                 for j in v:

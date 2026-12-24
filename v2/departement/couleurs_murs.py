@@ -66,7 +66,7 @@ def teinte(uv, clarte=80.0):
 
 # ---------- table du relevé ----------
 CH_P = ("photo", "appareil", "auteur", "date", "x", "y", "territoire", "accord", "route", "route_ombre", "trottoir")
-CH_F = ("photo", "cle", "x", "y", "cap", "dist", "incidence", "part", "brule", "grain", "clot", "t1", "t2", "pied", "annee", "usage", "nature", "h", "aire", "logements", "murs", "z", "n")
+CH_F = ("photo", "cle", "x", "y", "cap", "dist", "incidence", "part", "brule", "grain", "clot", "t1", "t2", "pied", "annee", "usage", "nature", "h", "aire", "logements", "murs", "z", "n", "point")
 
 
 def _t(q):
@@ -87,7 +87,7 @@ def table(dossiers):
                 for q in r["facades"]:
                     haut = max(v[0] for v in q["teintes"] if v[3] > 0.1 or v is q["teintes"][0]); t = sorted(q["teintes"], key=lambda v: -v[3] * min(1.0, max(0.15, (v[0] + 4) / max(24.0, 0.75 * haut))))      # un feuillage ou un porche sombre peut couvrir plus de façade que le mur
                     F.append([k, "".join(c for c in q["cleabs"] if c.isdigit()), q.get("fx", q["cx"]), q.get("fy", q["cy"]), q["cap_mur"], q["dist"], q["incidence"], q["part"], q["brule"], q["grain"] or "", q["clot"], _t(t[0]), _t(t[1]) if len(t) > 1 else "",
-                              _t(q["pied"][0]) if q["pied"] else "", q["annee"] or "", q["usage"] or "", q["nature"] or "", q["h"] or q["hauteur"], q["aire"], q["logements"] or "", str(q["murs"] or "")[:1], q["z"], q["n"]])
+                              _t(q["pied"][0]) if q["pied"] else "", q["annee"] or "", q["usage"] or "", q["nature"] or "", q["h"] or q["hauteur"], q["aire"], q["logements"] or "", str(q["murs"] or "")[:1], q["z"], q["n"], int("fx" in q)])
     os.makedirs(REL, exist_ok=True)
     for nom, ch, L in (("teintes_photos", CH_P, P), ("teintes_facades", CH_F, F)):
         with gzip.GzipFile(os.path.join(REL, nom + ".csv.gz"), "wb", mtime=0) as g:
@@ -140,7 +140,7 @@ class Releve:
         P, F = _lit("teintes_photos"), _lit("teintes_facades"); self.P = P; n = len(F); c = lambda k: np.array([_f(f[k]) for f in F])
         self.photo = np.array([int(f["photo"]) for f in F]); self.cle = np.array([int(f["cle"]) for f in F], np.uint64); self.x, self.y, self.cap, self.dist, self.inc, self.part, self.brule, self.grain, self.h, self.aire, self.z = (c(k) for k in ("x", "y", "cap", "dist", "incidence", "part", "brule", "grain", "h", "aire", "z"))
         self.t1, self.t2, self.pied = (np.array([_v(f[k]) for f in F]) for k in ("t1", "t2", "pied")); self.annee = np.array([int(_f(f["annee"], 0)) for f in F]); self.murs = np.array([f["murs"] for f in F])
-        self.usage, self.nature, self.logements = [f["usage"] for f in F], [f["nature"] for f in F], np.array([_f(f["logements"], 0) for f in F])
+        self.usage, self.nature, self.logements = [f["usage"] for f in F], [f["nature"] for f in F], np.array([_f(f["logements"], 0) for f in F]); self.point = np.array([f.get("point") == "1" for f in F])      # x, y : point de la façade, sinon centre du bâtiment
         if communs and os.path.exists(os.path.join(communs, "batiments_reels.npz")):          # l'âge manque dans la BD TOPO : fichiers fonciers et diagnostics
             T = np.load(os.path.join(communs, "batiments_reels.npz")); k = np.clip(np.searchsorted(T["cle"], self.cle), 0, len(T["cle"]) - 1); ok = (T["cle"][k] == self.cle) & (self.annee == 0); self.annee[ok] = T["annee"][k][ok]
         self.classe = np.array([classe(a, u, q, h, s, l) or "" for a, u, q, h, s, l in zip(self.annee, self.usage, self.nature, self.h, self.aire, self.logements)])
