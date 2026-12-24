@@ -21,7 +21,7 @@ for i in range(0, len(blocs), 6):
         q = subprocess.run(["node", os.path.join(ICI, "couleurs_jeu.mjs"), source, d + "/m.csv", *lot], capture_output=True, text=True)
         if not os.path.exists(d + "/m.csv"):
             print(q.stderr[-500:]); continue
-        M = np.array([[float(v) for v in l] for l in list(csv.reader(open(d + "/m.csv"), delimiter=";"))[1:]] or np.zeros((0, 10)))
+        M = np.array([[float(v) for v in l] for l in list(csv.reader(open(d + "/m.csv"), delimiter=";"))[1:] if l] or np.zeros((0, 10)))
     if not len(M):
         continue
     from scipy.spatial import cKDTree
