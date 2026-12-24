@@ -82,7 +82,7 @@ class Table:
         if not self.n or c not in self.arbre:
             return []
         t, k = self.arbre[c]; d, i = t.query((x, y), k=min(8, len(k)), distance_upper_bound=RAYON)
-        return [int(k[j]) for j, e in zip(np.atleast_1d(i), np.atleast_1d(d)) if np.isfinite(e) and self.ma[k[j]] == matiere]
+        return [int(k[j]) for j, e in zip(np.atleast_1d(i), np.atleast_1d(d)) if np.isfinite(e) and MATIERES[self.ma[k[j]]] == matiere]
 
 
 def palette(ter, c, matiere):
