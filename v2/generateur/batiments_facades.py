@@ -169,7 +169,7 @@ def dresse(M, b, w, z0, h, etages, prog, n, cw, marge, zbas):
 
 def en_aval(w, z0):
     """Façade de côté ou de jardin dont le sol est nettement sous le plancher (rue en pente)."""
-    return w.face != "rue" and w.hsol((w.s0 + w.s1) / 2, z0) > 0.9
+    return w.face != "rue" and (w.hsol((w.s0 + w.s1) / 2, z0) > 0.9 or z0 - w.sol[1] > 2.3)
 
 
 def seuil(w, z0):
@@ -346,7 +346,8 @@ def _facade(M, b, w, site, details, entiere=True):
             bas, aval = None, True
         else:
             sols = [w.s0 + marge + (k + 0.5) * cw for k in range(n)]
-            types = ["AVEUGLE" if -w.hsol(s, zr) > (0.35 if t in PORTES else 0.75) else "BAIE" if t == "PFV" and not aval else t for s, t in zip(sols, types)]     # terrain plus haut que l'appui ou le seuil ; pas de garde-corps au ras du sol
+            types = ["AVEUGLE" if -w.hsol(s, zr) > (0.35 if t in PORTES else 0.75) else b.fenetre if t in PORTES and t != "VITRINE" and not aval and w.hsol(s, zr) > 2.2 else
+                     "BAIE" if t == "PFV" and not aval else t for s, t in zip(sols, types)]     # terrain plus haut que l'appui ou le seuil ; pas de porte dans le vide, pas de garde-corps au ras du sol
             abords(b, w, types, cw, marge, zr, h, details)
             batiments_vie.rez(b, w, types, cw, marge, zr, h, site)
         if aval and bas is not None:
@@ -357,6 +358,8 @@ def _facade(M, b, w, site, details, entiere=True):
             while k < min(k1, 4) and rangs[k] == types:
                 k += 1
         bande(M, b, w, zr, h, k, types, cw, marge, bas, int(aval))
+        if aval:
+            balcons(b, w, types, cw, marge, zr, h, 1, details)
         batiments_vie.etages(b, w, types, cw, marge, z0 + h, h, k - 1)
         if zr < z0:
             aveugle(M, b, w, w.s0, w.s1, zr + h, z0 + h)
