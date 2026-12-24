@@ -12,7 +12,7 @@ R, echecs, blocs = {}, [], 0
 for f in sorted(glob.glob(os.path.join(sys.argv[1], "**", "*.txt"), recursive=True)):
     b = os.path.basename(f)[:-4]; blocs += "_" in b
     for l in open(f, encoding="utf-8", errors="replace"):
-        if "ECHEC MODULE" in l:
+        if "ECHEC MODULE" in l or "] décor : " in l and "en échec" in l:
             echecs.append((b, l.strip()[:200]))
         if "] MAGASINS " in l:
             R.update({m["id"]: dict(m, bloc=b) for m in json.loads(l.split("] MAGASINS ", 1)[1])})

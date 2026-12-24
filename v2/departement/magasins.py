@@ -20,7 +20,7 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 D66 = os.path.join(RACINE, "v2", "generateur", "donnees66")
 DEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 DONNE = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
-VERSION = 3                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
+VERSION = 4                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
 VERSION_OSM = 1
 
 ENSEIGNES = json.load(open(os.path.join(D66, "enseignes.json"), encoding="utf-8"))
@@ -508,12 +508,13 @@ def acces(parc, rues, services, x, y):
                     best = n if best is None or n[0] < best[0] else best
     if best:
         return [round(best[1][0], 1), round(best[1][1], 1), round(best[2], 3)]
-    V = [(R[int(i)][1].distance(zone) + 6 * RANG[R[int(i)][0]], int(i)) for i in T.query(zone.buffer(35))]
-    if not V:
+    for portee in (35, 180):                                       # zone commerciale desservie par une longue voie privée : le totem se voit depuis la rue la plus proche
+        V = [(R[int(i)][1].distance(zone) + 6 * RANG[R[int(i)][0]], int(i)) for i in T.query(zone.buffer(portee)) if R[int(i)][1].distance(zone) <= portee]
+        if V:
+            break
+    else:
         return None
     l = R[min(V)[1]][1]
-    if l.distance(zone) > 35:
-        return None
     p = shapely.ops.nearest_points(l, zone)[0]; s = l.project(p); a, b = l.interpolate(max(0, s - 3)), l.interpolate(min(l.length, s + 3))
     return [round(p.x, 1), round(p.y, 1), round(math.atan2(b.y - a.y, b.x - a.x), 3)]
 

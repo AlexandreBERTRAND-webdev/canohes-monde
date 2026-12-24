@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ICI = os.path.dirname(os.path.abspath(__file__)); V2 = os.path.dirname(os.path.dirname(ICI))
 E = {e["id"]: e for e in json.load(open(os.path.join(V2, "generateur/donnees66/enseignes.json")))["enseignes"]}
-M = [m for m in json.load(open(sys.argv[1])) if m["nature"] == "magasin" and m["enseigne"]]
+M = [m for m in json.load(open(sys.argv[1])) if m["nature"] == "magasin" and m["enseigne"]] if __name__ == "__main__" else []
 GRAS = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 K, SUR = 11, 3                                                                       # pixels par mètre, puis suréchantillonnage
 rvb = lambda h: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
