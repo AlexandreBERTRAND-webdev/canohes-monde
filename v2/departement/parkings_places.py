@@ -496,6 +496,11 @@ def main():
         T = {}
         for f in sys.argv[3:]:
             T.update(json.load(open(f)))
+        for q in T.values():
+            n, _, b = compte(q.get("r", []))
+            if b > max(6, 0.1 * n):                                # autant de places bleues n'existe pas : panneaux solaires turquoise, voitures bleues, ombre
+                for r in q["r"]:
+                    r[6] = r[6].replace("b", ".").replace("B", "o")
         T = {i: {k: q[k] for k in "rv" if q.get(k)} for i, q in sorted(T.items()) if q.get("r") or q.get("v")}
         with gzip.GzipFile(sys.argv[2], "wb", mtime=0) as f:
             f.write(json.dumps(T, separators=(",", ":")).encode())

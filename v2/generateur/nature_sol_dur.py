@@ -181,7 +181,7 @@ def lecture(ctx):
     if hasattr(ctx, "_sol_dur"):
         return ctx._sol_dur
     from nature_outils import valeurs
-    e = Lecture(); X, e.hm, e.nd, e.cl = mesures(ctx); e.pk = parkings(ctx); e.ids = valeurs([(g, i + 1) for i, (g, _) in enumerate(e.pk)]); e.dalles = _dalles(e, X); P = probabilites(X); del X
+    e = Lecture(); X, e.hm, e.nd, e.cl = mesures(ctx); e.pk = parkings(ctx); e.ids = valeurs([(g, i + 1) for i, (g, _) in enumerate(e.pk)]); P = probabilites(X); del X
     e.o, e.cles = ocsge(ctx); couv = [c.split("|")[0] for c in e.cles]
     P = P * np.array([AVANT.get(c, SANS_AVIS) for c in couv], np.float32)[e.o]; P /= P.sum(-1, keepdims=True)
     e.dur = np.isin(e.o, [i for i, c in enumerate(couv) if c == "CS1.1.1.2"]); e.art = np.isin(e.o, [i for i, c in enumerate(couv) if c.startswith("CS1.1")])
@@ -226,18 +226,6 @@ def lecture(ctx):
             i = ndi.distance_transform_edt(pt, return_distances=False, return_indices=True); k = np.where(pt, k[i[0], i[1]], k)
     e.k, e.P = k, fort; ctx._sol_dur = e
     return e
-
-
-def _dalles(e, X):
-    """Parkings posés sur une dalle ou un toit : le laser les voit à plusieurs mètres au-dessus du terrain, plats et sans feuille. Leur hauteur est ramenée au niveau de la dalle."""
-    out = set()
-    for i, b in enumerate(ndi.find_objects(e.ids, max_label=len(e.pk))):
-        if b is None:
-            continue
-        m = e.ids[b] == i + 1; nu = m & (e.nd[b] < 0.1); h = e.hm[b][nu]
-        if nu.sum() > 60 and nu.sum() > 0.4 * m.sum() and (h > 1.5).mean() > 0.6 and np.median(X[b][nu][:, 17]) < 0.12:
-            d = ndi.median_filter(np.where(nu, e.hm[b], np.median(h)), 9); e.hm[b] = np.where(m, e.hm[b] - d, e.hm[b]); X[b][..., 16] = np.where(m, np.clip(e.hm[b], -1, 6), X[b][..., 16]); out.add(i)
-    return out
 
 
 def _plages(k, m, s):
