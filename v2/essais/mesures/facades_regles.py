@@ -91,23 +91,35 @@ def applique(ctx, infos):
     import batiments, batiments_facades as FA, batiments_styles as ST
     L = {}
     info = lambda b: infos.get(b.p.get("cleabs"), {})
-    EP = lambda a: "ancien" if a < 1949 else "moderne" if a < 1990 else "recent" if a < 2012 else "contemporain"
+
 
     # ---------- époque ----------
-    def epoque(b, ans, proches):
-        i = info(b)
-        a = ST.annee(b.p) or nombre(i.get("a_ffo")) or nombre(i.get("a_dpe2"))
-        p50, p65, p00, c = (nombre(i.get("a_" + k)) for k in ("p50", "p65", "p00", "coeur"))
-        if p50 is not None:
-            if a and a >= 1949 and p50 > 0.6 and c > 0.5:
-                a = 1900                                         # la date est celle d'une rénovation
-            elif not a:
-                a = 1900 if p50 > 0.5 and (c >= 0.25 or b.mitoyen > 0.6) else 1955 if p50 > 0.5 else 1972 if p65 > 0.5 else 1995 if p00 > 0.5 else 2015
-        if not a:
-            return ancienne(b, ans, proches)
-        b.annee = int(a)
-        return EP(a)
+    photos = lambda i: [nombre(i.get("a_" + k)) for k in ("p50", "p65", "p00", "coeur")]
 
+    def annee(p):
+        """Année de construction : BD TOPO, sinon fichiers fonciers, sinon diagnostic. Sert aussi à dater les voisins."""
+        i = infos.get(p.get("cleabs"), {})
+        a = annee0(p) or nombre(i.get("a_ffo")) or nombre(i.get("a_dpe2"))
+        p50, _, _, c = photos(i)
+        if a and a >= 1949 and p50 is not None and p50 > 0.6 and c > 0.5:
+            return 1900                                          # la date est celle d'une rénovation
+        return int(a) if a else None
+
+    def epoque(b, ans, proches):
+        e = ancienne(b, ans, proches)
+        if annee(b.p) is None:                                   # sans date : les voisins d'abord, les photos corrigent seulement ce qu'elles savent bien dire
+            p50, p65, p00, c = photos(info(b))
+            if p50 is not None:
+                if e != "ancien" and p50 > 0.6 and (c >= 0.25 or b.mitoyen > 0.6):
+                    e, b.annee = "ancien", 1900
+                elif e == "ancien" and p50 < 0.3 and p65 < 0.4:
+                    e, b.annee = "moderne", 1975
+                elif e == "moderne" and p00 < 0.3:
+                    e, b.annee = "contemporain", 2015
+        return e
+
+    annee0, ST.annee = ST.annee, annee
+    ST.annee_topo = annee0
     ancienne, ST.epoque = ST.epoque, epoque
 
     # ---------- choix par bâtiment ----------

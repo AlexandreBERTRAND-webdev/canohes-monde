@@ -100,7 +100,7 @@ def main():
         P = w.p((w.s0 + w.s1) / 2, 0)
         o = m["o"]
         i = infos.get(b.p.get("cleabs"), {})
-        lignes.append(dict(bloc=bloc, cleabs=b.p.get("cleabs"), type=b.type, epoque=b.epoque, a_jeu=b.annee, a_topo=ST.annee(b.p) or "", a_bdnb=i.get("a_ffo", ""), a_dpe=i.get("a_dpe2", ""), usage=b.p.get("usage_1"), logts=int(b.p.get("nombre_de_logements") or 0), aire=round(b.g.area, 1), h=round(b.h, 1), niv=b.niv, plat=int(b.plat),
+        lignes.append(dict(bloc=bloc, cleabs=b.p.get("cleabs"), type=b.type, epoque=b.epoque, a_jeu=b.annee, a_topo=getattr(ST, "annee_topo", ST.annee)(b.p) or "", a_bdnb=i.get("a_ffo", ""), a_dpe=i.get("a_dpe2", ""), usage=b.p.get("usage_1"), logts=int(b.p.get("nombre_de_logements") or 0), aire=round(b.g.area, 1), h=round(b.h, 1), niv=b.niv, plat=int(b.plat),
                            mitoyen=round(b.mitoyen, 2), densite=b.densite, commerces=len(b.commerces), loggias=int(getattr(b, "loggias", 0)), x=round(float(P[0]) + ctx.XO, 1), y=round(float(P[1]) + ctx.YO, 1), nx=round(float(w.n[0]), 3), ny=round(float(w.n[1]), 3),
                            long=round(w.s1 - w.s0, 2), haut=round(w.haut((w.s0 + w.s1) / 2) - w.zb, 2), face=w.face, dessus=int(w.zb > w.sol[0] + 0.5), limite=round(part, 2), d_limite=dist, voisin_bati=int(bati), bouche=round(bouche, 2),
                            vraies=sum(v for k, v in o.items() if k[1:] in VRAIES), petites=o["rPETITE"] + o["ePETITE"], garage=o["rGARAGE"], porte=o["rPORTE_A"] + o["rPORTE_M"] + o["rHALL"] + o["rCOCHERE"], pfv_etage=o["ePFV"], pfv_rez=o["rPFV"], baie_etage=o["eBAIE"], baie_rez=o["rBAIE"], loggia=o["eLOGGIA"] + o["rLOGGIA"], balcon=m["bal"]))
