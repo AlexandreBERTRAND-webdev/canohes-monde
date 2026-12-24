@@ -277,7 +277,7 @@ def vrai_type(b, t):
         if logements >= 2 or R and R.usage in ("maison", "collectif") or h >= 8.5 or h >= 5.5 and not vaste and u != "Sportif" and a < 2500:
             return collectif(b, h, a)
         return t
-    if logements >= 3 and remplissage(b, logements) > 0.25:
+    if logements >= 3 and remplissage(b, logements) > (0.14 if logements >= 5 else 0.25):       # anciens ateliers transformés en logements : la nature est restée « Industriel »
         return collectif(b, h, a) if h >= 5 else "annexe"        # dalle de parking, garages en rang au pied des immeubles
     return t
 
