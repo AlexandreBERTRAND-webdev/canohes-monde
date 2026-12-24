@@ -233,7 +233,7 @@ def juge(z, pre=None):
             lis[k] = np.average(haut[v], weights=np.minimum(L[v], 24.0))
     haut = lis
     # tronçons, ouvertures, portails
-    seg, ouv = [], []                                           # [ligne, début m, fin m, genre, hauteur, preuve] ; (ligne, début, fin, faibles)
+    seg, ouv = [], []                                           # [ligne, début m, fin m, genre, hauteur, preuve] ; (ligne, début, fin, faibles, allée)
     for k in np.flatnonzero(pose):
         h, _, f = C[k]; tout_ = [int(genre[k]), float(haut[k]), int(preuve[k])]
         libre = z["nu"][off[k]:off[k + 1]].min(1) >= 35; p = L[k] / len(h)      # du jardin ou de la rue des deux côtés : pas la limite entre deux maisons mitoyennes, ni une façade
@@ -244,12 +244,13 @@ def juge(z, pre=None):
         seg += [[k, i * p, j * p, *tout_] for i, j in S_ if not seul[k] or (j - i) * p >= 5]
         for i, j in O_:
             w = (j - i) * p; faible = float((f[i:j] >= 1).mean()); m = slice(off[k] + i, off[k] + j)
-            if rue[k] and src[k] == 0 and 2.4 <= w <= 7.0 and z["nu"][m, 1 if rue[k] == 1 else 0].mean() >= 55:
-                ouv.append((k, i * p, j * p, faible))
+            cj = 1 if rue[k] == 1 else 0                        # une ouverture mène d'une rue à une allée : du sol minéral et libre des deux côtés
+            if rue[k] and src[k] == 0 and 2.4 <= w <= 7.0 and z["al"][m, cj].mean() >= 60 and z["al"][m, 1 - cj].mean() >= 45:
+                ouv.append((k, i * p, j * p, faible, float(z["al"][m, cj].mean())))
             elif clos and w <= 25 and libre[i:j].mean() > 0.6:                              # le reste de la limite : le laser n'aurait pas raté un mur, c'est une grille ou un grillage
                 leger = genre[k] in (GRILLE, GRILLAGE) or w > 3.0
                 seg.append([k, i * p, j * p, (GRILLE if rue[k] else GRILLAGE) if leger else int(genre[k]), min(float(haut[k]), 1.6) if leger else float(haut[k]), VOISINES if w > 3.0 else int(preuve[k])])
-    portails = portes(z, off, seg, ouv, rue, parc, L, t, bati, vu)
+    portails = portes(z, off, seg, ouv, rue, parc, L, C, bati, vu)
     # vraie place, coins refermés
     P = []
     for k, i, j, *_ in seg:
@@ -275,11 +276,11 @@ def juge(z, pre=None):
 PORTE = 3.8                                                     # m, portail et ses deux piliers
 
 
-def portes(z, off, seg, ouv, rue, parc, L, t, bati, vu):
-    """Portails : d'abord dans les ouvertures que le laser voit devant un sol nu ; sinon, un par propriété, en face de l'allée la plus nette. Coupe les tronçons à la largeur du portail."""
+def portes(z, off, seg, ouv, rue, parc, L, C, bati, vu):
+    """Portails : d'abord dans les ouvertures que le laser voit devant une allée ; sinon, un par propriété, en face de l'allée la plus nette, s'il y en a une. Coupe les tronçons à la largeur du portail."""
     out, servi = [], {}
     cote = lambda k: 1 if rue[k] == 1 else 0                    # colonne du jardin
-    for k, i, j, faible in sorted(ouv, key=lambda o: -(o[2] - o[1])):
+    for k, i, j, faible, _ in sorted(ouv, key=lambda o: abs(o[2] - o[1] - 4.0) - o[4] / 25):
         w = j - i; p = parc[k]
         if p < 0 or bati[p] < 30 or servi.get(p, 0) >= 2:
             continue
@@ -297,15 +298,19 @@ def portes(z, off, seg, ouv, rue, parc, L, t, bati, vu):
     for p, S in par.items():
         if servi.get(p) or bati[p] < 40:
             continue
-        best = (0.72, None)
+        best = (0.9, None)
         for q in S:
-            k, i, j = q[:3]; n = off[k + 1] - off[k]; pas = L[k] / n; c = cote(k)
-            al = z["al"][off[k]:off[k + 1], c] / 100.0; fa = z["fac"][off[k]:off[k + 1], c] / 10.0; larg = max(1, int(round(3.0 / pas)))
+            k, i, j = q[:3]; n = off[k + 1] - off[k]; pas = L[k] / n; c = cote(k); hm = C[k][1]
+            al = z["al"][off[k]:off[k + 1], c] / 100.0; ar = z["al"][off[k]:off[k + 1], 1 - c] / 100.0; fa = z["fac"][off[k]:off[k + 1], c] / 10.0; larg = max(1, int(round(3.0 / pas)))
             for m in range(int(round(i / pas)), int(round(j / pas)) - larg + 1):
                 s = (m + larg / 2) * pas
                 if s - i < PORTE / 2 - 0.3 or j - s < PORTE / 2 - 0.3:
                     continue
+                if al[m:m + larg].mean() < 0.65 or ar[m:m + larg].mean() < 0.45:
+                    continue                                    # de l'herbe devant ou derrière : on n'y passe pas en voiture
                 v = al[m:m + larg].mean() + 0.15 * (1 - abs(al.mean())) - (0.3 if np.median(fa[m:m + larg]) > 22 else 0) + 0.05 * (min(s - i, j - s) < 3.0)
+                dedans, autour = hm[m:m + larg], np.r_[hm[max(0, m - 4):m], hm[m + larg:m + larg + 4]]; autour = autour[autour > 0.3]
+                v += 0.15 * (len(autour) >= 3 and abs(np.median(dedans) - np.median(autour)) > 0.15)      # le portail n'a pas la hauteur du mur
                 if v > best[0]:
                     best = (v, (q, s))
         if best[1]:
