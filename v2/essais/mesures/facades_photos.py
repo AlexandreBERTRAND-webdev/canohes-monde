@@ -9,13 +9,14 @@ Usage : python facades_photos.py <sortie> <vues.parquet> <BD TOPO .gpkg> <zone> 
 Sorties : facades.json (une ligne par façade et par photo), planches annotées à vérifier à l'oeil, temps par image."""
 import io, json, math, os, sys, time, urllib.error, urllib.request
 import numpy as np
-import cv2, duckdb, pyogrio, shapely, torch
+import cv2, duckdb, torch
 from PIL import Image, ImageDraw
 from skimage.color import rgb2lab, lab2rgb
 from transformers import AutoImageProcessor, AutoModelForZeroShotObjectDetection, AutoProcessor, SegformerForSemanticSegmentation
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from photo_geometrie import Photo, cap_centre, optique  # noqa: E402
+from photo_recalage import murs, recale as _recale, rendu  # noqa: E402
 
 S, FV, GP, ZONE, NB = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]); PART, PARTS = map(int, (sys.argv[6] if len(sys.argv) > 6 else "0/1").split("/"))
 os.makedirs(S, exist_ok=True); torch.set_num_threads(os.cpu_count()); T = dict(photo=0.0, segmentation=0.0, recalage=0.0, ouvertures=0.0); dit = lambda *a: print(*a, flush=True)
@@ -65,77 +66,8 @@ def segmente(im, l=1024):
     return o.argmax(1)[0].numpy().astype(np.uint8)            # quart de la taille d'entrée : assez pour le recalage
 
 
-def murs(x, y, r=45):
-    """Façades de la BD TOPO tournées vers le point : (indice, A, B, sol, haut du mur, faîte)."""
-    m, _, g, v = pyogrio.raw.read(GP, layer="batiment", bbox=(x - r, y - r, x + r, y + r), columns=["cleabs", "construction_legere", "hauteur", "altitude_minimale_sol", "altitude_minimale_toit", "altitude_maximale_toit", "nombre_d_etages", "usage_1", "etat_de_l_objet"])
-    v = dict(zip(list(m["fields"]), v)); W, B = [], []
-    for k, w in enumerate(shapely.force_2d(shapely.from_wkb(g))):
-        p = shapely.get_parts(w)[0]; h = v["hauteur"][k]; h = float(h) if h == h and h else 4.0; z = float(v["altitude_minimale_sol"][k] if v["altitude_minimale_sol"][k] == v["altitude_minimale_sol"][k] else 0)
-        zt = v["altitude_minimale_toit"][k]; zt = float(zt) if zt == zt and zt and 2 < zt - z < 40 else z + h
-        B.append(dict(cleabs=v["cleabs"][k], h=h, z=z, zt=zt, etages=None if v["nombre_d_etages"][k] != v["nombre_d_etages"][k] else int(v["nombre_d_etages"][k]), usage=v["usage_1"][k], leger=bool(v["construction_legere"][k]), aire=p.area))
-        co = np.asarray(shapely.geometry.polygon.orient(p.simplify(0.4), 1.0).exterior.coords)
-        for a, b in zip(co[:-1], co[1:]):
-            n = np.array([b[1] - a[1], a[0] - b[0]])
-            if np.hypot(*n) > 0.5 and n @ (np.array([x, y]) - a) > -0.5 * np.hypot(*n):
-                W.append((k, a, b))
-    return B, W
-
-
-def rendu(ph, B, W, w, h):
-    """Masque des volumes vus par la photo : numéro de façade + 1, la plus proche devant."""
-    M = np.zeros((h, w), np.int32); sx, sy = w / ph.W, h / ph.H; O = []
-    for i, (k, a, b) in enumerate(W):
-        n = max(2, int(np.hypot(*(b - a)) / 1.5)); s = np.linspace(0, 1, n + 1)[:, None]; L = a + (b - a) * s
-        P = np.vstack([np.column_stack([L, np.full(n + 1, B[k]["z"] - 0.2)]), np.column_stack([L[::-1], np.full(n + 1, B[k]["zt"])])]); D = P - ph.p; d = np.hypot(D[:, 0], D[:, 1])
-        if d.min() > 45:
-            continue
-        x, y, th = ph.pixel(D)
-        if ph.genre == "tour":
-            if np.ptp(x) > ph.W / 2:
-                x = np.where(x < ph.W / 2, x + ph.W, x)
-        elif (th > math.radians(75)).any():
-            q = th <= math.radians(75)
-            if q.sum() < 3:
-                continue
-            x, y = x[q], y[q]
-        O.append((float(np.median(d)), i, np.column_stack([x * sx, y * sy]).round().astype(np.int32)))
-    for d, i, p in sorted(O, key=lambda o: -o[0]):
-        cv2.fillPoly(M, [p], i + 1)
-        if ph.genre == "tour" and p[:, 0].max() > w:
-            cv2.fillPoly(M, [p - [w, 0]], i + 1)
-    return M
-
-
 def recale(img, c, seg, B, W, g, champ):
-    """Cherche dx, dy, cap, tangage qui font coïncider volumes et image. Rend la pose, et le recouvrement avant et après."""
-    w, h = 192, 192 * img.shape[0] // img.shape[1]; s = cv2.resize(seg, (w, h), interpolation=cv2.INTER_NEAREST); plein, vide = np.isin(s, (BAT,)), np.isin(s, (CIEL, ROUTE, TROT))
-    sol = float(np.median([b["z"] for b in B])); zc = (min(B, key=lambda b: abs(b["z"] - sol))["z"]) + (2.4 if g == "tour" else 1.5); petit = np.zeros((img.shape[0], img.shape[1], 3), np.uint8)
-
-    def note(p):
-        ph = Photo(petit, c[1] + p[0], c[2] + p[1], zc + p[4], c0 + p[2], g, champ, p[3], p[5]); m = rendu(ph, B, W, w, h) > 0
-        i = (m & plein).sum(); u = ((m & (vide | plein)) | plein).sum(); return i / max(1, u) - 0.004 * math.hypot(p[0], p[1]) - 0.002 * abs(p[2]) - 0.01 * abs(p[4]) - 0.002 * abs(p[5])
-    c0 = c[3]; t0 = 0.0 if g != "large" else 6.0; best = np.array([0, 0, 0, t0, 0.0, 0.0]); av = note(best); s0 = av
-    if g != "tour":                                            # vélo ou téléphone penché : essaie plusieurs roulis avant de chercher le reste
-        best = max((best + [0, 0, 0, d, 0, r] for r in (-14, -9, -4, 0, 4, 9, 14) for d in (-4, 0, 4)), key=note); s0 = note(best)
-    for pas in ((2.5, 2.5, 4, 3, 0.5, 4), (1.2, 1.2, 2, 1.5, 0.3, 2), (0.5, 0.5, 1, 0.8, 0.15, 1)):
-        for tour in range(3):
-            mieux = False
-            if tour == 0 and pas[0] > 1:                       # d'abord le déplacement, sur une grille
-                for a in np.arange(-2, 3) * pas[0]:
-                    for b in np.arange(-2, 3) * pas[1]:
-                        q = best + [a, b, 0, 0, 0, 0]
-                        if math.hypot(q[0], q[1]) <= 6 and (n := note(q)) > s0:
-                            s0, prov, mieux = n, q, True
-                if mieux:
-                    best = prov
-            for k in range(6 if g != "tour" else 5):
-                for sg in (-1, 1):
-                    q = best.copy(); q[k] += sg * pas[k]
-                    if math.hypot(q[0], q[1]) <= 6 and abs(q[2]) <= 8 and abs(q[3] - t0) <= 9 and abs(q[4]) <= 1 and abs(q[5]) <= 18 and (n := note(q)) > s0 + 1e-4:
-                        s0, best, mieux = n, q, True
-            if not mieux:
-                break
-    return best, zc, c0, float(av), float(s0)
+    p, zc, av, ap = _recale(img.shape, c[1], c[2], c[3], seg == BAT, np.isin(seg, (CIEL, ROUTE, TROT)), B, W, g, champ); return p, zc, c[3], av, ap
 
 
 def ouvertures(im):
@@ -180,7 +112,7 @@ for k, c in enumerate(choix):
     except Exception as e:
         dit("photo absente", c[0], e); continue
     T["photo"] += time.time() - t; g, champ = optique(app, c[4], aut); c = list(c); c[3] = cap_centre(c[3] if c[3] == c[3] else 0, aut); A = np.asarray(im); t = time.time(); seg = segmente(im); T["segmentation"] += time.time() - t
-    B, W = murs(c[1], c[2]); s_ = cv2.resize(seg, (im.width // 4, im.height // 4), interpolation=cv2.INTER_NEAREST); pt = np.asarray(im.resize((im.width // 4, im.height // 4), Image.BOX)); bas = np.zeros(s_.shape, bool); bas[int(s_.shape[0] * 0.55):] = True
+    B, W = murs(GP, c[1], c[2]); s_ = cv2.resize(seg, (im.width // 4, im.height // 4), interpolation=cv2.INTER_NEAREST); pt = np.asarray(im.resize((im.width // 4, im.height // 4), Image.BOX)); bas = np.zeros(s_.shape, bool); bas[int(s_.shape[0] * 0.55):] = True
     ro = pt[(s_ == ROUTE) & bas]; gris = np.median(ro, 0) if len(ro) > 800 else None; clair = np.percentile(ro.mean(1), [10, 90]) if len(ro) > 800 else None
     if not W:
         continue

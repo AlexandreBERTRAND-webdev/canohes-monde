@@ -1,0 +1,83 @@
+"""Rattacher une photo de rue aux volumes de la BD TOPO : murs tournés vers l'objectif, dessin de ces murs dans l'image, recherche de la pose qui fait coïncider les deux.
+Partagé par facades_photos.py (ouvertures) et couleurs_photos.py (couleurs)."""
+import math
+import numpy as np
+import cv2, pyogrio, shapely
+from photo_geometrie import Photo
+
+CHAMPS = ["cleabs", "construction_legere", "hauteur", "altitude_minimale_sol", "altitude_minimale_toit", "altitude_maximale_toit", "nombre_d_etages", "usage_1", "nature", "nombre_de_logements", "materiaux_des_murs", "date_d_apparition"]
+
+
+def murs(gpkg, x, y, r=45):
+    """Bâtiments proches et façades tournées vers le point : (indice du bâtiment, A, B)."""
+    m, _, g, v = pyogrio.raw.read(gpkg, layer="batiment", bbox=(x - r, y - r, x + r, y + r), columns=CHAMPS)
+    v = dict(zip(list(m["fields"]), v)); W, B = [], []
+    for k, w in enumerate(shapely.force_2d(shapely.from_wkb(g))):
+        p = shapely.get_parts(w)[0]; h = v["hauteur"][k]; h = float(h) if h == h and h else 4.0; z = float(v["altitude_minimale_sol"][k] if v["altitude_minimale_sol"][k] == v["altitude_minimale_sol"][k] else 0)
+        zt = v["altitude_minimale_toit"][k]; zt = float(zt) if zt == zt and zt and 2 < zt - z < 40 else z + h; c = p.centroid
+        B.append(dict(cleabs=v["cleabs"][k], h=h, z=z, zt=zt, etages=None if v["nombre_d_etages"][k] != v["nombre_d_etages"][k] else int(v["nombre_d_etages"][k]), usage=v["usage_1"][k], leger=str(v["construction_legere"][k]) in ("True", "1", "true"), aire=p.area,
+                      nature=v["nature"][k], logements=None if v["nombre_de_logements"][k] != v["nombre_de_logements"][k] else int(v["nombre_de_logements"][k]), murs=str(v["materiaux_des_murs"][k] or ""), annee=str(v["date_d_apparition"][k] or "")[:4], x=c.x, y=c.y))
+        co = np.asarray(shapely.geometry.polygon.orient(p.simplify(0.4), 1.0).exterior.coords)
+        for a, b in zip(co[:-1], co[1:]):
+            n = np.array([b[1] - a[1], a[0] - b[0]])
+            if np.hypot(*n) > 0.5 and n @ (np.array([x, y]) - a) > -0.5 * np.hypot(*n):
+                W.append((k, a, b))
+    return B, W
+
+
+def rendu(ph, B, W, w, h):
+    """Masque des volumes vus par la photo : numéro de façade + 1, la plus proche devant."""
+    M = np.zeros((h, w), np.int32); sx, sy = w / ph.W, h / ph.H; O = []
+    for i, (k, a, b) in enumerate(W):
+        n = max(2, int(np.hypot(*(b - a)) / 1.5)); s = np.linspace(0, 1, n + 1)[:, None]; L = a + (b - a) * s
+        P = np.vstack([np.column_stack([L, np.full(n + 1, B[k]["z"] - 0.2)]), np.column_stack([L[::-1], np.full(n + 1, B[k]["zt"])])]); D = P - ph.p; d = np.hypot(D[:, 0], D[:, 1])
+        if d.min() > 45:
+            continue
+        x, y, th = ph.pixel(D)
+        if ph.genre == "tour":
+            if np.ptp(x) > ph.W / 2:
+                x = np.where(x < ph.W / 2, x + ph.W, x)
+        elif (th > math.radians(75)).any():
+            q = th <= math.radians(75)
+            if q.sum() < 3:
+                continue
+            x, y = x[q], y[q]
+        O.append((float(np.median(d)), i, np.column_stack([x * sx, y * sy]).round().astype(np.int32)))
+    for d, i, p in sorted(O, key=lambda o: -o[0]):
+        cv2.fillPoly(M, [p], i + 1)
+        if ph.genre == "tour" and p[:, 0].max() > w:
+            cv2.fillPoly(M, [p - [w, 0]], i + 1)
+    return M
+
+
+def recale(taille, x, y, cap, plein, vide, B, W, g, champ):
+    """Cherche dx, dy, cap, tangage, hauteur, roulis qui font coïncider volumes et image. plein : masque « bâtiment » (h, w), vide : ciel et sol. taille : (hauteur, largeur) de la photo.
+    Rend la correction, l'altitude et le cap de départ, et le recouvrement avant et après."""
+    w, h = 192, 192 * taille[0] // taille[1]; plein, vide = (cv2.resize(m.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0 for m in (plein, vide))
+    sol = float(np.median([b["z"] for b in B])); zc = min(B, key=lambda b: abs(b["z"] - sol))["z"] + (2.4 if g == "tour" else 1.5); petit = np.zeros((taille[0], taille[1], 3), np.uint8)
+
+    def note(p):
+        ph = Photo(petit, x + p[0], y + p[1], zc + p[4], cap + p[2], g, champ, p[3], p[5]); m = rendu(ph, B, W, w, h) > 0
+        i = (m & plein).sum(); u = ((m & (vide | plein)) | plein).sum(); return i / max(1, u) - 0.004 * math.hypot(p[0], p[1]) - 0.002 * abs(p[2]) - 0.01 * abs(p[4]) - 0.002 * abs(p[5])
+    t0 = 0.0 if g != "large" else 6.0; best = np.array([0, 0, 0, t0, 0.0, 0.0]); av = note(best); s0 = av
+    if g != "tour":                                            # vélo ou téléphone penché : essaie plusieurs roulis avant de chercher le reste
+        best = max((best + [0, 0, 0, d, 0, r] for r in (-14, -9, -4, 0, 4, 9, 14) for d in (-4, 0, 4)), key=note); s0 = note(best)
+    for pas in ((2.5, 2.5, 4, 3, 0.5, 4), (1.2, 1.2, 2, 1.5, 0.3, 2), (0.5, 0.5, 1, 0.8, 0.15, 1)):
+        for tour in range(3):
+            mieux = False
+            if tour == 0 and pas[0] > 1:                       # d'abord le déplacement, sur une grille
+                for a in np.arange(-2, 3) * pas[0]:
+                    for b in np.arange(-2, 3) * pas[1]:
+                        q = best + [a, b, 0, 0, 0, 0]
+                        if math.hypot(q[0], q[1]) <= 6 and (n := note(q)) > s0:
+                            s0, prov, mieux = n, q, True
+                if mieux:
+                    best = prov
+            for k in range(6 if g != "tour" else 5):
+                for sg in (-1, 1):
+                    q = best.copy(); q[k] += sg * pas[k]
+                    if math.hypot(q[0], q[1]) <= 6 and abs(q[2]) <= 8 and abs(q[3] - t0) <= 9 and abs(q[4]) <= 1 and abs(q[5]) <= 18 and (n := note(q)) > s0 + 1e-4:
+                        s0, best, mieux = n, q, True
+            if not mieux:
+                break
+    return best, zc, float(av), float(s0)
