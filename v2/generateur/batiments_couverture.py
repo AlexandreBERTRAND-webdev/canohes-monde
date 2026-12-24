@@ -40,7 +40,7 @@ def grise(b, l, pente, toit):
     if toit != "ardoises" and (b.type in TOLES or clair or peint):
         return "bac", np.array([min(l.coul[0], l.moy[0] + 8, CLAIR), *l.coul[1:]])
     vieux = b.type in VIEUX and (l.moy[0] > 50 or l.moy[2] > 3)
-    return "lauze" if vieux else "ardoise", np.array([np.clip(l.moy[0] + 4, 46, 70), np.clip(l.moy[1], -3, 3), np.clip(l.moy[2], -8, 9)])
+    return "lauze" if vieux else "ardoise", np.array([np.clip(l.moy[0] + 4, 46, 70), np.clip(l.moy[1], -3, 2), np.clip(l.moy[2], -11, 9)])
 
 
 def cuisson(l, expo):
