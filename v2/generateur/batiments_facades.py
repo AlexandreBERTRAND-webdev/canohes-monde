@@ -402,9 +402,12 @@ def facade(M, b, w, site, details):
         pignon(M, b, w, w.zb)
         return
     if b.type == "commerce":                                     # façades de magasin : domaine à part
-        from batiments_magasins import mur
-        mur(M, b, w, zt)
-        pignon(M, b, w, zt)
+        from batiments_magasins import mur, tranches
+        for v in tranches(b, w):
+            zt = min(v.haut(s) for s in (v.s0 + 0.005, v.s1 - 0.005, *(q[0] for q in v.profil if v.s0 < q[0] < v.s1)))
+            if zt - v.zb > 0.05:
+                mur(M, b, v, zt)
+            pignon(M, b, v, max(zt, v.zb))
         details += b.libres
         b.libres = []
         return

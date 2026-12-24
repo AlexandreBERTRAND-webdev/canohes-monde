@@ -45,8 +45,8 @@ def _lum(h):
 
 
 def lisible(lettres, fond, ecart=0.26):
-    """La couleur des lettres si elle se détache du fond, sinon blanc ou sombre."""
-    if abs(_lum(lettres) - _lum(fond)) >= ecart:
+    """La couleur des lettres si elle se détache du fond, par la clarté ou par la teinte (rouge vif sur gris anthracite), sinon blanc ou sombre."""
+    if abs(_lum(lettres) - _lum(fond)) >= ecart or float(np.linalg.norm(hexa(lettres) - hexa(fond))) >= 0.5:
         return lettres
     return BLANC if _lum(fond) < 0.55 else SOMBRE
 
@@ -241,6 +241,27 @@ def morceau(w, sa, sb):
     return v
 
 
+def tranches(b, w):
+    """Le mur w coupé là où son sommet plonge sous 2,4 m (petit pan bas au bout d'un toit) : le reste de la façade garde sa hauteur, ses baies et son enseigne."""
+    bas = b.z0 + 2.4
+    S = sorted({w.s0, w.s1, *(q[0] for q in w.profil if w.s0 < q[0] < w.s1)})
+    if min(w.haut(s) for s in S) >= bas or max(w.haut(s) for s in S) < bas or w.s1 - w.s0 < 3:
+        return [w]
+    R = []
+    for s0, s1 in zip(S[:-1], S[1:]):
+        if s1 - s0 < 0.02:
+            continue
+        za, ze = w.haut(s0 + 0.01), w.haut(s1 - 0.01)
+        c = [s0, s1] if (za < bas) == (ze < bas) else [s0, s0 + (s1 - s0) * (bas - za) / (ze - za), s1]
+        for a, e in zip(c[:-1], c[1:]):
+            k = w.haut((a + e) / 2) < bas
+            if R and R[-1][2] == k:
+                R[-1][1] = e
+            else:
+                R.append([a, e, k])
+    return [morceau(w, a, e) for a, e, _ in R if e - a > 0.02]
+
+
 def plein(M, b, w, zt, za=None, col=None, sou=None, hs=1.0):
     """Mur sans ouverture : soubassement de béton puis bardage ; tout enduit sous un toit de tuiles."""
     if w.s1 - w.s0 < 0.03:
@@ -374,7 +395,33 @@ def finit(M, b, site, ctx):
     pris = []
     for note, m, w, c, g0, g1, hb, zt, vol, col in sorted(b.fronts.values(), key=lambda v: (-v[1]["W"], v[1]["rang"])):
         facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris)
+    for m in b.hotes:
+        if m["rang"] not in b.fronts and m["nature"] == "magasin":
+            sas(M, b, site, ctx, m)
     toiture(M, b, ctx)
+
+
+def sas(M, b, site, ctx, m):
+    """Entrée d'un magasin dont le mur ne peut pas en porter une (rive trop basse, mur caché par un voisin) : un petit sas devant, avec l'enseigne au-dessus de la porte."""
+    f, W = m["f"], m["W"]
+    un = largeur(f["nom"])
+    for s in (0.5, 0.35, 0.65, 0.2, 0.8):
+        q = m["A"] + m["T"] * W * s + m["N"] * 1.6
+        if site.libre(q):
+            break
+    else:
+        return
+    zs = float(ctx.z1(*q))
+    w = FA.Mur(m["A"], m["T"], m["N"], W, [(0, zs + 3.6), (W, zs + 3.6)], 0.0, W)
+    lw = min(W - 0.2, max(4.2, un * 0.6 * 1.15 + 0.4))
+    c = min(max(W * s, lw / 2), W - lw / 2)
+    teinte = f["entree"] or f["fond"] or f["accent"] or "#d5d9db"
+    H = min(0.6, f["hl"], 0.86 * lw / un)
+    _boite(M, w, c, -0.8, 0.45, zs - 0.6, zs + 3.6, lw, teinte, "enduit", 12)
+    _boite(M, w, c, 0.45, 0.52, zs + 0.02, zs + 2.35, min(lw - 1.0, 3.2), "#1f262b", "enduit", 12)
+    b.saillies.append(_emprise(w, c, lw, 0.0, 0.45))
+    p = np.array(w.p(c, 0)[:2]) + w.n * 0.47
+    b.enseignes.append([round(float(p[0]), 2), round(float(p[1]), 2), round(zs + 2.97 - H / 2, 2), round(math.atan2(w.n[1], w.n[0]), 3), round(un * H, 2), round(H, 2), "panneau", teinte, lisible(f["lettres"], teinte), f["nom"], m["rang"]])
 
 
 def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
