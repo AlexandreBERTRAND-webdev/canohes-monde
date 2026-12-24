@@ -7,7 +7,7 @@ Méthode
   il est « vu de face » si deux points touchés de suite dessinent un mur à moins de 60 degrés de la perpendiculaire au regard ;
 - rue habitée : portion de route (un point tous les 10 m) à moins de 30 m d'un bâtiment d'habitation ; couverte si une photo a été prise à moins de 15 m.
 Sorties : communes.csv (une ligne par commune), resume.json, vues.parquet (les 4 meilleures photos de chaque bâtiment vu), carte.png."""
-import json, os, subprocess, sys, time, urllib.request
+import json, os, subprocess, sys, time
 import numpy as np
 import duckdb, pyogrio, shapely
 from pyproj import Transformer
@@ -27,7 +27,7 @@ P = os.path.join(W, "pano66.parquet")
 if not os.path.exists(P):
     subprocess.run([sys.executable, os.path.join(ICI, "panoramax_extrait.py"), P], check=True)
 if not any(f.endswith(".gpkg") for _, _, L in os.walk(W) for f in L):
-    urllib.request.urlretrieve(f"https://data.geopf.fr/telechargement/download/BDTOPO/{BDT}/{BDT}.7z", os.path.join(W, "b.7z"))
+    subprocess.run(["curl", "-sfSL", "--retry", "4", "-A", "mesure-batiments/1.0", "-o", os.path.join(W, "b.7z"), f"https://data.geopf.fr/telechargement/download/BDTOPO/{BDT}/{BDT}.7z"], check=True)
     subprocess.run(["7z", "e", "-y", f"-o{W}", os.path.join(W, "b.7z"), "*.gpkg", "-r"], check=True, stdout=subprocess.DEVNULL); os.remove(os.path.join(W, "b.7z"))
 G = next(os.path.join(d, f) for d, _, L in os.walk(W) for f in L if f.endswith(".gpkg"))
 dit("données prêtes", os.path.getsize(G) // 10**6, "Mo")
