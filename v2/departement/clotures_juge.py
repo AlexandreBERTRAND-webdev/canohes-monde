@@ -174,10 +174,15 @@ def juge(z, pre=None):
             w = np.where(m, LISSE[0], LISSE[1] * np.exp(-d / 15)); S[k] += (G[v] * w[:, None]).sum(0)
     fam = S.argmax(1)
     genre = np.where(fam == 2, HAIE, np.where(fam == 3, MURHAIE, np.where(fam == 0, MUR, np.where(rue != 0, GRILLE, GRILLAGE))))
+    # loin des jardins, ni grille ni muret fleuri : ce qui est bas et vert est un talus de broussailles
+    seul = np.array([not any(p >= 0 and bati[p] >= 30 for p in (i, j)) for i, j in zip(pg, pd)])
+    genre[seul & np.isin(genre, (GRILLE, GRILLAGE, MURHAIE)) & (t["nd"] > 0.05)] = HAIE
     brut = (t["h"] + t["h80"]) / 2; haut = np.array([HAUT[g][0] * h + HAUT[g][1] if h > 0 else 0.0 for g, h in zip(genre, brut)])
     preuve = np.full(n, LASER); pose = vu.copy(); plein = np.zeros(n, bool)      # plein : la ligne entière, sans regarder les cases
     # lignes cachées par un arbre ou un toit : ce que font les voisines du même côté
     for k in np.flatnonzero(muet & (src == 0)):
+        if not (jardin(pd[k]) or jardin(pg[k])):
+            continue                                            # sous un bois, loin de toute maison : on ne suppose rien
         v = np.array(V[k]); v = v[((rue[v] != 0) == (rue[k] != 0)) & ~muet[v] & (src[v] == 0)]
         v = v[np.argsort(np.hypot(*(mid[v] - mid[k]).T))][:8]
         if len(v) >= 3 and vu[v].mean() >= 0.5:
@@ -231,16 +236,17 @@ def juge(z, pre=None):
     seg, ouv = [], []                                           # [ligne, début m, fin m, genre, hauteur, preuve] ; (ligne, début, fin, faibles)
     for k in np.flatnonzero(pose):
         h, _, f = C[k]; tout_ = [int(genre[k]), float(haut[k]), int(preuve[k])]
+        libre = z["nu"][off[k]:off[k + 1]].min(1) >= 35; p = L[k] / len(h)      # du jardin ou de la rue des deux côtés : pas la limite entre deux maisons mitoyennes, ni une façade
         if plein[k]:
-            seg.append([k, 0.0, L[k], *tout_]); continue
-        S_, O_ = courses(h, L[k]); p = L[k] / len(h); priv = pd[k] if rue[k] == 1 else pg[k] if rue[k] == -1 else -1
+            seg += [[k, i * p, j * p, *tout_] for i, j in ([(0, len(h))] if preuve[k] != VOISINES else courses(libre, L[k])[0]) if preuve[k] != VOISINES or (j - i) * p >= 2]; continue
+        S_, O_ = courses(h, L[k]); priv = pd[k] if rue[k] == 1 else pg[k] if rue[k] == -1 else -1
         clos = src[k] == 0 and vu[k] and L[k] <= 60 and (jardin(priv) if rue[k] else jardin(pg[k]) and jardin(pd[k]))
-        seg += [[k, i * p, j * p, *tout_] for i, j in S_]
+        seg += [[k, i * p, j * p, *tout_] for i, j in S_ if not seul[k] or (j - i) * p >= 5]
         for i, j in O_:
             w = (j - i) * p; faible = float((f[i:j] >= 1).mean()); m = slice(off[k] + i, off[k] + j)
             if rue[k] and src[k] == 0 and 2.4 <= w <= 7.0 and z["nu"][m, 1 if rue[k] == 1 else 0].mean() >= 55:
                 ouv.append((k, i * p, j * p, faible))
-            elif clos and w <= 25:                              # le reste de la limite : le laser n'aurait pas raté un mur, c'est une grille ou un grillage
+            elif clos and w <= 25 and libre[i:j].mean() > 0.6:                              # le reste de la limite : le laser n'aurait pas raté un mur, c'est une grille ou un grillage
                 leger = genre[k] in (GRILLE, GRILLAGE) or w > 3.0
                 seg.append([k, i * p, j * p, (GRILLE if rue[k] else GRILLAGE) if leger else int(genre[k]), min(float(haut[k]), 1.6) if leger else float(haut[k]), VOISINES if w > 3.0 else int(preuve[k])])
     portails = portes(z, off, seg, ouv, rue, parc, L, t, bati, vu)

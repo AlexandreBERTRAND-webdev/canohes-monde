@@ -38,6 +38,8 @@ def jardins(D):
         if shapely.intersects(gene, q):
             q = q.difference(gene)
         for part in shapely.get_parts(q):
+            if preuve[k] == VOISINES and q is not ln and part.length < 2.5:
+                continue                                        # un reste de limite supposée entre deux maisons mitoyennes
             for ab in _hors_goudron(ctx, part, preuve[k]):
                 pose += _pose(D, ab[0], ab[1], int(genre[k]), float(R["hauteur"][k]), teinte[k])
         coupe += ln.length
