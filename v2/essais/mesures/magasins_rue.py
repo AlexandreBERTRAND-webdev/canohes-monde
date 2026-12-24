@@ -1,6 +1,5 @@
 """Façade d'un magasin vue de la rue (photos libres Panoramax), recadrée sur le mur d'entrée : pour lire la vraie couleur d'une enseigne et la comparer à celle du jeu.
 Usage : python -I v2/essais/mesures/magasins_rue.py planche <magasins.json> <sortie.jpg> <identifiants...>       (a,b,c : le premier qui a une photo) une photo recadrée par magasin, et <sortie>.json : photo, date, cadre
-        python -I v2/essais/mesures/magasins_rue.py mesure <releves.json> <enseignes.json>                       écart entre la couleur relevée sur la photo et celle du jeu
 Rien n'est repris dans le jeu : ni image, ni dessin. Deux secondes entre deux magasins."""
 import io, json, math, sys, time, urllib.parse, urllib.request
 
