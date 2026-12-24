@@ -320,7 +320,8 @@ def decide(i):
             if fait:
                 notes[-1] += ("lamelle",)
                 continue
-        if s > 0 and m.Q.area < 900:
+        terrasse = horizontal and not aveugle and laser < -3.3 and zm > b.sol + 4 and s < 3.0          # le laser l'a vue horizontale, en hauteur : carrelage rouge ou étanchéité brique, pas des tuiles
+        if s > 0 and not terrasse and m.Q.area < 900:
             probable, bas = pente_probable(ctx, photo, m, lab, pente, max(zm, b.sol + 2.3), croupes), b.sol + 1.8
             if aveugle or len(z) < 10:
                 garde[j] = probable
