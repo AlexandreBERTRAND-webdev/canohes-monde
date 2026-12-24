@@ -68,7 +68,7 @@ class Table:
             d = np.load(f); self.cle, self.lab, self.cl, self.ma, self.sur, self.pied = d["cle"], d["lab"] / 2.0, d["classe"], d["matiere"], d["surete"], d["pied"] / 200.0; self.n = len(self.cle)
             self.arbre = {}
             for c in range(len(CLASSES)):
-                k = np.nonzero((self.cl == c) & (self.sur > 30))[0]
+                k = np.nonzero((self.cl == c) & (self.sur >= 12))[0]
                 if len(k):
                     self.arbre[CLASSES[c]] = (cKDTree(np.column_stack([d["x"][k], d["y"][k]]).astype(float)), k)
 
@@ -134,7 +134,7 @@ def couleur(b, ctx):
     def mur(matiere, i):
         """Lab d'un mur de cette matière, et d'où il vient."""
         m = "pierre" if matiere in PIERRES else "enduit"
-        if k is not None and T.sur[k] > 25 and MATIERES[T.ma[k]] == m:
+        if k is not None and T.sur[k] >= 15 and MATIERES[T.ma[k]] == m:
             return T.lab[k], "releve"
         pal = palette(ter, c, m); V = T.voisins(b.x + ctx.XO, b.y + ctx.YO, c, m) if u < P["part_voisins"] else []
         if len(V) >= 2:                                        # une rue a sa gamme : la teinte d'une maison du même âge vue tout près

@@ -15,10 +15,10 @@ import numpy as np
 ICI = os.path.dirname(os.path.abspath(__file__))
 REL = os.path.join(ICI, "releves"); DON = os.path.join(ICI, "..", "generateur", "donnees66")
 ENROBE = (0.040, -0.075)                                       # ln(R/G), ln(B/G) linéaires d'un enrobé vieilli : sRGB (103, 101, 97)
-RHO_ROUTE, RHO_BLANC = 0.15, 0.80                              # part de lumière renvoyée par un enrobé vieilli et par un mur blanc
+RHO_ROUTE, RHO_BLANC = 0.15, 0.85                              # part de lumière renvoyée par un enrobé vieilli et par un mur blanc
 CLASSES = ("ancien", "moderne", "recent", "contemporain", "immeuble", "activite", "annexe")
 MATIERES = ("enduit", "pierre")
-GROUPES = dict(plaine="plaine", perpignan="plaine", balneaire="cote", cote_vermeille="cote", fenouilledes_agly="collines", aspres_alberes="collines", vallespir="montagne", conflent="montagne", cerdagne_capcir="montagne")
+GROUPES = dict(plaine="g_plaine", perpignan="g_plaine", balneaire="g_cote", cote_vermeille="g_cote", fenouilledes_agly="g_collines", aspres_alberes="g_collines", vallespir="g_montagne", conflent="g_montagne", cerdagne_capcir="g_montagne")
 TERRITOIRES = tuple(GROUPES)
 GRAIN_PIERRE = 3.2                                             # rugosité vue au-delà de laquelle le mur est de pierre, de galets ou de brique apparente
 
@@ -160,15 +160,17 @@ class Releve:
         self.ombre = np.where(self.cos > 0.12, 0.0, 1.0); noir = (self.ombre > 0) & sur2[self.photo]; ref = np.where(noir[:, None], r2[self.photo], np.where(sur[self.photo][:, None], r[self.photo], E + D[self.app]))     # un mur à l'ombre se compare à la chaussée à l'ombre
         w = (ref - E - D[self.app]).clip(-0.5, 0.5); ombre = self.ombre * ~noir; ok = (self.t1[:, 3] > 0.12) & (self.brule < 0.6) & (self.t1[:, 0] > 8)
         poids = ok * np.sqrt(np.clip(self.t1[:, 3], 0, 1)) * np.clip((self.accord - 0.48) / 0.2, 0.05, 1) * np.clip(12 / np.maximum(self.dist, 6), 0.4, 1) * np.where(self.brule > 0.25, 0.5, 1.0) * np.where(self.t1[:, 0] < 20, 0.5, 1.0) + 1e-6
-        # bâtiments vus sur plusieurs photos : un même mur doit donner une même couleur
+        # deux sources pour la part de la chaussée et l'effet de l'ombre : les bâtiments vus sur plusieurs photos (un même mur doit donner une même couleur),
+        # et l'ensemble des façades d'un territoire (les murs au soleil et les murs à l'ombre y sont en moyenne les mêmes : ce qui les sépare vient de la lumière)
         _, b = np.unique(self.cle, return_inverse=True); deux = np.bincount(b)[b] > 1; self.b = b
-        uv = np.zeros_like(y); self.beta = []; self.gamma = []; self.D = D
+        uv = np.zeros_like(y); self.beta = []; self.gamma = []; self.D = D; ter = np.eye(len(TERRITOIRES))[[TERRITOIRES.index(t) for t in self.ter]]; o = ombre[:, None]
         for v in range(2):
-            z = y[:, v] - D[self.app, v]; X = np.concatenate([w[:, v:v + 1], np.eye(na)[self.app] * ombre[:, None], np.eye(na)[self.app]], 1); q = poids * deux; moy = lambda A: (np.stack([np.bincount(b, A[:, j] * q) for j in range(A.shape[1])], 1) / (np.bincount(b, q)[:, None] + 1e-9))[b]
-            Xd, zd = X - moy(X), z - moy(z[:, None])[:, 0]; rob = np.ones(len(z)); reg = np.diag([2.0] + [4.0] * na + [8.0] * na)
-            for _ in range(6):                                 # moindres carrés robustes : les paires mal recalées ne comptent presque plus
-                Q = (q * rob)[:, None]; th = np.linalg.solve((Xd * Q).T @ Xd + reg, (Xd * Q).T @ zd); e = zd - Xd @ th; rob = 1 / (1 + (e / 0.06) ** 2)
-            uv[:, v] = z - X @ th; self.beta.append(float(th[0])); self.gamma.append(th[1:1 + na]); D[:, v] += th[1 + na:]
+            z = y[:, v] - D[self.app, v]; A = np.concatenate([w[:, v:v + 1], o, np.eye(na)[self.app] * o], 1); q = poids * deux; moy = lambda M_: (np.stack([np.bincount(b, M_[:, j] * q) for j in range(M_.shape[1])], 1) / (np.bincount(b, q)[:, None] + 1e-9))[b]
+            P_ = np.concatenate([A, np.eye(na)[self.app]], 1); P_ = np.concatenate([P_ - moy(P_), 0 * ter], 1); G_ = np.concatenate([A, np.zeros((len(z), na)), ter], 1); X = np.concatenate([P_, G_]); Z = np.concatenate([z - moy(z[:, None])[:, 0], z]); Q0 = np.concatenate([q / 0.06 ** 2, poids / 0.15 ** 2]); sc = np.concatenate([np.full(len(z), 0.06), np.full(len(z), 0.15)])
+            reg = np.diag([200.0, 200.0] + [300.0] * na + [2000.0] * na + [1.0] * len(TERRITOIRES)); rob = np.ones(len(Z))
+            for _ in range(8):                                 # moindres carrés robustes : les paires mal recalées et les murs très colorés ne comptent presque plus
+                Q = (Q0 * rob)[:, None]; th = np.linalg.solve((X * Q).T @ X + reg, (X * Q).T @ Z); e = Z - X @ th; rob = 1 / (1 + (e / sc) ** 2)
+            g = th[1] + th[2:2 + na]; d_ = th[2 + na:2 + 2 * na]; uv[:, v] = z - w[:, v] * th[0] - ombre * g[self.app] - d_[self.app]; self.beta.append(float(th[0])); self.gamma.append(g); D[:, v] += d_
         wp = np.where(sur[:, None], r - E - D[self.app_p], 0).clip(-0.5, 0.5); self.balance = -(D[self.app_p] + wp * np.array(self.beta))              # par photo : ce qu'il faut ajouter à ln(R/G) et ln(B/G) d'un mur au soleil
         self.uv, self.poids = uv, poids; self.gain = -np.stack([w[:, v] * self.beta[v] + self.gamma[v][self.app] * ombre + D[self.app, v] for v in range(2)], 1)     # à ajouter aux rapports lus sur la photo
         if dit:
@@ -186,9 +188,10 @@ class Releve:
         k &= np.isfinite(q) & (q < math.log(14)) & (q > 0)
         if k.sum() < 50:
             return
-        h = np.quantile(q[k], 0.97); pente = math.log(RHO_BLANC / RHO_ROUTE) / max(h, 0.5); rho = RHO_ROUTE * np.exp(np.minimum(q, h) * min(pente, 1.0)); self.L[k] = (116 * np.cbrt(rho) - 16)[k]
+        # le rapport médian donne la clarté médiane (chaussée vieillie) ; de part et d'autre, l'écart est resserré (chaussées plus ou moins sombres) pour que les murs les plus clairs soient blancs
+        h, m = np.quantile(q[k], 0.97), np.median(q[k]); pente = float(np.clip((math.log(RHO_BLANC / RHO_ROUTE) - m) / max(h - m, 0.3), 0.2, 1.0)); rho = RHO_ROUTE * np.exp(np.minimum(m + pente * (q - m), math.log(RHO_BLANC / RHO_ROUTE))); self.L[k] = (116 * np.cbrt(rho) - 16)[k]
         if dit:
-            dit(f"clarté : {k.sum()} façades au soleil, rapport au blanc {h:.2f}, pente {pente:.2f}, clarté médiane {np.median(self.L[k]):.0f}")
+            dit(f"clarté : {k.sum()} façades au soleil, rapport médian {m:.2f}, au blanc {h:.2f}, pente {pente:.2f}, clarté médiane {np.median(self.L[k]):.0f}")
 
     def batiments(self, garde=None):
         """Un enregistrement par bâtiment : clé, x, y, territoire, classe, matière, uv, clarté (nan si jamais vue au soleil), sûreté, nombre de vues."""
@@ -198,6 +201,11 @@ class Releve:
             pied = [chroma(self.pied[q, :3]) - chroma(self.t1[q, :3]) for q in j if np.isfinite(self.pied[q, 0]) and self.pied[q, 3] > 0.3]
             R.append((int(self.cle[i]), self.x[i], self.y[i], self.ter[i], self.classe[i], "pierre" if len(g) and np.median(g) > GRAIN_PIERRE else "enduit", m[0], m[1], float(np.median(L[f])) if f.any() else np.nan, float(p.sum()), len(j), float(np.hypot(*np.median(pied, 0))) if pied else np.nan))
         return R
+
+
+def hors(cle):
+    """Un quart des bâtiments, toujours les mêmes, mis de côté pour les essais."""
+    return (int(cle) * 2654435761 >> 7) % 4 == 0
 
 
 def _mediane(v, p):
@@ -240,8 +248,14 @@ def clarte_de(uv, R):
 
 
 # ---------- palettes ----------
-def groupes_de(lab, n, graine=1):
+def debruite(lab, w, bruit):
+    e = 96 / (lab[:, :1] + 16); q = ab80(lab); m = np.array([_mediane(q[:, j], w) for j in range(2)]); v = np.array([(1.4826 * _mediane(abs(q[:, j] - m[j]), w)) ** 2 for j in range(2)]) + 1e-6
+    q = m + (q - m) * np.sqrt(np.clip(1 - np.array(bruit) ** 2 / v, 0.3, 1)); q[:, 1] = np.maximum(q[:, 1], -2.0); return np.column_stack([lab[:, 0], q / e])
+
+
+def groupes_de(lab, n, graine=1, poids=None):
     """n teintes représentatives (des murs vrais, pas des moyennes) et leur part, par k-médoïdes."""
+    w = np.ones(len(lab)) if poids is None else np.asarray(poids, float)
     q = np.column_stack([ab80(lab), 0.45 * lab[:, 0]]); r = np.random.default_rng(graine); n = min(n, len(q)); c = [int(np.argmin(((q - np.median(q, 0)) ** 2).sum(1)))]
     while len(c) < n:
         d = np.min(((q[:, None] - q[c][None]) ** 2).sum(-1), 1); c.append(int(r.choice(len(q), p=d / d.sum())) if d.sum() > 0 else int(r.integers(len(q))))
@@ -252,64 +266,66 @@ def groupes_de(lab, n, graine=1):
     for j in range(n):
         k = np.nonzero(a == j)[0]
         if len(k):
-            i = k[np.argmin(((q[k] - m[j]) ** 2).sum(1))]; S.append([round(len(k) / len(q), 4), *(round(float(v), 1) for v in lab[i])])
+            i = k[np.argmin(((q[k] - m[j]) ** 2).sum(1))]; S.append([round(float(w[k].sum() / w.sum()), 4), *(round(float(v), 1) for v in lab[i])])
     return sorted(S, reverse=True)
 
 
-def fait_palettes(R, mini=45, n=14):
-    """{territoire: {classe: {matiere: [[part, L, a, b], ...]}}}, avec les rangs plus larges (« groupe », « tout ») où l'on se replie quand un territoire a trop peu de murs vus."""
+def fait_palettes(R, mini=45, n=14, bruit=(0, 0)):
+    """« bruit » : écart-type d'une lecture (a, b à L = 80). L'éventail lu sur les photos est plus large que le vrai : chaque écart à la médiane est réduit d'autant. {territoire: {classe: {matiere: [[part, L, a, b], ...]}}}, avec les rangs plus larges (« groupe », « tout ») où l'on se replie quand un territoire a trop peu de murs vus."""
     f = clarte_de(None, R); uv = np.array([(r[6], r[7]) for r in R]); L = np.array([r[8] for r in R]); L = np.where(np.isfinite(L), L, f(uv)); lab = teinte(uv, L); P, N = {}, {}
-    ter, cl, ma = (np.array([r[k] for r in R]) for k in (3, 4, 5)); gr = np.array([GROUPES[t] for t in ter])
+    ter, cl, ma = (np.array([r[k] for r in R]) for k in (3, 4, 5)); gr = np.array([GROUPES[t] for t in ter]); w = np.clip([r[9] for r in R], 0.1, 1.0)
     for ou, zones in ((ter, TERRITOIRES), (gr, sorted(set(GROUPES.values()))), (np.full(len(R), "tout"), ("tout",))):
         for z in zones:
             for c in CLASSES + ("",):
                 for m in MATIERES:
                     k = (ou == z) & ((cl == c) | (c == "")) & (ma == m)
                     if k.sum() >= (mini if m == "enduit" else 25):
-                        P.setdefault(z, {}).setdefault(c or "toutes", {})[m] = groupes_de(lab[k], n if k.sum() > 150 else 10); N.setdefault(z, {}).setdefault(c or "toutes", {})[m] = int(k.sum())
+                        P.setdefault(z, {}).setdefault(c or "toutes", {})[m] = groupes_de(debruite(lab[k], w[k], bruit), n if k.sum() > 150 else 10, poids=w[k]); N.setdefault(z, {}).setdefault(c or "toutes", {})[m] = int(k.sum())
     return P, N
 
 
-def choisit(P, ter, c, m):
-    """La palette la plus proche de la demande : territoire puis groupe puis département ; à chaque rang la classe, puis toutes."""
-    for z in (ter, GROUPES.get(ter), "tout"):
-        for k in (c, "toutes"):
-            q = P.get(z, {}).get(k, {}).get(m)
-            if q and (k == c or z == "tout" or z == ter and c in ("annexe",)):
-                return q
-    return P["tout"]["toutes"]["enduit"]
-
-
 # ---------- essai sur des bâtiments mis de côté ----------
-def verifie(sortie=None, communs=None):
-    X = Releve(communs); X.etalonne(); brut = teinte(chroma(X.t1[:, :3])); vrai = teinte(X.uv); ok = X.poids > 0.15; o = np.argsort(X.cle, kind="stable"); d = [[], [], [], []]
+def paires(X, uv):
+    """Écarts (a, b à L = 80) entre deux photos d'un même bâtiment : même appareil, puis deux appareils."""
+    v = teinte(uv)[:, 1:]; ok = X.poids > 0.15; o = np.argsort(X.cle, kind="stable"); d = ([], [])
     for j in np.split(o, np.nonzero(np.diff(X.cle[o]))[0] + 1):
         j = j[ok[j]]
         for a in range(len(j)):
             for b in range(a + 1, min(len(j), a + 4)):
-                if X.photo[j[a]] != X.photo[j[b]]:
-                    k = 0 if X.app[j[a]] == X.app[j[b]] else 2; d[k].append(np.hypot(*(brut[j[a], 1:] - brut[j[b], 1:]))); d[k + 1].append(np.hypot(*(vrai[j[a], 1:] - vrai[j[b], 1:])))
-    S = dict(paires_meme_appareil=len(d[0]), brut=_m(d[0]), etalonne=_m(d[1]), paires_deux_appareils=len(d[2]), brut2=_m(d[2]), etalonne2=_m(d[3])); print(json.dumps(S))
-    R = X.batiments(); r = np.random.default_rng(7); dehors = np.array([(q[0] * 2654435761 >> 7) % 4 == 0 for q in R]); A, B = [q for q, k in zip(R, dehors) if not k], [q for q, k in zip(R, dehors) if k]; P, N = fait_palettes(A); T = {}
-    from scipy.spatial import cKDTree
-    arbres = {}
-    for c in CLASSES:
-        k = [i for i, q in enumerate(A) if q[4] == c]
-        if k:
-            arbres[c] = (cKDTree([(A[i][1], A[i][2]) for i in k]), k)
-    f = clarte_de(None, A)
-    for q in B:
-        if q[9] < 0.4 or not q[4]:
-            continue
-        v = teinte(np.array([q[6], q[7]]))[1:]; L = choisit(P, q[3], q[4], q[5]); p = np.array([l[0] for l in L]); e = np.array([ab80(np.array(l[1:])) for l in L]); tir = e[r.choice(len(L), p=p / p.sum())]; med = np.array([_mediane(e[:, j], p) for j in range(2)])
-        ligne = [np.hypot(*(v - tir)), np.hypot(*(v - med)), np.hypot(*(v - (med + 0.6 * (tir - med))))]
-        t, ks = arbres[q[4]]; dd, ii = t.query((q[1], q[2]), k=min(6, len(ks)), distance_upper_bound=250); vo = [A[ks[i]] for i, w in zip(np.atleast_1d(ii), np.atleast_1d(dd)) if np.isfinite(w)]
-        if len(vo) >= 2:
-            c = teinte(np.array([[w[6], w[7]] for w in vo]))[:, 1:]; ligne += [np.hypot(*(v - c[r.integers(len(c))])), np.hypot(*(v - np.median(c, 0)))]
-        T.setdefault(q[3], []).append(ligne + [np.nan] * (5 - len(ligne)))
-    S["mis_de_cote"] = {t: dict(n=len(L), tirage=_m([l[0] for l in L]), mediane=_m([l[1] for l in L]), resserre=_m([l[2] for l in L]), avec_voisins=int(np.isfinite([l[3] for l in L]).sum()), voisin=_m([l[3] for l in L]), voisins_mediane=_m([l[4] for l in L])) for t, L in T.items()}
-    for t, l in S["mis_de_cote"].items():
-        print(t, json.dumps(l))
+                if X.photo[j[a]] != X.photo[j[b]] and abs((X.cap[j[a]] - X.cap[j[b]] + 180) % 360 - 180) < 40:      # la même façade
+                    d[int(X.app[j[a]] != X.app[j[b]])].append(v[j[a]] - v[j[b]])
+    return [np.array(q).reshape(-1, 2) for q in d]
+
+
+def bruit(X):
+    """Écart-type d'une lecture, d'après les façades vues deux fois."""
+    q = np.concatenate(paires(X, X.uv)); return tuple(1.4826 * np.median(abs(q), 0) / math.sqrt(2)) if len(q) > 25 else (4.0, 5.0)
+
+
+class _Faux:
+    """Ce que batiments_couleurs.couleur() lit d'un bâtiment du générateur."""
+    def __init__(self, r, insee):
+        self.type = {"ancien": "ville_ancien", "moderne": "villa", "recent": "pavillon", "contemporain": "contemporain", "immeuble": "immeuble", "activite": "hangar", "annexe": "annexe"}[r[4]]; self.epoque = r[4]; self.mur = self.mur2 = r[5]; self.graine = int(r[0]) % 2 ** 31; self.insee, self.p, self.x, self.y = insee, dict(cleabs=str(r[0])), r[1], r[2]
+
+
+def verifie(sortie=None, communs=None):
+    """1. deux photos d'un même bâtiment ; 2. bâtiments vus, jugés sur une photo qui n'a pas servi ; 3. bâtiments mis de côté : ce que le générateur leur donnerait (batiments_couleurs.couleur, sans eux ni dans la table ni dans les palettes)."""
+    import tempfile, types
+    sys.path.insert(0, os.path.join(ICI, "..", "generateur")); import batiments_couleurs as BC
+    X = Releve(communs); X.etalonne(); e = lambda d: _m(np.hypot(d[:, 0], d[:, 1])) if len(d) else None; b0, b1 = paires(X, chroma(X.t1[:, :3])), paires(X, X.uv); br = bruit(X)
+    S = dict(paires_meme_appareil=len(b0[0]), brut=e(b0[0]), etalonne=e(b1[0]), paires_deux_appareils=len(b0[1]), brut2=e(b0[1]), etalonne2=e(b1[1]), bruit_lecture=[round(float(v), 1) for v in br]); print(json.dumps(S))
+    R = X.batiments(); A, B = [r for r in R if not hors(r[0])], [r for r in R if hors(r[0]) and r[9] > 0.4 and r[4]]; P, N = fait_palettes(A + commons(), bruit=br); P0 = BC.P; ter = {t: next(c for c, u in BC.TER.items() if u == t) for t in TERRITOIRES}; T, V = {}, {}
+    with tempfile.TemporaryDirectory() as d:
+        ecrit(A, d)
+        for serre, part in ((1.0, 0.0), (P0["serre"], P0["part_voisins"]), (0.7, 0.5), (0.7, 1.0), (0.5, 0.5), (0.5, 1.0), (0.0, 0.0)):
+            BC.P = dict(P0, murs=P, serre=serre, part_voisins=part, ecran=dict(a0=0, ka=1, b0=0, kb=1)); ctx = types.SimpleNamespace(COM=d, XO=0.0, YO=0.0); E = {}; W = {}
+            for r in B:
+                c = BC.couleur(_Faux(r, ter[r[3]]), ctx); g = ab80(srgb2lab(np.array(c.mur))); v = teinte(np.array([r[6], r[7]]))[1:]; E.setdefault(r[3], []).append(float(np.hypot(*(g - v)))); W.setdefault(r[3], []).append((g, v))
+            T[f"serre {serre}, voisins {part}"] = {**{t: (len(E[t]), _m(E[t])) for t in TERRITOIRES if t in E}, "tout": (sum(map(len, E.values())), _m(sum(E.values(), [])))}
+            V[f"serre {serre}, voisins {part}"] = {str(t): round(float(np.mean([np.mean(abs(np.sort([q[0][j] for q in L]) - np.sort([q[1][j] for q in L]))) for j in (0, 1)])), 1) for t, L in [*W.items(), ("tout", sum(W.values(), []))] if len(L) >= 15}
+    BC.P = P0; S["mis_de_cote"] = T; S["ecart_des_eventails"] = V                # éventail des teintes : écart moyen, rang par rang, entre les teintes données et les teintes vraies
+    for k in T:
+        print(k, "| maison par maison", T[k], "| éventail", V[k])
     if sortie:
         json.dump(S, open(sortie, "w"), indent=1)
 
@@ -327,13 +343,17 @@ def balance(lieux, communs=None):
     json.dump(E, open(lieux, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 
+def ecrit(R, communs):
+    """<communs>/couleurs_murs.npz, trié par clé : une teinte par bâtiment vu."""
+    R = [r for r in R if r[9] > 0.2]; uv = np.array([(r[6], r[7]) for r in R]); L = np.array([r[8] for r in R]); f = clarte_de(None, R)(uv); vue = np.isfinite(L); L = np.where(vue, 0.7 * np.nan_to_num(L) + 0.3 * f, f); lab = teinte(uv, L); o = np.argsort([r[0] for r in R])
+    np.savez_compressed(os.path.join(communs, "couleurs_murs.npz"), cle=np.array([r[0] for r in R], np.uint64)[o], lab=np.round(lab[o] * 2).astype(np.int16), x=np.array([r[1] for r in R], np.float32)[o], y=np.array([r[2] for r in R], np.float32)[o],
+                        classe=np.array([CLASSES.index(r[4]) if r[4] else 255 for r in R], np.uint8)[o], matiere=np.array([MATIERES.index(r[5]) for r in R], np.uint8)[o], surete=np.clip([r[9] * 50 for r in R], 0, 255).astype(np.uint8)[o], pied=np.nan_to_num(np.clip(np.array([r[11] for r in R]) * 200, 0, 255)).astype(np.uint8)[o]); return len(R)
+
+
 def principal(communs):
     if not os.path.exists(os.path.join(REL, "teintes_facades.csv.gz")):
         return print("pas de relevé : palettes seules")
-    X = Releve(communs); X.etalonne(); R = [r for r in X.batiments() if r[9] > 0.2]; uv = np.array([(r[6], r[7]) for r in R]); L = np.array([r[8] for r in R]); f = clarte_de(None, R)(uv); vue = np.isfinite(L); L = np.where(vue, 0.7 * np.nan_to_num(L) + 0.3 * f, f); lab = teinte(uv, L); o = np.argsort([r[0] for r in R])
-    np.savez_compressed(os.path.join(communs, "couleurs_murs.npz"), cle=np.array([r[0] for r in R], np.uint64)[o], lab=np.round(lab[o] * 2).astype(np.int16), x=np.array([r[1] for r in R], np.float32)[o], y=np.array([r[2] for r in R], np.float32)[o],
-                        classe=np.array([CLASSES.index(r[4]) if r[4] else 255 for r in R], np.uint8)[o], matiere=np.array([MATIERES.index(r[5]) for r in R], np.uint8)[o], surete=np.clip([r[9] * 50 for r in R], 0, 255).astype(np.uint8)[o], pied=np.nan_to_num(np.clip(np.array([r[11] for r in R]) * 200, 0, 255)).astype(np.uint8)[o])
-    print(len(R), "bâtiments à couleur propre")
+    X = Releve(communs); X.etalonne(); print(ecrit([r for r in X.batiments() if not (os.environ.get("HORS") and hors(r[0]))], communs), "bâtiments à couleur propre")
 
 
 if __name__ == "__main__":
@@ -341,7 +361,7 @@ if __name__ == "__main__":
     if a[0] == "table":
         table(a[1:])
     elif a[0] == "palettes":
-        X = Releve(a[1] if len(a) > 1 else None); X.etalonne(); P, N = fait_palettes(X.batiments() + commons()); f = os.path.join(DON, "palettes_murs.json"); J = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}; J.update(murs=P, vus=N, volets=volets_comptes(), groupes=GROUPES, _lisez_moi="Teintes des murs mesurées sur les photos de rue Panoramax (et Wikimedia Commons sur la Côte Vermeille) : murs[territoire][classe][matière] = [[part, L, a, b], ...], vus = nombre de murs ; volets comptés à l'oeil (departement/releves/volets.csv) ; ecran : courbe de rendu du jeu (essais/mesures/couleurs_ecran.py). Refait par v2/departement/couleurs_murs.py palettes."); json.dump(J, open(f, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":")); print(os.path.getsize(f), "octets")
+        X = Releve(a[1] if len(a) > 1 else None); X.etalonne(); P, N = fait_palettes(X.batiments() + commons(), bruit=bruit(X)); f = os.path.join(DON, "palettes_murs.json"); J = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}; J.update(murs=P, vus=N, volets=volets_comptes(), groupes=GROUPES, _lisez_moi="Teintes des murs mesurées sur les photos de rue Panoramax (et Wikimedia Commons sur la Côte Vermeille) : murs[territoire][classe][matière] = [[part, L, a, b], ...], vus = nombre de murs ; volets comptés à l'oeil (departement/releves/volets.csv) ; ecran : courbe de rendu du jeu (essais/mesures/couleurs_ecran.py). Refait par v2/departement/couleurs_murs.py palettes."); json.dump(J, open(f, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":")); print(os.path.getsize(f), "octets")
     elif a[0] == "balance":
         balance(*a[1:])
     elif a[0] == "verifie":
