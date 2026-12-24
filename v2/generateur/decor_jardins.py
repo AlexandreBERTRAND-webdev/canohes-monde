@@ -4,6 +4,7 @@ import math
 import numpy as np
 import shapely
 from shapely.geometry import LineString, Point, Polygon
+import roulable
 
 MUR, GRILLE, GRILLAGE, HAIE, PIERRE, BOIS, MURHAIE = range(7)
 
@@ -128,18 +129,21 @@ def _runs(D, P, T, a, b, L, libre, surrue, style, haut, teinte, h, rue):
 
 
 def _pose(D, p0, p1, genre, ha, teinte):
-    """Coupe tous les 6 m pour suivre le terrain, et inscrit les murs dans les obstacles."""
-    L = math.hypot(*(p1 - p0))
-    if L < 0.5:
-        return
-    n = max(1, int(math.ceil(L / 6)))
-    for k in range(n):
-        D.cloture(p0 + (p1 - p0) * k / n, p0 + (p1 - p0) * (k + 1) / n, genre, ha, teinte)
-    u, C = (p1 - p0) / L, D.ctx.COTE
-    for s in np.arange(0.4, L, 0.7):
-        x, y = p0 + u * s
-        if 0 <= x < C and 0 <= y < C:
-            D.ctx.occ[int(C - 1 - y // 1), int(x)] = True
+    """Pose une clôture hors de toute surface roulable, coupée tous les 6 m pour suivre le terrain, et inscrit les murs dans les obstacles."""
+    C = D.ctx.COTE
+    for ln in shapely.get_parts(roulable.coupe(D.ctx, LineString([p0, p1]), 0.45)):
+        L = ln.length
+        if ln.geom_type != "LineString" or L < 0.5:
+            continue
+        a, b = (np.array(c) for c in (ln.coords[0], ln.coords[-1])); u = (b - a) / L
+        n = max(1, int(math.ceil(L / 6)))
+        for k in range(n):
+            D.cloture(a + (b - a) * k / n, a + (b - a) * (k + 1) / n, genre, ha, teinte)
+        for s in np.arange(0.4, L, 0.7):
+            x, y = a + u * s
+            i, j = int(x // 1), int(y // 1)
+            if 0 <= i < C and 0 <= j < C and not roulable.cases(D.ctx, 0.35)[C - 1 - j, i]:      # une case d'un mètre ne déborde pas sur la rue
+                D.ctx.occ[C - 1 - j, i] = True
 
 
 def _portail(D, q, rue, bu, style, haut, teinte, h):

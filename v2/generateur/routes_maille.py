@@ -11,6 +11,7 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString, Point, Polygon
 from contexte import quads
+import roulable
 import routes_marquage as mq
 
 PERIODE = 416.0                                                 # répétition des traits et des réparations de chaussée, en m
@@ -391,7 +392,9 @@ def _derriere(ctx, B, dessus, fondu):
 
 
 def parapet(ctx, L, z, haut=0.62, ep=0.28):
-    """Muret de pierre au bord du vide (segments L, vide à droite) : il se voit, et il arrête la voiture."""
+    """Muret de pierre au bord du vide (segments L, vide à droite) : il se voit, et il arrête la voiture. Jamais en travers d'une chaussée : au raccord
+    d'une route et d'un pont, le bord de l'une est au milieu de l'autre."""
+    L, z = roulable.segments_libres(ctx, np.asarray(L, float), np.asarray(z, float), -0.1, haut)
     d = L[:, 1] - L[:, 0]; lg = np.hypot(*d.T); k = lg > 0.3; L, z, d, lg = L[k], z[k], d[k], lg[k]
     if not len(L):
         return
@@ -399,7 +402,7 @@ def parapet(ctx, L, z, haut=0.62, ep=0.28):
     p = lambda i, e, h: np.column_stack([L[:, i] + n * e, z[:, i] + h])
     for (e0, h0), (e1, h1) in (((-ep, -0.1), (-ep, haut)), ((-ep, haut), (0.02, haut)), ((0.02, haut), (0.02, -0.4))):
         pose(ctx, "ouvrage", quads(p(0, e0, h0), p(1, e0, h0), p(1, e1, h1), p(0, e1, h1)), np.zeros((2 * len(L), 3, 2)), [0.5, 0.48, 0.44], REV["pierre"])
-    ctx.occ |= ctx.plateau([LineString(q).buffer(0.5, cap_style="flat") for q in L + n[:, None] * 0.2])
+    roulable.obstacle(ctx, [LineString(q).buffer(0.5, cap_style="flat") for q in L + n[:, None] * 0.2])
 
 
 def _coeur_de_ville(ctx):

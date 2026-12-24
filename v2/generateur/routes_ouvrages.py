@@ -9,6 +9,7 @@ from scipy import ndimage as ndi
 from shapely.geometry import LineString, Point, Polygon
 from contexte import boite, quads
 from relief import COURT, epaisseur, triangle
+import roulable
 import routes_marquage
 from routes_maille import REV, _murets, _terre, delaunay, leve, pose, segments, teinte_enrobe
 
@@ -19,8 +20,12 @@ GALVA = np.array([0.74, 0.76, 0.78])
 
 
 def met(ctx, tri, col, sty):
-    """Triangles d'ouvrage de couleur unie."""
-    tri = np.asarray(tri, float)
+    """Triangles d'ouvrage de couleur unie. Rien ne barre une chaussée."""
+    tri = np.asarray(tri, float).reshape(-1, 3, 3)
+    if len(tri):
+        k = roulable.retire(ctx, tri)
+        if not k.all():
+            tri = tri[k]; col = np.asarray(col, float)[k] if np.ndim(col) > 1 else col
     if len(tri):
         pose(ctx, "ouvrage", tri, np.zeros((len(tri), 3, 2)), np.broadcast_to(np.asarray(col, float), (len(tri), 3, 3)), MAT.get(sty, sty) if isinstance(sty, str) else sty)
 
@@ -109,7 +114,7 @@ def _pont(ctx, v, dessous):
             q = k[a:b + 1]                                      # il arrête la voiture, sauf au-dessus d'une autre route (les obstacles n'ont pas d'altitude)
             bords.append(LineString(v.P[q] + v.N[q] * (sg * (v.hw[q] + deb - 0.1))[:, None]).buffer(0.5, cap_style="flat").difference(dessous))
     if bords:
-        ctx.occ |= ctx.plateau(bords)
+        roulable.obstacle(ctx, bords)
     met(ctx, profil(v, k, [(-(hw + deb - 0.12), -ep), (hw + deb - 0.12, -ep)]), BETON * 0.9, "beton")
     _culees(ctx, v, ep, deb)
     _piles(ctx, v, ep, dessous)
@@ -190,7 +195,7 @@ def _piles(ctx, v, ep, dessous):
         met(ctx, boite([*q, z - 0.45], [1.3, 2 * hw + 0.6, 0.9], cap), BETON * 0.97, "beton")
         larg = min(2 * hw - 0.6, 5.5) if hw < 6 else 2 * hw - 2.0
         met(ctx, boite([*q, (z - 0.9 + sol - 1.5) / 2], [0.95, larg, z - 0.9 - sol + 1.5], cap), BETON * 0.94, "beton")
-        ctx.occ |= ctx.plateau(LineString([q - v.N[j] * larg / 2, q + v.N[j] * larg / 2]).buffer(0.9))
+        roulable.obstacle(ctx, LineString([q - v.N[j] * larg / 2, q + v.N[j] * larg / 2]).buffer(0.9))
 
 
 # ---------------------------------------------------------------- séparateurs et glissières
@@ -215,7 +220,7 @@ def separateurs(ctx):
         h = vo.haut[v.niv]
         for sg in (1, -1):
             gauche = v.sens != 0 and sg == (1 if v.sens > 0 else -1)
-            if v.n == 2 or (v.n == 1 and v.sens and v.vit >= 65):
+            if v.n == 2 or (v.n == 1 and v.sens and v.vit >= 80):
                 if gauche:
                     lignes_occ += _cote_central(ctx, v, sg)
                 elif v.niv == 0:
@@ -223,7 +228,7 @@ def separateurs(ctx):
             elif v.niv == 0:
                 lignes_occ += _glissiere(ctx, v, sg, _besoin(ctx, v, sg) & ~_ouvert(ctx, v, sg))
     if lignes_occ:
-        ctx.occ |= ctx.plateau([l.buffer(0.5, cap_style="flat") for l in lignes_occ])
+        roulable.obstacle(ctx, [l.buffer(0.5, cap_style="flat") for l in lignes_occ])
 
 
 def _ouvert(ctx, v, sg, d=0.8):
@@ -271,11 +276,12 @@ def _cote_central(ctx, v, sg):
         Q = v.P + v.N * (sg * (v.hw + d))[:, None]
         ecart[shapely.contains_xy(E, *Q.T)] = d
     libre = ~v.cede
+    libre &= ~shapely.contains_xy(E, *(v.P + v.N * (sg * (v.hw + np.minimum(ecart, 9.0) / 2))[:, None]).T)      # l'axe de la barrière est sur l'enrobé : îlot de rond-point, bretelle
     proche = ndi.binary_opening(ndi.binary_closing((ecart < 9.0) & (ecart > 0.9), iterations=3), iterations=2) & libre
     e = ndi.median_filter(np.where(ecart < 9.5, ecart, np.nan_to_num(np.median(ecart[ecart < 9.5])) if (ecart < 9.5).any() else 3.0), 9, mode="nearest")
     out = _glissiere(ctx, v, sg, ~proche & libre & (ecart > 9.0)) if v.n == 2 else []
     tete = v.T[len(v.T) // 2] * (1 if v.sens > 0 else -1)
-    for a, b in suites(proche, v.S, 10.0):
+    for a, b in suites(proche, v.S, 10.0 if v.n == 2 else 70.0):       # une vraie 2 x 2 voies, pas les deux bras d'un rond-point
         if tete @ np.array([1.0, 0.31]) < 0:                    # la chaussée d'en face s'en charge
             out.append(LineString(v.P[a:b + 1] + v.N[a:b + 1] * (sg * (v.hw[a:b + 1] + e[a:b + 1] / 2))[:, None]))
             continue

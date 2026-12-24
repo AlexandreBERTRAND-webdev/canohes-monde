@@ -1,0 +1,266 @@
+"""Surface où roule une voiture : enrobé dessiné, carrefours, ronds-points, bretelles, chemins, ponts et tunnels là où ils affleurent. Partagé par tous les domaines.
+
+Règle d'alex (24/12/2026) : aucun objet haut (mur, muret, parapet, clôture, haie, portail, bâtiment) sur une surface roulable.
+À appeler après relief.preparer (ctx.voirie existe) :
+- `surface(ctx, marge)` : la surface en plan, élargie de `marge` mètres, prête pour les prédicats de shapely ;
+- `dedans(ctx, P, marge)` : vrai pour les points (n, 2) posés dessus ;
+- `coupe(ctx, geom, marge)` : ce qui reste d'une ligne ou d'un polygone une fois la surface retirée ;
+- `cases(ctx)` : masque de 1 m (comme ctx.occ) des cases entièrement roulables ;
+- `barre(ctx, P, bas, haut)` : vrai pour un objet qui dépasse de la chaussée, tous niveaux compris (parapets, barrières, talus) ;
+- `retire(ctx, tri)`, `segments_libres(ctx, L, z, ...)` : triangles et segments de mur qui ne barrent rien ;
+- `obstacle(ctx, geoms)` : inscrit des obstacles dans ctx.occ, jamais en pleine chaussée.
+Avant le relief, pour le domaine Routes : `faufile(reseau)` fait passer les rues entre les maisons, en les rétrécissant s'il le faut."""
+import numpy as np
+import shapely
+from scipy import ndimage as ndi
+from shapely.geometry import LineString, Polygon
+
+AFFLEURE = 3.2                                                  # un tablier ou une trémie à moins de 3,2 m du terrain compte comme le sol
+ABSENT = ("Détruit", "En ruine", "En projet")
+
+
+# ---------------------------------------------------------------- surface au sol
+
+def surface(ctx, marge=0.0):
+    """Union de tout ce qui se roule au niveau du terrain, élargie de `marge` (m)."""
+    r = ctx.__dict__.setdefault("_roulable", {})
+    m = round(float(marge), 2)
+    if m not in r:
+        if 0.0 not in r:
+            r[0.0] = _surface(ctx)
+        r[m] = r[0.0] if m == 0 else r[0.0].buffer(m, quad_segs=3)
+        shapely.prepare(r[m])
+    return r[m]
+
+
+def _surface(ctx):
+    from routes_surface import ruban
+    vo = getattr(ctx, "voirie", None)
+    if vo is None or not vo.voies:
+        return Polygon()
+    out = [vo.E0]
+    for v in vo.voies:
+        if v.niv == 0 or len(v.P) < 2:
+            continue
+        d = v.Z - ctx.z(np.clip(v.P, 0, ctx.COTE))
+        pres = np.abs(d) < AFFLEURE
+        for a, b in _suites(ndi.binary_dilation(pres)):
+            out.append(ruban(v.P[a:b + 1], v.N[a:b + 1], v.hw[a:b + 1]))
+    return shapely.union_all([g for g in out if g is not None and not g.is_empty])
+
+
+def _suites(m):
+    d = np.flatnonzero(np.diff(np.r_[0, np.asarray(m, int), 0]))
+    return [(a, b - 1) for a, b in zip(d[::2], d[1::2]) if b - a > 1]
+
+
+def dedans(ctx, P, marge=0.0):
+    P = np.atleast_2d(np.asarray(P, float))
+    g = surface(ctx, marge)
+    return np.zeros(len(P), bool) if g.is_empty else shapely.contains_xy(g, P[:, 0], P[:, 1])
+
+
+def coupe(ctx, geom, marge=0.45):
+    g = surface(ctx, marge)
+    return geom if g.is_empty or not shapely.intersects(g, geom) else geom.difference(g)
+
+
+def cases(ctx, marge=-0.45):
+    """Cases de 1 m dont le centre est à plus de -marge dans la surface roulable (ou à moins de marge de son bord) : un obstacle inscrit là arrêterait une voiture en pleine rue."""
+    r = ctx.__dict__.setdefault("_roulable_cases", {})
+    if marge not in r:
+        r[marge] = ctx.plateau(surface(ctx, 0.0).buffer(marge, quad_segs=2))
+    return r[marge]
+
+
+# ---------------------------------------------------------------- objets en volume
+
+def _coeurs(ctx, retrait):
+    r = ctx.__dict__.setdefault("_roulable_coeurs", {})
+    if retrait not in r:
+        r[retrait] = {n: g.buffer(-retrait, quad_segs=2) for n, g in ctx.voirie.E.items()}
+        for g in r[retrait].values():
+            shapely.prepare(g)
+    return r[retrait]
+
+
+def barre(ctx, P, bas, haut, retrait=0.12, saillie=0.25, gabarit=2.2):
+    """Points (n, 2) où un objet qui va de l'altitude `bas` à l'altitude `haut` dépasse d'une chaussée de n'importe quel niveau.
+    retrait : tolérance au bord ; saillie : hauteur permise (bordure, gravillons) ; gabarit : au-dessus, une voiture passe dessous."""
+    P = np.atleast_2d(np.asarray(P, float))
+    bas, haut = np.broadcast_to(np.asarray(bas, float), len(P)), np.broadcast_to(np.asarray(haut, float), len(P))
+    r = np.zeros(len(P), bool)
+    for niv, g in _coeurs(ctx, retrait).items():
+        k = np.flatnonzero(~r & shapely.contains_xy(g, P[:, 0], P[:, 1])) if not g.is_empty else []
+        if len(k):
+            z = ctx.voirie.haut[niv].z(P[k], 6.0)
+            with np.errstate(invalid="ignore"):
+                r[k] = (haut[k] > z + saillie) & (bas[k] < z + gabarit)
+    return r
+
+
+def retire(ctx, tri, **opt):
+    """Masque (n,) des triangles (n, 3, 3) qu'on peut garder : ni leur milieu, ni leurs arêtes ne barrent une chaussée."""
+    tri = np.asarray(tri, float).reshape(-1, 3, 3); n = len(tri)
+    if not n or getattr(ctx, "voirie", None) is None:
+        return np.ones(n, bool)
+    M = np.concatenate([tri.mean(1)] + [tri[:, a] * (1 - f) + tri[:, b] * f for a, b in ((0, 1), (1, 2), (2, 0)) for f in (0.15, 0.5, 0.85)])
+    q = len(M) // n
+    bas, haut = np.tile(tri[:, :, 2].min(1), q), np.tile(tri[:, :, 2].max(1), q)
+    return ~barre(ctx, M[:, :2], np.maximum(bas, M[:, 2] - 0.4), np.minimum(haut, M[:, 2] + 0.4), **opt).reshape(q, n).any(0)
+
+
+def segments_libres(ctx, L, z, bas, haut, pas=1.5, retrait=0.2):
+    """Segments (n, 2, 2) d'un mur posé à la hauteur z (n, 2), du pied `bas` au sommet `haut` (m, relatifs à z) : ceux qui barrent une chaussée sont
+    recoupés tous les `pas` mètres, et seuls les morceaux qui n'y sont pas restent."""
+    if not len(L) or getattr(ctx, "voirie", None) is None:
+        return L, z
+    def mal(L, z):
+        F = np.array([0.02, 0.25, 0.5, 0.75, 0.98])
+        P = (L[:, None, 0] * (1 - F[:, None]) + L[:, None, 1] * F[:, None]).reshape(-1, 2); h = (z[:, :1] * (1 - F) + z[:, 1:] * F).ravel()
+        return barre(ctx, P, h + bas, h + haut, retrait).reshape(len(L), -1).any(1)
+    m = mal(L, z)
+    if not m.any():
+        return L, z
+    A, Z = [L[~m]], [z[~m]]
+    for (a, b), (u, v) in zip(L[m], z[m]):
+        k = max(1, int(np.ceil(np.hypot(*(b - a)) / pas))); f = np.linspace(0, 1, k + 1)[:, None]
+        p, h = a + (b - a) * f, (u + (v - u) * f).ravel()
+        A.append(np.stack([p[:-1], p[1:]], 1)); Z.append(np.column_stack([h[:-1], h[1:]]))
+    A2, Z2 = np.concatenate(A[1:]), np.concatenate(Z[1:]); k = ~mal(A2, Z2)
+    return np.concatenate([A[0], A2[k]]), np.concatenate([Z[0], Z2[k]])
+
+
+def obstacle(ctx, geoms):
+    """Inscrit des obstacles dans ctx.occ, sauf en pleine chaussée."""
+    ctx.occ |= ctx.plateau(geoms) & ~cases(ctx)
+
+
+# ---------------------------------------------------------------- rues entre les maisons
+
+PAS, PORTEE = 0.12, 6.0                                         # échantillonnage en travers de la rue, en m
+AIR = 0.18                                                      # jour gardé entre l'enrobé et un mur, en m
+MINI = 1.25                                                     # demi-largeur en dessous de laquelle on ne serre plus la rue : le bâtiment est rogné, ou c'est un passage couvert
+GLISSE = 2.4                                                    # déplacement maximal de l'axe, en m
+
+
+def maisons(ctx):
+    """Bâtiments debout (polygones 2D) et leur arbre : ceux que le jeu dessine avec des murs jusqu'au sol."""
+    if not hasattr(ctx, "_maisons"):
+        G = [q for g, p in ctx.couche("batiment") if p.get("etat_de_l_objet") not in ABSENT and not (p.get("construction_legere") and g.area > 60)
+             for q in getattr(shapely.force_2d(g), "geoms", [shapely.force_2d(g)]) if q.geom_type == "Polygon" and q.is_valid and q.area > 6]
+        ctx._maisons = (G, shapely.STRtree(G) if G else None)
+    return ctx._maisons
+
+
+def faufile(res):
+    """Fait passer chaque rue entre les maisons : l'axe glisse vers le milieu du vide, puis la chaussée se rétrécit. La BD TOPO donne l'axe à un ou deux
+    mètres près et des largeurs arrondies ; les bâtiments, eux, sont justes. Renvoie la demi-largeur permise par point du réseau (inf si rien ne gêne)."""
+    permis = np.full(res.M, np.inf)
+    G, arbre = maisons(res.ctx)
+    if arbre is None:
+        return permis
+    bouge = np.zeros((res.M, 2)); fixe = np.zeros(res.M, bool); noeud = np.zeros(res.M, bool)
+    for cle, q in res.noeuds.items():
+        noeud[res.idx_noeud[cle]] = True
+        fixe[res.idx_noeud[cle]] = any(v.n in (4, 7) for v, _ in q)
+    for k in sorted(range(len(res.files)), key=lambda k: min(v.rang for v, _ in res.files[k][0])):
+        idx = res.suites[k][0]
+        if len(idx) >= 3 and not any(v.n in (2, 4, 7) for v, _ in res.files[k][0]):
+            _faufile(res, arbre, res.files[k][0], idx, bouge, fixe, permis)
+        fixe[idx[noeud[idx]]] = True                            # le carrefour ne bouge plus : la rue déjà tracée y passe
+    return permis
+
+
+def _faufile(res, arbre, f, idx, bouge, fixe, permis):
+    n = 0; niv, hw = np.zeros(len(idx), int), np.zeros(len(idx))
+    for v, _ in f:
+        m = len(v.idx); niv[n:n + m] = np.where(niv[n:n + m] == 0, v.niv, niv[n:n + m]); hw[n:n + m] = np.maximum(hw[n:n + m], v.l / 2); n += m - 1
+    for bout, sens in ((0, 1), (-1, -1)):                       # un carrefour déplacé par une rue plus importante entraîne doucement celle-ci
+        b = bouge[idx[bout]]
+        if np.hypot(*b) > 1e-3:
+            for m in range(1, min(6, len(idx) - 1)):
+                j = idx[m] if sens > 0 else idx[-1 - m]
+                if not fixe[j]:
+                    res.P[j] += b * (1 - m / 6)
+    P = res.P[idx]
+    i = np.unique(arbre.query(shapely.points(P), predicate="dwithin", distance=float(hw.max()) + 1.6)[0])
+    if not len(i):
+        return
+    t = np.arange(-PORTEE, PORTEE + PAS / 2, PAS); c = len(t) // 2
+    T = np.gradient(P, axis=0); T /= np.hypot(*T.T)[:, None] + 1e-9; N = np.column_stack([-T[:, 1], T[:, 0]])
+    lib = np.ones((len(P), len(t)), bool)
+    i = np.unique(np.clip(np.r_[i - 1, i, i + 1], 0, len(P) - 1))
+    for e in (-1.0, 0.0, 1.0):                                  # trois tranches par point : aucun angle de mur ne passe entre deux
+        X = (P[i] + T[i] * e)[:, None] + N[i][:, None] * t[None, :, None]
+        a = np.unique(arbre.query(shapely.points(X.reshape(-1, 2)), predicate="intersects")[0])
+        m = np.ones(len(i) * len(t), bool); m[a] = False
+        lib[i] &= m.reshape(len(i), -1)
+    lib[niv != 0] = True
+    g, d = _vide(lib, c)                                        # vide à gauche et à droite de l'axe, en m
+    w = np.minimum(hw, (g + d) / 2 - AIR)
+    couvert = w < MINI                                          # pas de passage à ciel ouvert : porche, ou bâtiment à rogner (voir batiments_releve.degage)
+    if not ((np.minimum(g, d) < hw + AIR) & ~couvert).any():
+        return
+    w[couvert] = np.inf; w = ndi.minimum_filter1d(w, 3, mode="nearest"); w = np.where(np.isfinite(w), w, hw)
+    w = np.minimum(w, np.maximum(ndi.uniform_filter1d(w, 5, mode="nearest"), MINI))
+    bas, haut = -d + w + AIR, g - w - AIR                       # où l'axe peut aller (positif à gauche)
+    m = bas > haut; bas[m] = haut[m] = (bas[m] + haut[m]) / 2
+    bas[couvert], haut[couvert] = -GLISSE, GLISSE
+    bas, haut = np.clip(bas, -GLISSE, GLISSE), np.clip(haut, -GLISSE, GLISSE)
+    bloque = fixe[idx].copy(); bloque[[0, -1]] = True
+    bas[bloque] = haut[bloque] = 0.0
+    x = np.clip(0.0, bas, haut)
+    for _ in range(28):
+        x[1:-1] = np.clip((x[:-2] + 2 * x[1:-1] + x[2:]) / 4, bas[1:-1], haut[1:-1])
+    x[np.abs(x) < 0.02] = 0.0
+    dep = N * x[:, None]
+    res.P[idx] += dep; bouge[idx] += dep
+    # là où l'axe n'a pas pu glisser assez (carrefour fixe), la chaussée se serre encore un peu
+    w = np.minimum(w, np.maximum(np.minimum(g - x, d + x) - AIR, np.where(couvert, w, MINI)))
+    permis[idx] = np.minimum(permis[idx], np.where(w < hw - 0.02, w, np.inf))
+
+
+def _vide(lib, c):
+    """Largeur libre à gauche et à droite de l'axe (colonne c, abscisses positives à gauche) ; si l'axe est dans un mur, bords du vide le plus proche."""
+    n = len(lib)
+    g, d = np.full(n, PORTEE), np.full(n, PORTEE)
+    for k in np.flatnonzero(~lib.all(1)):
+        l = lib[k]; f = np.flatnonzero(np.diff(np.r_[0, l.astype(int), 0])); S = list(zip(f[::2], f[1::2]))      # vides [a, b[
+        S = [(a, b) for a, b in S if (b - a) * PAS >= 2 * (MINI + AIR)]
+        if not S:
+            g[k] = d[k] = 0.0; continue
+        a, b = min(S, key=lambda s: max(s[0] - c, 0, c - s[1] + 1))
+        if max(a - c, c - b + 1) * PAS > GLISSE:
+            g[k] = d[k] = 0.0; continue
+        g[k], d[k] = (b - 1 - c) * PAS, (c - a) * PAS
+    return g, d
+
+
+def hors_maisons(ctx, geoms):
+    """Congés et coeurs de carrefour : ils s'arrêtent au mur au lieu d'entrer dans la maison du coin."""
+    G, arbre = maisons(ctx)
+    if arbre is None:
+        return geoms
+    out = []
+    for g in geoms:
+        i = arbre.query(g, predicate="intersects")
+        out.append(g.difference(shapely.union_all([G[k] for k in i]).buffer(AIR, join_style="mitre")) if len(i) else g)
+    return out
+
+
+def perce(passages, I, a, t):
+    """Recoupe les morceaux de mur [s0, s1, voisin] d'une façade (origine a, direction t) aux bords des passages couverts qui la traversent."""
+    if not passages:
+        return I
+    L = max(r[1] for r in I) if I else 0.0
+    ln = LineString([a, a + t * L]); C = []
+    for q in passages:
+        for g in shapely.get_parts(q.buffer(0.25, join_style="mitre").intersection(ln)):
+            if g.geom_type == "LineString" and g.length > 0.6:
+                C += sorted((shapely.get_coordinates(g)[[0, -1]] - a) @ t)
+    out = []
+    for r in I:
+        c = [r[0]] + sorted(x for x in C if r[0] + 0.05 < x < r[1] - 0.05) + [r[1]]
+        out += [[u, v, *r[2:]] for u, v in zip(c[:-1], c[1:])]
+    return out
