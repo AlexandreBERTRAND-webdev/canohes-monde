@@ -20,7 +20,7 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 D66 = os.path.join(RACINE, "v2", "generateur", "donnees66")
 DEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 DONNE = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
-VERSION = 5                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
+VERSION = 6                                                        # à augmenter quand la règle change : un fichier plus ancien est refait
 VERSION_OSM = 1
 
 ENSEIGNES = json.load(open(os.path.join(D66, "enseignes.json"), encoding="utf-8"))
@@ -572,7 +572,11 @@ def stations(R, B, toits):
 def corrige(M):
     """Corrections relevées à l'oeil : { id OpenStreetMap : { champ : valeur, retire : true, cap : degrés de la façade d'entrée } }."""
     f = os.path.join(D66, "magasins_corrections.json")
-    C = json.load(open(f, encoding="utf-8"))["corrections"] if os.path.exists(f) else {}
+    J = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}
+    C = J.get("corrections", {})
+    for q in J.get("stations", []):                                # stations officielles absentes d'OpenStreetMap
+        if all(m["nature"] != "station" or math.hypot(m["x"] - q["x"], m["y"] - q["y"]) > 60 for m in M):
+            M.append(dict(id=q["id"], enseigne=q["enseigne"] or None, nom=q["nom"], x=q["x"], y=q["y"], genre="station", nature="station", sur=True, marque="", carb=[], g=None, _canopee=q["canopee"]))
     for m in list(M):
         c = C.get(m["id"])
         if c and c.get("retire"):

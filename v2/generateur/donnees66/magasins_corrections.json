@@ -1,5 +1,5 @@
 {
-"regles": "Relevé à l'oeil sur la photo aérienne IGN (places pour handicapés, passages piétons, abris à chariots, auvents). cap : direction vers laquelle s'ouvre la façade d'entrée, en degrés, 0 = est, 90 = nord. entree : [ax, ay, bx, by] en Lambert-93, dehors à droite. retire : magasin fermé ou mal placé. Clé : identifiant OpenStreetMap (n point, w contour, r relation). canopee : auvent d'une station relevé à l'oeil quand aucune source ne l'a, [x, y, cap en radians, longueur, largeur, hauteur], hauteur 0 = pompes sans auvent.",
+"regles": "Relevé à l'oeil sur la photo aérienne IGN (places pour handicapés, passages piétons, abris à chariots, auvents). cap : direction vers laquelle s'ouvre la façade d'entrée, en degrés, 0 = est, 90 = nord. entree : [ax, ay, bx, by] en Lambert-93, dehors à droite. retire : magasin fermé ou mal placé. Clé : identifiant OpenStreetMap (n point, w contour, r relation). canopee : auvent d'une station relevé à l'oeil quand aucune source ne l'a, [x, y, cap en radians, longueur, largeur, hauteur], hauteur 0 = pompes sans auvent. stations : stations officielles absentes d'OpenStreetMap, auvent relevé à l'oeil.",
 "corrections": {
 "w919870082": {"cap": 303, "note": "McDonald's, Cerdagne : passage piéton vers le parking du sud"},
 "w182997609": {"cap": 110, "note": "Super U, 334_3087 : places bleues et sas au nord"},
@@ -49,5 +49,10 @@
 "w873155240": {"retire": true, "pourquoi": "double de w1008971284"},
 "w542049699": {"retire": true, "pourquoi": "double de w542049708"}
 },
+"stations": [
+{"id": "s674297_6177065", "enseigne": "intermarche", "nom": "Intermarché", "x": 674296.6, "y": 6177064.5, "canopee": [674296.6, 6177064.5, 1.571, 12.3, 6.3, 4.8], "note": "Millas : station officielle absente d'OpenStreetMap, auvent sur le parking de l'Intermarché"},
+{"id": "s702074_6181402", "enseigne": null, "nom": "Station-service", "x": 702073.6, "y": 6181402.0, "canopee": [702073.6, 6181402.0, 0.574, 8, 7, 4.8], "note": "Sainte-Marie-la-Mer, rue Gustave Eiffel : station officielle absente d'OpenStreetMap"},
+{"id": "s699806_6185999", "enseigne": null, "nom": "Station-service", "x": 699806.2, "y": 6185999.0, "canopee": [699806.2, 6185999.0, -0.37, 8.8, 6.3, 4.8], "note": "Saint-Laurent-de-la-Salanque, garage de l'avenue de la Côte Vermeille : station officielle absente d'OpenStreetMap"}
+],
 "ajouts": []
 }
