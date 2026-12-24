@@ -15,7 +15,9 @@ for f in sorted(glob.glob(os.path.join(sys.argv[1], "**", "*.txt"), recursive=Tr
         if "ECHEC MODULE" in l or "] décor : " in l and "en échec" in l:
             echecs.append((b, l.strip()[:200]))
         if "] MAGASINS " in l:
-            R.update({m["id"]: dict(m, bloc=b) for m in json.loads(l.split("] MAGASINS ", 1)[1])})
+            for m in json.loads(l.split("] MAGASINS ", 1)[1]):
+                if m["id"] not in R or m["posee"] and not R[m["id"]]["posee"]:
+                    R[m["id"]] = dict(m, bloc=b)
 M = list(R.values())
 print(blocs, "blocs ;", len(M), "magasins et stations ; modules en échec :", len(echecs), *echecs[:5])
 G = [m for m in M if m["enseigne"] and m["nature"] == "magasin" and m["aire"] > 350]
@@ -39,7 +41,7 @@ for m in D:
     e = E.get(m["enseigne"], {})
     if m["posee"] and "couleurs" in e and not e["origine_couleur"][0].startswith(("valeur", "choisie")):
         p = m["posee"]; d = e["couleurs"]["dominante"]
-        C.append((min(ecart(c, d) for c in (p["fond"], p["lettres"]) if c and len(c) == 7), m["nom"]))
+        C.append((min(ecart(c, d) for c in (p["fond"], p["lettres"], p.get("autour", "")) if c and len(c) == 7), m["nom"]))
 if C:
     C.sort(); print(f"  couleur : {len(C)} avec une source ; écart CIEDE2000 médian {C[len(C) // 2][0]:.1f} ; à plus de 10 : {sum(d > 10 for d, _ in C)}", sorted({(round(d), n) for d, n in C if d > 10}, reverse=True)[:15])
 O = [m for m in M if m["nature"] == "magasin" and m not in G and m["forme"] in ("boite", "cellule")]

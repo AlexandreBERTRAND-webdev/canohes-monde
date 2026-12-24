@@ -148,11 +148,11 @@ def bilan(ctx):
         par.setdefault(b.p.get("cleabs"), []).append(b)
     R = []
     for m in getattr(ctx, "_magasins", []):
-        if ctx.dedans(m["x"], m["y"]):
-            e, f = E.get(m["rang"]), m["f"]
+        e, f = E.get(m["rang"]), m["f"]
+        if e or ctx.dedans(m["x"], m["y"]):                      # au bord du bloc, l'enseigne peut être posée par le voisin : il la signale aussi
             R.append(dict(id=m["id"], enseigne=m["enseigne"], nom=m["nom"], genre=m["genre"], nature=m["nature"], forme=m["forme"], aire=m["aire"], sur=m["sur"], parking=bool(m["parking"]), canopee=bool(m.get("canopee")), marque=f["marque"],
                           entree=round(math.atan2(m["N"][1], m["N"][0]), 3) if m["W"] else None, large=round(m["W"], 1) if m["W"] else None, types=[sorted({b.type for b in par.get(c, [])}) for c in m["batiments"]],
-                          posee=dict(cap=e[3], l=e[4], h=e[5], pose=e[6], fond=e[7], lettres=e[8], texte=e[9], z=round(e[2] - ctx.z1(e[0], e[1]), 1)) if e else None))
+                          posee=dict(cap=e[3], l=e[4], h=e[5], pose=e[6], fond=e[7], lettres=e[8], texte=e[9], autour=f.get("entree") or "", z=round(e[2] - ctx.z1(e[0], e[1]), 1)) if e else None))
     if R:
         ctx.journal("MAGASINS", json.dumps(R, ensure_ascii=False, separators=(",", ":")))
 
