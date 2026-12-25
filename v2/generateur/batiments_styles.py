@@ -271,6 +271,8 @@ def vrai_type(b, t):
         # hôtel, clinique, bureaux, résidence de tourisme : plusieurs niveaux. Un logement de gardien ne fait pas d'un entrepôt un immeuble
         habite = logements >= 3 and remplissage(b, logements) > 0.25 and h > (3 if banal else 5)
         plusieurs = banal and (etages >= 3 and h > 6.5 or h > 8.5 and a < 1600 or R and R.dpe >= 3 and h > 5.5)
+        if banal and t == "commerce" and not (habite or plusieurs):
+            return "public"                                      # hôtel bas, restaurant, cabinet, bureaux : la BD TOPO n'y voit pas un bâtiment d'activité et l'inventaire pas un magasin ; des fenêtres et une porte, comme des bureaux
         return collectif(b, h, a) if habite or plusieurs else t
     if banal:                                                    # « Indifférenciée » partout : habitation, sauf un grand volume bas ou une seule salle dans une zone d'activité
         vaste = R and R.usage == "tertiaire" and etages <= 2 and a > 700

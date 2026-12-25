@@ -264,6 +264,10 @@ def etage_immeuble(b, w, n, r, k, K):
 
 def rez_public(b, w, n, r):
     genre, vieux, rue = b.public or "bureau", b.epoque == "ancien", w.face == "rue"
+    if rue and b.commerces and not b.public and b.type == "public":      # restaurant, agence : la vitrine relevée par OpenStreetMap
+        m = min(n, 4 * len(b.commerces))
+        d = (n - m) // 2
+        return [b.fenetre] * d + vitrines(b, w, m, r, "HALL") + [b.fenetre] * (n - m - d)
     if b.type == "ecole":
         t = ["ECOLE"] * n if w.face != "cote" or n > 4 else seme(r, n, "ECOLE", 0, 0.4)
     elif vieux:                                                  # mairie ou école d'autrefois : façade symétrique, porte au milieu
