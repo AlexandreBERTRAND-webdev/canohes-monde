@@ -17,6 +17,14 @@ def dit(sujet, *a):
     N[sujet] += 1; print(f"{sujet} |", *a)
 
 
+def face(b, R, TR, x, y, n, portee, sujet, *a):
+    """Mur ou clôture qui coupe la ligne droite de (x, y) à la première rue nommée dans la direction n."""
+    S = LineString([(x + n[0] * 0.3, y + n[1] * 0.3), (x + n[0] * portee, y + n[1] * portee)]); d = min((S.project(Point(S.intersection(R[k][0]).coords[0])) - R[k][1]["l"] / 2 for k in TR.query(S, predicate="intersects") if R[k][1]["nom"] and S.intersection(R[k][0]).geom_type == "Point"), default=None)
+    if d is None or d < 2: return
+    N[sujet.split(" fermé")[0] + " face à une rue"] += 1; S = LineString([S.coords[0], S.interpolate(d).coords[0]])
+    if any(abs(c[0] - x) + abs(c[1] - y) < 70 and S.intersects(LineString([c[:2], c[2:4]])) for c in b["clotures"]): dit(sujet, *a)
+
+
 V = [Point(v[:2]) for b in S.values() for v in b["voitures"]]; TV = STRtree(V)          # un parking peut être de l'autre côté du bord du bloc
 for nom, b in S.items():
     R = [(LineString(list(zip(r["p"][::3], r["p"][1::3]))), r) for r in b["routes"] if len(r["p"]) > 3 and r["niv"] >= 0 and r["n"] != 5]; TR = STRtree([r[0] for r in R])
@@ -30,6 +38,8 @@ for nom, b in S.items():
     for s, au in zip(b["stations"], auvents):
         x, y, z, cap, l, g, h = s[:7]; N["stations"] += 1; I = s[10] if len(s) > 10 else [[((i + 0.5) / n - 0.5) * (l if h else 12), d] for n in [max(1, min(6, round((l if h else 12) / 7)))] for d in ([-g / 4, g / 4] if g > 15 else [0]) for i in range(n)]
         N["pompes"] += len(I)
+        c = min((R[k] for k in TR.query(Point(x, y), predicate="dwithin", distance=45) if R[k][1]["nom"]), key=lambda r: r[0].distance(Point(x, y)), default=None)
+        if c: p = c[0].interpolate(c[0].project(Point(x, y))); d = math.hypot(p.x - x, p.y - y) or 1; face(b, R, TR, x, y, ((p.x - x) / d, (p.y - y) / d), 45, "station fermée par un mur ou une clôture côté rue", nom, s[9], round(x), round(y))
         if not I: dit("station sans pompe", nom, s[9], round(x), round(y))
         for a, d, *_ in I:
             P = Point(x + math.cos(cap) * a - math.sin(cap) * d, y + math.sin(cap) * a + math.cos(cap) * d); q = route(P)
@@ -45,4 +55,5 @@ for nom, b in S.items():
         if any(carre(0.3, 4).contains(V[i]) for i in TV.query(carre(0.3, 4))): dit("voiture devant la porte (moins de 4 m)", nom, m["nom"], m["id"], round(cx), round(cy))
         q = [c for c in b["clotures"] if abs(c[0] - cx) + abs(c[1] - cy) < 60 and carre(0.3, 14).intersects(LineString([c[:2], c[2:4]]))]
         if q: dit("mur ou clôture devant la porte (moins de 14 m)", nom, m["nom"], m["id"], m["enseigne"], round(cx), round(cy), [(c[4], c[5]) for c in q[:3]])
+        face(b, R, TR, cx, cy, n, 45, "magasin fermé par un mur ou une clôture entre sa porte et la rue (45 m)", nom, m["nom"], m["id"], round(cx), round(cy))
 print(len(S), "blocs ;", dict(N))

@@ -87,6 +87,7 @@ function station(t, [x, y, z, cap, l, larg, h, fond, encre, nom, ilots = [[0, 0]
     n = Math.max(1, Math.min(6, Math.round(l / 7))),
     rangs = larg > 15 ? [-larg / 4, larg / 4] : [0],
     M = t.meubles;
+  if (creux > 0.8) M.ajoute(F.socle, x, y, z - creux - 0.3, cap, { e: [l + 0.4, creux + 0.33, larg + 0.4] }); // forte pente : dalle soutenue
   for (const [q, d, dz = 0, socle = 0] of ilots) {
     const [a, b] = en(q, d);
     if (socle) M.ajoute(F.socle, a, b, z + dz - socle, cap, { e: [1.3, socle, 5.2] }); // sol en pente : la pompe reste d'aplomb

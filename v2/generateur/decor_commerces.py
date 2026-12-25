@@ -144,13 +144,53 @@ def commerces(D):
 
 
 def devant_entree(D, a, b):
-    """Vrai si le segment a, b passe dans les 9 m devant les portes d'un magasin de l'inventaire, 15 m pour plus de 350 m2 sans jamais traverser la rue."""
+    """Vrai si le segment a, b passe dans les 9 m devant les portes d'un magasin de l'inventaire, 15 m pour plus de 350 m2 sans jamais traverser la rue, ou sur un parvis (voir _parvis)."""
     if D.seuils is None:
         Q = [(m["A"] + m["T"] * m["W"] / 2, m) for m in getattr(D.ctx, "_magasins", []) if m["W"] and m["forme"] in ("boite", "cellule")]
         bande = lambda c, m, e: shapely.Polygon([c + m["T"] * s * min(m["W"], 16) / 2 + m["N"] * d for s, d in ((-1, 0.8), (1, 0.8), (1, e), (-1, e))])
         rue = getattr(getattr(D.ctx, "voirie", None), "trottoirs", None) or shapely.Polygon()                       # une allée de parking n'a pas de trottoir, une rue si
-        D.seuils = shapely.STRtree([bande(c, m, 15 if m["aire"] >= 350 and not bande(c, m, 15).intersects(rue) else 9) for c, m in Q])
+        D.seuils = shapely.STRtree([bande(c, m, 15 if m["aire"] >= 350 and not bande(c, m, 15).intersects(rue) else 9) for c, m in Q] + _parvis(D))
     return len(D.seuils.query(shapely.LineString([a[:2], b[:2]]), predicate="intersects")) > 0
+
+
+def _parvis(D):
+    """Ce qui sépare un magasin de plus de 350 m2 ou une station de la rue qui lui fait face, à 45 m (25 m) au plus et sans bâtiment entre les deux : on y entre en voiture, donc ni mur, ni haie supposée, ni portail."""
+    B, R = D.B, []
+    if B.arbre_c is None:
+        return R
+    rues = lambda g, d: [B.chaussees[i] for i in B.arbre_c.query(g, predicate="dwithin", distance=d) if (r := B.R[i])["niv"] == 0 and r["n"] in (0, 1, 4) and (r.get("nom") or r["imp"] <= 4)]      # ni allée de parking, ni chemin
+    for m in getattr(D.ctx, "_magasins", []):
+        if m["nature"] == "station" and m.get("canopee"):
+            x, y, cap, l, larg, _ = m["canopee"]
+            g = _emprise(np.array([x, y]), cap, l + 2, larg + 2)
+            c = min(rues(g, 25), key=g.distance, default=None)
+            R.append(g if c is None else shapely.convex_hull(shapely.union_all([g, c.intersection(g.buffer(g.distance(c) + 3))])))
+        elif m["W"] and m["forme"] in ("boite", "cellule") and m["aire"] >= 350:
+            c, l = m["A"] + m["T"] * m["W"] / 2, min(m["W"], 60) / 2
+            bande = lambda e: shapely.Polygon([c + m["T"] * s * l + m["N"] * d for s, d in ((-1, 0.8), (1, 0.8), (1, e), (-1, e))])
+            q = bande(45)
+            P = shapely.get_coordinates([k.intersection(q) for k in rues(q, 0)])
+            d = float(((P - c) @ m["N"]).min()) if len(P) else 0
+            if d > 2:
+                q = bande(d)
+                if not any(B.bati[i].intersection(q).area > 4 for i in (B.arbre_b.query(q, predicate="intersects") if B.arbre_b else [])):
+                    R.append(q)
+    return R
+
+
+def degage(D):
+    """Portails et piliers posés sur un parvis de magasin ou de station : retirés, comme les clôtures (voir decor.Decor.cloture)."""
+    n = 0
+    for k in ("portail", "piliers"):
+        P = [D.o[k][i:i + 5] for i in range(0, len(D.o.get(k, [])), 5)]
+        G = [p for p in P if not devant_entree(D, (p[0] - 0.5, p[1]), (p[0] + 0.5, p[1]))]
+        if len(G) < len(P):
+            n += len(P) - len(G)
+            D.o[k] = [v for p in G for v in p]
+            if not G:
+                del D.o[k]
+    if n:
+        D.ctx.journal("magasins :", n, "portails retirés devant un magasin ou une station")
 
 
 def devant_porte(D, x, y):
@@ -245,7 +285,8 @@ def station(D, x, y, nom, m=None):
             h = 0.0                                                 # un bâtiment est déjà là : les pompes seules, sans auvent
     if not ctx.dedans(*p):
         return
-    D.stations.append([round(float(p[0]), 2), round(float(p[1]), 2), round(ctx.z1(*p), 2), round(float(cap), 3), round(float(l), 1), round(float(larg), 1), round(float(h), 1), fond, lettres, f["nom"] if f["marque"] else (nom or "Station-service")[:24], *_assises(D, p, cap, l, larg, _pompes(D, p, cap, l, larg, h))])
+    z, ilots, creux = _assises(D, p, cap, l, larg, _pompes(D, p, cap, l, larg, h))
+    D.stations.append([round(float(p[0]), 2), round(float(p[1]), 2), z, round(float(cap), 3), round(float(l), 1), round(float(larg), 1), round(float(h), 1), fond, lettres, f["nom"] if f["marque"] else (nom or "Station-service")[:24], ilots, creux])
     if m:
         D.stations_faites.add(m["rang"])
     else:
@@ -255,15 +296,23 @@ def station(D, x, y, nom, m=None):
 
 
 def _assises(D, p, cap, l, larg, I):
-    """Station en pente : chaque îlot est posé sur le point le plus haut de son sol, avec un socle jusqu'au plus bas : [le long, en travers, écart à l'altitude de la station, hauteur du socle]. Puis la longueur dont les poteaux descendent sous cette altitude."""
+    """Altitude de la station, îlots de pompes et hauteur dont ses poteaux descendent sous cette altitude. En pente douce, chaque îlot est posé sur le point le plus haut de son sol avec un socle jusqu'au plus bas :
+    [le long, en travers, écart à l'altitude de la station, hauteur du socle]. Au-delà de 80 cm de pente, toute la station est sur une dalle au niveau de la rue, soutenue côté aval."""
     u, v, z0 = np.array([math.cos(cap), math.sin(cap)]), np.array([-math.sin(cap), math.cos(cap)]), D.ctx.z1(*p)
     sol = lambda a, b, da, db: D.ctx.z([p + u * (a + i * da) + v * (b + j * db) for i in (-1, 0, 1) for j in (-1, 0, 1)])
+    S, tout = [sol(a, b, 0.65, 2.6) for a, b in I], sol(0, 0, l / 2, larg / 2)
+    creux = z0 - float(tout.min())
+    if I and np.ptp(tout) > 0.8 and creux > 0.4:
+        q = D.B.route(*p, r=60)
+        a = np.array(D.B.lignes[q[0]].interpolate(q[1]).coords[0][:2]) - p if q else p * 0
+        rue = D.ctx.z1(*(p + u * np.clip(a @ u, -l / 2, l / 2) + v * np.clip(a @ v, -larg / 2, larg / 2)))
+        z = max(z0, rue, *(float(s.max()) for s in S))
+        return round(z, 2), [list(q) for q in I], round(z - float(tout.min()), 2)
     R = []
-    for a, b in I:
-        z = sol(a, b, 0.65, 2.6)
-        haut, creux = float(z.max()) - z0, float(np.ptp(z))
-        R.append([a, b, round(haut, 2), round(creux, 2)] if abs(haut) > 0.08 or creux > 0.12 else [a, b])
-    return R, round(max(0.0, z0 - float(sol(0, 0, l / 2, larg / 2).min())), 2)
+    for (a, b), z in zip(I, S):
+        haut, bas = float(z.max()) - z0, float(np.ptp(z))
+        R.append([a, b, round(haut, 2), round(bas, 2)] if abs(haut) > 0.08 or bas > 0.12 else [a, b])
+    return round(z0, 2), R, round(min(0.8, max(0.0, creux)), 2)
 
 
 def _pompes(D, p, cap, l, larg, h):

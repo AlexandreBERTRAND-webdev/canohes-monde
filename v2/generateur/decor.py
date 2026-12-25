@@ -75,6 +75,7 @@ def construire(ctx):
                 import traceback
                 ctx.journal(f"décor : {m.__name__}.{f.__name__} en échec : {e}")
                 traceback.print_exc()
+    decor_commerces.degage(D)
     ctx.meta["decor"] = D.sortie()
     ctx.journal(
         "décor :", {k: len(v) // 5 for k, v in sorted(D.o.items())},
