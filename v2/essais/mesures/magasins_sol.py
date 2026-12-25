@@ -17,6 +17,7 @@ def dit(sujet, *a):
     N[sujet] += 1; print(f"{sujet} |", *a)
 
 
+V = [Point(v[:2]) for b in S.values() for v in b["voitures"]]; TV = STRtree(V)          # un parking peut être de l'autre côté du bord du bloc
 for nom, b in S.items():
     R = [(LineString(list(zip(r["p"][::3], r["p"][1::3]))), r) for r in b["routes"] if len(r["p"]) > 3 and r["niv"] >= 0 and r["n"] != 5]; TR = STRtree([r[0] for r in R])
     def route(g, marge=0.0):                                       # la voie la plus proche si elle est à moins de `marge` : (distance au bord, nom ou classe, niveau)
@@ -34,7 +35,6 @@ for nom, b in S.items():
             P = Point(x + math.cos(cap) * a - math.sin(cap) * d, y + math.sin(cap) * a + math.cos(cap) * d); q = route(P)
             if q: dit("pompe sur une voie", nom, s[9], round(P.x, 1), round(P.y, 1), q)
             if any(G[k].contains(P) and G[k].intersection(au).area < 0.6 * G[k].area for k in T.query(P)): dit("pompe dans un bâtiment", nom, s[9], round(P.x, 1), round(P.y, 1))
-    V = [Point(v[:2]) for v in b["voitures"]]; TV = STRtree(V)
     for m in M[nom]:
         if not m["entree"] or m["nature"] != "magasin" or m["forme"] not in ("boite", "cellule") or m["aire"] < 350: continue
         ax, ay, bx, by = m["entree"]; w = math.hypot(bx - ax, by - ay); t = ((bx - ax) / w, (by - ay) / w); n = (t[1], -t[0]); cx, cy = (ax + bx) / 2, (ay + by) / 2; e = min(w, 8) / 2; N["magasins de plus de 350 m2"] += 1
