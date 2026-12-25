@@ -496,7 +496,7 @@ def rabaisse(ctx, L, lab, zones, net, plan):
 
 def adoucis(ctx, L, lab, zones, net, plan):
     """Pan très raide là où le laser n'a vu aucun plan : arbre au-dessus du toit, mur du voisin au bord, terrasse entre deux murs, maison bâtie après le vol. Sur 48 de ces pans regardés sur la photo, un seul est raide en
-    vrai ; ils font 4 % des volumes en pente, et hérissent les villages. Le volume garde sa hauteur médiane et redevient « sans réponse » (Modele.sur « flou ») : decide lui trouve sa forme avec les autres preuves.
+    vrai ; ils font 4 % des volumes en pente, et hérissent les villages. Le volume garde sa hauteur médiane et redevient « sans réponse » (Modele.sur « flou ») : decide lui trouve sa forme avec les autres preuves. Si toute la maison est ainsi, elle n'a plus qu'un toit par aile, à la hauteur de la BD TOPO.
     Pas au-dessus de 850 m, où l'ardoise est raide, ni sur une église, ni sur un petit toit entier bien suivi par le laser (pavillon en pointe). Renvoie le nombre de volumes."""
     n = 0
     for i, b in enumerate(L):
@@ -518,6 +518,10 @@ def adoucis(ctx, L, lab, zones, net, plan):
             b.modeles[k] = modele("plat", [[0.0, 0.0, max(float(np.median(z)), b.sol + 1.8)]], m, int(d.sum()))
             b.modeles[k].sur = "flou"
             change += 1
+        if change and len(avant) > 1 and b.g.area > 45 and plan[r, c].mean() < 0.04:          # pas un plan sur toute la maison : son découpage en volumes est du bruit aussi (villa en marches d'escalier, bloc 346_3081). Un seul toit par aile
+            h = float(b.p.get("hauteur") or 0)
+            z = b.sol + max(2.3, min(h if h > 2.3 else float(np.median(net["z"][r, c])) - b.sol, 30.0))
+            b.modeles = [modele("plat", [[0.0, 0.0, z]], SimpleNamespace(Q=q, ang=b.ang, coul=b.coul, npx=b.npx, lu=b.lu)) for q in F.ailes(F.tourne_poly(b.g, b.ang))]
         if change:
             try:
                 R.forme(ctx, b)

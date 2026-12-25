@@ -95,7 +95,7 @@ def couverture(b, l, plat, sur, pente, toit, expo, morceau):
     if plat:
         if m[0] < 58 and m[1] > 2 and m[2] < 5 or m[0] < 50 and not sur and (morceau or l.part < 0.7 or b.g.area < 100):          # à l'ombre d'un mur ou d'un arbre : on n'en garde que le gris
             m = np.array([60.0, 0.0, 5.0])
-        elif m[2] < -5 and m[1] > -6 and b.type not in TOLES:    # gravier ou étanchéité grise bleuis par le ciel (immeuble des hauts de Banyuls) ; une piscine couverte, plus verte, garde sa couleur
+        elif m[2] < -5 and m[1] > -6 and b.type not in TOLES:    # gravier ou étanchéité grise bleuis par le ciel (immeuble de Cerbère) ; une piscine couverte, plus verte, garde sa couleur
             m = np.array([m[0], 0.3 * m[1], -2.0])
         return "dalle" if cuite or not sur or b.type in ("ville_ancien", "fort", "eglise") or b.g.area < 45 else "gravier", m
     if getattr(b, "fendue", False) and not (cuite and l.pcuit > 0.5):
