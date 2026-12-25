@@ -120,7 +120,7 @@ function outils() {
         let k = 0;
         while (r.cum[k + 1] < s) k++;
         const p = point(r, k, (s - r.cum[k]) / (r.cum[k + 1] - r.cum[k]));
-        if (Math.abs(tour(p.cap - f.cap)) > 0.08 || !M.routeEn(f.x + Math.cos(f.cap) * 2, f.y + Math.sin(f.cap) * 2, f.z, 1, w => w !== r) || [14, 18].some(m => M.routeEn(...aCote(f.x, f.y, f.cap, m, 0), undefined, 3))) continue;
+        if (Math.abs(tour(p.cap - f.cap)) > 0.08 || !M.routeEn(f.x + Math.cos(f.cap) * 2, f.y + Math.sin(f.cap) * 2, f.z, 1, w => w !== r) || M.routeEn(...aCote(f.x, f.y, f.cap, 14, 0), f.z, 3)) continue;
         if (partout(f.x, f.y, f.cap, -40, 45, 1.5, libre)) return { ...p, fin: [f.x, f.y] };
       }
     },
