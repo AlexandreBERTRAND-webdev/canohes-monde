@@ -566,6 +566,9 @@ def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
     if not texte:
         return
     # l'enseigne
+    def centre(l):
+        """Milieu d'une enseigne de l mètres : celui de la façade, ramené sur ce mur pour qu'elle ne rentre pas dans l'avancée ou l'angle d'à côté."""
+        return c if support or l > L else min(max(c, w.s0 + min(l / 2 + 0.15, L / 2)), w.s1 - min(l / 2 + 0.15, L / 2))
     lettres = f["lettres"]
     z2 = max(z2, z1 + 0.05)
     if f["connue"] and m["aire"] > 350 and support is None and pose in ("haut", "panneau") and z2 - z1 < 1.3 * H:      # façade basse : l'enseigne d'une grande surface dépasse de la rive plutôt que de rapetisser
@@ -581,7 +584,7 @@ def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
         lettres = lisible(lettres, fond)
     elif pose == "toit":
         z, dd = haut + 0.12, d - 0.25 if support else -0.2
-        fond = None
+        fond, c = None, centre(un * H)
         _boite(M, w, c, dd - 0.10, dd - 0.02, haut - 0.02, haut + 0.14, un * H, SOMBRE, "enduit", 10, "details")
         if _lum(lettres) > 0.93:
             lettres = f.get("dominante") or lettres
@@ -597,6 +600,7 @@ def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
                 lh = 1.75 * H
             lw = min(place, (un + 1.3) * H)
             zb = max(z1, min(z2 - lh, z1 + 0.55 * (z2 - z1 - lh)))
+            c = centre(lw)
             _boite(M, w, c, 0.0 if not support else d - 0.02, d + 0.14, zb, zb + lh, lw, fond, "enduit", 12)
             z, dd = zb + (lh - H) / 2, d + 0.14
             lettres = lisible(lettres, fond)
@@ -604,6 +608,7 @@ def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
             if 1.25 * H > z2 - z1:
                 H = max(min(H, H_MIN), (z2 - z1) / 1.25)
             z, dd = z1 + max(0.0, 0.6 * (z2 - z1 - H)), d
+            c = centre(un * H)
     lt = un * H
     p = np.array(w.p(c, 0)[:2]) + w.n * (dd + 0.02)
     b.enseignes.append([round(float(p[0]), 2), round(float(p[1]), 2), round(float(z), 2), round(math.atan2(w.n[1], w.n[0]), 3), round(lt, 2), round(H, 2), pose, fond or "", lettres, texte, m["rang"]])
