@@ -257,6 +257,12 @@ def preuve_photo(m, npx, voisines):
     return float(np.clip(math.log((0.95 * pente + fond) / (_melange(m, PLATS) + fond)), -3.0, 3.0)) * min(1.0, npx / 90)
 
 
+def tuiles_franches(l):
+    """Couleur que seules des tuiles ont : plus jaune que rouge, et vive. Une étanchéité brique, un carrelage de terrasse ou un gravier rose sont plus rouges que jaunes, ou pâles (43 toits plats suspects
+    regardés un par un : 17 sur 18 au-dessus de ce seuil sont de vrais toits de tuiles, 5 sur 25 au-dessous)."""
+    return l is not None and l.coul[2] >= 18 and l.coul[2] - l.coul[1] >= 4 and l.pcuit > 0.6 and l.part > 0.5
+
+
 def preuve_fichiers(ctx, b, seul):
     """Couverture, combles et année des fichiers. Ils parlent du bâtiment entier : presque rien sur un morceau, qui peut être une terrasse taillée dans les tuiles."""
     r, s = ctx.reel(b.p), 0.0
@@ -282,7 +288,7 @@ def decide(i):
         return None
     part, pente, voisines, croupes = Q.autour(i)
     sl, aire = zones[i], b.g.area
-    if not b.mesure and len(b.modeles) == 1 and aire > 250 and terre_cuite(b.coul):          # résidence plus récente que le laser, couverte de tuiles : un toit par aile
+    if (not b.mesure or b.modeles[0].genre == "plat" and tuiles_franches(b.lu)) and len(b.modeles) == 1 and aire > 250 and terre_cuite(b.coul) and b.sol < ARDOISES:          # résidence plus récente que le laser, ou couverte de tuiles après le vol : un toit par aile
         b.modeles = [modele("plat", b.modeles[0].plans, SimpleNamespace(Q=q, ang=b.modeles[0].ang, coul=b.coul, npx=b.npx, lu=b.lu)) for q in F.ailes(b.modeles[0].Q)]
     garde, retire, notes, zeros = list(b.modeles), set(), [], np.zeros(0)
     seul = all(m.genre == "plat" for m in garde)
@@ -336,11 +342,14 @@ def decide(i):
             if fait:
                 notes[-1] += ("lamelle",)
                 continue
+        tuiles = b.sol < ARDOISES and npx >= 90 and (seul or m.Q.area > 0.4 * aire) and m.Q.area > 30 and w > 3.5 and tuiles_franches(m.lu if m.npx >= 40 else b.lu)
+        if tuiles:                                               # le laser a vu la dalle, la photo, plus récente, voit les tuiles posées depuis
+            s, aveugle = max(s, 2.1), aveugle or horizontal
         terrasse = horizontal and not aveugle and laser < -3.3 and zm > b.sol + 4 and s < 3.0          # le laser l'a vue horizontale, en hauteur : carrelage rouge ou étanchéité brique, pas des tuiles
         l = m.lu if m.npx >= 40 else b.lu
         if horizontal and not aveugle and b.sol < ARDOISES and npx >= 60 and not terre_cuite(coul) and l.pcuit < 0.35:
             terrasse = True                                      # petite terrasse : horizontale au laser et sans une tuile sur la photo
-        if s > 0 and not terrasse and m.Q.area < 900:
+        if s > 0 and not terrasse and (m.Q.area < 900 or tuiles):
             probable, bas = pente_probable(ctx, photo, m, lab, pente, max(zm, b.sol + 2.3), croupes), b.sol + 1.8
             if aveugle or len(z) < 10:
                 garde[j] = probable
