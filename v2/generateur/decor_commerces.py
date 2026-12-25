@@ -162,8 +162,8 @@ def _parvis(D):
     rues = lambda g, d: [B.chaussees[i] for i in B.arbre_c.query(g, predicate="dwithin", distance=d) if (r := B.R[i])["niv"] == 0 and r["n"] in (0, 1, 4) and (r.get("nom") or r["imp"] <= 4)]      # ni allée de parking, ni chemin
     batis = lambda g: [B.bati[i] for i in (B.arbre_b.query(g, predicate="intersects") if B.arbre_b else [])]
     for m in getattr(D.ctx, "_magasins", []):
-        if m["nature"] == "station" and m.get("canopee"):
-            x, y, cap, l, larg, _ = m["canopee"]
+        if m["nature"] == "station":
+            x, y, cap, l, larg, _ = m.get("canopee") or (m["x"], m["y"], 0.0, 12.0, 12.0, 0.0)
             g = _emprise(np.array([x, y]), cap, l + 2, larg + 2)
             R.append(g)
             for k, c in enumerate(sorted(rues(g, 25), key=g.distance)):                   # la rue la plus proche, et celle du coin si rien ne l'en sépare
