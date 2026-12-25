@@ -122,9 +122,9 @@ def toiture(b):
         b.objets.append((G["rateau"], x + 0.32, y, z, (b.graine >> 8) % 628 / 100, 1.5 + (b.graine >> 4) % 10 / 10, b.graine & 255))
 
 
-def rang(b, a, u, L, z, pente, faite=False):
+def rang(b, a, u, L, z, pente, faite, col):
     """Rang de tuiles rondes partant de a dans la direction u (vecteur unitaire)."""
-    b.rangs.append((a[0], a[1], z, math.atan2(u[1], u[0]), L, pente, int(faite), *b.coltoit))
+    b.rangs.append((a[0], a[1], z, math.atan2(u[1], u[0]), L, pente, int(faite), *col))
 
 
 # ---------- export ----------

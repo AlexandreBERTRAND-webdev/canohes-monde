@@ -119,7 +119,15 @@ const CORPS_CHAUSSEE = `
     float g = mix(gris(GRAVE, p * .5), 1., loinP * .5); bosse = g * .008; rugosite = .97;
     if (axe < .5) teinte = mix(vec3(.60, .565, .50), vec3(.50, .46, .39), tache) * mix(.75, 1.12, g * .5);           // grave
     else if (axe < 1.5) { vec3 te = mat(TERRE, p * .25); teinte = te * mix(vec3(.92, .86, .78), vec3(.74, .67, .56), tache); }   // terre
-    else if (axe < 2.5) teinte = mix(vec3(.47, .40, .37), vec3(.52, .47, .44), tache) * mix(.8, 1.15, gris(ENROBE, p * .5) * .5); // piste cyclable
+    else if (axe < 2.5) {                                           // voie sans voitures. rive : 0 rue piétonne, 1 piste cyclable en enrobé (la règle), 2 rouge, 3 verte, 4 bleue (là où OpenStreetMap le dit)
+      float gE = gris(ENROBE, p * .5), axP = max(fwidth(x), .004), asP = max(fwidth(s), .004);
+      if (rive < .5) teinte = mix(vec3(.62, .59, .545), vec3(.54, .51, .465), tache) * mix(.85, 1.12, gE * .5);
+      else {
+        teinte = rive < 1.5 ? mix(vec3(.43, .42, .405), vec3(.52, .505, .48), tache) : rive < 2.5 ? mix(vec3(.55, .33, .28), vec3(.60, .40, .34), tache) : rive < 3.5 ? mix(vec3(.31, .44, .34), vec3(.38, .50, .39), tache) : mix(vec3(.30, .40, .52), vec3(.38, .47, .57), tache);
+        teinte *= mix(.8, 1.15, gE * .5);
+        teinte = mix(teinte, PEINTURE, (coeur ? 0. : trait(x, 0., .10, axP)) * tirets(s, 1.5, 5., asP) * usure(p, loinP, gE) * .9); rugosite = .93;
+      }
+    }
     else teinte = vec3(.64, .63, .60) * mix(.85, 1.1, gris(BETON, p * .25) * .5);
     if (axe < 1.5 && demi < 5.) { float bande = exp(-pow(abs(x) / .42, 2.)), bordH = smoothstep(demi - .75, demi - .05, abs(x) + (bruit(p * 1.7) - .5) * .7);
       vec3 herbe = mat(HERBE, p * .5) * vec3(1.05, 1., .9); teinte = mix(teinte, herbe, bande * smoothstep(.35, .75, bruit(p * .9)) * .75); teinte = mix(teinte, herbe, bordH * .85); }

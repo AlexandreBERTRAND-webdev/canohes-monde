@@ -315,9 +315,10 @@ def _pose(D, a, b, genre, ha, teinte):
         return 0.0
     loin = roulable.cases(D.ctx, 0.35)                          # une case d'un mètre ne déborde pas sur la rue
     u = (b - a) / L; n = max(1, int(math.ceil(L / 6)))
-    for k in range(n):
-        D.cloture(a + (b - a) * k / n, a + (b - a) * (k + 1) / n, genre, ha, teinte)
+    pose = [D.cloture(a + (b - a) * k / n, a + (b - a) * (k + 1) / n, genre, ha, teinte) for k in range(n)]
     for s in np.arange(0.4, L, 0.7):
+        if not pose[min(n - 1, int(s / L * n))]:                 # morceau refusé devant un magasin : pas d'obstacle invisible
+            continue
         x, y = a + u * s
         i, j = int(x // 1), int(y // 1)
         if 0 <= i < C and 0 <= j < C and not loin[C - 1 - j, i]:

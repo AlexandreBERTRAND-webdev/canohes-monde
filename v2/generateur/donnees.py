@@ -58,4 +58,6 @@ if os.path.exists(f):
     T = Transformer.from_crs(4326, 2154, always_xy=True)
     X, Y = T.transform([q[0] for q in pts], [q[1] for q in pts])
     json.dump([[round(x - XO, 2), round(y - YO, 2), q[2]] for x, y, q in zip(X, Y, pts) if bb[0] < x < bb[2] and bb[1] < y < bb[3]], open(os.path.join(D, "osm.json"), "w"), ensure_ascii=False)
+import photo20  # noqa: E402
+photo20.telecharge(D, XO, YO)                                  # photo à 20 cm : forme, matière et couleur des toits
 print(f"données du bloc {ix}_{iy} : {time.time() - t0:.0f} s")

@@ -59,24 +59,29 @@ def nettoie(q):
     return q
 
 
+def axes_bd(ctx):
+    """Axes des chaussées de la BD TOPO (ligne, demi-largeur, niveau, nature : 5 pour un chemin)."""
+    from shapely.geometry import LineString
+    res = []
+    for g, p in ctx.couche("troncon_de_route"):
+        if p.get("nature") in ("Sentier", "Escalier", "Bac ou liaison maritime", "Piste cyclable") or p.get("etat_de_l_objet") != "En service":
+            continue
+        niv = str(p.get("position_par_rapport_au_sol") or "0")
+        for ln in getattr(g, "geoms", [g]):
+            res.append((LineString(np.asarray(ln.coords)[:, :2]), max(3.0, float(p.get("largeur_de_chaussee") or 3)) / 2, int(niv) if niv.lstrip("-").isdigit() else 0, 5 if p["nature"] in ("Chemin", "Route empierrée") else 0))
+    return res
+
+
 def axes_routes(ctx):
-    """Axes des chaussées (ligne, demi-largeur, niveau, nature) : routes déjà construites par le domaine Routes, sinon BD TOPO."""
+    """Axes des chaussées : routes déjà construites par le domaine Routes, sinon BD TOPO."""
     from shapely.geometry import LineString
     if getattr(ctx, "_axes", None) is None:
         res = []
-        if ctx.meta.get("routes"):
-            for r in ctx.meta["routes"]:
-                p = np.asarray(r["p"], float).reshape(-1, 3)[:, :2]
-                if len(p) > 1:
-                    res.append((LineString(p), float(r["l"]) / 2, int(r.get("niv") or 0), int(r.get("n") or 0)))
-        else:
-            for g, p in ctx.couche("troncon_de_route"):
-                if p.get("nature") in ("Sentier", "Escalier", "Bac ou liaison maritime", "Piste cyclable") or p.get("etat_de_l_objet") != "En service":
-                    continue
-                niv = str(p.get("position_par_rapport_au_sol") or "0")
-                for ln in getattr(g, "geoms", [g]):
-                    res.append((LineString(np.asarray(ln.coords)[:, :2]), max(3.0, float(p.get("largeur_de_chaussee") or 3)) / 2, int(niv) if niv.lstrip("-").isdigit() else 0, 5 if p["nature"] in ("Chemin", "Route empierrée") else 0))
-        ctx._axes = res
+        for r in ctx.meta.get("routes") or []:
+            p = np.asarray(r["p"], float).reshape(-1, 3)[:, :2]
+            if len(p) > 1:
+                res.append((LineString(p), float(r["l"]) / 2, int(r.get("niv") or 0), int(r.get("n") or 0)))
+        ctx._axes = res if ctx.meta.get("routes") else axes_bd(ctx)
     return ctx._axes
 
 
@@ -150,14 +155,9 @@ def points(ctx, sl, m):
 
 
 def sans_mesure(ctx, b, impose=None):
-    """Toit déduit des seuls attributs quand le laser ne voit rien (bâtiment plus récent que le relevé, ou trop petit)."""
+    """Hauteur déduite des seuls attributs quand le laser ne voit rien (bâtiment plus récent que le relevé, ou trop petit). La forme reste à décider : voir batiments_preuves."""
     h = impose or float(b.p.get("hauteur") or 0) or S["hauteurs"].get(b.p.get("cleabs")) or (6.0 if b.g.area > 300 else 3.0)
-    z = b.sol + max(2.3, min(h, 30))
-    x0, y0, x1, y1 = b.g.bounds
-    if 40 < b.g.area < 260 and b.p.get("usage_1") == "Résidentiel" and F.convexe(b.g) and len(b.g.exterior.coords) == 5:
-        m = F.Modele("croupe", [[0.32 * n[0], 0.32 * n[1], z - 0.32 * float(c @ n)] for c, _, n, _ in zip(*F.aretes(F.tourne_poly(b.g, b.ang)))], 0, 1)
-    else:
-        m = F.Modele("plat", [[0, 0, z]], 0, 1)
+    m = F.Modele("plat", [[0, 0, b.sol + max(2.3, min(h, 30))]], 0, 1)
     m.Q, m.ang = F.tourne_poly(b.g, b.ang), b.ang
     b.mesure = False
     return [m]
@@ -165,6 +165,12 @@ def sans_mesure(ctx, b, impose=None):
 
 def erreur_moyenne(modeles):
     return math.sqrt(sum(m.err * m.n for m in modeles) / max(1, sum(m.n for m in modeles)))
+
+
+def plus_recent(b, h):
+    """Immeuble vu par l'IGN après le passage du laser, qui n'a relevé que le terrain ou la maison d'avant (hauteur h) : on prend la hauteur de la BD TOPO."""
+    vu, connue = str(b.p.get("date_de_confirmation") or b.p.get("date_d_apparition") or "")[:4], float(b.p.get("hauteur") or 0)
+    return b.g.area > 60 and vu >= "2020" and connue > 1.8 * h and connue - h > 3
 
 
 def ajuste(ctx, b, sl, lab, i, net):
@@ -183,11 +189,11 @@ def ajuste(ctx, b, sl, lab, i, net):
     else:
         z = net["z"][r, c].astype(float)
         h = float(np.median(z)) - b.sol
-        if h < 1.2 or (h < 1.9 and b.g.area > 60):
+        if h < 1.2 or (h < 1.9 and b.g.area > 60) or plus_recent(b, h):
             b.modeles = sans_mesure(ctx, b)
         else:
             z = np.maximum(z, b.sol + 1.2)
-            b.modeles = F.decoupe(P, z, b.g, int(min(24, 1 + b.g.area / 35)))
+            b.modeles = F.decoupe(P, z, b.g, int(min(max(24, b.g.area / 150), 1 + b.g.area / 35)))
             e = erreur_moyenne(b.modeles)
             if b.monument or (e > 0.3 and b.g.area > 200):       # monument ou bâtiment biscornu : volumes de forme libre s'ils collent mieux
                 libres = M.volumes(ctx, b, sl, m, np.maximum(net["z"][sl], b.sol + 1.2))
@@ -224,7 +230,7 @@ def terrasses(b):
 
 
 def assagit(b):
-    """Le laser d'une petite construction accrochée à une façade voit souvent le toit du voisin : pente ou hauteur absurdes, on simplifie."""
+    """Le laser d'une petite construction accrochée à une façade voit souvent le toit du voisin : pente ou hauteur absurdes, on ne garde que la hauteur (forme : batiments_preuves)."""
     if b.monument or b.g.area > 70:
         return
     pente = max(float(np.hypot(p[0], p[1])) for m in b.modeles for p in m.plans)
@@ -311,16 +317,25 @@ def processus():
 
 
 def pose_pans(b):
-    """Pans du toit dans le repère du bloc, ailes prolongées jusqu'au corps principal."""
-    b.pans = []
-    aj = F.noues(b.modeles) if len(b.modeles) > 1 else []
+    """Pans du toit dans le repère du bloc, ailes prolongées jusqu'au corps principal. Une noue impossible à couper ne coûte que la noue, jamais le toit."""
+    try:
+        aj = F.noues(b.modeles) if len(b.modeles) > 1 else []
+        b.pans = _pans(b, aj)
+    except shapely.errors.GEOSException:
+        aj = []
+        b.pans = _pans(b, aj)
     b.noues = aj
+
+
+def _pans(b, aj):
+    pans = []
     for j, m in enumerate(b.modeles):
         P = F.pans(m)
         plus = [(w, pa, i) for i, k, w, pa in aj if k == j]
         for w, _, _ in plus:
-            P = [(q2, pl) for q, pl in P for q2 in F.polygones(q.difference(w), 0.05)]
-        b.pans += [(q, pl, j) for q, pl in P] + [(w, pa, i) for w, pa, i in plus]
+            P = [(v, pl) for q, pl in P for q2 in F.polygones(q.difference(w), 0.05) for v in F.valides(q2)]
+        pans += [(q, pl, j) for q, pl in P] + [(w, pa, i) for w, pa, i in plus]
+    return pans
 
 
 def surface_laser(ctx, lab):
@@ -342,7 +357,15 @@ def _travail(a):
         try:
             if obj[i] is None:
                 raise ValueError("emprise vide")
-            ajuste(ctx, b, obj[i], lab, i + 1, net)
+            for pas in (0, 0.05, 0.2, 0.4):                       # deux arêtes presque confondues : la même emprise, sur une grille de plus en plus large
+                try:
+                    if pas:
+                        b.g = max(F.polygones(shapely.set_precision(b.g, pas), 1), key=lambda q: q.area)
+                    ajuste(ctx, b, obj[i], lab, i + 1, net)
+                    break
+                except shapely.errors.GEOSException:
+                    if pas == 0.4:
+                        raise
         except Exception as e:                                   # un cas tordu ne doit pas priver le bloc de ses bâtiments
             b.sol = float(np.median(ctx.zsol(np.asarray(b.g.exterior.coords)[:, :2])))
             b.modeles = sans_mesure(ctx, b)

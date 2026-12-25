@@ -246,7 +246,7 @@ def raccords(ctx):
         qui = np.full(len(T), -1); qui[i[pr]] = q[pr]
         voies = vo.haut[niv].voies
         te = np.array([teinte_enrobe(voies[k]) if k >= 0 else 0.5 for k in qui])
-        st = np.array([mq.revetement(voies[k]) if k >= 0 else 0 for k in qui])
+        st = np.array([mq.revetement(ctx, voies[k]) if k >= 0 else 0 for k in qui])
         ch = np.flatnonzero([k >= 0 and voies[k].n == 5 for k in qui]) if niv == 0 else []
         if len(ch):
             pk = _parking(ctx, c[ch]); te[ch], st[ch] = np.where(pk < 0, te[ch], pk), np.where(pk < 0, st[ch], 0)
