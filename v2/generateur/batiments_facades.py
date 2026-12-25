@@ -16,12 +16,13 @@ SANS_FENETRE = ("hangar", "agricole", "commerce", "annexe", "abri", "grange", "g
 
 class Mur:
     """Morceau de mur extérieur vertical entre A et B (l'intérieur est à gauche). s0..s1 : abscisses utiles ; profil : [(s, z)] du sommet."""
-    __slots__ = ("A", "t", "L", "n", "profil", "s0", "s1", "zb", "sol", "face", "abri", "coins", "pente", "jour", "libre", "seconde", "decale", "repli", "vu", "balcons", "acces")
+    __slots__ = ("A", "t", "L", "n", "profil", "s0", "s1", "zb", "sol", "face", "abri", "coins", "pente", "jour", "libre", "seconde", "decale", "repli", "vu", "balcons", "acces", "boutiques")
 
     def __init__(self, A, t, n, L, profil, s0, s1):
         self.A, self.t, self.n, self.L, self.profil, self.s0, self.s1 = A, t, n, L, profil, s0, s1
         self.abri = math.inf                                     # altitude du débord de toit qui abrite le mur, si le mur est droit
         self.coins = ""                                          # « g », « d » ou « gd » : bouts du mur qui touchent un angle rentrant
+        self.boutiques = ()                                      # abscisses des commerces qui donnent sur ce mur (batiments_magasins.devantures)
         self.pente = None                                        # altitude du sol au pied du mur en s0 et en s1
         self.jour = self.libre = self.seconde = self.decale = self.repli = self.vu = self.balcons = self.acces = False       # petits jours seulement ; nu par choix ; pas l'entrée ; étages comptés depuis le toit d'un voisin ; caché de la rue ; visible d'une rue ; reçoit les balcons d'un immeuble ; porte l'entrée d'un hangar
 
@@ -272,8 +273,8 @@ def reglages(b):
 # ---------- un mur complet ----------
 def facade(M, b, w, site, details):
     """Habille le mur w (entre s0 et s1, au-dessus de w.zb, sous w.profil). Pignons et arrières ont leur propre matière (b.mur2) : souvent la pierre ou la brique laissée nue."""
-    if getattr(b, "pied", 0) and b.type == "immeuble" and b.g.area > 1000:       # immeuble à boutiques de l'inventaire des magasins
-        from batiments_magasins import au_pied
+    from batiments_magasins import au_pied, en_pente
+    if getattr(b, "pied", 0) and b.type == "immeuble" and b.g.area > 1000 or en_pente(b, w):       # immeuble à boutiques de l'inventaire des magasins, ou boutiques dont le trottoir n'est pas au niveau du plancher
         return au_pied(M, b, w, site, details)
     if w.face == "rue" or w.vu or getattr(b, "mur2", None) in (None, b.mur):
         _facade(M, b, w, site, details)
