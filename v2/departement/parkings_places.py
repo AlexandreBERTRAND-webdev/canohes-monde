@@ -9,7 +9,7 @@ Le bleu au sol donne les places handicapées ; ce qui dépasse de la couleur du 
 
 Résultat, par parking : rangées [x, y, cap de la rangée, cap des places, largeur, longueur, places, source] ; (x, y) = milieu du bord d'entrée de la première place ;
 places = un signe par place : « . » libre, « o » occupée par une voiture (suivi de sa teinte 0..9), « b » handicapée libre, « B » handicapée occupée (suivi de sa teinte), « x » pas de place (arbre, abri, passage). La teinte 7 dit seulement « sombre » : le jeu tire alors une couleur du vrai parc automobile.
-source : p photo, a allées OpenStreetMap, f forme du parking, y place handicapée vue à l'oeil (parkings_pmr.json).
+source : p photo, a allées OpenStreetMap, f forme du parking, y à l'oeil (places handicapées : parkings_pmr.json ; rangées tracées : parkings_rangees_yeux.json).
 Et les voitures vues hors des places : v = [x, y, cap, teinte]."""
 import gzip, hashlib, io, json, math, os, sys, time, urllib.parse, urllib.request, warnings
 import numpy as np
@@ -47,6 +47,9 @@ def _lit(url):
 
 def image(x0, y0, w, h, couche="ORTHOIMAGERY.ORTHOPHOTOS"):
     from PIL import Image
+    if max(w, h) > 800:                                            # le service ne rend pas plus d'un kilomètre à la fois : le long parking d'une plage se lit en morceaux
+        X = [(x, min(800, x0 + w - x)) for x in range(int(x0), int(math.ceil(x0 + w)), 800)]; Y = [(y, min(800, y0 + h - y)) for y in range(int(y0), int(math.ceil(y0 + h)), 800)]
+        return np.vstack([np.hstack([image(x, y, a, b, couche) for x, a in X]) for y, b in reversed(Y)])
     q = dict(SERVICE="WMS", VERSION="1.3.0", REQUEST="GetMap", LAYERS=couche, STYLES="", CRS="EPSG:2154", BBOX=f"{x0},{y0},{x0 + w},{y0 + h}", WIDTH=int(round(w / R)), HEIGHT=int(round(h / R)), FORMAT="image/jpeg")
     return np.asarray(Image.open(io.BytesIO(_lit(WMS + urllib.parse.urlencode(q)))).convert("RGB"))
 
@@ -504,20 +507,21 @@ def handicapees(R_, vraies):
     for r in L:
         r[6] = [c.replace("b", ".").replace("B", "o") for c in r[6]]
     centres = [(i, k, np.array([r[0], r[1]]) + np.array([math.cos(r[2]), math.sin(r[2])]) * r[4] * k + np.array([math.cos(r[3]), math.sin(r[3])]) * r[5] / 2) for i, r in enumerate(L) for k in range(len(r[6]))]
-    for x, y, a in vraies:
-        d = [(float(np.hypot(*(c - (x, y)))), i, k) for i, k, c in centres]; q = min(d, default=(99, 0, 0)); r = L[q[1]] if d else None
-        if q[0] < 2.2 and (a is None or _ecart(np.array(a), r[3]) < 0.5):
-            c = r[6][q[2]]; r[6][q[2]] = "B" + c[1:] if c[0] in "oB" else "b"
-        else:
-            libres.append((x, y, a if a is not None else r[3] if q[0] < 9 else None))
+    D = sorted((float(np.hypot(*(c - (x, y)))), w, i, k) for w, (x, y, a) in enumerate(vraies) for i, k, c in centres); faites, prises = set(), set()
+    for d, w, i, k in D:                                           # chaque place vue prend la place lue la plus proche encore à prendre
+        if d < 2.7 and w not in faites and (i, k) not in prises and (vraies[w][2] is None or _ecart(np.array(vraies[w][2]), L[i][3]) < 0.5):
+            c = L[i][6][k]; L[i][6][k] = "B" + c[1:] if c[0] in "oB" else "b"; faites.add(w); prises.add((i, k))
+    for w, (x, y, a) in enumerate(vraies):
+        if w not in faites:
+            libres.append((x, y, a if a is not None else next((L[i][3] for d, v, i, k in D if v == w and d < 9), None)))
     for x, y, a in libres:
         if a is None:
             continue
-        v = np.array([math.cos(a), math.sin(a)]); u = np.array([v[1], -v[0]]); o = np.array([x, y]) - v * 2.5; n = [round(float(o[0]), 1), round(float(o[1]), 1), round(math.atan2(u[1], u[0]), 3), round(a, 3), 3.3, 5.0, ["b"], "y"]; g = _emprise([*n[:6], "b", "y"])
+        v = np.array([math.cos(a), math.sin(a)]); u = np.array([v[1], -v[0]]); o = np.array([x, y]) - v * 2.5; n = [round(float(o[0]), 1), round(float(o[1]), 1), round(math.atan2(u[1], u[0]), 3), round(a, 3), round(min([3.3] + [max(2.3, math.hypot(p - x, q - y)) for p, q, _ in vraies if (p, q) != (x, y)]), 2), 5.0, ["b"], "y"]; g = _emprise([*n[:6], "b", "y"])
         for r in L:                                               # elle remplace ce qu'elle recouvre
             e = np.array([math.cos(r[2]), math.sin(r[2])]) * r[4]; p = np.array([math.cos(r[3]), math.sin(r[3])]) * r[5]; o = np.array([r[0], r[1]]) - e / 2
             for k in range(len(r[6])):
-                if r[6][k] != "x" and Polygon([o + e * k, o + e * (k + 1), o + e * (k + 1) + p, o + e * k + p]).intersection(g).area > 2.0:
+                if r[6][k][0] not in "xbB" and Polygon([o + e * k, o + e * (k + 1), o + e * (k + 1) + p, o + e * k + p]).intersection(g).area > 2.0:
                     r[6][k] = "x"
         L.append(n)
     return [[*r[:6], "".join(r[6]), r[7]] for r in L if any(c[0] != "x" for c in r[6])]
@@ -547,7 +551,22 @@ def autour(g):
     return bat, r
 
 
+def tracees(g, L):
+    """Rangées tracées à l'oeil (parkings_rangees_yeux.json) : le long de la ligne d'entrée, une place tous les `large` mètres, tournée de `epi` degrés ; la photo dit si elle est prise."""
+    V = Vue(g); sol = V.masque(g) & ~V.vert; fond = V.voitures(sol); R_ = []
+    for q in L:
+        l = LineString(q["ligne"]); n = max(1, round(l.length / q["large"])); P = [np.array(l.interpolate(k / n, normalized=True).coords[0]) for k in range(n + 1)]
+        for a in range(0, n, 8):                                   # par huit : la ligne peut tourner
+            b = min(n, a + 8); u = (P[b] - P[a]) / (b - a); c = math.atan2(u[1], u[0]) + math.radians(q["epi"]); v = np.array([math.cos(c), math.sin(c)]) * q["long"]
+            R_ += [r for r, _ in _rangee(V, [np.array([P[a] + u * k, P[a] + u * (k + 1), P[a] + u * (k + 1) + v, P[a] + u * k + v]) for k in range(b - a)], g.buffer(9), Polygon(), Polygon(), fond, "y", 1)]
+    R_, seules = accorde(R_, autos(V, V.masque(g))); E = [_emprise(r).buffer(0.8) for r in R_]
+    return dict(r=R_, v=[list(w) for w in seules if not any(e.contains(shapely.Point(w[0], w[1])) for e in E)])
+
+
 def traite(g, p, al, A):
+    f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parkings_rangees_yeux.json"); L = json.load(open(f))["lignes"].get(p["id"])
+    if L:
+        return tracees(g, L)
     bat, routes = autour(g)
     allees = [q for i in A.query(g, predicate="intersects") for q in getattr(al[i].intersection(g.buffer(1)), "geoms", [al[i].intersection(g.buffer(1))]) if q.geom_type == "LineString" and q.length > 5]
     return lis_parking(g, p, allees, bat, routes)
