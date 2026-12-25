@@ -285,7 +285,7 @@ def collectif(b, h, a):
     return "hlm" if b.epoque == "moderne" and h > 11 and a > 380 else "immeuble"
 
 
-def matiere_mur(b, t, com, r):
+def matiere_mur(b, t, com, r, vue=None):
     """(façade sur rue, pignons et arrières). Un vieux mur est enduit sur rue et souvent laissé nu ailleurs, dans la pierre du pays ; les fichiers fonciers disent s'il est de pierre, de brique ou de parpaing.
     Le bois ne se montre que là où une source en voit (chalets : voir batiments_ouvertures.reglages)."""
     R = b.reel
@@ -298,12 +298,14 @@ def matiere_mur(b, t, com, r):
         if com:                                                  # commune décrite à la main : part de la pierre apparente
             f = sum(p for n, p in com if n in ("pierre", "cayrou")) / sum(poids)
             c = max(c, f)
-        if b.type in ("mas", "grange", "grange_plaine", "montagne_ancien"):
+        if vue is not None:                                      # part comptée sur les photos de rue du quartier (batiments_couleurs.part_pierre), à la place des parts estimées
+            f, c = vue / 1.15, max(c, vue)
+        elif b.type in ("mas", "grange", "grange_plaine", "montagne_ancien"):
             f, c = max(f, 0.75 if b.type in ("grange", "grange_plaine") else 0.5), max(c, 0.8)
         elif b.type in ("immeuble", "public", "ecole") or b.insee == "66136":
             f, c = f * 0.5, c * 0.5
         k = {"pierre": 1.0 if com else 1.3, "meuliere": 1.0 if com else 1.3, "beton": 0.25, "agglo": 0.0}.get(m, 1.0)
-        nu = x[0] < (min(0.5, f * k) if b.type == "montagne_ancien" else f * k)
+        nu = x[0] < (min(0.5, f * k) if b.type == "montagne_ancien" and vue is None else f * k)
         return nom if nu else tire(("enduit", "rustique")), nom if nu or x[1] < min(0.9, c * k) else "rustique"
     if b.type == "abri":
         return "bois", "bois"
@@ -340,7 +342,7 @@ def habille(ctx, b):
     r = b.r
     t = S["types"].get(b.type) or S["types"]["hangar"]
     com = S["communes"].get(b.insee or "", {}) if b.type in ("ville_ancien", "montagne_ancien") else {}
-    b.mur, b.mur2 = matiere_mur(b, t, com.get("matieres"), r)
+    b.mur, b.mur2 = matiere_mur(b, t, com.get("matieres"), r, batiments_couleurs.part_pierre(b, ctx))
     b.mur, b.mur2 = batiments_couleurs.matiere(b, ctx, PIERRES[b.pays][0])        # ce que la photo de rue montre
     pal = com.get("facades") or t["facades"]
     b.col = hexa(pal[r.integers(len(pal))])

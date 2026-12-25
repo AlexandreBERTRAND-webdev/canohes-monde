@@ -185,7 +185,8 @@ def ouvrier(entree, sortie, A, gpkg, S):
                 haut = mm & (ht > 0.9) & (ht < z1 - z0 - 0.8); pied = mm & mb & (ht > 0.05) & (ht < 0.7); T = dominante(I[haut])
                 if not T:
                     continue
-                q_ = dict(n=n, cleabs=f["cleabs"], cx=round(f["x"], 1), cy=round(f["y"], 1), fx=round(float(a2[0] + b2[0]) / 2, 1), fy=round(float(a2[1] + b2[1]) / 2, 1), cap_mur=round(math.degrees(math.atan2(nn[0], nn[1])) % 360, 1), dist=round(dm, 1), incidence=round(inc), longueur=round(Lg, 1), hauteur=round(f["zt"] - f["z"], 1), part=round(part, 2), mitoyen=int(m1 > 0) + int(m2 > 0), pixels=int(nb[i]), teintes=T, pied=dominante(I[pied], 2), grain=grain(I, haut),
+                h2 = mm & (ht > 2.0) & (ht < z1 - z0 - 0.6); T2 = dominante(I[h2]) if h2.sum() > 1500 else []      # au-dessus des clôtures, des portails et des portes de garage
+                q_ = dict(n=n, cleabs=f["cleabs"], cx=round(f["x"], 1), cy=round(f["y"], 1), fx=round(float(a2[0] + b2[0]) / 2, 1), fy=round(float(a2[1] + b2[1]) / 2, 1), cap_mur=round(math.degrees(math.atan2(nn[0], nn[1])) % 360, 1), dist=round(dm, 1), incidence=round(inc), longueur=round(Lg, 1), hauteur=round(f["zt"] - f["z"], 1), part=round(part, 2), mitoyen=int(m1 > 0) + int(m2 > 0), pixels=int(nb[i]), teintes=T, hautes=T2, pied=dominante(I[pied], 2), grain=grain(I, haut),
                           brule=round(float((I[haut].max(1) >= 252).mean()), 2), clot=round(float(((cv | mu) & ok & (ht < 1.8)).sum() / max(1, (ok & (ht < 1.8)).sum())), 2), aire=round(f["aire"]), h=f["h"], etages=f["etages"], usage=f["usage"], nature=f["nature"], logements=f["logements"], murs=f["murs"], annee=f["annee"], z=round(f["z"]))
                 R["facades"].append(q_); Image.fromarray(I).save(f"{S}/vues/{pid}_{n}.jpg", quality=82); n += 1
         except Exception as ex:

@@ -6,7 +6,7 @@ couleur(b, ctx) -> Couleur(mur, soubassement, volets, menuiseries, source, arrie
   volets        nom d'une couleur de S["volets"] (styles/batiments.json) : celle des volets battants, si la maison en a (les façades en décident ; la part vue sur les photos est dans palettes_murs.json, « part_battants »)
   menuiseries   nom de la couleur des portes et fenêtres
   arriere       couleur sRGB des pignons et des murs de derrière (matière b.mur2)
-  source        « releve » : ce bâtiment a été vu ; « voisin » : teinte d'une maison du même âge vue à côté ; « palette » : tirée des fréquences du territoire ; None : rien à dire (église, fort)
+  source        « releve » : ce bâtiment a été vu ; « voisin » : tirée des fréquences du territoire, décalée vers la gamme des maisons vues autour ; « palette » : fréquences seules ; None : rien à dire (église, fort)
 matiere(b, ctx, pays) -> (mur, mur2) : pierre ou enduit, quand une photo le montre.
 Ne touche pas au hasard de b.r : les autres tirages du bâtiment ne changent pas."""
 import collections, json, os
@@ -25,7 +25,7 @@ MATIERES = ("enduit", "pierre")                                # même ordre que
 RIEN = Couleur(None, None, None, None, None, None)
 SEUIL_PIERRE = 35, 65                                          # chances sur cent que le mur soit nu : en dessous il est enduit, au-dessus il est de pierre
 CLARTE_PIERRE = dict(plaine=70, cote=60, cerdagne=61, conflent=66, vallespir=62, fenouilledes=71)      # un mur nu est plus sombre qu'un enduit : 5 points en plaine, 16 en Cerdagne (photos au soleil, rapport à la chaussée)
-RAYON = 220                                                    # m : maisons vues qui renseignent sur leurs voisines
+RAYON, POIDS_PAYS = 220.0, 4.0                                 # m : portée d'une maison vue sur la teinte de ses voisines ; poids de la palette du pays, en maisons vues (réglés sur des maisons mises de côté : couleurs_murs.py verifie)
 
 
 # ---------- Lab ----------
@@ -68,12 +68,8 @@ class Table:
         from scipy.spatial import cKDTree
         f = os.path.join(communs, "couleurs_murs.npz"); self.n = 0
         if os.path.exists(f):
-            d = np.load(f); self.cle, self.lab, self.cl, self.ma, self.sur, self.pied = d["cle"], d["lab"] / 2.0, d["classe"], d["matiere"], d["surete"], d["pied"] / 200.0; self.n = len(self.cle); self.pierre = d["pierre"] if "pierre" in d else np.full(self.n, 255)
-            self.arbre = {}
-            for c in range(len(CLASSES)):
-                k = np.nonzero((self.cl == c) & (self.sur >= 12))[0]
-                if len(k):
-                    self.arbre[CLASSES[c]] = (cKDTree(np.column_stack([d["x"][k], d["y"][k]]).astype(float)), k)
+            d = np.load(f); self.cle, self.lab, self.cl, self.ma, self.sur, self.pied = d["cle"], d["lab"] / 2.0, d["classe"], d["matiere"], d["surete"], d["pied"] / 200.0; self.n = len(self.cle); self.xy = np.column_stack([d["x"], d["y"]]).astype(float); self.pierre = d["pierre"] if "pierre" in d else np.full(self.n, 255)
+            self.dev = d["dev"] / 4.0; k = np.nonzero(self.sur >= 12)[0]; self.arbre = (cKDTree(np.column_stack([d["x"][k], d["y"][k]]).astype(float)), k) if len(k) else None
 
     def vu(self, cleabs):
         c = "".join(q for q in str(cleabs or "") if q.isdigit())
@@ -81,11 +77,14 @@ class Table:
             return None
         k = int(np.searchsorted(self.cle, np.uint64(int(c)))); return k if k < self.n and int(self.cle[k]) == int(c) else None
 
-    def voisins(self, x, y, c, matiere):
-        if not self.n or c not in self.arbre:
-            return []
-        t, k = self.arbre[c]; d, i = t.query((x, y), k=min(8, len(k)), distance_upper_bound=RAYON)
-        return [int(k[j]) for j, e in zip(np.atleast_1d(i), np.atleast_1d(d)) if np.isfinite(e) and MATIERES[self.ma[k[j]]] == matiere]
+    def autour(self, x, y, matiere, sauf=None):
+        """Ce que les murs vus autour ont de plus ou de moins que la gamme du pays : (a, b) à L = 80, ramené vers zéro quand il y en a peu."""
+        if not self.n or self.arbre is None:
+            return np.zeros(2), 0
+        t, k = self.arbre; i = k[t.query_ball_point((x, y), 2.5 * RAYON)]; i = i[(self.ma[i] == MATIERES.index(matiere)) & (i != (-1 if sauf is None else sauf))]
+        if not len(i):
+            return np.zeros(2), 0
+        w = np.exp(-((self.xy[i] - (x, y)) ** 2).sum(1) / (2 * RAYON ** 2)) * np.minimum(self.sur[i] / 40, 1); return (w[:, None] * np.clip(self.dev[i], -20, 20)).sum(0) / (w.sum() + POIDS_PAYS), float(w.sum())
 
 
 def palette(ter, c, matiere):
@@ -100,6 +99,17 @@ def palette(ter, c, matiere):
         if q:
             return q
     return m["tout"]["toutes"]["enduit"]
+
+
+def rang(x, y):
+    """Nombre entre 0 et 1 qui change beaucoup d'une maison à la suivante et parcourt régulièrement tout l'intervalle dans n'importe quel groupe de maisons (suite à deux dimensions de Roberts, pas de 5 m) : une rue de huit
+    maisons reçoit ainsi les teintes de la palette dans leurs vraies proportions, alors qu'un tirage au sort y met parfois huit fois la même."""
+    return (np.floor(x / 5) * 0.7548776662 + np.floor(y / 5) * 0.5698402910) % 1.0
+
+
+def prend(T, h):
+    """La teinte de rang h dans la palette rangée des murs ternes et froids aux murs chauds et colorés."""
+    T = sorted(T, key=lambda t: (t[2] + t[3]) * 96 / (t[1] + 16)); p = np.cumsum([t[0] for t in T]); return np.array(T[min(int(np.searchsorted(p, h * p[-1])), len(T) - 1)][1:], float)
 
 
 def tire(T, r):
@@ -136,6 +146,17 @@ def table(ctx):
     return ctx._murs_vus
 
 
+def part_pierre(b, ctx):
+    """Part des vieilles façades sur rue sans enduit autour de ce bâtiment : ce que montrent les photos du territoire, et des rues voisines quand il y en a. L'avis des empreintes se trompe parfois : la part vue est corrigée
+    des pierres manquées et des enduits pris pour de la pierre (« trouve », « faux » : façades étiquetées à la main). None : type jamais regardé (granges, mas), ou pas un vieux bâtiment."""
+    if b.epoque != "ancien" or b.type not in ("ville_ancien", "montagne_ancien", "immeuble", "public", "ecole") or "pierre" not in P:
+        return None
+    q = P["pierre"]; T = table(ctx); s = q["parts"].get(TER.get(b.insee or "", "plaine"), q["parts"]["tout"]); x = np.array([b.x + ctx.XO, b.y + ctx.YO])
+    if T.n and T.arbre is not None:
+        i = T.arbre[1][T.arbre[0].query_ball_point(x, 2.5 * RAYON)]; i = i[(T.cl[i] == 0) & (T.pierre[i] != 255)]; w = np.exp(-((T.xy[i] - x) ** 2).sum(1) / (2 * RAYON ** 2)); s = (float((w * (T.pierre[i] > 50)).sum()) + 6 * s) / (float(w.sum()) + 6)
+    return min(0.8, max(0.02, (s - q["faux"]) / (q["trouve"] - q["faux"])))
+
+
 def matiere(b, ctx, pays):
     """(façade sur rue, arrières) d'un vieux bâtiment vu en rue : la pierre du pays là où la photo montre un mur nu, l'enduit là où elle montre un enduit. Sinon ce qui était déjà choisi."""
     T = table(ctx); k = T.vu(b.p.get("cleabs")) if b.epoque == "ancien" and b.type in ANCIENS + ("immeuble", "annexe", "public", "ecole") else None
@@ -154,21 +175,17 @@ def couleur(b, ctx):
     c = classe(b)
     if c is None or b.mur == "bois":
         return RIEN
-    T = table(ctx)
-    r = np.random.default_rng([b.graine, 66]); ter = TER.get(b.insee or "", "plaine"); vol, men = volets(ter, c, r); k = T.vu(b.p.get("cleabs")); u, g, h = r.random(), r.normal(size=3), r.random(2)
+    T = table(ctx); X, Y = b.x + ctx.XO, b.y + ctx.YO
+    r = np.random.default_rng([b.graine, 66]); ter = TER.get(b.insee or "", "plaine"); vol, men = volets(ter, c, r); k = T.vu(b.p.get("cleabs")); g = r.normal(size=3); h = rang(X, Y)
 
     def mur(matiere, i):
         """Lab d'un mur de cette matière, et d'où il vient."""
         m = "pierre" if matiere in PIERRES else "enduit"
-        pal = palette(ter, c, m); med = mediane(pal)
-        if k is not None and T.sur[k] >= 15 and MATIERES[T.ma[k]] == m:      # vu en rue : sa teinte, un peu ramenée vers celle du pays quand il n'a été vu qu'une fois, de loin ou en partie
-            c0, c1 = P["confiance"]; return nu(med + np.array([1.0, *[min(1.0, c0 + c1 * T.sur[k] / 255)] * 2]) * (T.lab[k] - med), matiere, b), "releve"
-        V = T.voisins(b.x + ctx.XO, b.y + ctx.YO, c, m) if u < P["part_voisins"] else []
-        if len(V) >= 2:                                        # une rue a sa gamme : la teinte d'une maison du même âge vue tout près
-            lab, src = T.lab[V[int(h[i] * len(V))]], "voisin"
-        else:
-            p = np.cumsum([t[0] for t in pal]); lab, src = np.array(pal[int(np.searchsorted(p, h[i] * p[-1] * 0.9999))][1:], float), "palette"
-        return nu(med + np.array([1.0, P["serre"], P["serre"]]) * (lab - med) + g * [3.5, 0.7, 1.3], matiere, b), src     # deux maisons ne sont jamais exactement de la même teinte
+        pal = palette(ter, c, m); med = mediane(pal); d, n = T.autour(X, Y, m, k); u = lambda L: (L[0] + 16) / 96; q = lambda lab, ab: np.array([lab[0], *(ab * u(lab))])
+        if k is not None and T.sur[k] >= 15 and MATIERES[T.ma[k]] == m:      # vu en rue : sa teinte, un peu ramenée vers celle du quartier quand il n'a été vu qu'une fois, de loin ou en partie
+            lab = T.lab[k]; c0, c1 = P["confiance"]; m0 = med[1:] / u(med) + d; w = min(1.0, c0 + c1 * T.sur[k] / 255); return nu(q(lab, m0 + w * (lab[1:] / u(lab) - m0)), matiere, b), "releve"
+        lab = prend(pal, (h + 0.5 * i) % 1.0); m0 = med[1:] / u(med)
+        return nu(q(lab, m0 + d + P["serre"] * (lab[1:] / u(lab) - m0) + g[1:] * [0.7, 1.3]) + [g[0], 0, 0], matiere, b), "voisin" if n > 1 else "palette"     # deux maisons ne sont jamais exactement de la même teinte
     lab, src = mur(b.mur, 0); col = srgb(ecran(lab)); mur2 = getattr(b, "mur2", b.mur)
     if mur2 == b.mur:
         dos = col

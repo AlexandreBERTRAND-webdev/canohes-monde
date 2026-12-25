@@ -152,6 +152,13 @@ def batiments(e, a, b, ma, mb):
 GROUPES = {"bati": ("building",), "mur_cloture": ("wall", "fence", "guard rail"), "vegetation": ("vegetation",), "terrain": ("terrain",), "route": ("road",), "trottoir": ("sidewalk",), "ciel": ("sky",)}
 
 
+def lus():
+    """Bâtiments du relevé lus sur d'autres photos que celles du juge : {numéro}."""
+    import csv, gzip
+    d = os.path.join(ICI, "..", "..", "departement", "releves"); lit_ = lambda n: list(csv.DictReader(gzip.open(os.path.join(d, n + ".csv.gz"), "rt", encoding="utf-8"), delimiter=";")); P = lit_("teintes_photos")
+    return {f["cle"] for f in lit_("teintes_facades") if P[int(f["photo"])].get("juge") != "1"}
+
+
 def note(E, dos, sortie, jeu="jeu"):
     """Même modèle de segmentation sur la photo et sur la capture : écart des parts de l'image (0 = identiques, 100 = rien en commun) et écart de couleur des façades (delta E)."""
     import torch
@@ -190,6 +197,10 @@ def note(E, dos, sortie, jeu="jeu"):
     S = dict(lieux=len(R), ecart_moyen=round(float(np.mean([r["ecart"] for r in R])), 1), delta_e_median=round(float(np.median([r["delta_e_facade"] for r in R if "delta_e_facade" in r])), 1),
              **{f"{g}_reel_jeu": [round(float(np.mean([r["reel"][g] for r in R])), 1), round(float(np.mean([r["jeu"][g] for r in R])), 1)] for g in GROUPES})
     med = lambda v: round(float(np.median(v)), 1) if len(v) else None; S["teinte_mediane"] = med([r["teinte_facade"] for r in R if "teinte_facade" in r]); T = [(r.get("territoire"), q[3]) for r in R for q in r.get("batiments", [])]; S["batiments_compares"] = len(T); S["teinte_par_batiment"] = med([q for _, q in T])
+    # bâtiments que le relevé a lus sur une autre photo, et bâtiments qu'il n'a jamais lus : les seconds disent ce que vaut le jeu là où personne n'est passé
+    vu = lus(); num = lambda c: "".join(q for q in c if q.isdigit()); Q = [q for r in R for q in r.get("batiments", [])]; S["lus_ailleurs"], S["jamais_lus"] = ([len(v), med([q[3] for q in v])] for v in ([q for q in Q if num(q[0]) in vu], [q for q in Q if num(q[0]) not in vu]))
+    # clarté : entre deux maisons de la même photo, le jeu montre-t-il la même différence ?
+    D = [((p[1][0] - q[1][0]) , (p[2][0] - q[2][0])) for r in R for i, p in enumerate(r.get("batiments", [])) for q in r["batiments"][:i]]; S["clarte_entre_maisons"] = [len(D), med([abs(a - b) for a, b in D]), round(float(np.corrcoef(np.array(D).T)[0, 1]), 2) if len(D) > 5 else None]
     S["par_territoire"] = {t: dict(lieux=sum(r.get("territoire") == t for r in R), ecart=round(float(np.mean([r["ecart"] for r in R if r.get("territoire") == t])), 1), teinte_facade=med([r["teinte_facade"] for r in R if r.get("territoire") == t and "teinte_facade" in r]), batiments=sum(u == t for u, _ in T), teinte_par_batiment=med([q for u, q in T if u == t])) for t in dict.fromkeys(r.get("territoire") for r in R) if t}
     json.dump(dict(resume=S, lieux=R), open(sortie, "w"), ensure_ascii=False, indent=1); print(json.dumps(S, ensure_ascii=False))
 

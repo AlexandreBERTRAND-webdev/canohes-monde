@@ -38,7 +38,7 @@ for i in range(0, len(blocs), 6):
                 P[int(X.cle[k])].append((S.most_common(1)[0][0], sum(S.values())))
 R = []
 for cle, L in P.items():
-    r = B[cle]; g = C.ab80(C.srgb2lab(np.array(max(L, key=lambda q: q[1])[0]) / 255)); e = np.array([E["a0"] + E["ka"] * g[0], E["b0"] + E["kb"] * g[1]]); v = C.vraisemblable(C.teinte(np.array([r[6], r[7]])))[1:]; R.append(dict(cle=str(cle), x=round(float(r[1])), y=round(float(r[2])), territoire=r[3], classe=r[4], matiere=r[5], hors=C.hors(cle), jeu=[round(float(q), 1) for q in e], vrai=[round(float(q), 1) for q in v], ecart=round(float(np.hypot(*(e - v))), 1)))
+    r = B[cle]; g = C.ab80(C.srgb2lab(np.array(max(L, key=lambda q: q[1])[0]) / 255)); e = np.array([E["a0"] + E["ka"] * g[0], E["b0"] + E["kb"] * g[1]]); v = C.vraisemblable(C.teinte(np.array([r[6], r[7]])), r[13])[1:]; R.append(dict(cle=str(cle), x=round(float(r[1])), y=round(float(r[2])), territoire=r[3], classe=r[4], matiere=r[5], hors=C.hors(cle), jeu=[round(float(q), 1) for q in e], vrai=[round(float(q), 1) for q in v], ecart=round(float(np.hypot(*(e - v))), 1), clarte=[round(float(C.srgb2lab(np.array(max(L, key=lambda q: q[1])[0]) / 255)[0]), 1), round(float(r[8]), 1)]))
 S = {}; br = C.bruit(X)
 def eventail(L):
     """Écart moyen, rang par rang, entre les teintes du jeu et les teintes vraies d'un territoire (bruit de lecture ôté) : dit si le jeu a la bonne part de murs pâles et de murs colorés."""
@@ -51,7 +51,12 @@ def quartiers(L, maille=250):
     for r in L:
         Q[r["x"] // maille, r["y"] // maille].append(np.subtract(r["jeu"], r["vrai"]))
     E = [np.hypot(*np.mean(q, 0)) for q in Q.values() if len(q) >= 6]; return [len(E), round(float(np.median(E)), 1)] if len(E) > 2 else None
+def clarte(L):
+    """[écart médian de clarté entre le jeu et le mur vrai, une fois ôté l'écart moyen ; corrélation] : dit si les maisons claires sont claires et les sombres, sombres."""
+    if len(L) < 15:
+        return None
+    a = np.array([r["clarte"] for r in L]); d = a[:, 0] - a[:, 1]; return [round(float(np.median(d)), 1), round(float(np.median(abs(d - np.median(d)))), 1), round(float(np.corrcoef(a.T)[0, 1]), 2)]
 for t in list(C.TERRITOIRES) + ["tout"]:
     L = [r for r in R if t in ("tout", r["territoire"])]; m = lambda q, f: round(float(np.median([f(r) for r in q])), 1) if q else None; H = [r for r in L if r["hors"]]
-    S[t] = dict(batiments=len(L), ecart=m(L, lambda r: r["ecart"]), hors=len(H), ecart_hors=m(H, lambda r: r["ecart"]), eventail=eventail(L), eventail_hors=eventail(H), quartiers=quartiers(L), quartiers_hors=quartiers(H), jeu_ab=[m(L, lambda r: r["jeu"][j]) for j in (0, 1)], vrai_ab=[m(L, lambda r: r["vrai"][j]) for j in (0, 1)]); print(t, json.dumps(S[t]))
+    S[t] = dict(batiments=len(L), ecart=m(L, lambda r: r["ecart"]), hors=len(H), ecart_hors=m(H, lambda r: r["ecart"]), eventail=eventail(L), eventail_hors=eventail(H), quartiers=quartiers(L), quartiers_hors=quartiers(H), clarte=clarte(L), clarte_hors=clarte(H), jeu_ab=[m(L, lambda r: r["jeu"][j]) for j in (0, 1)], vrai_ab=[m(L, lambda r: r["vrai"][j]) for j in (0, 1)]); print(t, json.dumps(S[t]))
 json.dump(dict(resume=S, batiments=R), open(sortie, "w"), ensure_ascii=False)
