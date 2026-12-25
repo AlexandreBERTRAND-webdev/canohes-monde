@@ -3,9 +3,9 @@
 // mode : route (posé sur la route la plus proche), ici (posé au point exact, parking ou place), avion. Pouce sur l'accélérateur, coups de volant au hasard, marche arrière quand ça bloque,
 // bouton « Route » après quatre secondes sur place. Vraies touches du clavier, jeu avancé par pas de 1/20 s sans dessiner (J.pas).
 // Rapport : temps sur place, plus longue prise, voiture au-dessus ou au-dessous du sol, sauts, chocs ; une capture toutes les 6 s de jeu, une à chaque choc (3 au plus par lieu),
-// et des paires d'images avec la caméra avancée de 5 mm (-a, -b) : ce qui change entre les deux clignote (surfaces confondues), compté dans la page.
+// et la même vue dessinée deux fois, l'œil avancé de 5 mm : ce qui change entre les deux clignote (surfaces confondues). Les deux images sont gardées quand une tache est nette.
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || '/home/alex/projets/customs-toolbox-transport/node_modules/playwright');
 const [url, dossier, ...choix] = process.argv.slice(2);
@@ -123,9 +123,20 @@ for (const lieu of choix.length ? choix : LIEUX) {
             cases.set(q, (cases.get(q) || 0) + 1);
           }
           J.pause = false;
-          const pires = [...cases].filter(c => c[1] > C * C * 0.12).sort((a, b) => b[1] - a[1]);
-          return { pourMille: +((total / (l * h)) * 1000).toFixed(2), taches: pires.length, pires: pires.slice(0, 4).map(([q, n]) => `${q.split(':').map(v => v * C).join('/')} sur ${l}x${h} (${n})`) };
+          const pires = [...cases].filter(c => c[1] > C * C * 0.12).sort((a, b) => b[1] - a[1]),
+            photo = t => {
+              const o = new OffscreenCanvas(l, h),
+                x = o.getContext('2d'),
+                I = x.createImageData(l, h);
+              for (let j = 0; j < h; j++) I.data.set(t.subarray((h - 1 - j) * l * 4, (h - j) * l * 4), j * l * 4);
+              for (let k = 3; k < I.data.length; k += 4) I.data[k] = 255;
+              x.putImageData(I, 0, 0);
+              return o.convertToBlob({ type: 'image/png' }).then(b => new Promise(ok => Object.assign(new FileReader(), { onload: e => ok(e.target.result) }).readAsDataURL(b)));
+            };
+          return {
+            photos: pires[0]?.[1] > C * C * 0.3 ? [await photo(a), await photo(b)] : [], pourMille: +((total / (l * h)) * 1000).toFixed(2), taches: pires.length, pires: pires.slice(0, 4).map(([q, n]) => `${q.split(':').map(v => v * C).join('/')} sur ${l}x${h} (${n})`) };
         });
+        c.photos.forEach((d, k) => writeFileSync(join(dossier, `${nom}-${n}-clignote-${'ab'[k]}.png`), Buffer.from(d.split(',')[1], 'base64')));
         return { n, ...c };
       };
     await image('00');
