@@ -225,7 +225,7 @@ def hausse(ctx, b):
             v = [p for p in shapely.get_parts(F.tourne_poly(q.Q, -q.ang).intersection(c)) if p.geom_type == "Polygon" and p.area > 0.05]
             if not v:
                 continue
-            P = np.concatenate([np.asarray(p.exterior.coords)[:, :2] for p in v]); rue = ctx.z(P)
+            P = np.concatenate([np.asarray(shapely.segmentize(p, 2.0).exterior.coords)[:, :2] for p in v]); rue = roulable.altitude(ctx, P)
             toit = np.full(len(P), float(q.aretes[0])) if q.genre == "squelette" else q.z(F.tourne(P, q.ang))
             if (toit - rue).min() < LIBRE:
                 monte = float((rue + 4.8 - toit).max())
@@ -303,7 +303,7 @@ def resume(ctx, b):
     b.h = b.egout - b.sol
     b.passages = []
     for q in b.corridors:                                        # assez haut pour une voiture : hausse() y a veillé ; en pente, le plafond se compte sur le haut de la rue
-        zr = float(ctx.z(np.asarray(q.exterior.coords)[:, :2]).max())
+        zr = float(roulable.altitude(ctx, np.asarray(shapely.segmentize(q, 2.0).exterior.coords)[:, :2]).max())
         toit = b.z_toit(np.array([q.representative_point().coords[0]]))[0]
         toit = (toit if np.isfinite(toit) else b.egout) - zr
         b.passages.append(dict(poly=q, z=zr + max(2.4, min(4.4, toit - 1.0))))
