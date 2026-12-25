@@ -23,9 +23,9 @@ export const CARROSSERIES = {
 export const BASES = [...new Set(Object.values(CARROSSERIES).map(c => c.base))];
 export const NIVEAUX = ['proche', 'moyen', 'simple', 'leger', 'loin', 'ombre'];
 
-/** Lignes brisées aux angles arrondis : une pente qui change d'un coup se verrait sur la tôle. */
+/** Lignes brisées aux angles arrondis : une pente qui change d'un coup se verrait sur la tôle. Rend (v, pente) → valeur ou pente, lues dans une table au centimètre : vingt mille sommets par carrosserie. */
 function courbe(P) {
-  if (!P) return v => v;
+  if (!P) return (v, pente) => (pente ? 1 : v);
   const droit = v => {
       let i = 1;
       while (i < P.length - 1 && v > P[i][0]) i++;
@@ -33,8 +33,14 @@ function courbe(P) {
         [b, B] = P[i];
       return A + ((v - a) * (B - A)) / (b - a);
     },
-    e = 0.05;
-  return v => (droit(v - e) + 2 * droit(v) + droit(v + e)) / 4;
+    e = 0.05,
+    rond = v => (droit(v - e) + 2 * droit(v) + droit(v + e)) / 4,
+    T = Float64Array.from({ length: 702 }, (_, k) => rond(k / 100 - 3.5));
+  return (v, pente) => {
+    const u = Math.max(4, Math.min(696, (v + 3.5) * 100)),
+      k = u | 0;
+    return pente ? Math.max(0.2, (T[k + 4] - T[k - 4]) / 0.08) : T[k] + (T[k + 1] - T[k]) * (u - k);
+  };
 }
 /** Déplace un point et sa normale d'une carrosserie de base vers la variante ; sans variante, ne fait rien. */
 export function deformation(c) {
@@ -42,21 +48,23 @@ export function deformation(c) {
   const fx = courbe(c.x),
     fy = courbe(c.y),
     k = c.large || 1,
-    X = (x, y) => fx(x) - (c.recule ? c.recule(x, y) : 0),
+    R = c.recule || (() => 0),
     d = 0.04;
   return (p, n) => {
-    const [x, y, z] = p;
+    const [x, y, z] = p,
+      r = R(x, y);
     if (n) {
-      const a = Math.max(0.2, (X(x + d, y) - X(x - d, y)) / (2 * d)),
-        b = (X(x, y + d) - X(x, y - d)) / (2 * d),
-        h = Math.max(0.2, (fy(y + d) - fy(y - d)) / (2 * d)),
-        u = [n[0] / a, (n[1] - (b * n[0]) / a) / h, n[2] / k],
-        l = Math.hypot(...u) || 1;
-      n[0] = u[0] / l;
-      n[1] = u[1] / l;
-      n[2] = u[2] / l;
+      const a = Math.max(0.2, fx(x, true) - (c.recule ? (R(x + d, y) - R(x - d, y)) / (2 * d) : 0)),
+        b = c.recule ? -(R(x, y + d) - R(x, y - d)) / (2 * d) : 0,
+        u = n[0] / a,
+        v = (n[1] - b * u) / fy(y, true),
+        w = n[2] / k,
+        l = Math.sqrt(u * u + v * v + w * w) || 1;
+      n[0] = u / l;
+      n[1] = v / l;
+      n[2] = w / l;
     }
-    p[0] = X(x, y);
+    p[0] = fx(x) - r;
     p[1] = fy(y);
     p[2] = z * k;
   };
@@ -77,7 +85,8 @@ class Pile {
     if (F.length) this.F = F;
     return this;
   }
-  geometrie(change) {
+  /** Rend la main tous les deux mille sommets. */
+  *geometrie(change) {
     const nb = this.L.reduce((s, { g }) => s + g.attributes.position.count, 0) + (this.F?.length || 0) * 4,
       pos = new Float32Array(nb * 3),
       nor = new Float32Array(nb * 3),
@@ -103,6 +112,7 @@ class Pile {
         { position: P, normal: N, color: C, aspect4: A } = g.attributes,
         S = g.userData.sorte;
       for (let i = 0; i < P.count; i++) {
+        if (k % 2000 === 1999) yield;
         for (let j = 0; j < 3; j++) {
           p[j] = P.getComponent(i, j);
           n[j] = N.getComponent(i, j);
@@ -171,8 +181,8 @@ const poseRoue = q => (p, n) => {
   p[2] += q.z;
 };
 
-/** { proche, vitres, moyen, simple, leger, loin, ombre } d'une carrosserie, dès que le fichier de sa base est lu ({ fiche, parts }). moyen, simple : lots du fichier à prendre, selon l'appareil ; le même deux fois : une seule forme. */
-export function formes(nom, { fiche, parts }, { proche = true, moyen = 'moyen', simple = 'tablette' } = {}) {
+/** { proche, vitres, moyen, simple, leger, loin, ombre } d'une carrosserie, dès que le fichier de sa base est lu ({ fiche, parts }). moyen, simple : lots du fichier à prendre, selon l'appareil ; le même deux fois : une seule forme. Par petites tranches. */
+export function* formes(nom, { fiche, parts }, { proche = true, moyen = 'moyen', simple = 'tablette' } = {}) {
   const c = CARROSSERIES[nom],
     change = deformation(c),
     toit = !!c.toit,
@@ -181,12 +191,12 @@ export function formes(nom, { fiche, parts }, { proche = true, moyen = 'moyen', 
     const P = new Pile();
     for (const lot of ['peinture', 'divers', 'dedans', 'feux']) P.ajoute(parts.get('caisse:' + lot), { toit, sansPassager: lot === 'dedans' });
     for (const q of fiche.roues) P.ajoute(parts.get(q.objet + ':divers'), { pose: poseRoue(q) });
-    G.proche = P.faces(plaques(fiche, true)).geometrie(change);
-    G.vitres = new Pile().ajoute(parts.get('caisse:verre'), { vitre: true }).geometrie(change);
+    G.proche = yield* P.faces(plaques(fiche, true)).geometrie(change);
+    G.vitres = yield* new Pile().ajoute(parts.get('caisse:verre'), { vitre: true }).geometrie(change);
   }
-  G.moyen = new Pile().ajoute(parts.get(moyen), { toit }).faces(plaques(fiche, moyen !== 'leger')).geometrie(change);
-  if (simple !== moyen) G.simple = new Pile().ajoute(parts.get(simple), { toit }).faces(plaques(fiche, true)).geometrie(change);
-  G.leger = new Pile().ajoute(parts.get('leger'), { toit }).faces(plaques(fiche, false)).geometrie(change);
+  G.moyen = yield* new Pile().ajoute(parts.get(moyen), { toit }).faces(plaques(fiche, moyen !== 'leger')).geometrie(change);
+  if (simple !== moyen) G.simple = yield* new Pile().ajoute(parts.get(simple), { toit }).faces(plaques(fiche, true)).geometrie(change);
+  G.leger = yield* new Pile().ajoute(parts.get('leger'), { toit }).faces(plaques(fiche, false)).geometrie(change);
   const g = parts.get('leger'),
     s = silhouette(c.base, g.boundingBox || (g.computeBoundingBox(), g.boundingBox));
   if (change) {
@@ -201,7 +211,7 @@ export function formes(nom, { fiche, parts }, { proche = true, moyen = 'moyen', 
     }
   }
   G.ombre = s;
-  G.loin = parts.get('loin') ? new Pile().ajoute(parts.get('loin'), { toit }).geometrie(change) : s;
+  G.loin = parts.get('loin') ? yield* new Pile().ajoute(parts.get('loin'), { toit }).geometrie(change) : s;
   G.leger.computeBoundingBox();
   const b = G.leger.boundingBox;
   G.taille = { long: b.max.x - b.min.x, haut: b.max.y, larg: 2 * Math.min(1, b.max.z) };

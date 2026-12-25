@@ -17,24 +17,6 @@ function peinture(h) {
   return [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)];
 }
 
-/** Même rangement des attributs pour tous les modèles : le maillage groupé l'exige. */
-function unifie(g) {
-  const r = new THREE.BufferGeometry(),
-    n = g.attributes.position.count;
-  for (const [nom, k] of [
-    ['position', 3],
-    ['normal', 3],
-    ['color', 3],
-    ['aspect', 2],
-  ]) {
-    const a = g.attributes[nom],
-      T = new Float32Array(n * k);
-    for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) T[i * k + j] = a.getComponent(i, j);
-    r.setAttribute(nom, new THREE.BufferAttribute(T, k));
-  }
-  r.setIndex(g.index);
-  return r;
-}
 const [PROCHE, MOYEN, , LEGER, LOINTAIN, OMBRE] = NIVEAUX.map((_, k) => k),
   RESTE = 1.12; // une voiture garde son niveau un peu plus loin qu'elle ne le prend : pas d'aller et retour à la limite
 
@@ -58,7 +40,8 @@ export function garees(J) {
   let lot = null,
     vitres = null, // celles des voitures détaillées, transparentes
     formes = null, // carrosserie → { niveaux: [numéro de forme], vitres, taille }
-    lues = new Set(), // fichiers de modèles déjà transformés
+    lues = new Set(), // fichiers de modèles déjà transformés, ou en train de l'être
+    chantier = null,
     ici = [1e9, 1e9],
     oeilVu = [1e9, 1e9, 0],
     sale = true,
@@ -68,30 +51,37 @@ export function garees(J) {
     voisines = [], // les plus proches du joueur : l'une d'elles peut se trouver sur la caméra
     cachees = '';
 
-  /** Le maillage groupé, dès que le domaine Véhicules a chargé un premier modèle ; les carrosseries des autres fichiers s'ajoutent à leur arrivée. */
-  function prepare() {
-    const M = J.modeles;
-    if (!M?.pieces || lues.size === BASES.length) return !!lot;
-    for (const base of BASES) {
-      const lu = M.pieces(base);
-      if (!lu || lues.has(base)) continue;
-      const options = { proche: NB_DETAIL > 0, moyen: q >= 2 ? 'moyen' : q ? 'tablette' : 'leger', simple: q ? 'tablette' : 'leger' },
-        F = Object.keys(CARROSSERIES)
-          .filter(nom => CARROSSERIES[nom].base === base)
-          .map(nom => [nom, fabrique(nom, lu, options)]);
-      if (!lot) cree(F);
-      for (const [nom, f] of F) {
-        const n = Object.fromEntries(NIVEAUX.map(k => [k, f[k] && ajoute(lot, unifie(f[k]))]));
-        formes[nom] = {
-          niveaux: [n.proche ?? n.moyen, n.moyen, n.simple ?? n.moyen, n.leger, n.loin, n.ombre],
-          vitres: f.vitres ? ajoute(vitres, unifie(f.vitres)) : -1,
-          taille: f.taille,
-        };
-      }
-      lues.add(base);
+  /** Les formes d'un fichier de modèle, une carrosserie et un niveau à la fois : tout d'un coup, c'est un dixième de seconde de trop en pleine partie. */
+  function* construit(base, lu) {
+    const options = { proche: NB_DETAIL > 0, moyen: q >= 2 ? 'moyen' : q ? 'tablette' : 'leger', simple: q ? 'tablette' : 'leger' },
+      F = [];
+    for (const nom of Object.keys(CARROSSERIES)) if (CARROSSERIES[nom].base === base) F.push([nom, yield* fabrique(nom, lu, options)]);
+    if (!lot) cree(F);
+    for (const [nom, f] of F) {
+      const n = Object.fromEntries(NIVEAUX.map(k => [k, f[k] && ajoute(lot, f[k])]));
+      formes[nom] = {
+        niveaux: [n.proche ?? n.moyen, n.moyen, n.simple ?? n.moyen, n.leger, n.loin, n.ombre],
+        vitres: f.vitres ? ajoute(vitres, f.vitres) : -1,
+        taille: f.taille,
+      };
       sale = true;
+      yield;
     }
-    return !!lot;
+  }
+  /** Avance ce chantier dès que le domaine Véhicules a chargé un modèle : sans compter derrière l'écran d'attente, trois millisecondes par image ensuite. */
+  function prepare() {
+    const M = J.modeles,
+      fin = performance.now() + (J.charge || J.fige ? 1e9 : 3);
+    if (!M?.pieces) return;
+    do {
+      if (!chantier) {
+        const base = BASES.find(b => !lues.has(b) && M.pieces(b));
+        if (!base) return;
+        lues.add(base);
+        chantier = construit(base, M.pieces(base));
+      }
+      if (chantier.next().done) chantier = null;
+    } while (performance.now() < fin);
   }
   /** Place pour toutes les carrosseries, d'après celles du premier fichier lu : agrandir un maillage groupé en pleine partie le renverrait en entier à la carte graphique. */
   function cree(F) {
@@ -242,9 +232,6 @@ export function garees(J) {
   J.bus.ecoute('origine', () => {
     sale = true;
   });
-  J.bus.ecoute('modele', ({ id }) => {
-    if (BASES.includes(id)) sale = true;
-  });
   return {
     ajoute(b, v) {
       B.set(b, { x0: b.x0, y0: b.y0, v, niveau: new Uint8Array(v.length / 5).fill(LEGER), assise: new Float32Array((v.length / 5) * 3).fill(NaN), t: performance.now() });
@@ -257,13 +244,14 @@ export function garees(J) {
     nombre: () => (lot ? lot.haut : 0),
     bilan: () => (lot ? { ...lot.compte } : null),
     maj(t) {
+      if (chantier || lues.size < BASES.length) prepare();
       if (lot && devant() !== cachees) sale = true;
       const [x, y, z] = oeil();
       if (!sale && (t < prochain || (!attend && Math.hypot(x - ici[0], y - ici[1]) < 12))) {
         if (lot && Math.hypot(x - oeilVu[0], y - oeilVu[1], z - oeilVu[2]) > 0.5) detaille(x, y, z);
         return;
       }
-      if (!prepare()) return;
+      if (!lot) return;
       sale = attend = false;
       ici = [x, y];
       prochain = t + 300; // tant qu'un bloc attend son sol, un passage toutes les 300 ms

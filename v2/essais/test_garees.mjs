@@ -45,7 +45,7 @@ window.sauts = (h, cote) => { window.pose([0, 0, 0, 0, h]); const R = [], va = d
 window.parkingPlein = (h, cap) => { const P = []; for (let k = 0; k < 900; k++) { const d = Math.sqrt(((k + 0.5) * 25) / Math.PI), a = Math.PI / 2 + ((k * 0.618034) % 1) * Math.PI; P.push(Math.cos(a) * d - 3, Math.sin(a) * d, 0, 0, 0.3); }
   const o = lot('voitures garées'); let avant = null; for (let d = 24; d < 130; d++) { window.pose([d, 0, 0, cap, h, ...P]); window.regarde(0, 0, 1.9, d, 0, 0.7, 50); let n = -1; for (let i = 0; i < o.haut; i++) if (Math.abs(o.boules[i * 4] - d) < 0.05 && Math.abs(o.boules[i * 4 + 2]) < 0.05) n = i; if (n < 0) return null;
     const f = o.forme[n]; if (avant !== null && o.getGeometryRangeAt(f).indexCount < 1500) return compare(d, oui => (o.forme[n] = oui ? f : avant)); avant = f; } return null; };
-(async () => { const F = ${JSON.stringify(Object.fromEntries(['citadine', 'berline', 'camionnette'].map(i => [i, glb(i)])))}; for (const id in F) { await M.chargeGlb(id, await (await fetch('data:application/octet-stream;base64,' + F[id])).arrayBuffer()); bus.emet('modele', { id }); } window.pret = true; })();`;
+(async () => { const F = ${JSON.stringify(Object.fromEntries(['citadine', 'berline', 'camionnette'].map(i => [i, glb(i)])))}; for (const id in F) { await M.chargeGlb(id, await (await fetch('data:application/octet-stream;base64,' + F[id])).arrayBuffer()); bus.emet('modele', { id }); } J.camera.position.set(0, 2, 0); window.tranches = []; for (let k = 0; k < 400; k++) { const t = performance.now(); G.maj((temps += 16)); window.tranches.push(performance.now() - t); } window.pret = true; })();`;
 const js = await build({ stdin: { contents: code, resolveDir: JEU, loader: 'js' }, bundle: true, format: 'iife', write: false, target: 'es2022', nodePaths: [join(ICI, '../jeu/node_modules')] }),
   page = join(dos, 'atelier.html');
 writeFileSync(page, '<!doctype html><meta charset="utf-8"><style>body{margin:0;overflow:hidden}</style><body><script>' + js.outputFiles[0].text.replaceAll('</script', '<\\/script') + '</script>');
@@ -56,6 +56,10 @@ p.on('pageerror', e => (rate++, console.log('erreur', e.message)));
 p.on('console', m => /error|warning/.test(m.type()) && !/GPU stall|ReadPixels/.test(m.text()) && (rate++, console.log(m.text().slice(0, 600))));
 await p.goto(pathToFileURL(page).href, { timeout: 300000 });
 await p.waitForFunction(() => window.pret, null, { timeout: 300000 });
+{
+  const L = await p.evaluate(() => window.tranches);
+  console.log(`construction des formes : ${Math.round(L.reduce((s, v) => s + v, 0))} ms en ${L.filter(v => v > 1).length} tranches, la plus longue ${Math.round(Math.max(...L))} ms`);
+}
 const alea = (g => () => (g = (g * 16807) % 2147483647) / 2147483647)(41);
 // quatre rangées de places de 2,5 m, dos à dos, allées de 6 m
 const V = [];
