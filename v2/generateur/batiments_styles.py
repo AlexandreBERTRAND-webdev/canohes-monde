@@ -127,19 +127,25 @@ def genre(b, alt):
             return "fort"
     if n == "Serre":
         return "serre"
+    if getattr(b, "mags", None):                                 # magasin de l'inventaire départemental, ou son annexe
+        return "commerce"
     if b.ecole and a > 90:
         return "ecole"
     logements = int(p.get("nombre_de_logements") or 0)
+    # une grande surface reste une grande surface, même collée à ses voisines ou au milieu d'un bourg : ni immeuble ni maison
+    grande = n == "Industriel, agricole ou commercial" and not logements and h < 13 and a > (350 if u == "Commercial et services" else 600)
     if u == "Agricole":
         return "agricole" if b.epoque != "ancien" else ("grange" if alt > 700 else "grange_plaine")
-    if u in ("Industriel", "Commercial et services", "Indifférencié", "Annexe") and h >= 5.5 and 75 <= a < 1500 and (b.densite >= 14 or b.mitoyen > 0.35) and alt < 900:
+    if u in ("Industriel", "Commercial et services", "Indifférencié", "Annexe") and h >= 5.5 and 75 <= a < 1500 and (b.densite >= 14 or b.mitoyen > 0.35) and alt < 900 and not grande:
         # au coeur d'un bourg, un hôtel, un restaurant ou un bâtiment public a des fenêtres comme ses voisins : ni entrepôt ni grande surface
         return "immeuble" if h > 9.5 or a > 320 else "ville_ancien"
+    if getattr(b, "pied", 0) and not grande and h >= 6.5 and a > 240:    # boutiques au pied du bâtiment (Le Perthus) : des vitrines et des étages, jamais un hangar en tôle
+        return "immeuble"
     if n == "Industriel, agricole ou commercial" or u in ("Industriel", "Commercial et services") or (a > 550 and u in ("Indifférencié", "Annexe", "Sportif")):
-        if b.epoque == "ancien" and a < 700:
+        if b.epoque == "ancien" and a < 700 and not (grande and annee(p) is None):
             return ("grange" if alt > 700 else "ville_ancien") if h < 14 else "immeuble"
         if u == "Commercial et services" and a > 350:
-            return "commerce" if h < 11 else "immeuble"
+            return "commerce" if h < 11 or grande else "immeuble"
         if a > 240 and h < 14:
             return "hangar" if u != "Commercial et services" else "commerce"
         if h >= 8.5:
@@ -254,6 +260,9 @@ def habille(ctx, b):
     b.niv = n
     b.socle = bool(b.type in ("ville_ancien", "mas", "ecole", "immeuble", "montagne_enduit") and b.mur in ("enduit", "rustique") and r.random() < 0.5)
     b.cadres = b.machicoulis > 0 or bool(b.type in ("ville_ancien", "montagne_ancien", "mas", "ecole", "montagne_enduit") and r.random() < 0.45)
+    if getattr(b, "mags", None) and b.type == "commerce":
+        from batiments_magasins import habille as magasin
+        magasin(b)
 
 
 def prepare(ctx, L, lab):
@@ -264,6 +273,8 @@ def prepare(ctx, L, lab):
         b.graine = int(b.r.integers(1 << 30))
         b.alt = b.sol
     commerces(ctx, L)
+    from batiments_magasins import charge
+    charge(ctx, L, lab)
     ecoles(ctx, L)
     couleurs_photo(ctx, L, lab)
     communes(ctx, L)

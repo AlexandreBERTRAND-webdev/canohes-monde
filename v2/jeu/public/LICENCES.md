@@ -48,6 +48,8 @@
 - Sons (moteurs, vent, klaxons, sirènes, oiseaux, cigales, vagues) : synthétisés dans le navigateur, aucun enregistrement.
 ## Panneaux et décor
 - `signes/overpass-700.woff2` et `signes/overpass-600i.woff2` : police Overpass (https://github.com/RedHatOfficial/Overpass), licence SIL Open Font License 1.1, réduite aux caractères utiles. Elle remplace les caractères L1, L2 et L4 des panneaux français, qui ne sont pas libres.
+- `src/objets/lettres.json` : contours de la même police Overpass Bold (SIL OFL 1.1), triangulés par `v2/essais/mesures/lettres.py` pour les lettres en relief des grandes enseignes.
+- Enseignes de magasins : noms écrits dans cette police, couleurs et formes générales seulement (`v2/generateur/donnees66/enseignes.json` dit d'où vient chaque couleur). Aucun logo ni dessin de lettres d'une marque. Les marques appartiennent à leurs propriétaires ; projet personnel non officiel, sans lien avec elles.
 - `signes/pictos.webp` : silhouettes des panneaux de danger et d'indication, tirées des dessins de panneaux français de Wikimedia Commons (domaine public).
 - Tous les autres dessins de panneaux, enseignes, drapeaux et plaques sont tracés par le code au démarrage (`v2/jeu/src/objets`), sans image extérieure. Les enseignes ne reprennent aucun logo : seulement le nom du commerce et une couleur.
 - `decor/objets.bin` : mobilier de rue, passants assis, terrasses, étals, deux-roues, plage, bateaux, phares, paquebot Lydia et tour de Thémis, modelés par le projet dans Blender (`v2/jeu/outils/blender/decor*.py`), sans modèle ni image extérieurs, aucune marque reproduite. Blender (licence GPL) sert seulement à les fabriquer, il n'est pas livré avec le jeu.

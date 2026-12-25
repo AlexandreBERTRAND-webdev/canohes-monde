@@ -183,8 +183,6 @@ const GENRES = {
   phare: (m, p) => m('phare_rond', { e: p / 21, teinte: [178, 44, 38] }),
   phare_carre: (m, p) => m('phare_bear', { e: p / 27 }),
   feu_port: (m, p) => m('feu_port', { teinte: p > 0.5 ? [190, 36, 32] : [36, 122, 74] }),
-  station: m => m('station', { teinte: [200, 40, 44] }),
-  pompes: m => m('pompes', { teinte: [200, 40, 44] }),
   banc(m, p, h) {
     m('banc');
     if (h(1) < 0.3) m(h(2) < 0.5 ? 'assis_age' : 'assis_femme', { dx: 0.02, dy: h(3) * 0.8 - 0.4, dz: 0.01, teinte: pioche(TISSUS, h(4)) });

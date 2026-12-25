@@ -18,7 +18,7 @@ DEBORD = 0.3
 
 
 def toujours(b):
-    return b.monument or b.g.area > GRAND or b.type in ("fort", "eglise", "serre") or bool(b.passages)
+    return b.monument or b.g.area > GRAND or b.type in ("fort", "eglise", "serre") or bool(b.passages) or bool(getattr(b, "mags", None))
 
 
 def volumes(b):

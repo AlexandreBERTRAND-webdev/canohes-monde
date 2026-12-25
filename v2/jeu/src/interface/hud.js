@@ -128,7 +128,7 @@ function credit() {
       lien('https://bertrand.al/exandre/', 'Alexandre BERTRAND'),
       el('span', { class: 'contact' }, ' · ', lien('mailto:alexandre@bertrand.al', 'alexandre@bertrand.al')),
     ),
-    el('span', { class: 'sources' }, 'Données : IGN, RPG, cadastre, Copernicus, Sentinel-2 cloudless par EOX, © contributeurs OpenStreetMap'),
+    el('span', { class: 'sources' }, 'Données : IGN, RPG, cadastre, Copernicus, Sentinel-2 cloudless par EOX, © contributeurs OpenStreetMap · marques à leurs propriétaires'),
   );
 }
 

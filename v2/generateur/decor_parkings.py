@@ -47,7 +47,9 @@ def preparer(ctx):
         U = shapely.union_all(pres) if pres else Polygon()
         # une bande d'un ou deux mètres entre le parking et la rue est rarement autre chose que de l'enrobé : on ferme la fente si la photo est d'accord
         if not U.is_empty:
-            V = shapely.union_all([S, U.intersection(shapely.box(*S.buffer(8).bounds))]); fente = V.buffer(1.3, **MITRE).buffer(-1.3, **MITRE).difference(V).intersection(S.buffer(3.0))
+            plat = lambda g: shapely.MultiPolygon(_morceaux(g))                      # sur une grille, GEOS refuse un mélange de surfaces et de lignes
+            V = plat(shapely.union_all([plat(S), plat(U.intersection(shapely.box(*S.buffer(8).bounds)))], grid_size=0.001))          # au millimètre : sans grille, GEOS échoue parfois sur deux bords presque confondus (345_3088)
+            fente = plat(plat(V.buffer(1.3, **MITRE).buffer(-1.3, **MITRE)).difference(V, grid_size=0.001)).intersection(S.buffer(3.0), grid_size=0.001)
             bons = [q for q in _morceaux(fente, 0.05) if _part(ctx, e, q.buffer(0.8), (N.BIT, N.CLA, N.GRA)) > 0.5]
             S = shapely.union_all([S] + [q.buffer(0.02, **MITRE) for q in bons]).difference(U)
         iles = _iles(ctx, e, i, g)
@@ -286,7 +288,11 @@ def _lues(ctx, q, lu):
     L = (lu.get(q["p"]["id"]) or {}).get("r", []); O = N.ombrieres(ctx).get(q["p"]["id"])
     if not O:
         return _rangees(ctx, q, L)
-    signes = [c for r in L for c in _signes(r[6]) if c[0] != "x"]; prises = [t for c, t in signes if c in "oB"]; plein = len(prises) / len(signes) if len(signes) > 12 else 0.4; neuves = []
+    toit = shapely.union_all([o[3] for o in O]).buffer(1.0); shapely.prepare(toit); signes = []                    # une place lue sur un panneau solaire est toujours vide : elle ne dit rien du remplissage
+    for r in L:
+        S = _signes(r[6]); k = np.arange(len(S)); X = r[0] - ctx.XO + math.cos(r[2]) * r[4] * k + math.cos(r[3]) * r[5] / 2; Y = r[1] - ctx.YO + math.sin(r[2]) * r[4] * k + math.sin(r[3]) * r[5] / 2
+        signes += [c for c, t in zip(S, shapely.contains_xy(toit, X, Y)) if c[0] != "x" and not t]
+    prises = [t for c, t in signes if c in "oB"]; plein = len(prises) / len(signes) if len(signes) > 12 else 0.4; neuves = []
     for c, u, v, _ in O:
         lo, la = 2 * np.hypot(*u), 2 * np.hypot(*v); a = u / np.hypot(*u); b = v / np.hypot(*v); nb = 2 * max(1, round(lo / 5.0)); l = lo / nb
         for s, r in ((1, 5.0), (-1, 5.0)) if la >= 9 else ((1, 2.5),):                                      # les poteaux tombent entre deux places
@@ -303,13 +309,14 @@ def _lues(ctx, q, lu):
 
 def surfaces(D):
     """Pose les parkings du bloc : sol, rangées, bordures, places handicapées, voitures."""
+    from decor_commerces import ouvert
     from routes_maille import leve, pose
     ctx = D.ctx; f = os.path.join(ctx.COM, "parkings_places.json"); vo = getattr(ctx, "voirie", None)
     if not ctx.parkings:
         return
     lu = json.load(open(f)) if os.path.exists(f) else {}; total = dict(places=0, pmr=0, voitures=0, tri=0); e = N.lecture(ctx)
     for q in ctx.parkings:
-        R = _lues(ctx, q, lu); G, A = [], []                                                 # A : (sorte, origine, u, v, nombre de places)
+        R = ouvert(D, _lues(ctx, q, lu)); G, A = [], []                                                 # A : (sorte, origine, u, v, nombre de places)
         for o, u, v, S in R:
             i = 0
             while i < len(S):                                     # une bande par suite de places de même sorte
@@ -416,8 +423,9 @@ def _voitures(D, o, u, v, S, total):
 
 
 def _voiture(D, p, c, t, tir, total):
+    from decor_commerces import devant_porte
     ctx = D.ctx
-    if not ctx.dedans(*p):
+    if not ctx.dedans(*p) or devant_porte(D, *p):
         return
     d = np.array([math.cos(c), math.sin(c)]); r = np.array([d[1], -d[0]]); W = [p + d * a + r * b for a in np.arange(-1.7, 1.8, 0.85) for b in (-0.5, 0.5)]; W = [(int(ctx.COTE - 1 - w[1] // 1), int(w[0])) for w in W if ctx.dedans(*w)]
     if sum(bool(ctx.occ[q]) for q in W) > 3:                      # un arbre, un mur, une autre voiture
