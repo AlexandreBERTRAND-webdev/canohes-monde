@@ -8,6 +8,7 @@
 //   couches répartition de l'image la plus lourde par couche et par passe (toujours affichée ; « couches=N » : N lignes au lieu de 14)
 //   rendu=N coût de dessin d'une image fixe : la même vue dessinée N fois, attendue jusqu'au bout. Sans carte graphique c'est le processeur qui peint chaque pixel :
 //           le chiffre ne vaut qu'en comparaison (avant et après, même machine), mais il compte aussi ce que coûtent les shaders, que les triangles ne disent pas
+//           Avec une vraie carte graphique (essai.yml, machine = macos-15), prendre un grand écran (ec2360_1640) et retrancher « rien » : c'est le prix de la lecture du résultat
 //   coupe   profil du processeur, démarrage puis jeu : les fonctions les plus longues (noms lisibles si le jeu est assemblé avec LISIBLE=1)
 // Lire la répartition : « direct » = scène proche, « ombre » = même objet redessiné dans les cartes d'ombre, « loin » = relief et ciel de l'arrière-plan.
 // Le total est celui de J.mesure. Un objet qui coûte autant en ombre qu'en direct doit être allégé dans ombres.js ou marqué castShadow = false ; un objet dont le nombre
@@ -185,8 +186,9 @@ function tableau(C) {
   trie(C).slice(0, nb).forEach(ligne);
 }
 
-const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info'];
-const b = await chromium.launch({ args: [...args, '--autoplay-policy=no-user-gesture-required'] });
+// les machines Mac de GitHub ont une vraie carte graphique (essai.yml, machine = macos-15) ; les autres peignent au processeur, qui calcule les deux côtés de chaque « if » d'un shader
+const mac = process.platform === 'darwin', args = mac ? ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-precise-memory-info'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info'];
+const b = await chromium.launch({ ...(mac && { channel: 'chromium' }), args: [...args, '--autoplay-policy=no-user-gesture-required'] });
 const ctx = await b.newContext({ viewport: { width: ec[0], height: ec[1] }, hasTouch: tactile, isMobile: tactile }), p = await ctx.newPage(), err = [], recus = {};
 p.on('pageerror', e => err.push(e.message));
 p.on('console', m => { if (m.type() === 'error') err.push(m.text().slice(0, 200)); });
@@ -212,11 +214,12 @@ await p.addInitScript(espion, { cpu: A.includes('cpu'), glisse });
 const t0 = Date.now();
 await p.goto(`${url}?x=${lieu[0]}&y=${lieu[1]}&cap=${lieu[2] || 0}${A.includes('vrai') ? '' : '&essai=1'}${q ? '&q=' + q : ''}${A.includes('lent') || A.includes('cpu') ? '&dyn=1' : ''}`, { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 });
-console.log(`démarrage : ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+console.log(`démarrage : ${((Date.now() - t0) / 1000).toFixed(1)} s, carte graphique : ${await p.evaluate(() => { const g = window.__J.renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER); })}`);
 await profil('démarrage', true);
 await p.waitForTimeout(3000);
 const rendu = +option(/^rendu=\d/, '0').replace('rendu=', '');
 if (rendu) {
+  if (A.includes('avion')) await p.evaluate(() => { const J = window.__J, S = J.joueur; J.changeMode('avion'); S.z = J.monde.solEn(S.x, S.y) + 300; S.hauteurSol = 300; });
   await p.waitForFunction(() => window.__J.monde.enAttente() === 0 && !window.__J.objets?.tuiles?.enAttente(), null, { timeout: 180000, polling: 500 }).catch(() => {});
   await p.waitForTimeout(5000);
   const R = await p.evaluate(n => {
@@ -237,14 +240,18 @@ if (rendu) {
         g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, un);
         if (k) L.push(performance.now() - t);
       }
-      return Math.round(L.sort((a, b) => a - b)[L.length >> 1]);
+      return +L.sort((a, b) => a - b)[L.length >> 1].toPrecision(3);
     };
     for (const q of ['tout', 'sol', 'murs']) res[q] = passe(q);
+    const couches = ['relief', 'chaussee', 'trottoir', 'bordure', 'marquage', 'ouvrage', 'murs', 'toits', 'details'], de = o => { for (let p = o; p; p = p.parent) if (couches.includes(p.name)) return p.name; return 'reste'; };
+    for (const L of M) L[1] = de(L[0]);
+    res.couches = [...couches, 'reste', 'rien'].map(q => q + ' ' + passe(q)).join(', ');
     for (const [o] of M) o.visible = true;
     J.pause = false;
     return res;
   }, rendu);
   console.log(`rendu d'une image fixe (ms, médiane de ${rendu}) : tout ${R.tout} | sols et routes seuls ${R.sol} | murs et toits seuls ${R.murs}`);
+  console.log(`  chaque couche dessinée seule (ms) : ${R.couches}`);
 }
 if (A.includes('lent')) await p.evaluate(() => Object.defineProperty(window.__J, 'dtReel', { get: () => 0.05, set() {} }));
 await p.evaluate(avion => {
