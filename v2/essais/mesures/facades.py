@@ -19,7 +19,7 @@ MURS, COUR = [], None
 _rect, _facade = FA.rect, FA.facade
 
 
-def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pied=False, melange=False):
+def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pied=False, melange=False, **k):
     if COUR is not None:
         COUR["mat"][mat or b.mur] += (sb - sa) * (zb - za)
     if COUR is not None and typ != "AVEUGLE" and sb - sa >= 0.02 and zb - za >= 0.02:
@@ -27,7 +27,7 @@ def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pi
             for x in range(n):
                 if ua <= x + 0.5 <= ub:
                     COUR["o"][("r" if y == 0 else "e") + typ] += 1
-    _rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat, col, pied, melange)
+    _rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat, col, pied, melange, **k)
 
 
 def facade(M, b, w, site, details):

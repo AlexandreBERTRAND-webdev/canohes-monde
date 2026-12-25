@@ -50,12 +50,12 @@ def coupes_coin(w, sa, sb):
     return ([(sa, a, "g")] if g else []) + [(a, e, "")] + ([(e, sb, "d")] if d else [])
 
 
-def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pied=False, melange=False):
-    """Rectangle de mur ; (ua..ub) travées et (va..vb) étages. pied : touche le sol, donc soubassement peint possible."""
+def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pied=False, melange=False, rang=False):
+    """Rectangle de mur ; (ua..ub) travées et (va..vb) étages. pied : touche le sol, donc soubassement peint possible. rang : travée nue entre des travées percées, comptée du même plancher qu'elles."""
     if sb - sa < 0.02 or zb - za < 0.02:
         return
     f = lambda u, v: uv_mur(u, v, n, b.volets, b.socle and pied and va < 0.5, b.cadres, melange)
-    if typ == "AVEUGLE":                                         # pas d'ouverture à placer : v suit la pente du sol
+    if typ == "AVEUGLE" and not rang:                            # pas d'ouverture à placer : v suit la pente du sol
         f = lambda u, v: uv_mur(u, w.hsol(sa + (u - ua) * (sb - sa) / (ub - ua), za if v == va else zb) / ETAGE, n, b.volets, b.socle and pied, b.cadres)
     M.marque = "aveugle" if typ == "AVEUGLE" else "facade"
     col = b.col if col is None else col
@@ -129,7 +129,7 @@ def groupes(types):
 
 def bande(M, b, w, z0, hf, etages, types, cw, marge, zbas=None, v0=0, mat=None, col=None):
     """Bande de `etages` étages identiques à partir de z0. zbas : pied réel du mur (soubassement compris)."""
-    n = len(types)
+    n, rang = len(types), any(t != "AVEUGLE" for t in types)      # rang : le soubassement et la salissure du pied de mur passent d'une travée à l'autre sans marche
     zh = z0 + etages * hf
     while etages > 4:                                            # le codage de v ne tient que quelques étages par rectangle
         bande(M, b, w, z0, hf, 4, types, cw, marge, zbas, v0, mat, col)
@@ -146,10 +146,10 @@ def bande(M, b, w, z0, hf, etages, types, cw, marge, zbas=None, v0=0, mat=None, 
         k = i
         while j - k > 26:                                        # au-delà de 26 travées, un rectangle de plus
             s2 = w.s0 + marge + (k + 26) * cw
-            rect(M, b, w, sa, s2, za, zh, ua, 26, va, v0 + etages, t, 26, mat, col, zbas is not None)
+            rect(M, b, w, sa, s2, za, zh, ua, 26, va, v0 + etages, t, 26, mat, col, zbas is not None, rang=rang)
             sa, k, ua = s2, k + 26, 0
             ub = (j - k) + (marge / cw if j == n else 0)
-        rect(M, b, w, sa, sb, za, zh, ua, ub, va, v0 + etages, t, j - k, mat, col, zbas is not None)
+        rect(M, b, w, sa, sb, za, zh, ua, ub, va, v0 + etages, t, j - k, mat, col, zbas is not None, rang=rang)
 
 
 def dresse(M, b, w, z0, h, etages, prog, n, cw, marge, zbas):
