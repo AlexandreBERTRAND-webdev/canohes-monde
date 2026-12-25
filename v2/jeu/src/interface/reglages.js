@@ -159,6 +159,11 @@ const OUINON = [
   [true, 'Oui'],
   [false, 'Non'],
 ];
+const TRAFIC = [
+  [false, 'Aucune'],
+  [true, 'Un peu'],
+  ['beaucoup', 'Beaucoup'],
+];
 export function ouvreReglages(J) {
   const O = J.options,
     ligne = (icone, titre, detail, g) =>
@@ -237,7 +242,7 @@ export function ouvreReglages(J) {
           r('voix', OUINON, 'Voix'),
         ),
         ligne('aide', 'Phrases simples', 'Des mots courts pour les petits.', r('simple', OUINON, 'Phrases simples')),
-        ligne('trafic', 'Autres voitures', 'Des voitures qui roulent autour de toi.', r('trafic', OUINON, 'Autres voitures')),
+        ligne('trafic', 'Autres voitures', 'Des voitures qui roulent autour de toi.', r('trafic', TRAFIC, 'Autres voitures')),
         J.comptes?.actif && ligne('joueurs', 'Routes des joueurs', 'Sur la petite carte.', r('joueurs', OUINON, 'Routes des joueurs')),
         ligne(
           'montagne',

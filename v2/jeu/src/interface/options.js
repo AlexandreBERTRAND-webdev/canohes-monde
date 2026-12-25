@@ -8,7 +8,7 @@ export const DEFAUTS = {
   gazAuto: false, // la voiture avance toute seule, l'enfant ne fait que tourner et freiner
   son: true,
   voix: true,
-  trafic: true,
+  trafic: true, // false : aucune autre voiture, true : un peu, 'beaucoup'
   heure: null,
   qualite: null,
   simple: true,
@@ -20,6 +20,7 @@ const BORNES = { vmax: [20, 200], heure: [0, 24], qualite: [0, 3] };
 function bon(cle, v) {
   if (cle in BORNES) return Number.isFinite(v) && v >= BORNES[cle][0] && v <= BORNES[cle][1];
   if (cle === 'commande') return ['boutons', 'volant', 'inclinaison'].includes(v);
+  if (cle === 'trafic') return [false, true, 'beaucoup'].includes(v);
   return !(cle in DEFAUTS) || typeof v === typeof DEFAUTS[cle];
 }
 const lisGardes = () => Object.fromEntries(Object.entries(memoire.lis('options', {})).filter(([cle, v]) => bon(cle, v)));

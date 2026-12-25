@@ -79,14 +79,14 @@ export function creeNaissances(J, V, vue, hasard = Math.random) {
     return F;
   }
 
-  // ── densité : la ville et les grands axes sont vivants, la montagne est calme ──
-  const base = [10, 20, 36, 50][J.qualite.niveau];
+  // ── densité : quelques voitures en ville et sur les grands axes, presque personne en montagne (alex, 25/12/2026 : « trop de trafic ») ──
+  const base = [5, 9, 13, 16][J.qualite.niveau];
   /** En ville les maisons cachent tout au bout de la rue : on rassemble les voitures autour du joueur, là où il les voit. */
   const rayon = () => (ambiance.ville && S.mode !== 'avion' ? portee * 0.6 : portee);
   function nombre() {
     if (J.options.trafic === false) return 0;
     if (S.mode === 'avion' && S.hauteurSol > 700) return 0;
-    return Math.round(base * ambiance.nombre * (J.auto.actif && J.auto.rapide ? 0.75 : 1));
+    return Math.round(base * ambiance.nombre * (J.options.trafic === 'beaucoup' ? 3 : 1) * (J.auto.actif && J.auto.rapide ? 0.75 : 1));
   }
   function regarde(t) {
     if (t < prochainChemin) return;
@@ -112,7 +112,7 @@ export function creeNaissances(J, V, vue, hasard = Math.random) {
     if (e < 0) return;
     const ville = R.drap[e] & 1,
       i = R.imp[e];
-    ambiance = { ville: ville ? 1 : 0, nombre: ville ? (i <= 3 ? 1.4 : 1.2) : R.nat[e] === 2 || i <= 2 ? 1.2 : i === 3 ? 0.95 : 0.65 };
+    ambiance = { ville: ville ? 1 : 0, nombre: ville ? (i <= 3 ? 1.2 : 1) : R.nat[e] === 2 || i <= 2 ? 1.2 : i === 3 ? 0.8 : 0.5 };
   }
 
   // ── un endroit ──
