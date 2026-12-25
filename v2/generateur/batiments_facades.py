@@ -2,6 +2,7 @@
 Une bande = un ou plusieurs étages identiques sur la longueur du mur ; ses travées consécutives de même type forment un seul rectangle."""
 import copy, math
 import numpy as np
+import batiments_limites as LI
 import batiments_ouvertures as OU
 import batiments_vie
 from batiments_maille import T, CEL, ETAGE, uv_mur
@@ -15,14 +16,14 @@ SANS_FENETRE = ("hangar", "agricole", "commerce", "annexe", "abri", "grange", "g
 
 class Mur:
     """Morceau de mur extérieur vertical entre A et B (l'intérieur est à gauche). s0..s1 : abscisses utiles ; profil : [(s, z)] du sommet."""
-    __slots__ = ("A", "t", "L", "n", "profil", "s0", "s1", "zb", "sol", "face", "abri", "coins", "pente", "jour", "libre", "seconde", "decale", "repli", "vu", "balcons")
+    __slots__ = ("A", "t", "L", "n", "profil", "s0", "s1", "zb", "sol", "face", "abri", "coins", "pente", "jour", "libre", "seconde", "decale", "repli", "vu", "balcons", "acces")
 
     def __init__(self, A, t, n, L, profil, s0, s1):
         self.A, self.t, self.n, self.L, self.profil, self.s0, self.s1 = A, t, n, L, profil, s0, s1
         self.abri = math.inf                                     # altitude du débord de toit qui abrite le mur, si le mur est droit
         self.coins = ""                                          # « g », « d » ou « gd » : bouts du mur qui touchent un angle rentrant
         self.pente = None                                        # altitude du sol au pied du mur en s0 et en s1
-        self.jour = self.libre = self.seconde = self.decale = self.repli = self.vu = self.balcons = False       # petits jours seulement ; nu par choix ; pas l'entrée ; étages comptés depuis le toit d'un voisin ; caché de la rue ; visible d'une rue ; reçoit les balcons d'un immeuble
+        self.jour = self.libre = self.seconde = self.decale = self.repli = self.vu = self.balcons = self.acces = False       # petits jours seulement ; nu par choix ; pas l'entrée ; étages comptés depuis le toit d'un voisin ; caché de la rue ; visible d'une rue ; reçoit les balcons d'un immeuble ; porte l'entrée d'un hangar
 
     def p(self, s, z):
         return (self.A[0] + self.t[0] * s, self.A[1] + self.t[1] * s, z)
@@ -49,12 +50,12 @@ def coupes_coin(w, sa, sb):
     return ([(sa, a, "g")] if g else []) + [(a, e, "")] + ([(e, sb, "d")] if d else [])
 
 
-def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pied=False, melange=False):
-    """Rectangle de mur ; (ua..ub) travées et (va..vb) étages. pied : touche le sol, donc soubassement peint possible."""
+def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pied=False, melange=False, rang=False):
+    """Rectangle de mur ; (ua..ub) travées et (va..vb) étages. pied : touche le sol, donc soubassement peint possible. rang : travée nue entre des travées percées, comptée du même plancher qu'elles."""
     if sb - sa < 0.02 or zb - za < 0.02:
         return
     f = lambda u, v: uv_mur(u, v, n, b.volets, b.socle and pied and va < 0.5, b.cadres, melange)
-    if typ == "AVEUGLE":                                         # pas d'ouverture à placer : v suit la pente du sol
+    if typ == "AVEUGLE" and not rang:                            # pas d'ouverture à placer : v suit la pente du sol
         f = lambda u, v: uv_mur(u, w.hsol(sa + (u - ua) * (sb - sa) / (ub - ua), za if v == va else zb) / ETAGE, n, b.volets, b.socle and pied, b.cadres)
     M.marque = "aveugle" if typ == "AVEUGLE" else "facade"
     col = b.col if col is None else col
@@ -128,7 +129,7 @@ def groupes(types):
 
 def bande(M, b, w, z0, hf, etages, types, cw, marge, zbas=None, v0=0, mat=None, col=None):
     """Bande de `etages` étages identiques à partir de z0. zbas : pied réel du mur (soubassement compris)."""
-    n = len(types)
+    n, rang = len(types), any(t != "AVEUGLE" for t in types)      # rang : le soubassement et la salissure du pied de mur passent d'une travée à l'autre sans marche
     zh = z0 + etages * hf
     while etages > 4:                                            # le codage de v ne tient que quelques étages par rectangle
         bande(M, b, w, z0, hf, 4, types, cw, marge, zbas, v0, mat, col)
@@ -145,10 +146,10 @@ def bande(M, b, w, z0, hf, etages, types, cw, marge, zbas=None, v0=0, mat=None, 
         k = i
         while j - k > 26:                                        # au-delà de 26 travées, un rectangle de plus
             s2 = w.s0 + marge + (k + 26) * cw
-            rect(M, b, w, sa, s2, za, zh, ua, 26, va, v0 + etages, t, 26, mat, col, zbas is not None)
+            rect(M, b, w, sa, s2, za, zh, ua, 26, va, v0 + etages, t, 26, mat, col, zbas is not None, rang=rang)
             sa, k, ua = s2, k + 26, 0
             ub = (j - k) + (marge / cw if j == n else 0)
-        rect(M, b, w, sa, sb, za, zh, ua, ub, va, v0 + etages, t, j - k, mat, col, zbas is not None)
+        rect(M, b, w, sa, sb, za, zh, ua, ub, va, v0 + etages, t, j - k, mat, col, zbas is not None, rang=rang)
 
 
 def dresse(M, b, w, z0, h, etages, prog, n, cw, marge, zbas):
@@ -221,6 +222,7 @@ def morceau(w, s0, s1):
     return m
 
 
+ENTREES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE")
 PORTES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE", "VITRINE", "PFV", "BAIE")
 
 
@@ -251,6 +253,8 @@ def rez(b, n, w, face):
                 t[(t.index("INDUS") + 1) % n] = "PORTE_M"
             if n == 1:
                 t = ["INDUS"]
+        if w.acces and not {"INDUS", "GRANGE"} & set(t):         # un hangar a toujours une porte par où entrer (un sur deux n'en avait pas quand sa façade ne tenait que deux travées)
+            t[n // 2] = "INDUS" if ty == "hangar" or b.graine % 3 else "GRANGE"
     elif ty == "eglise" and face == "rue":
         t[n // 2] = "PORTAIL"
     return t
@@ -344,18 +348,21 @@ def _facade(M, b, w, site, details, entiere=True):
         aveugle(M, b, w, w.s0, w.s1, w.zb, z0 + k0 * h)
     boisage = "bois" if b.bardage_bois and k1 > 1 else None
     teinte = b.boisage if boisage else None
-    rangs = {k: OU.rangee(b, w, n, k, k1) for k in range(k0, k1)}
+    voisin = LI.bouchees(b, w, cw, marge, n, site)
+    libre = (lambda t, z: LI.degage(t, voisin, z, ENTREES)) if voisin.max() > -900 else lambda t, z: t       # rien de percé contre le mur d'un voisin
+    rangs = {k: libre(OU.rangee(b, w, n, k, k1), z0 + (k + 0.5) * h) for k in range(k0, k1)}
     if k0 == 0:
         aval = en_aval(w, z0)
-        types = OU.rangee(b, w, n, 1, max(2, k1)) if aval else rangs[0]
+        types = libre(OU.rangee(b, w, n, 1, max(2, k1)), z0 + 0.5 * h) if aval else rangs[0]
         zr = seuil(w, z0)                                        # rue en pente : la porte et la vitrine de ce mur s'ouvrent au ras de son trottoir
         if z0 - w.sol[1] > 2.3 and b.type not in ("annexe", "abri"):        # façade aval d'une maison en pente : la rue passe un niveau plus bas
             if w.face == "rue":
-                dessous, types = types, OU.rangee(b, w, n, 1, max(2, k1))
+                dessous, types = types, libre(OU.rangee(b, w, n, 1, max(2, k1)), z0 + 0.5 * h)
             else:
                 dessous = ["AVEUGLE" if t == "BAIE" and k % 2 else b.fenetre if t in PORTES else t for k, t in enumerate(types)]
             nb = max(1, int((z0 - w.sol[1]) / 2.45))
             hb = min(3.1, (z0 - w.sol[1]) / nb)
+            dessous = libre(dessous, w.sol[1] + 0.5 * hb)
             bande(M, b, w, w.sol[1], hb, 1, dessous, cw, marge, w.zb)
             abords(b, w, dessous, cw, marge, w.sol[1] + 0.05, hb, details)
             batiments_vie.rez(b, w, dessous, cw, marge, w.sol[1], hb, site)
@@ -414,8 +421,17 @@ def grand_volume(M, b, w, zt, n, cw, marge):
     if w.zb > z0 + 0.3:
         aveugle(M, b, w, w.s0, w.s1, w.zb, zt)
         return
+    types = rez(b, n, w, w.face)
+    if b.type in ("hangar", "agricole") and set(types) != {"AVEUGLE"}:       # les portes s'ouvrent au ras du sol de ce mur-là, pas à la hauteur du plancher : terrain en pente
+        if w.sol[1] - w.sol[0] <= 0.5 and abs(z0 - 0.12 - np.mean(w.sol)) > 0.4:
+            w.pente = (float(np.mean(w.sol)),) * 2               # pied de mur réel, comme dans seuil()
+        pied = [w.hsol(w.s0 + marge + (k + 0.5) * cw, z0) for k in range(n)]
+        bas = z0 + 0.12 - float(np.median([p for p, t in zip(pied, types) if t != "AVEUGLE"]))
+        if abs(bas - z0) > 0.4 and zt - bas > 2.6 and bas > w.zb:
+            pied, z0, h = [p + bas - z0 for p in pied], bas, zt - bas
+        types = ["AVEUGLE" if t != "AVEUGLE" and not -0.6 < p < 1.0 else t for p, t in zip(pied, types)]
     hb = min(h, dict(hangar=4.4, agricole=4.2, eglise=4.8, fort=4.0)[b.type])
-    bande(M, b, w, z0, hb, 1, rez(b, n, w, w.face), cw, marge, w.zb)
+    bande(M, b, w, z0, hb, 1, types, cw, marge, w.zb)
     z = z0 + hb
     if b.type == "eglise" and h > 6.5 and w.s1 - w.s0 > 4:
         hv = min(5.0, h - hb - 0.4)
@@ -426,6 +442,10 @@ def grand_volume(M, b, w, zt, n, cw, marge):
                 t[n // 2] = "OCULUS"
             bande(M, b, w, z, hv, 1, t, cw, marge)
             z += hv
+    if getattr(b, "cave", False) and h - hb > 1.9 and w.face != "aveugle":       # cave coopérative : de petites fenêtres hautes, une travée sur deux
+        hv = min(3.0, h - hb)
+        bande(M, b, w, z, hv, 1, ["PETITE" if k % 2 == n // 2 % 2 else "AVEUGLE" for k in range(n)], cw, marge)
+        z += hv
     if b.type == "fort" and h > 7:
         hv = 3.2
         t = ["MEURTRIERE" if (k + b.graine) % 2 == 0 else "AVEUGLE" for k in range(n)]

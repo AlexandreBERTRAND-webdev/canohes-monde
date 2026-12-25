@@ -1,6 +1,6 @@
 """Style de chaque bâtiment d'après les données : usage, nature, époque, matériaux des fichiers fonciers, altitude, commune, photo, OpenStreetMap.
 Les palettes sont dans styles/batiments.json."""
-import colorsys, json, math, os
+import colorsys, json, math, os, re
 import numpy as np
 import batiments_couleurs, batiments_couverture
 from scipy.spatial import cKDTree
@@ -93,6 +93,9 @@ def publics(ctx, L):
     from shapely.strtree import STRtree
     Z = [(g, ZONES_PUBLIQUES[p["nature"]]) for g, p in ctx.couche("zone_d_activite_ou_d_interet", commun=True) if p.get("nature") in ZONES_PUBLIQUES and g.geom_type.endswith("Polygon")]
     T = STRtree([g for g, _ in Z]) if Z else None
+    C = shapely.union_all([shapely.force_2d(g) for g, p in ctx.couche("zone_d_activite_ou_d_interet", commun=True) if p.get("nature_detaillee") == "Coopérative" and g.area > 100 and not re.search("fruit|hortic|velours", p.get("toponyme") or "", re.I)])
+    for b in L:                                                  # cave coopérative : une soixantaine de villages en ont une, haute et maçonnée, d'avant les hangars de tôle
+        b.cave = b.g.area > 60 and shapely.contains_xy(C, b.x, b.y) and (annee(b.p) or 0) < 1975
     B = STRtree([b.g for b in L]) if L else None
     vus = {}
     for x, y, t in lit_osm(ctx) if L else ():
@@ -198,8 +201,8 @@ def genre(b, alt):
             return "fort"
     if n == "Serre":
         return "serre"
-    if getattr(b, "mags", None):                                 # magasin de l'inventaire départemental, ou son annexe
-        return "commerce"
+    if getattr(b, "mags", None) and not (b.annexe and not b.hotes and u == "Résidentiel" and n != "Industriel, agricole ou commercial"):
+        return "commerce"                                        # magasin de l'inventaire départemental, ou son annexe ; la maison du gardien reste une maison
     if b.ecole and a > 90:
         return "ecole"
     logements = int(p.get("nombre_de_logements") or 0)
@@ -271,6 +274,8 @@ def vrai_type(b, t):
         # hôtel, clinique, bureaux, résidence de tourisme : plusieurs niveaux. Un logement de gardien ne fait pas d'un entrepôt un immeuble
         habite = logements >= 3 and remplissage(b, logements) > 0.25 and h > (3 if banal else 5)
         plusieurs = banal and (etages >= 3 and h > 6.5 or h > 8.5 and a < 1600 or R and R.dpe >= 3 and h > 5.5)
+        if banal and t == "commerce" and not (habite or plusieurs):
+            return "public"                                      # hôtel bas, restaurant, cabinet, bureaux : la BD TOPO n'y voit pas un bâtiment d'activité et l'inventaire pas un magasin ; des fenêtres et une porte, comme des bureaux
         return collectif(b, h, a) if habite or plusieurs else t
     if banal:                                                    # « Indifférenciée » partout : habitation, sauf un grand volume bas ou une seule salle dans une zone d'activité
         vaste = R and R.usage == "tertiaire" and etages <= 2 and a > 700
@@ -322,6 +327,9 @@ def matiere_mur(b, t, com, r, vue=None):
         return p, p
     if b.type in ("hangar", "commerce") and b.p.get("nature") != "Industriel, agricole ou commercial" and not getattr(b, "mags", None):
         return "enduit", "enduit"                                # la BD TOPO n'y voit pas un bâtiment d'activité : pas de tôle
+    vieux = getattr(b, "cave", False) or b.densite >= 14 and ((R.annee if R else None) or annee(b.p) or 0) < 1975       # au coeur d'un bourg, une grande remise ou un garage sans date récente est maçonné
+    if vieux and b.type in ("hangar", "agricole", "commerce") and not getattr(b, "mags", None):
+        return "enduit", "enduit"
     p = tire(("enduit", "rustique", "beton", "bardage") if b.type != "annexe" else ("enduit", "rustique"))
     if b.type in ("eglise", "fort"):
         p = PIERRES[b.pays][0]
@@ -393,6 +401,7 @@ def habille(ctx, b):
     if getattr(b, "mags", None) and b.type == "commerce":
         from batiments_magasins import habille as magasin
         magasin(b)
+        b.mur2, b.col2 = b.mur, b.col                            # un magasin est du même bardage sur ses quatre côtés : sans cela, pignons et arrière gardaient la matière tirée pour un commerce ordinaire
 
 
 def voisinage(L, P):

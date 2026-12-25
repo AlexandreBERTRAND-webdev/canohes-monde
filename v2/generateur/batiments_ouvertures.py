@@ -23,6 +23,9 @@ LITTORAL = ("66008", "66016", "66017", "66037", "66048", "66053", "66148", "6617
 ROULANTS = dict(village=[(9999, 0.28)], maison=[(1915, 0.34), (1949, 0.46), (1968, 0.57), (1982, 0.50), (1995, 0.44), (2006, 0.61), (2013, 0.77), (9999, 0.86)])
 
 
+FENETRES = {"FVB", "FVR", "PIERRE", "PFV", "BAIE", "VITRINE", "IMM"}
+
+
 def habitude(table, annee):
     return next(p for fin, p in table if annee < fin)
 
@@ -153,7 +156,12 @@ def rangee(b, w, n, k, K):
         return jours(b, w, n, k)
     f = globals()[("rez_" if k == 0 else "etage_") + {"village": "village", "ville": "village", "maison": "maison", "immeuble": "immeuble", "public": "public", "ecole": "public",
                                                       "annexe": "annexe", "abri": "annexe", "grange": "grange", "grange_plaine": "grange"}.get(b.gf, "maison")]
-    return f(b, w, n, tirage(b, w, 31 + (k > 0 and w.face != "cote")), *(() if k == 0 else (k, K)))
+    t = f(b, w, n, tirage(b, w, 31 + (k > 0 and w.face != "cote")), *(() if k == 0 else (k, K)))
+    if k == 0 and K == 1 and n > 1 and w.face == "rue" and not w.seconde and b.gf in ("maison", "village", "ville") and not FENETRES & set(t):
+        nus = [i for i, v in enumerate(t) if v in ("AVEUGLE", "PETITE")]     # maison de plain-pied : jamais une porte seule au milieu d'un mur nu, il y a au moins une fenêtre sur la rue
+        if nus:
+            t[nus[len(nus) // 2]] = b.fenetre
+    return t
 
 
 def vitrines(b, w, n, r, porte):
@@ -256,6 +264,10 @@ def etage_immeuble(b, w, n, r, k, K):
 
 def rez_public(b, w, n, r):
     genre, vieux, rue = b.public or "bureau", b.epoque == "ancien", w.face == "rue"
+    if rue and b.commerces and not b.public and b.type == "public":      # restaurant, agence : la vitrine relevée par OpenStreetMap
+        m = min(n, 4 * len(b.commerces))
+        d = (n - m) // 2
+        return [b.fenetre] * d + vitrines(b, w, m, r, "HALL") + [b.fenetre] * (n - m - d)
     if b.type == "ecole":
         t = ["ECOLE"] * n if w.face != "cote" or n > 4 else seme(r, n, "ECOLE", 0, 0.4)
     elif vieux:                                                  # mairie ou école d'autrefois : façade symétrique, porte au milieu

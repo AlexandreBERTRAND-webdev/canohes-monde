@@ -57,9 +57,11 @@ def etages(b, w, types, cw, marge, z0, h, etages):
     if b.type not in LOGIS or w.face == "cote":
         return
     r = alea(b, w, 2)
-    fleurs = 0.30 if r.random() < 0.55 else 0.05                 # certaines maisons sont fleuries, d'autres pas
-    clim = dict(ville_ancien=0.10, immeuble=0.13, hlm=0.10, villa=0.07, pavillon=0.05, contemporain=0.05).get(b.type, 0)
-    linge = 0.05 if b.type in ("ville_ancien", "hlm", "immeuble") else 0
+    # compté sur 34 photos de rue de neuf territoires, environ 250 fenêtres lisibles : 3 climatiseurs, 3 fenêtres fleuries, aucun linge ; un peu plus côté jardin, que la rue ne montre pas
+    cour = 2.0 if w.face != "rue" else 1.0
+    fleurs = 0.25 if r.random() < 0.12 else 0.01                 # certaines maisons sont fleuries, la plupart ne le sont pas
+    clim = cour * dict(ville_ancien=0.015, immeuble=0.03, hlm=0.025, villa=0.02, pavillon=0.02, contemporain=0.015).get(b.type, 0)
+    linge = cour * 0.01 if b.type in ("ville_ancien", "hlm", "immeuble") else 0
     for e in range(etages):
         for k, t in enumerate(types):
             s, z, x = w.s0 + marge + (k + 0.5) * cw, z0 + e * h, r.random(3)
@@ -92,7 +94,7 @@ def mur(b, w, zt, h, site):
             note(b, w, "cable_mur", w.s0, z, 0.03, larg, int(r.integers(256)))
         if r.random() < 0.18:
             cable_rue(b, w, site, z + 0.5, r)
-    if zt - b.z0 > 4.5 and larg > 4 and r.random() < 0.13:
+    if zt - b.z0 > 4.5 and larg > 4 and r.random() < 0.05:
         note(b, w, "parabole", w.s0 + 0.8 if r.random() < 0.5 else w.s1 - 0.8, zt - 1.1, 0, 0.7, int(r.integers(256)))
 
 

@@ -216,6 +216,8 @@ def murs(M, b, site, ctx, details):
             LI.ferme(b, w, site)
             W.append(w)
     entree = LI.principale(W) if b.type not in LI.SANS_VUE else None
+    if b.type in ("hangar", "agricole"):
+        LI.acces(b, W, site)
     FA.OU.place(b, W)
     if entree is not None:
         b.rue = (entree.A + entree.t * (entree.s0 + entree.s1) / 2, entree.n)
@@ -388,7 +390,7 @@ def _paquet(a):
             if os.environ.get("BATI_STRICT"):
                 raise
             d = dict(souci=f"{b.p.get('cleabs')} {e!r}")
-        res.append((i, d, {k: getattr(b, k, v) for k, v in dict(vitrines=[], enseignes=[], saillies=[], rue=None, z0=None, ouvert=False, compte={}, objets=[], rangs=[]).items()}))
+        res.append((i, d, {k: getattr(b, k, v) for k, v in dict(vitrines=[], enseignes=[], saillies=[], rue=None, z0=None, ouvert=False, compte={}, objets=[], rangs=[], poses=[]).items()}))
     return res
 
 
@@ -464,7 +466,7 @@ def construire(ctx):
         if not ctx.dedans(b.x, b.y) or b.efface:
             continue
         L.append(b)
-        b.objets, b.rangs = suite["objets"], suite["rangs"]
+        b.objets, b.rangs, b.poses = suite["objets"], suite["rangs"], suite["poses"]
         vit, rue, z0, ouvert, compte = (suite[k] for k in ("vitrines", "rue", "z0", "ouvert", "compte"))
         for k, v in compte.items():
             ouvrages[k] = ouvrages.get(k, 0) + v

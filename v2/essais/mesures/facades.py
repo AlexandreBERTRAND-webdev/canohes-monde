@@ -11,7 +11,7 @@ sys.path[:0] = [os.path.join(ICI, "..", "..", "generateur"), ICI]
 import numpy as np
 import shapely
 from contexte import Ctx, journal
-import relief, routes, batiments, batiments_facades as FA, batiments_limites as LI, batiments_styles as ST
+import relief, roulable, routes, batiments, batiments_facades as FA, batiments_limites as LI, batiments_styles as ST
 
 COM, D, SORTIE, IX, IY = sys.argv[1:6]
 VRAIES = ("FVB", "PFV", "FVR", "BAIE", "IMM", "LOGGIA", "ECOLE", "VITRINE", "PIERRE")       # fenêtres ou baies par lesquelles on voit chez le voisin
@@ -19,7 +19,7 @@ MURS, COUR = [], None
 _rect, _facade = FA.rect, FA.facade
 
 
-def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pied=False, melange=False):
+def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pied=False, melange=False, **k):
     if COUR is not None:
         COUR["mat"][mat or b.mur] += (sb - sa) * (zb - za)
     if COUR is not None and typ != "AVEUGLE" and sb - sa >= 0.02 and zb - za >= 0.02:
@@ -27,7 +27,7 @@ def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pi
             for x in range(n):
                 if ua <= x + 0.5 <= ub:
                     COUR["o"][("r" if y == 0 else "e") + typ] += 1
-    _rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat, col, pied, melange)
+    _rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat, col, pied, melange, **k)
 
 
 def facade(M, b, w, site, details):
@@ -43,6 +43,16 @@ def facade(M, b, w, site, details):
 
 
 FA.rect, FA.facade = rect, facade
+BOITES, _recule = [], roulable.recule
+
+
+def recule(ctx, r, *a, **k):
+    q = _recule(ctx, r, *a, **k)
+    BOITES.append((r[1] * r[2], q[1] * q[2]))
+    return q
+
+
+roulable.recule = recule                                        # boîtes lointaines rognées par la chaussée : combien, et de combien
 
 
 def severe(ctx, site):
@@ -86,7 +96,7 @@ def main():
                            aire=round(b.g.area, 1), h=round(b.h, 1), haut_bati=round(b.haut, 1), niv=b.niv, plat=int(b.plat), mitoyen=round(b.mitoyen, 2), densite=b.densite, commerces=len(b.commerces),
                            x=round(float(P[0]) + ctx.XO, 1), y=round(float(P[1]) + ctx.YO, 1), nx=round(float(w.n[0]), 3), ny=round(float(w.n[1]), 3), mur=max(m["mat"], key=m["mat"].get), fenetre=b.fenetre,
                            long=round(w.s1 - w.s0, 2), haut=round(w.haut((w.s0 + w.s1) / 2) - w.zb, 2), face=w.face, jour=int(w.jour), dessus=int(w.zb > w.sol[0] + 0.5), limite=round(part, 2), limite_jeu=round(sien.mesure(b, w)[0], 2), d_limite=dist, voisin_bati=int(bati), bouche=round(bouche, 2),
-                           vraies=sum(v for k, v in o.items() if k[1:] in VRAIES), petites=o["rPETITE"] + o["ePETITE"], garage=o["rGARAGE"], porte=o["rPORTE_A"] + o["rPORTE_M"] + o["rHALL"] + o["rCOCHERE"], pfv_etage=o["ePFV"], pfv_rez=o["rPFV"], baie_etage=o["eBAIE"], baie_rez=o["rBAIE"], loggia=o["eLOGGIA"] + o["rLOGGIA"], balcon=m["bal"]))
+                           vraies=sum(v for k, v in o.items() if k[1:] in VRAIES), petites=o["rPETITE"] + o["ePETITE"], garage=o["rGARAGE"], grande=o["rINDUS"] + o["rGRANGE"] + o["rPORTAIL"], porte=o["rPORTE_A"] + o["rPORTE_M"] + o["rHALL"] + o["rCOCHERE"], pfv_etage=o["ePFV"], pfv_rez=o["rPFV"], baie_etage=o["eBAIE"], baie_rez=o["rBAIE"], loggia=o["eLOGGIA"] + o["rLOGGIA"], balcon=m["bal"]))
     os.makedirs(SORTIE, exist_ok=True)
     with open(os.path.join(SORTIE, f"murs_{bloc}.csv"), "w", newline="") as f:
         e = csv.DictWriter(f, lignes[0].keys())
@@ -102,6 +112,9 @@ def main():
         for g, q in G.items():
             random.shuffle(q)
             elevations.planche(ctx, q[:24 if g in ("village", "ville", "maison", "public") else 12], os.path.join(SORTIE, f"facades_{bloc}_{g}.jpg"))
+    if BOITES:
+        k = [e / max(a, 1e-6) for a, e in BOITES]
+        journal(bloc, f"boîtes lointaines : {len(k)}, raccourcies {sum(v < 0.99 for v in k)}, de plus d'un quart {sum(v < 0.75 for v in k)}, de plus de la moitié {sum(v < 0.5 for v in k)}")
     journal(bloc, len(lignes), "morceaux de murs,", len({l["cleabs"] for l in lignes}), "bâtiments")
 
 

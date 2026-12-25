@@ -9,6 +9,7 @@ from shapely.geometry import LineString, Polygon
 from scipy.spatial import cKDTree
 import decor_parkings
 import roulable
+from batiments_limites import devant_ouvertures
 
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "departement"))
 import clotures  # noqa: E402
@@ -55,6 +56,9 @@ def jardins(D):
                     if h and math.dist(a, b) >= 0.3:
                         M.append([a, b, int(genre[k]), h, teinte[k], int(preuve[k])])
         lu += ln.length
+    M, contre = devant_ouvertures(ctx, M, (TOPO, OSM))
+    if contre:
+        ctx.journal(f"clôtures retirées contre des portes et des fenêtres : {contre:.0f} m")
     P = _recules(ctx, R["portails"]); M, seuls = _tenus(D, M, P, enceintes); M, P2 = _seuils(D, M, P); M, encore = _tenus(D, M, P2, enceintes)
     retirees = _voitures(D, M, P2); pose = sum(_pose(D, *m[:5]) for m in M); n = _portails(D, P2, M)      # les voitures d'abord : leurs cases rendues, les murs posés à leur place les reprennent
     ctx.journal(f"clôtures relevées : {len(S)} ({lu / 1000:.1f} km), posées {pose / 1000:.1f} km, bouts isolés retirés {seuls + encore}, portails {n} sur {len(P)}, voitures retirées {retirees}")
