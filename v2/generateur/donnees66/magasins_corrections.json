@@ -1,5 +1,5 @@
 {
-"regles": "Relevé à l'oeil sur la photo aérienne IGN (places pour handicapés, passages piétons, abris à chariots, auvents). cap : direction vers laquelle s'ouvre la façade d'entrée, en degrés, 0 = est, 90 = nord. entree : [ax, ay, bx, by] en Lambert-93, dehors à droite. retire : magasin fermé ou mal placé. Clé : identifiant OpenStreetMap (n point, w contour, r relation). canopee : auvent d'une station relevé à l'oeil quand aucune source ne l'a, [x, y, cap en radians, longueur, largeur, hauteur], hauteur 0 = pompes sans auvent. stations : stations officielles absentes d'OpenStreetMap, auvent relevé à l'oeil.",
+"regles": "Relevé à l'oeil sur la photo aérienne IGN (places pour handicapés, passages piétons, abris à chariots, auvents). cap : direction vers laquelle s'ouvre la façade d'entrée, en degrés, 0 = est, 90 = nord. entree : [ax, ay, bx, by] en Lambert-93, dehors à droite. retire : magasin fermé ou mal placé. Clé : identifiant OpenStreetMap (n point, w contour, r relation). canopee : auvent d'une station relevé à l'oeil quand aucune source ne l'a, [x, y, cap en radians, longueur, largeur, hauteur], hauteur 0 = pompes sans auvent. stations : stations officielles absentes d'OpenStreetMap, auvent relevé à l'oeil. murs : couleurs d'un magasin lues sur une photo de rue quand elles ne sont pas celles de la marque (bardage, soubassement, entree), lues par le générateur.",
 "corrections": {
 "w919870082": {"cap": 303, "note": "McDonald's, Cerdagne : passage piéton vers le parking du sud"},
 "w182997609": {"cap": 110, "note": "Super U, 334_3087 : places bleues et sas au nord"},
@@ -65,6 +65,10 @@
 "w1595130690": {"retire": true, "pourquoi": "cuves dans un enclos, pas une station ouverte"},
 "w873155240": {"retire": true, "pourquoi": "double de w1008971284"},
 "w542049699": {"retire": true, "pourquoi": "double de w542049708"}
+},
+"murs": {
+"n2407706022": {"bardage": "#bf6a58", "entree": "#e9eaea", "note": "Carrefour de Claira : murs terre cuite, grande verrière sous un auvent blanc (photo de rue Panoramax du 28/07/2025, à 21 m)"},
+"n8112812660": {"bardage": "#2f343d", "note": "Aqua Piscine : boîte bleu nuit (photo de rue Panoramax de décembre 2025)"}
 },
 "stations": [
 {"id": "s674297_6177065", "enseigne": "intermarche", "nom": "Intermarché", "x": 674296.6, "y": 6177064.5, "canopee": [674296.6, 6177064.5, 1.571, 12.3, 6.3, 4.8], "note": "Millas : station officielle absente d'OpenStreetMap, auvent sur le parking de l'Intermarché"},

@@ -48,6 +48,7 @@ for nom, b in S.items():
             if any(G[k].contains(P) and G[k].intersection(au).area < 0.6 * G[k].area for k in T.query(P)): dit("pompe dans un bâtiment", nom, s[9], round(P.x, 1), round(P.y, 1))
     for m in M[nom]:
         if not m["entree"] or m["nature"] != "magasin" or m["forme"] not in ("boite", "cellule") or m["aire"] < 350: continue
+        if any(math.hypot(q[0] - m["x"], q[1] - m["y"]) < 1 for q in b["rue"]): N["magasins au pied d'un immeuble, non contrôlés ici"] += 1; continue
         ax, ay, bx, by = m["entree"]; w = math.hypot(bx - ax, by - ay); t = ((bx - ax) / w, (by - ay) / w); n = (t[1], -t[0]); cx, cy = (ax + bx) / 2, (ay + by) / 2; e = min(w, 8) / 2; N["magasins de plus de 350 m2"] += 1
         carre = lambda d0, d1: Polygon([(cx + t[0] * s * e + n[0] * d, cy + t[1] * s * e + n[1] * d) for s, d in ((-1, d0), (1, d0), (1, d1), (-1, d1))]); c = sum((V[i].x - cx) * n[0] + (V[i].y - cy) * n[1] > 0 for i in TV.query(Point(cx, cy).buffer(70), predicate="intersects"))
         if m["enseigne"]:

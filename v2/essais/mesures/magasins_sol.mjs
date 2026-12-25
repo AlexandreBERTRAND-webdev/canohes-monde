@@ -28,6 +28,7 @@ for (const f of process.argv.slice(3)) {
     stations: place(D.stations),
     voitures,
     clotures,
+    rue: (D.commerces || []).filter(c => !c[12]).map(c => [c[8] + X0, c[9] + Y0]),   // boutiques à enseigne de rue : leur vitrine n'est pas forcément sur le mur d'entrée de l'inventaire
     routes: E.routes.map(r => ({ p: Array.from(r.p, (v, i) => +(v + (i % 3 === 0 ? X0 : i % 3 === 1 ? Y0 : 0)).toFixed(2)), l: r.l, n: r.n, niv: r.niv, nom: r.nom })),
   };
 }

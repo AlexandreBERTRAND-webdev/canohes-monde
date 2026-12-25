@@ -10,16 +10,17 @@ Données : communs/magasins.json (v2/departement/magasins.py : bâtiment, annexe
 - finit(M, b, site, ctx) : portique, tour, auvent, équipements de toit et support de l'enseigne ; b.enseignes = lettres à poser par le jeu.
 
 b.enseignes : [[x, y, z du bas des lettres, cap, largeur du texte, hauteur des capitales, pose, couleur du fond ou "", couleur des lettres, texte, rang dans ctx._magasins], ...]"""
-import functools, json, math, os, re
+import copy, functools, json, math, os, re
 import numpy as np
 import shapely
 import shapely.affinity
 from scipy import ndimage as ndi
 from batiments_maille import T
-from batiments_styles import MUR
+from batiments_styles import MUR, remplissage
 from contexte import RACINE, hexa
 import batiments_facades as FA
 import batiments_couverture as CV
+import photo20
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 UNI = {k: T["UNI"] + 32 * v for k, v in MUR.items()}
@@ -38,6 +39,14 @@ MODELES = {"car": ("vitree", 0.7, "haut", 0.8), "supermarche": ("boite", 0.35, "
 def table():
     d = json.load(open(os.path.join(ICI, "donnees66", "enseignes.json"), encoding="utf-8"))
     return {f["id"]: f for f in d["enseignes"]}, [(re.compile(f["motif"], re.I), f) for f in d["enseignes"]], [(re.compile(a["motif"], re.I), a) for a in d["autres"]]
+
+
+@functools.lru_cache(None)
+def murs_vus():
+    """Couleurs propres à un magasin, lues sur une photo de rue : le Carrefour de Claira est couleur terre cuite, pas gris."""
+    f = os.path.join(ICI, "donnees66", "magasins_corrections.json")
+    J = json.load(open(f, encoding="utf-8")).get("murs", {}) if os.path.exists(f) else {}
+    return {i: {k: v for k, v in q.items() if k in ("bardage", "soubassement", "entree")} for i, q in J.items()}
 
 
 def _lum(h):
@@ -67,7 +76,7 @@ def fiche(nom, genre="", ident=None):
         return f
     a = next((a for r, a in autres if nom and r.search(nom)), None)
     if a:
-        f |= dict(marque=True, fond=a["fond"], lettres=a["lettres"], accent=a["fond"], dominante=a["fond"])
+        f |= dict(marque=True, fond=a["fond"], lettres=a["lettres"], accent=a["fond"], dominante=a["fond"], **{k: a[k] for k in ("bardage", "entree", "volume", "vitrage") if k in a})
     return f
 
 
@@ -92,9 +101,27 @@ def largeur(texte):
 
 
 # ---------- rattachement ----------
+def banal(b):
+    """La BD TOPO n'y voit pas un bâtiment d'activité."""
+    return b.p.get("nature") != "Industriel, agricole ou commercial"
+
+
+def vieux(b):
+    """Bâtiment de ville ou de village d'avant 1950, d'après les fichiers fonciers : ses murs sont de pierre ou de brique enduite, jamais de tôle. Au-delà de 1 000 m2, la date est celle d'un ancien bâtiment de la parcelle."""
+    R = b.reel
+    return bool(R and R.annee and R.annee < 1950 and not R.douteuse and b.g.area < 1000)
+
+
+def habite(b):
+    """Des logements au-dessus de la boutique (mêmes seuils que batiments_styles.vrai_type, qui en fera un immeuble) : la résidence garde ses étages, ses fenêtres et ses balcons, le magasin n'en prend que le bas."""
+    R = b.reel
+    n = R.logements_groupe if R and R.collectif else 0
+    return n >= 3 and b.haut >= 5.5 and b.g.area < 2000 and remplissage(b, n) > (0.06 if banal(b) else 0.25)
+
+
 def charge(ctx, L, lab):
     for b in L:
-        b.mags, b.mag, b.annexe, b.hotes, b.efface, b.cuit, b.rouge, b.pied = [], None, False, [], False, 0.0, 0.0, 0
+        b.mags, b.mag, b.annexe, b.hotes, b.efface, b.cuit, b.rouge, b.vu_toit, b.pied = [], None, False, [], False, 0.0, 0.0, None, 0
     ctx._magasins = M = []
     galeries = []
     f = os.path.join(ctx.COM, "magasins.json")
@@ -103,12 +130,12 @@ def charge(ctx, L, lab):
     ctx._inventaire, par = True, {}
     for b in L:
         par.setdefault(b.p.get("cleabs"), []).append(b)
-    o, k = np.array([ctx.XO, ctx.YO]), 0
+    o, k, vus = np.array([ctx.XO, ctx.YO]), 0, murs_vus()
     for q in json.load(open(f, encoding="utf-8"))["magasins"]:
         x, y = q["x"] - ctx.XO, q["y"] - ctx.YO
         if not (-400 < x < ctx.COTE + 400 and -400 < y < ctx.COTE + 400):
             continue
-        m = dict(q, x=x, y=y, f=fiche(q["nom"], q["genre"], q["enseigne"]), rang=len(M), W=None)
+        m = dict(q, x=x, y=y, f=fiche(q["nom"], q["genre"], q["enseigne"]) | vus.get(q["id"], {}), rang=len(M), W=None)
         if q.get("entree"):
             a, e = np.array(q["entree"][:2]) - o, np.array(q["entree"][2:]) - o
             w = float(np.hypot(*(e - a)))
@@ -119,15 +146,20 @@ def charge(ctx, L, lab):
             if q.get(cle):
                 m[cle] = [q[cle][0] - ctx.XO, q[cle][1] - ctx.YO, *q[cle][2:]]
         M.append(m)
-        if q["forme"] in ("pied", "galerie"):                    # au pied d'un immeuble ou dans une galerie : le bâtiment garde son style
+        if q["forme"] in ("boite", "cellule") and any(habite(b) for c in q["batiments"][:1] for b in par.get(c, [])):
+            m["forme"], m["W"] = "pied", None                    # la BD TOPO ignorait ces logements quand l'inventaire a été dressé
+        if m["forme"] in ("pied", "galerie"):                    # au pied d'un immeuble ou dans une galerie : le bâtiment garde son style
             for b in (b for c in q["batiments"] for b in par.get(c, [])):
-                b.pied += q["forme"] == "pied"
-                if q["forme"] == "galerie" and b not in galeries:
+                b.pied += m["forme"] == "pied"
+                if m["forme"] == "galerie" and b not in galeries:
                     galeries.append(b)
             continue
+        m["enduit"] = any(banal(b) and b.g.area < 700 for c in q["batiments"][:1] for b in par.get(c, []))       # sans habit de marque : un petit bâtiment ordinaire est enduit, ses annexes avec lui
         for i, c in enumerate(q["batiments"]):
             for b in par.get(c, []):
                 if not m["enseigne"] and not b.plat and b.sol > 900:   # en montagne, une boutique sans grande enseigne tient dans un bâtiment du pays
+                    continue
+                if i and (habite(b) or banal(b) and vieux(b)) and not _porte(m, b)[0]:      # maison ancienne ou résidence collée au magasin : elle n'en a pas l'habit
                     continue
                 b.mags.append(m)
                 b.annexe = i > 0 and (b.annexe or b.mag is None)
@@ -154,6 +186,16 @@ def charge(ctx, L, lab):
     ctx.journal("magasins :", len(M), "dans le bloc et ses bords,", k, "bâtiments habillés")
 
 
+def abords(ctx, marge=7.0):
+    """Bâtiments des grandes surfaces et le tour qu'on en fait (m) : quais de livraison, places handicapées peintes en bleu, bâches et goudron à l'ombre, que la photo aérienne fait prendre pour des piscines.
+    Un marchand de piscines en a de vraies devant sa porte."""
+    f = os.path.join(ctx.COM, "magasins.json")
+    if not os.path.exists(f):
+        return []
+    C = {c for m in json.load(open(f, encoding="utf-8"))["magasins"] if m["nature"] == "magasin" and m["forme"] in ("boite", "cellule") and m["aire"] >= 350 and m["genre"] != "swimming_pool" for c in m["batiments"]}
+    return [g.buffer(marge) for g, p in ctx.couche("batiment") if p.get("cleabs") in C]
+
+
 def bilan(ctx):
     """Une ligne du journal par bloc, relue par essais/mesures/magasins_bilan.py : pour chaque magasin, le type dessiné de ses bâtiments et l'enseigne posée."""
     par, E = {}, {e[-1]: e for e in getattr(ctx, "_enseignes", [])}
@@ -171,15 +213,29 @@ def bilan(ctx):
 
 
 def toits_vus(ctx, L, lab):
-    """b.cuit, b.rouge : parts du toit couleur de tuile, et rouge comme une tôle laquée, sur la photo. Des parts, pas une moyenne : les lanterneaux et les rives blanches d'un supermarché de village font pâlir son toit de tuiles."""
+    """b.vu_toit : sa couleur médiane ; b.cuit, b.rouge : parts du toit couleur de tuile, et rouge comme une tôle laquée, sur la photo. Des parts, pas une moyenne : les lanterneaux et les rives blanches d'un supermarché de village font pâlir son toit de tuiles."""
     V = [b for b in L if b.mags]
     if not V:
         return
     l1, ix = lab[::2, ::2], [b.num for b in V]
     r, g, bl = (ctx.photo[..., k].astype(np.float32) + 1 for k in range(3))
     vif, n = r > 1.35 * bl, np.maximum(ndi.sum(l1 > 0, l1, ix), 1)
-    for b, c, q in zip(V, ndi.sum(vif & (g > 1.08 * bl), l1, ix) / n, ndi.sum(vif & (g <= 1.08 * bl), l1, ix) / n):
-        b.cuit, b.rouge = float(c), float(q)
+    for b, c, q, *m in zip(V, ndi.sum(vif & (g > 1.08 * bl), l1, ix) / n, ndi.sum(vif & (g <= 1.08 * bl), l1, ix) / n, *(ndi.median(v, l1, ix) for v in (r, g, bl))):
+        b.cuit, b.rouge, b.vu_toit = float(c), float(q), np.array(m) - 1
+
+
+def locomotive(b):
+    """Fiche de l'enseigne qui donne sa couleur à tout un bâtiment partagé, ou None : le supermarché, malgré les boutiques de sa galerie, si aucune autre marque n'a ses propres murs ; sinon celle qui tient la moitié des façades."""
+    P, T = {}, sum(m["W"] or 0 for m in b.mags)
+    for m in b.mags:
+        if m["f"]["bardage"]:
+            q = P.setdefault(m["f"]["id"] or m["nom"], [0, m])
+            q[0] += m["W"] or 0
+    if not P:
+        return None
+    l, m = max(P.values(), key=lambda q: q[0])
+    grand = m["genre"] == "supermarche"
+    return m["f"] if len(b.mags) == 1 or len(P) == 1 and grand or l >= (0.5 if grand else 0.6) * T > 0 else None
 
 
 def habille(b):
@@ -187,22 +243,38 @@ def habille(b):
     F = [m["f"] for m in b.mags if m["nature"] != "station" or b.g.area > 60]
     if not F:
         return
-    f = b.mag["f"]
-    bardages = {g["bardage"] for g in F}
+    f = locomotive(b) or b.mag["f"]
+    bardages = {f["bardage"]} if locomotive(b) else {g["bardage"] for g in F}
+    vue = b._couleur.mur if getattr(b, "_couleur", None) and b._couleur.source == "releve" and not any(bardages) else None      # couleur du mur lue sur une photo de rue
+    v, tole = b.vu_toit, None
+    if b.cuit <= 0.45 and b.rouge > 0.45 and not b.plat and b.lu is not None:       # tôle rouge, que batiments_couverture.py prend pour de la terre cuite
+        tole = b.lu.coul
+    elif v is not None and b.g.area > 150 and v[0] < 1.08 * v[2] and b.cuit + b.rouge < 0.1:       # toit gris ou bleu (panneaux solaires, cour à matériaux) à qui sans_photo a prêté les tuiles des maisons voisines
+        tole = photo20.lab(v / 255)[0]
+        tole[0] = min(tole[0], CV.CLAIR)
+    if tole is not None:
+        c = CV.teinte(tole, np.random.default_rng(b.graine), "bac")
+        if b.rouge > 0.45 or b.toit in CV.TUILES:
+            b.toit, b.coltoit = "bac", c
+        for m in b.modeles:
+            if m.genre != "plat" and (b.rouge > 0.45 or m.mat in CV.TUILES):
+                m.mat, m.col = "bac", c
     if b.cuit > 0.45:                                            # petit supermarché de village : toit de tuiles, plat ou en pente (couverture lue par batiments_couverture.py), et murs enduits
         b.mur = "enduit"
-        b.col = hexa("#e6dcc8" if not f["soubassement"] else f["soubassement"])
+        b.col = vue if vue is not None else hexa("#e6dcc8" if not f["soubassement"] else f["soubassement"])
+        b.sou = np.clip(b.col * 0.86, 0, 1)
+    elif vieux(b) or not any(bardages) and b.mag.get("enduit"):   # vieux bâtiment, ou boutique sans habit de marque dans un bâtiment ordinaire : enduit, de la teinte choisie par batiments_couleurs.py
+        b.mur = "enduit"
         b.sou = np.clip(b.col * 0.86, 0, 1)
     else:
-        if b.rouge > 0.45 and not b.plat and b.lu is not None:   # tôle rouge, que batiments_couverture.py prend pour de la terre cuite
-            b.toit, b.coltoit = "bac", CV.teinte(b.lu.coul, np.random.default_rng(b.graine), "bac")
-            for m in b.modeles:
-                if m.genre != "plat":
-                    m.mat, m.col = b.toit, b.coltoit
         b.mur = "bardage"
         b.col = hexa(f["bardage"] if len(bardages) == 1 and f["bardage"] else "#cfd3d5")
+        if vue is not None:
+            b.col = vue
         b.sou = hexa(f["soubassement"]) if f["soubassement"] and len(bardages) == 1 else np.clip(b.col * 0.45 + 0.36, 0, 1)
-    b.volets, b.socle, b.cadres, b.niv = 1, False, False, 1       # menuiseries anthracite
+    b.mur2, b.col2 = b.mur, b.col                                 # les quatre côtés du même habit : la matière des pignons a été tirée pour un commerce ordinaire
+    b.volets = b.menuiserie = 1                                   # menuiseries anthracite : batiments_ouvertures.py reprend b.menuiserie, tirée pour une maison (vitrines vertes ou rouges sinon)
+    b.socle, b.cadres, b.niv = False, False, 1
 
 
 # ---------- façade d'entrée ----------
@@ -260,8 +332,8 @@ def seuil(ctx, b):
 # ---------- murs ----------
 def morceau(w, sa, sb):
     """Le mur w réduit aux abscisses sa..sb."""
-    v = FA.Mur(w.A, w.t, w.n, w.L, w.profil, sa, sb)
-    v.zb, v.sol, v.face, v.abri = w.zb, w.sol, w.face, w.abri
+    v = copy.copy(w)                                             # avec tout ce que les façades ont décidé pour ce mur : visible de la rue, petits jours, balcons...
+    v.s0, v.s1 = sa, sb
     if w.pente:
         k = max(0.01, w.s1 - w.s0)
         v.pente = tuple(w.pente[0] + (w.pente[1] - w.pente[0]) * (s - w.s0) / k for s in (sa, sb))
@@ -525,13 +597,16 @@ def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
     pose = f["pose"] if b.plat or f["pose"] != "toit" else "haut"
     d, support, fond = 0.0, None, f["fond"]
     mat_fond = "#%02x%02x%02x" % tuple(int(v * 255) for v in np.clip(col, 0, 1))
-    if vol in ("portique", "tour") and haut - z0 > 3.4 and L > 7:
+    hyper = vol == "portique" and m["aire"] > 6000 and m["W"] > 25      # hypermarché derrière une galerie basse : son porche la dépasse et porte de grandes lettres (Auchan, Porte d'Espagne : à 2,9 m du sol avant)
+    if vol in ("portique", "tour") and (hyper or haut - z0 > 3.4) and L > 7:
         e = min(max(0.24 * m["W"], 6), 13) if vol == "portique" else min(max(0.2 * m["W"], 5), 9)
         e = min(0.85 * L, max(e, min(0.5 * m["W"], un * H * 1.08)))
         if un * H > 0.94 * e:
             H = max(0.35, 0.94 * e / un)
         c = min(max(c, w.s0 + e / 2), w.s1 - e / 2)
         top = haut + (1.2 if vol == "portique" else 1.9)
+        if hyper:
+            top = max(top, z0 + 7.0)
         bas = min(za + 0.1, z0 + 3.5)
         pil = 0.7 if vol == "portique" else min(2.2, max(0.6, (e - 3.8) / 2))
         teinte = teinte or mat_fond
