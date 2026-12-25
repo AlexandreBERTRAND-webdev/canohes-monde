@@ -1,6 +1,6 @@
 """Style de chaque bâtiment d'après les données : usage, nature, époque, matériaux des fichiers fonciers, altitude, commune, photo, OpenStreetMap.
 Les palettes sont dans styles/batiments.json."""
-import colorsys, json, math, os
+import colorsys, json, math, os, re
 import numpy as np
 import batiments_couleurs, batiments_couverture
 from scipy.spatial import cKDTree
@@ -93,6 +93,9 @@ def publics(ctx, L):
     from shapely.strtree import STRtree
     Z = [(g, ZONES_PUBLIQUES[p["nature"]]) for g, p in ctx.couche("zone_d_activite_ou_d_interet", commun=True) if p.get("nature") in ZONES_PUBLIQUES and g.geom_type.endswith("Polygon")]
     T = STRtree([g for g, _ in Z]) if Z else None
+    C = shapely.union_all([shapely.force_2d(g) for g, p in ctx.couche("zone_d_activite_ou_d_interet", commun=True) if p.get("nature_detaillee") == "Coopérative" and g.area > 100 and not re.search("fruit|hortic|velours", p.get("toponyme") or "", re.I)])
+    for b in L:                                                  # cave coopérative : une soixantaine de villages en ont une, haute et maçonnée, d'avant les hangars de tôle
+        b.cave = b.g.area > 60 and shapely.contains_xy(C, b.x, b.y) and (annee(b.p) or 0) < 1975
     B = STRtree([b.g for b in L]) if L else None
     vus = {}
     for x, y, t in lit_osm(ctx) if L else ():
@@ -324,6 +327,8 @@ def matiere_mur(b, t, com, r, vue=None):
         return p, p
     if b.type in ("hangar", "commerce") and b.p.get("nature") != "Industriel, agricole ou commercial" and not getattr(b, "mags", None):
         return "enduit", "enduit"                                # la BD TOPO n'y voit pas un bâtiment d'activité : pas de tôle
+    if getattr(b, "cave", False) and b.type in ("hangar", "agricole", "commerce") and not getattr(b, "mags", None):
+        return "enduit", "enduit"
     p = tire(("enduit", "rustique", "beton", "bardage") if b.type != "annexe" else ("enduit", "rustique"))
     if b.type in ("eglise", "fort"):
         p = PIERRES[b.pays][0]

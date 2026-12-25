@@ -442,6 +442,10 @@ def grand_volume(M, b, w, zt, n, cw, marge):
                 t[n // 2] = "OCULUS"
             bande(M, b, w, z, hv, 1, t, cw, marge)
             z += hv
+    if getattr(b, "cave", False) and h - hb > 1.9 and w.face != "aveugle":       # cave coopérative : de petites fenêtres hautes, une travée sur deux
+        hv = min(3.0, h - hb)
+        bande(M, b, w, z, hv, 1, ["PETITE" if k % 2 == n // 2 % 2 else "AVEUGLE" for k in range(n)], cw, marge)
+        z += hv
     if b.type == "fort" and h > 7:
         hv = 3.2
         t = ["MEURTRIERE" if (k + b.graine) % 2 == 0 else "AVEUGLE" for k in range(n)]
