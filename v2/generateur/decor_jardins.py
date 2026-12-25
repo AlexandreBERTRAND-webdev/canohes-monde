@@ -29,6 +29,7 @@ def jardins(D):
     G = shapely.linestrings(S.reshape(-1, 2, 2))
     teinte = _teintes(D, G)
     genre, preuve = R["genre"], R["preuve"]
+    vue = _vues(S, preuve)
     enceintes = [q.simplify(0.5).boundary.buffer(2.0) for g, _ in ctx.couche("cimetiere", True) for q in shapely.get_parts(shapely.force_2d(g)) if q.area >= 200]       # murs déjà posés par decor_lieux
     obstacles = enceintes + ([shapely.union_all([b.buffer(0.2) for b in D.B.bati])] if D.B.bati else [])
     genes = [shapely.union_all([g for g in [d] + obstacles if not g.is_empty] or [Polygon()]) for d in (D.devant, D.seuil)]
@@ -41,7 +42,7 @@ def jardins(D):
     for k, ln in enumerate(G):
         if noye[k]:
             continue
-        q, gene = ln, genes[int(preuve[k] != VOISINES)]
+        q, gene = ln, genes[int(vue[k])]
         if shapely.intersects(gene, q):
             q = q.difference(gene)
         for part in shapely.get_parts(q):
@@ -57,6 +58,16 @@ def jardins(D):
     P = _recules(ctx, R["portails"]); M, seuls = _tenus(D, M, P, enceintes); M, P2 = _seuils(D, M, P); M, encore = _tenus(D, M, P2, enceintes)
     pose = sum(_pose(D, *m[:5]) for m in M); retirees = _voitures(D, M, P2); n = _portails(D, P2, M)
     ctx.journal(f"clôtures relevées : {len(S)} ({lu / 1000:.1f} km), posées {pose / 1000:.1f} km, bouts isolés retirés {seuls + encore}, portails {n} sur {len(P)}, voitures retirées {retirees}")
+
+
+def _vues(S, preuve):
+    """Clôtures vues (laser, bases de données), et les limites supposées qui les prolongent tout droit : c'est la même clôture, le laser n'en a pris qu'une partie."""
+    vue = preuve != VOISINES; L = np.flatnonzero(preuve == LASER)
+    if len(L):
+        u = S[:, 2:] - S[:, :2]; u = u / np.maximum(np.hypot(*u.T), 1e-6)[:, None]
+        i, j = shapely.STRtree(shapely.points(S[L].reshape(-1, 2))).query(shapely.points(S.reshape(-1, 2)), predicate="dwithin", distance=0.35); i, j = i // 2, L[j // 2]
+        vue[i[np.abs((u[i] * u[j]).sum(1)) > 0.96]] = True
+    return vue
 
 
 def _adosse(ctx, a, b, ln, h):
