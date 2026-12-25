@@ -17,8 +17,8 @@
   "tangage": 7.5,
   "territoire": "plaine",
   "balance": [
-   0.079,
-   0.005
+   0.077,
+   0.008
   ],
   "cap_image": 42.0,
   "roulis": 4.0,
@@ -44,8 +44,8 @@
   "tangage": 7.5,
   "territoire": "plaine",
   "balance": [
-   0.079,
-   0.005
+   0.077,
+   0.008
   ],
   "cap_image": 41.8,
   "roulis": 0.0,
@@ -71,8 +71,8 @@
   "tangage": 6.0,
   "territoire": "plaine",
   "balance": [
-   0.079,
-   0.005
+   0.077,
+   0.008
   ],
   "cap_image": 29.0,
   "roulis": 5.0,
@@ -98,8 +98,8 @@
   "tangage": 6.0,
   "territoire": "plaine",
   "balance": [
-   0.079,
-   0.005
+   0.077,
+   0.008
   ],
   "cap_image": 342.0,
   "roulis": 4.0,
@@ -148,7 +148,7 @@
   "credit": "rainerU, Panoramax, 2026-03-18",
   "balance": [
    0.027,
-   0.044
+   0.047
   ],
   "flou": 1.06,
   "recouvre": 0.818
@@ -175,8 +175,8 @@
   "accord": 0.9,
   "credit": "rainerU, Panoramax, 2026-10-02",
   "balance": [
-   0.094,
-   -0.012
+   0.093,
+   -0.011
   ],
   "flou": 0.94,
   "recouvre": 0.914
@@ -203,8 +203,8 @@
   "accord": 0.85,
   "credit": "rainerU, Panoramax, 2026-03-07",
   "balance": [
-   0.022,
-   0.048
+   0.021,
+   0.05
   ],
   "flou": 0.73,
   "recouvre": 0.881
@@ -231,8 +231,8 @@
   "accord": 0.87,
   "credit": "rainerU, Panoramax, 2023-03-31",
   "balance": [
-   0.041,
-   0.015
+   0.039,
+   0.017
   ],
   "flou": 0.64,
   "recouvre": 0.89
@@ -259,7 +259,7 @@
   "accord": 0.91,
   "credit": "Guibrou, Panoramax, 2026-04-03",
   "balance": [
-   0.006,
+   0.005,
    -0.142
   ],
   "flou": 0.4,
@@ -287,8 +287,8 @@
   "accord": 0.87,
   "credit": "rainerU, Panoramax, 2025-10-10",
   "balance": [
-   0.13,
-   -0.116
+   0.128,
+   -0.117
   ],
   "flou": 0.63,
   "recouvre": 0.887
@@ -315,8 +315,8 @@
   "accord": 0.84,
   "credit": "serge.herviou, Panoramax, 2026-12-16",
   "balance": [
-   0.045,
-   -0.188
+   0.044,
+   -0.189
   ],
   "flou": 1.42,
   "recouvre": 0.849
@@ -343,7 +343,7 @@
   "accord": 0.91,
   "credit": "rainerU, Panoramax, 2025-10-12",
   "balance": [
-   0.05,
+   0.048,
    0.074
   ],
   "flou": 1.06,
@@ -371,7 +371,7 @@
   "accord": 0.82,
   "credit": "rainerU, Panoramax, 2025-10-12",
   "balance": [
-   0.007,
+   0.005,
    0.114
   ],
   "flou": 1.23,
@@ -399,7 +399,7 @@
   "accord": 0.85,
   "credit": "serge.herviou, Panoramax, 2026-12-16",
   "balance": [
-   0.053,
+   0.051,
    -0.193
   ],
   "flou": 0.56,
@@ -455,7 +455,7 @@
   "accord": 0.88,
   "credit": "sogefi sig, Panoramax, 2022-07-15",
   "balance": [
-   -0.171,
+   -0.17,
    0.316
   ],
   "flou": 0.49,
@@ -512,7 +512,7 @@
   "credit": "Yod4z, Panoramax, 2025-07-28",
   "balance": [
    -0.095,
-   -0.02
+   -0.019
   ],
   "flou": 0.96,
   "recouvre": 0.651
@@ -539,7 +539,7 @@
   "accord": 0.73,
   "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-31",
   "balance": [
-   0.017,
+   0.015,
    -0.212
   ],
   "flou": 0.92,
@@ -567,8 +567,8 @@
   "accord": 0.89,
   "credit": "Đuro Jiří, Panoramax, 2026-02-15",
   "balance": [
-   0.006,
-   0.062
+   0.004,
+   0.061
   ],
   "flou": 1.85,
   "recouvre": 0.855
@@ -595,7 +595,7 @@
   "accord": 0.46,
   "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-30",
   "balance": [
-   -0.012,
+   -0.014,
    -0.146
   ],
   "flou": 0.72,
@@ -623,8 +623,8 @@
   "accord": 0.9,
   "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-29",
   "balance": [
-   0.078,
-   -0.351
+   0.077,
+   -0.35
   ],
   "flou": 0.74,
   "recouvre": 0.918
@@ -651,8 +651,8 @@
   "accord": 0.85,
   "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-29",
   "balance": [
-   0.017,
-   -0.215
+   0.016,
+   -0.214
   ],
   "flou": 0.71,
   "recouvre": 0.895
@@ -679,8 +679,8 @@
   "accord": 0.81,
   "credit": "ign_majec_aix-en-provence, Panoramax, 2025-07-29",
   "balance": [
-   -0.031,
-   -0.21
+   -0.032,
+   -0.209
   ],
   "flou": 0.32,
   "recouvre": 0.832
@@ -707,7 +707,7 @@
   "accord": 0.76,
   "credit": "Guibrou, Panoramax, 2025-10-30",
   "balance": [
-   -0.139,
+   -0.14,
    0.002
   ],
   "flou": 0.55,
@@ -763,7 +763,7 @@
   "accord": 0.75,
   "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23",
   "balance": [
-   -0.03,
+   -0.031,
    -0.195
   ],
   "flou": 0.8,
@@ -791,7 +791,7 @@
   "accord": 0.85,
   "credit": "rainerU, Panoramax, 2026-09-26",
   "balance": [
-   0.044,
+   0.043,
    -0.003
   ],
   "flou": 0.74,
@@ -819,8 +819,8 @@
   "accord": 0.76,
   "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23",
   "balance": [
-   -0.079,
-   -0.175
+   -0.08,
+   -0.173
   ],
   "flou": 0.56,
   "recouvre": 0.819
@@ -847,8 +847,8 @@
   "accord": 0.64,
   "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-24",
   "balance": [
-   -0.032,
-   -0.156
+   -0.036,
+   -0.154
   ],
   "flou": 1.14,
   "recouvre": 0.572
@@ -875,8 +875,8 @@
   "accord": 0.73,
   "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-24",
   "balance": [
-   0.056,
-   -0.294
+   0.059,
+   -0.299
   ],
   "flou": 0.62,
   "recouvre": 0.812
@@ -903,8 +903,8 @@
   "accord": 0.64,
   "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-24",
   "balance": [
-   0.096,
-   -0.271
+   0.095,
+   -0.276
   ],
   "flou": 1.46,
   "recouvre": 0.698
@@ -931,7 +931,7 @@
   "accord": 0.82,
   "credit": "rainerU, Panoramax, 2023-04-08",
   "balance": [
-   0.079,
+   0.078,
    -0.071
   ],
   "flou": 0.88,
@@ -959,8 +959,8 @@
   "accord": 0.9,
   "credit": "rainerU, Panoramax, 2023-09-25",
   "balance": [
-   0.073,
-   0.013
+   0.072,
+   0.015
   ],
   "flou": 1.56,
   "recouvre": 0.899
@@ -987,8 +987,8 @@
   "accord": 0.83,
   "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23",
   "balance": [
-   0.028,
-   -0.111
+   0.027,
+   -0.11
   ],
   "flou": 0.58,
   "recouvre": 0.857
@@ -1016,7 +1016,7 @@
   "credit": "rainerU, Panoramax, 2025-10-24",
   "balance": [
    0.084,
-   -0.041
+   -0.037
   ],
   "flou": 0.69,
   "recouvre": 0.802
@@ -1043,8 +1043,8 @@
   "accord": 0.83,
   "credit": "rainerU, Panoramax, 2023-04-09",
   "balance": [
-   0.046,
-   -0.069
+   0.048,
+   -0.071
   ],
   "flou": 1.19,
   "recouvre": 0.881
@@ -1071,8 +1071,8 @@
   "accord": 0.81,
   "credit": "rainerU, Panoramax, 2023-03-31",
   "balance": [
-   0.036,
-   -0.052
+   0.037,
+   -0.054
   ],
   "flou": 3.93,
   "recouvre": 0.816
@@ -1100,7 +1100,7 @@
   "credit": "ign_majec_aix-en-provence, Panoramax, 2025-09-23",
   "balance": [
    0.054,
-   -0.192
+   -0.193
   ],
   "flou": 0.61,
   "recouvre": 0.825

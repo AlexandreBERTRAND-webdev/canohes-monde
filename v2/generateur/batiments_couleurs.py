@@ -23,7 +23,7 @@ ANCIENS = ("ville_ancien", "mas", "montagne_ancien", "grange", "grange_plaine")
 PIERRES = ("pierre", "cayrou", "brique")
 MATIERES = ("enduit", "pierre")                                # même ordre que dans couleurs_murs.py
 RIEN = Couleur(None, None, None, None, None, None)
-SEUIL_PIERRE = 35, 65                                          # chances sur cent que le mur soit nu : en dessous il est enduit, au-dessus il est de pierre
+SEUIL_PIERRE = 45, 55                                          # chances sur cent que le mur soit nu : en dessous il est enduit, au-dessus il est de pierre
 CLARTE_PIERRE = dict(plaine=70, cote=60, cerdagne=61, conflent=66, vallespir=62, fenouilledes=71)      # un mur nu est plus sombre qu'un enduit : 5 points en plaine, 16 en Cerdagne (photos au soleil, rapport à la chaussée)
 RAYON, POIDS_PAYS = 120.0, 12.0                               # m : portée d'une maison vue sur la teinte de ses voisines ; poids de la palette du pays, en maisons vues (réglés sur des maisons mises de côté : couleurs_murs.py verifie)
 
@@ -182,7 +182,7 @@ def couleur(b, ctx):
         """Lab d'un mur de cette matière, et d'où il vient."""
         m = "pierre" if matiere in PIERRES else "enduit"
         pal = palette(ter, c, m); med = mediane(pal); d, n = T.autour(X, Y, m, k); u = lambda L: (L[0] + 16) / 96; q = lambda lab, ab: np.array([lab[0], *(ab * u(lab))])
-        if k is not None and T.sur[k] >= 15 and MATIERES[T.ma[k]] == m:      # vu en rue : sa teinte, un peu ramenée vers celle du quartier quand il n'a été vu qu'une fois, de loin ou en partie
+        if k is not None and T.sur[k] >= 15 and (i == 0 or MATIERES[T.ma[k]] == m):      # vu en rue : sa teinte (même si le jeu lui donne une autre matière que la photo), un peu ramenée vers celle du quartier quand il n'a été vu qu'une fois, de loin ou en partie
             lab = T.lab[k]; c0, c1 = P["confiance"]; m0 = med[1:] / u(med) + d; w = min(1.0, c0 + c1 * T.sur[k] / 255); return nu(q(lab, m0 + w * (lab[1:] / u(lab) - m0)), matiere, b), "releve"
         lab = prend(pal, (h + 0.5 * i) % 1.0); m0 = med[1:] / u(med)
         return nu(q(lab, m0 + d + P["serre"] * (lab[1:] / u(lab) - m0) + g[1:] * [0.7, 1.3]) + [g[0], 0, 0], matiere, b), "voisin" if n > 1 else "palette"     # deux maisons ne sont jamais exactement de la même teinte

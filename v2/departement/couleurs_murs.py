@@ -244,7 +244,7 @@ class Releve:
                 l0, l1 = np.median(self.route[k, 0]), np.median(self.peinture[k, 0]); d1 = np.median(q[k] - r[k], 0) - np.array(PEINTURE) + E; f = self.app == a; self.blanc[a] = l0, l1, *d1; plus[f] = np.clip((self.t1[f, :1] - l0) / max(l1 - l0, 8), 0, 1.15) * d1
         y = y - plus; self.plus = plus
         w = (ref - E - D[self.app]).clip(-0.5, 0.5); ombre = self.ombre * ~noir; ok = (self.t1[:, 3] > 0.12) & (self.brule < 0.6) & (self.t1[:, 0] > 8)
-        poids = ok * np.sqrt(np.clip(self.t1[:, 3], 0, 1)) * np.clip((self.accord - 0.48) / 0.2, 0.05, 1) * np.clip(12 / np.maximum(self.dist, 6), 0.4, 1) * np.where(self.brule > 0.25, 0.5, 1.0) * np.where(self.t1[:, 0] < 20, 0.5, 1.0) + 1e-6
+        poids = ok * np.sqrt(np.clip(self.t1[:, 3], 0, 1)) * np.clip((self.accord - 0.48) / 0.2, 0.05, 1) * np.clip(12 / np.maximum(self.dist, 6), 0.4, 1) * np.where(self.brule > 0.25, 0.5, 1.0) * np.where(self.t1[:, 0] < 12, 0.05, np.where(self.t1[:, 0] < 20, 0.5, 1.0)) + 1e-6      # presque noir : une palissade, un bord d'image
         f = self.flou[self.photo]; self.sure = np.where(self.mitoyen > 0, np.array([math.erf(l / 2 / max(v, 0.3) / math.sqrt(2)) for l, v in zip(self.longueur, f)]), 1.0); poids = poids * self.sure ** 2      # chances que ce mur soit le bon, entre deux maisons accolées
         poids = poids * np.exp(-(np.maximum(np.abs(np.where(sur[self.photo][:, None], r[self.photo] - E - D[self.app], 0)).max(1) - 0.15, 0) / 0.2) ** 2)      # photo à la dominante folle (chaussée turquoise ou violette) : elle ne compte presque plus
         # deux sources pour la part de la chaussée et l'effet de l'ombre : les bâtiments vus sur plusieurs photos (un même mur doit donner une même couleur),
@@ -351,7 +351,8 @@ def retenus(X):
 
 
 def _mediane(v, p):
-    o = np.argsort(v); c = np.cumsum(p[o]); return float(v[o][np.searchsorted(c, c[-1] / 2)])
+    """Médiane pondérée, prise entre deux valeurs s'il le faut : avec deux avis contraires, la médiane « basse » donnait toujours raison au moins rouge et au plus jaune (d'un jour à l'autre : 5,4 d'écart, 5,0 ainsi)."""
+    o = np.argsort(v); q = p[o]; c = np.cumsum(q); return float(np.interp(c[-1] / 2, c - q / 2, v[o]))
 
 
 def commons():
@@ -522,7 +523,7 @@ def balance(lieux, communs=None):
 
 
 def ecrit(R, communs):
-    """<communs>/couleurs_murs.npz, trié par clé : une teinte par bâtiment vu, et son écart à la teinte médiane de sa palette (dev, a et b à L = 80), qui renseigne sur les maisons voisines."""
+    """<communs>/couleurs_murs.npz, trié par clé : une teinte par bâtiment vu (une vraie façade bleue porte toujours la sienne), et son écart à la teinte médiane de sa palette (dev, a et b à L = 80), qui renseigne sur les maisons voisines."""
     sys.path.insert(0, os.path.join(ICI, "..", "generateur")); import batiments_couleurs as BC
     R = [r for r in R if r[9] > 0.2]; lab = teintes_murs(R); med = {}; dev = np.zeros((len(R), 2))
     for i, r in enumerate(R):
@@ -532,7 +533,7 @@ def ecrit(R, communs):
         dev[i] = ab80(lab[i]) - med[q]
     o = np.argsort([r[0] for r in R])
     np.savez_compressed(os.path.join(communs, "couleurs_murs.npz"), cle=np.array([r[0] for r in R], np.uint64)[o], lab=np.round(lab[o] * 2).astype(np.int16), dev=np.clip(np.round(dev[o] * 4), -127, 127).astype(np.int8), x=np.array([r[1] for r in R], np.float32)[o], y=np.array([r[2] for r in R], np.float32)[o],
-                        classe=np.array([CLASSES.index(r[4]) if r[4] else 255 for r in R], np.uint8)[o], matiere=np.array([MATIERES.index(r[5]) for r in R], np.uint8)[o], pierre=np.nan_to_num(np.array([r[12] for r in R]) * 100, nan=255).astype(np.uint8)[o], surete=np.clip([r[9] * 50 for r in R], 0, 255).astype(np.uint8)[o], pied=np.nan_to_num(np.clip(np.array([r[11] for r in R]) * 200, 0, 255)).astype(np.uint8)[o]); return len(R)
+                        classe=np.array([CLASSES.index(r[4]) if r[4] else 255 for r in R], np.uint8)[o], matiere=np.array([MATIERES.index(r[5]) for r in R], np.uint8)[o], pierre=np.nan_to_num(np.array([r[12] for r in R]) * 100, nan=255).astype(np.uint8)[o], surete=np.clip([max(r[9] * 50, 15.5 if r[13] else 0) for r in R], 0, 255).astype(np.uint8)[o], pied=np.nan_to_num(np.clip(np.array([r[11] for r in R]) * 200, 0, 255)).astype(np.uint8)[o]); return len(R)
 
 
 def principal(communs):
