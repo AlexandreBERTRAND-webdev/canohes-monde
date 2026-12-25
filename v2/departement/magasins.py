@@ -222,11 +222,11 @@ def magasins(O):
         t = o["t"]; s, a = (t.get("shop") or "").split(";")[0], t.get("amenity", "")
         if s == "no" and not a:
             continue
-        station = a == "fuel" or s == "fuel"                       # shop=gas veut dire « bouteilles de gaz »
+        station = a == "fuel" or s == "fuel"
         e = enseigne(t.get("name"), t.get("brand"), t.get("operator") if station else None)
         if e and (s in PAS_ICI or a in ("cafe", "restaurant") and e["genre"] not in ("restauration_rapide", "restaurant")):
             e = None                                               # l'agence de voyages ou l'optique d'une grande enseigne n'est pas la grande enseigne
-        if s == "gas" and not e:
+        if s == "gas" and not e and not station:                   # shop=gas seul : des bouteilles de gaz ; avec amenity=fuel, une vraie station
             continue
         nature = "station" if station else "drive" if re.search(r"\bdrive\b", t.get("name", ""), re.I) or s == "outpost" else "magasin"
         L.append(dict(id=o["id"], enseigne=e["id"] if e else None, nom=(t.get("name") or t.get("brand") or "").strip()[:42], x=o["p"][0], y=o["p"][1],
