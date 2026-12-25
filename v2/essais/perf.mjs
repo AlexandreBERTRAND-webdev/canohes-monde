@@ -240,11 +240,15 @@ if (rendu) {
       return Math.round(L.sort((a, b) => a - b)[L.length >> 1]);
     };
     for (const q of ['tout', 'sol', 'murs']) res[q] = passe(q);
+    const couches = ['relief', 'chaussee', 'trottoir', 'bordure', 'marquage', 'ouvrage', 'murs', 'toits', 'details'], de = o => { for (let p = o; p; p = p.parent) if (couches.includes(p.name)) return p.name; return 'reste'; };
+    for (const L of M) L[1] = de(L[0]);
+    res.couches = [...couches, 'reste', 'rien'].map(q => q + ' ' + passe(q)).join(', ');
     for (const [o] of M) o.visible = true;
     J.pause = false;
     return res;
   }, rendu);
   console.log(`rendu d'une image fixe (ms, médiane de ${rendu}) : tout ${R.tout} | sols et routes seuls ${R.sol} | murs et toits seuls ${R.murs}`);
+  console.log(`  chaque couche dessinée seule (ms) : ${R.couches}`);
 }
 if (A.includes('lent')) await p.evaluate(() => Object.defineProperty(window.__J, 'dtReel', { get: () => 0.05, set() {} }));
 await p.evaluate(avion => {
