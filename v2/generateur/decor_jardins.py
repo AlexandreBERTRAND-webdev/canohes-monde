@@ -6,9 +6,9 @@ import math, os, sys
 import numpy as np
 import shapely
 from shapely.geometry import LineString, Polygon
-import batiments_limites
 import decor_parkings
 import roulable
+from batiments_limites import devant_ouvertures
 
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "departement"))
 import clotures  # noqa: E402
@@ -55,7 +55,7 @@ def jardins(D):
                     if h and math.dist(a, b) >= 0.3:
                         M.append([a, b, int(genre[k]), h, teinte[k], int(preuve[k])])
         lu += ln.length
-    M, contre = batiments_limites.devant_ouvertures(ctx, M, (TOPO, OSM))
+    M, contre = devant_ouvertures(ctx, M, (TOPO, OSM))
     if contre:
         ctx.journal(f"clôtures retirées contre des portes et des fenêtres : {contre:.0f} m")
     P = _recules(ctx, R["portails"]); M, seuls = _tenus(D, M, P, enceintes); M, P2 = _seuils(D, M, P); M, encore = _tenus(D, M, P2, enceintes)
