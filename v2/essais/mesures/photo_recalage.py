@@ -29,7 +29,7 @@ def murs(gpkg, x, y, r=45):
         p = shapely.get_parts(w)[0]; h = v["hauteur"][k]; h = 4.0 if nul(h) or not h else float(h); z = v["altitude_minimale_sol"][k]; z = 0.0 if nul(z) else float(z)
         zt = v["altitude_minimale_toit"][k]; zt = float(zt) if not nul(zt) and 2 < zt - z < 40 else z + h; c = p.centroid
         B.append(dict(cleabs=v["cleabs"][k], h=h, z=z, zt=zt, etages=None if nul(v["nombre_d_etages"][k]) else int(v["nombre_d_etages"][k]), usage=v["usage_1"][k], leger=str(v["construction_legere"][k]) in ("True", "1", "true"), aire=p.area,
-                      nature=v["nature"][k], logements=None if nul(v["nombre_de_logements"][k]) else int(v["nombre_de_logements"][k]), murs=str(v["materiaux_des_murs"][k] or ""), annee=str(v["date_d_apparition"][k] or "")[:4], x=c.x, y=c.y))
+                      nature=v["nature"][k], logements=None if nul(v["nombre_de_logements"][k]) else int(v["nombre_de_logements"][k]), murs=str(v["materiaux_des_murs"][k] or ""), annee=str(v["date_d_apparition"][k] or "")[:4], x=c.x, y=c.y, g=p))
         co = np.asarray(shapely.geometry.polygon.orient(p.simplify(0.4), 1.0).exterior.coords)
         for a, b in zip(co[:-1], co[1:]):
             n = np.array([b[1] - a[1], a[0] - b[0]])
@@ -94,3 +94,30 @@ def recale(taille, x, y, cap, plein, vide, B, W, g, champ):
             if not mieux:
                 break
     return best, zc, float(av), float(s0)
+
+
+NOEUDS = np.arange(-8, 9, 2.0)                                # positions essayées autour du GPS, en mètres (est, nord)
+
+
+def carte(taille, x, y, cap, plein, vide, B, W, g, champ, p, zc):
+    """Recouvrement entre les volumes et l'image à chaque position de NOEUDS x NOEUDS ([nord][est]), le cap remis au mieux à chaque fois, et la correction de cap retenue. p, zc : ce que rend recale() (tangage, hauteur, roulis)."""
+    w, h = 192, 192 * taille[0] // taille[1]; plein, vide = (cv2.resize(m.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0 for m in (plein, vide)); petit = np.zeros((taille[0], taille[1], 3), np.uint8); N, K = np.zeros((len(NOEUDS),) * 2), np.zeros((len(NOEUDS),) * 2); u0 = plein | vide
+
+    def note(dx, dy, dc):
+        m = rendu(Photo(petit, x + dx, y + dy, zc + p[4], cap + dc, g, champ, p[3], p[5]), B, W, w, h) > 0; return (m & plein).sum() / max(1, ((m & u0) | plein).sum()) - 0.002 * abs(dc)
+    for j, dy in enumerate(NOEUDS):
+        for i, dx in enumerate(NOEUDS):
+            c = [v for v in dict.fromkeys((float(np.clip(p[2] + d, -10, 10)) for d in (0, -4, 4))) ]; n = [note(dx, dy, v) for v in c]; a = c[int(np.argmax(n))]; b = [a - 2, a + 2]; q = [note(dx, dy, v) for v in b]; k = int(np.argmax(n + q)); N[j, i], K[j, i] = (n + q)[k], (c + b)[k]
+    return N, K
+
+
+def routes(gpkg, x, y, B):
+    """Distance (m) de chaque position de NOEUDS x NOEUDS au bord de la chaussée la plus proche (0 : dessus), 99 dans un bâtiment."""
+    import pyogrio
+    r = 40; m, _, g, v = pyogrio.raw.read(gpkg, layer="troncon_de_route", bbox=(x - r, y - r, x + r, y + r), columns=["largeur_de_chaussee", "nature"]); g = shapely.force_2d(shapely.from_wkb(g)); l = np.array([5.0 if q is None or q != q or q <= 0 else float(q) for q in v[list(m["fields"]).index("largeur_de_chaussee")]])
+    X, Y = np.meshgrid(x + NOEUDS, y + NOEUDS); P = shapely.points(X, Y); D = np.full(X.shape, 40.0)
+    for a, b in zip(g, l):
+        D = np.minimum(D, np.maximum(0, shapely.distance(P, a) - b / 2))
+    for q in B:
+        D[shapely.contains(q["g"], P)] = 99
+    return D
