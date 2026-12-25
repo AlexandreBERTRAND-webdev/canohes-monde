@@ -20,7 +20,7 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 D66 = os.path.join(RACINE, "v2", "generateur", "donnees66")
 DEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 DONNE = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
-VERSION = 13                                                       # à augmenter quand la règle change : un fichier plus ancien est refait
+VERSION = 14                                                       # à augmenter quand la règle change : un fichier plus ancien est refait
 VERSION_OSM = 1
 
 ENSEIGNES = json.load(open(os.path.join(D66, "enseignes.json"), encoding="utf-8"))
@@ -694,8 +694,8 @@ def main():
             if k not in a_qui or d < a_qui[k][0]:
                 a_qui[k] = (d, m["id"])
     F = []
-    tous = [(m["x"], m["y"]) for m in R if m["enseigne"] and m["nature"] != "drive" or m["nature"] == "station"]
-    pres = [min((math.hypot(q[0] - x, q[1] - y) for x, y in tous), default=0) for q in totems]      # un totem est à qui en est le plus près, pas au magasin d'en face
+    tous = [(m["x"], m["y"], m["enseigne"]) for m in R if m["enseigne"] and m["nature"] != "drive" or m["nature"] == "station"]
+    pres = lambda q, e: min((math.hypot(q[0] - x, q[1] - y) for x, y, w in tous if w is None or w != e), default=99)     # un totem est à qui en est le plus près (sa propre station ne compte pas), pas au magasin d'en face
     for m in R:
         i = m["_b"]
         f = {k: m[k] for k in ("id", "enseigne", "nom", "genre", "nature", "forme")}
@@ -713,7 +713,7 @@ def main():
         f["sur"], f["second"], f["parking"] = m["sur"], m["second"], m["parking"]
         grand = m["enseigne"] and m["forme"] in ("boite", "cellule") or m["nature"] == "station"
         f["acces"] = acces(PK[m["_pk"]][0] if "_pk" in m else None, (TR, RU), (TS, SE), m["x"], m["y"]) if grand and TR is not None and TS is not None else None
-        v = min(((d, q) for q, p in zip(totems, pres) if (d := math.hypot(q[0] - m["x"], q[1] - m["y"])) <= max(60, 1.6 * p)), default=(1e9, None), key=lambda q: q[0])
+        v = min(((d, q) for q in totems if (d := math.hypot(q[0] - m["x"], q[1] - m["y"])) <= max(60, 1.6 * pres(q, m["enseigne"]))), default=(1e9, None), key=lambda q: q[0])
         f["totem"] = [round(v[1][0], 1), round(v[1][1], 1), round(math.radians(90 - float(v[1][2]["direction"])), 3) if str(v[1][2].get("direction", "")).replace(".", "").isdigit() else None] if grand and v[0] < 160 else None
         if m["nature"] == "station":
             f["canopee"] = m["_can"]
