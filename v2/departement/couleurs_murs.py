@@ -14,6 +14,7 @@ La chaussée est la mire : un enrobé vieilli est presque neutre (ENROBE). La pa
 Certains appareils (voitures de l'IGN) n'ont pas le même décalage dans les gris moyens et dans les blancs : la peinture blanche de la chaussée donne le second (PEINTURE).
 La clarté d'un mur suit d'abord sa teinte (CLARTE : un mur rouge est sombre, un mur crème est clair), puis ce que les photos en disent : sur une même photo, à lumière égale, de combien il est plus clair ou plus sombre
 que les autres murs de sa teinte. Rien n'est tiré au hasard.
+Ce que toutes les façades d'une même promenade ont de trop en commun vient encore de l'appareil et du ciel : c'est ôté (Releve._passages).
 Une photo dont la position reste incertaine de plusieurs mètres (« flou ») renseigne peu sur une maison mitoyenne étroite : son poids baisse d'autant."""
 import collections, csv, glob, gzip, json, math, os, sys, zlib
 import numpy as np
@@ -27,6 +28,7 @@ CLASSES = ("ancien", "moderne", "recent", "contemporain", "immeuble", "activite"
 MATIERES = ("enduit", "pierre")
 GROUPES = dict(plaine="g_plaine", perpignan="g_plaine", balneaire="g_cote", cote_vermeille="g_cote", fenouilledes_agly="g_collines", aspres_alberes="g_collines", vallespir="g_montagne", conflent="g_montagne", cerdagne_capcir="g_montagne")
 TERRITOIRES = tuple(GROUPES)
+PASSAGE = ((0.045, 0.5, 0.2, 0.35, 1.8), (0.10, 0.4, 0.2, 0.15, 1.0))      # ln(R/G), ln(B/G) : écart-type d'une lecture, puis variances (en parts de la sienne) de la promenade, de la photo, du quartier et du bâtiment
 TROUVE, FAUX = 0.87, 0.13                                      # empreintes : pierres trouvées (façades étiquetées mises de côté), et enduits pris pour de la pierre (recompte à l’oeil de 80 vieilles façades de la plaine : une sur cinq en pierre, contre trois sur dix)
 GRAIN_PIERRE = 3.2                                             # rugosité vue au-delà de laquelle le mur est de pierre, de galets ou de brique apparente
 
@@ -101,6 +103,11 @@ def choisie(q):
     H = q.get("hautes") or []; t = range_(H if H and H[0][3] > 0.2 else q["teintes"]); c = lambda v: math.hypot(v[1], v[2]) * 96 / (v[0] + 16)
     if len(t) > 1 and t[0][0] > 84 and c(t[0]) < 7 and c(t[1]) > 15 and t[1][0] > 62 and t[1][3] > 0.5 * t[0][3]:       # volets roulants ou stores blancs sur un mur de couleur franche (64 façades regardées : à parts voisines, c'est le mur)
         t[:2] = t[1], t[0]
+    elif t[0][0] > 80 and c(t[0]) < 8:                         # clôture ou portail blanc devant un mur ocre ou orange : les nuances du mur, ensemble, tiennent autant de place (73 façades regardées ; un rouge de tuile ou de porte ne compte pas)
+        for T in (t, q["teintes"]):
+            F = [v for v in T if v[0] > 68 and c(v) > 20 and 60 < math.degrees(math.atan2(v[2], v[1])) < 83]; b = max(v[3] for v in T)
+            if F and sum(v[3] for v in T if v[0] > 60 and c(v) > 18 and 60 < math.degrees(math.atan2(v[2], v[1])) < 83) > 0.5 * b:
+                f = max(F, key=lambda v: v[3]); return [f] + [v for v in t if v != f][:2]
     return t
 
 
@@ -247,12 +254,13 @@ class Releve:
         for v in range(2):
             z = y[:, v] - D[self.app, v]; A = np.concatenate([w[:, v:v + 1], o, np.eye(na)[self.app] * o], 1); q = poids * deux; moy = lambda M_: (np.stack([np.bincount(b, M_[:, j] * q) for j in range(M_.shape[1])], 1) / (np.bincount(b, q)[:, None] + 1e-9))[b]
             P_ = np.concatenate([A, np.eye(na)[self.app]], 1); P_ = np.concatenate([P_ - moy(P_), 0 * ter], 1); G_ = np.concatenate([A, np.zeros((len(z), na)), ter], 1); X = np.concatenate([P_, G_]); Z = np.concatenate([z - moy(z[:, None])[:, 0], z]); Q0 = np.concatenate([q / 0.06 ** 2, poids / 0.15 ** 2]); sc = np.concatenate([np.full(len(z), 0.06), np.full(len(z), 0.15)])
-            reg = np.diag([200.0, 200.0] + [300.0] * na + [2000.0] * na + [1.0] * len(TERRITOIRES)); rob = np.ones(len(Z))
-            for _ in range(8):                                 # moindres carrés robustes : les paires mal recalées et les murs très colorés ne comptent presque plus
-                Q = (Q0 * rob)[:, None]; th = np.linalg.solve((X * Q).T @ X + reg, (X * Q).T @ Z); e = Z - X @ th; rob = 1 / (1 + (e / sc) ** 2)
+            reg = np.diag([200.0, 200.0] + [300.0] * na + [500.0] * na + [1.0] * len(TERRITOIRES)); rob = np.ones(len(Z))
+            for tour in range(10):                             # moindres carrés robustes : les paires mal recalées et les murs très colorés ne comptent presque plus (tolérance large d'abord : un appareil mal étalonné n'est pas une erreur)
+                Q = (Q0 * rob)[:, None]; th = np.linalg.solve((X * Q).T @ X + reg, (X * Q).T @ Z); e = Z - X @ th; rob = 1 / (1 + (e / sc / max(1, 4 - tour)) ** 2)
             g = th[1] + th[2:2 + na]; d_ = th[2 + na:2 + 2 * na]; uv[:, v] = z - w[:, v] * th[0] - ombre * g[self.app] - d_[self.app]; self.beta.append(float(th[0])); self.gamma.append(g); D[:, v] += d_
         wp = np.where(sur[:, None], r - E - D[self.app_p], 0).clip(-0.5, 0.5); self.balance = -(D[self.app_p] + wp * np.array(self.beta))              # par photo : ce qu'il faut ajouter à ln(R/G) et ln(B/G) d'un mur au soleil
-        self.uv, self.poids = uv, poids; self.gain = -np.stack([w[:, v] * self.beta[v] + self.gamma[v][self.app] * ombre + D[self.app, v] for v in range(2)], 1) - plus     # à ajouter aux rapports lus sur la photo
+        uv -= (e := self._passages(uv, poids, dit))[self.photo]; self.balance -= e
+        self.uv, self.poids = uv, poids; self.gain = -np.stack([w[:, v] * self.beta[v] + self.gamma[v][self.app] * ombre + D[self.app, v] for v in range(2)], 1) - plus - e[self.photo]     # à ajouter aux rapports lus sur la photo
         if dit:
             dit("part de la chaussée", [round(v, 2) for v in self.beta])
             for a in range(na):
@@ -266,6 +274,25 @@ class Releve:
                 if len(v) > 1 and brut[i, 1] < -20 and brut[i, 1] - np.median(brut[v, 1]) < -14 and t[i, 1] < -15 and t[i, 0] < 5 and self.sure[i] > 0.5:
                     self.bleu[i] = True
         self._clarte(dit); return uv, poids
+
+    def _passages(self, uv, poids, dit):
+        """Ce qui reste du réglage de l'appareil, photo par photo (rapports à ôter) : la balance des blancs automatique et le ciel donnent à toutes les façades d'une même promenade le même voile. Deux maisons voisines
+        vues le même jour se ressemblent trois fois plus que vues deux jours différents ; ce surplus est celui de l'appareil. Moindres carrés creux et robustes :
+        teinte = territoire et âge + promenade (dix minutes) + photo + quartier (250 m) + bâtiment + reste, chaque part à sa variance mesurée (en parts de celle du reste : PASSAGE)."""
+        import scipy.sparse as sp, scipy.sparse.linalg as sl
+        g = lambda c: np.unique(np.array(c), return_inverse=True)[1]; s = g([p["auteur"] + p["date"][:15] for p in self.P]); E = np.zeros((len(self.P), 2)); k = np.nonzero(poids > 0.03)[0]
+        if len(k) < 300:
+            return E
+        L = (g([f"{t}|{c}|{m > 0.5}" for t, c, m in zip(self.ter, self.classe, np.nan_to_num(self.pierre))]), s[self.photo], self.photo, g([f"{int(x // 250)}_{int(y // 250)}" for x, y in zip(self.x, self.y)]), g(self.cle)); n = [int(q.max()) + 1 for q in L]; n[2] = len(self.P); N = len(k); un, rg = np.ones(N), np.arange(N)
+        A = sp.hstack([sp.csr_matrix((un, (rg, q[k])), shape=(N, m)) for q, m in zip(L, n)]).tocsr(); o = np.cumsum([0, *n]); w = np.minimum(1, poids[k] / 0.5)
+        for v, (sig, *parts) in enumerate(PASSAGE):
+            reg = sp.diags(np.concatenate([np.full(m, 1 / (r * sig ** 2)) for m, r in zip(n, (100, *parts))])); rob = np.ones(N)
+            for _ in range(5):
+                W = sp.diags(rob * w / sig ** 2); th = sl.spsolve((A.T @ W @ A + reg).tocsc(), A.T @ W @ uv[k, v]); rob = 1 / (1 + ((uv[k, v] - A @ th) / (2.2 * sig)) ** 2)
+            E[:, v] = th[o[1]:o[2]][s] + th[o[2]:o[3]]
+        if dit:
+            dit("voile des promenades, écart-type de ln(R/G) et ln(B/G)", E.std(0).round(3).tolist())
+        return E
 
     def _clarte(self, dit):
         """Ce que chaque photo dit de la clarté d'un mur, une fois ôté ce qui vient de sa teinte, de la photo, de l'appareil et du soleil (self.ecart, en logarithme de lumière). Moindres carrés creux et robustes :
@@ -293,7 +320,7 @@ class Releve:
             if bleu:
                 q = self.bleu[j]; m = np.array([_mediane(self.uv[j, v][q], p[q]) for v in range(2)])
             ab = vraisemblable(teinte(m), bleu)[1:]; f = np.isfinite(self.ecart[j]); n = p[f].sum() / max(p.max(), 1e-6) if f.any() else 0.0; s2 = (1.5 * self.sB) ** 2 if np.hypot(*ab) < 9 else self.sB ** 2      # un mur sans couleur peut être blanc ou gris
-            L = 3 * math.log((float(clarte(ab)) + 16) / 116) + (n * s2 / (n * s2 + self.sE ** 2) * float((p[f] * self.ecart[j][f]).sum() / p[f].sum()) if f.any() else 0); L = min(93.0, max(35.0, 116 * math.exp(L / 3) - 16))
+            L = 3 * math.log((float(clarte(ab)) + 16) / 116) + (n * s2 / (n * s2 + self.sE ** 2) * float((p[f] * self.ecart[j][f]).sum() / p[f].sum()) if f.any() else 0); L = min(93.0 - 0.3 * max(0.0, float(np.hypot(*ab)) - 12), max(35.0, 116 * math.exp(L / 3) - 16))      # un enduit de couleur n'est jamais aussi clair qu'un blanc
             pied = [chroma(self.pied[q, :3]) - chroma(self.t1[q, :3]) for q in j if np.isfinite(self.pied[q, 0]) and self.pied[q, 3] > 0.3 and not self.clot[q] > 0.25]      # derrière une clôture, le pied du mur ne se voit pas
             R.append((int(self.cle[i]), self.x[i], self.y[i], self.ter[i], self.classe[i], _matiere(self.pierre[j], p, g), m[0], m[1], L, float(p.sum()), len(j), float(np.hypot(*np.median(pied, 0))) if pied else np.nan, _pierre(self.pierre[j], p), bleu))
         return R

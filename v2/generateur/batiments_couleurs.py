@@ -25,7 +25,7 @@ MATIERES = ("enduit", "pierre")                                # même ordre que
 RIEN = Couleur(None, None, None, None, None, None)
 SEUIL_PIERRE = 35, 65                                          # chances sur cent que le mur soit nu : en dessous il est enduit, au-dessus il est de pierre
 CLARTE_PIERRE = dict(plaine=70, cote=60, cerdagne=61, conflent=66, vallespir=62, fenouilledes=71)      # un mur nu est plus sombre qu'un enduit : 5 points en plaine, 16 en Cerdagne (photos au soleil, rapport à la chaussée)
-RAYON, POIDS_PAYS = 220.0, 4.0                                 # m : portée d'une maison vue sur la teinte de ses voisines ; poids de la palette du pays, en maisons vues (réglés sur des maisons mises de côté : couleurs_murs.py verifie)
+RAYON, POIDS_PAYS = 120.0, 12.0                               # m : portée d'une maison vue sur la teinte de ses voisines ; poids de la palette du pays, en maisons vues (réglés sur des maisons mises de côté : couleurs_murs.py verifie)
 
 
 # ---------- Lab ----------
