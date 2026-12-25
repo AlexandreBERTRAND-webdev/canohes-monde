@@ -218,20 +218,29 @@ def forme(ctx, b):
     resume(ctx, b)
 
 
+def _sommets(g):
+    """Sommets d'une emprise, un tous les 2 m au plus."""
+    return np.concatenate([np.zeros((0, 2))] + [np.asarray(shapely.segmentize(p, 2.0).exterior.coords)[:, :2] for p in shapely.get_parts(g) if p.geom_type == "Polygon" and p.area > 0.05])
+
+
+def _rue_haute(ctx, c):
+    """Altitude du point le plus haut de la rue dans un passage couvert : son plafond est plat, il se compte de là."""
+    return float(roulable.altitude(ctx, np.asarray(shapely.segmentize(c, 2.0).exterior.coords)[:, :2]).max())
+
+
 def hausse(ctx, b):
     """Au-dessus d'un passage couvert, un volume lu au ras de la rue (le laser a vu la chaussée au bord du porche, ou la BD TOPO ne donne que la hauteur d'une annexe) barrerait la voie : il monte au plafond."""
     for c in b.corridors:
+        haut = _rue_haute(ctx, c)
         for q in b.modeles:
-            v = [p for p in shapely.get_parts(F.tourne_poly(q.Q, -q.ang).intersection(c)) if p.geom_type == "Polygon" and p.area > 0.05]
-            if not v:
+            P = _sommets(F.tourne_poly(q.Q, -q.ang).intersection(c))
+            if not len(P):
                 continue
-            P = np.concatenate([np.asarray(shapely.segmentize(p, 2.0).exterior.coords)[:, :2] for p in v]); rue = roulable.altitude(ctx, P)
-            toit = np.full(len(P), float(q.aretes[0])) if q.genre == "squelette" else q.z(F.tourne(P, q.ang))
-            if (toit - rue).min() < LIBRE:
-                monte = float((rue + 4.8 - toit).max())
-                q.plans = q.plans + np.array([0.0, 0.0, monte])
+            toit = float(q.aretes[0]) if q.genre == "squelette" else float(q.z(F.tourne(P, q.ang)).min())
+            if toit < haut + LIBRE:
+                q.plans = q.plans + np.array([0.0, 0.0, haut + 4.8 - toit])
                 if q.genre == "squelette":
-                    q.aretes = (q.aretes[0] + monte, *q.aretes[1:])
+                    q.aretes = (haut + 4.8, *q.aretes[1:])
 
 
 def terrasses(b):
@@ -302,11 +311,10 @@ def resume(ctx, b):
         b.egout = float(np.percentile(z, 30))
     b.h = b.egout - b.sol
     b.passages = []
-    for q in b.corridors:                                        # assez haut pour une voiture : hausse() y a veillé ; en pente, le plafond se compte sur le haut de la rue
-        zr = float(roulable.altitude(ctx, np.asarray(shapely.segmentize(q, 2.0).exterior.coords)[:, :2]).max())
-        toit = b.z_toit(np.array([q.representative_point().coords[0]]))[0]
-        toit = (toit if np.isfinite(toit) else b.egout) - zr
-        b.passages.append(dict(poly=q, z=zr + max(2.4, min(4.4, toit - 1.0))))
+    for q in b.corridors:                                        # assez haut pour une voiture : hausse() y a veillé
+        zr = _rue_haute(ctx, q)
+        Z = [float((P @ pl[:2] + pl[2]).min()) for P, pl in ((_sommets(p.buffer(0).intersection(q)), pl) for p, pl, _ in b.pans) if len(P)]
+        b.passages.append(dict(poly=q, z=zr + max(2.4, min(4.4, min(Z, default=b.egout) - zr - 1.0))))      # sous le plus bas des toits qui le couvrent
 
 
 def mitoyennete(ctx, L, lab):
