@@ -51,7 +51,7 @@ def main():
                     C["parkings > 300 m2"] += 1; C["raides (20 % de la surface à plus de 20 %)"] += r > 0.2; C["20 % de la surface à plus de 12 %"] += w > 0.2
                 if r > 0.1:
                     dit("pente", pk[q][1], f"{100 * r:.0f} % de {s:.0f} m2 à plus de 20 % de pente")
-        routes = [(LineString(p[:, :2] + [X0, Y0]), r["l"]) for r in o["routes"] if r["niv"] == 0 and len(p := np.array(r["p"], float).reshape(-1, 3)) > 1]; ch = [g.buffer(max(0.5, l / 2 - 0.4), cap_style="flat") for g, l in routes]; AR = shapely.STRtree(ch); ecarts = []
+        routes = [(LineString(p[:, :2] + [X0, Y0]), r["l"]) for r in o["routes"] if r["niv"] == 0 and len(p := np.array(r["p"], float).reshape(-1, 3)) > 1]; ch = [g.buffer(max(0.5, l / 2 - 0.4), cap_style="flat") for g, l in routes]; AR = shapely.STRtree(ch); ecarts, plat = [], []
         for x, y, z, cap, _ in V:                                   # voitures : sur une chaussée, roues au sol
             r = rect(X0 + x, Y0 + y, cap, 4.0, 1.6); p = shapely.Point(X0 + x, Y0 + y); dans = len(AP.query(p, predicate="intersects")) > 0; k = max(AR.query(r), key=lambda k: ch[k].intersection(r).area, default=None)
             for C in (t, S):
@@ -63,14 +63,17 @@ def main():
             if surf is None:
                 continue
             e = []
-            for dx in (-1.3, 1.3):                                  # z du sol sous chaque essieu, contre le plan de la voiture : le jeu penche la voiture selon les deux essieux
-                w = shapely.Point(X0 + x + dx * math.cos(cap), Y0 + y + dx * math.sin(cap)); h = [surf[0][j] for j in surf[2].query(w, predicate="intersects")]
-                if h:
-                    q = h[0]; n = np.cross(q[1] - q[0], q[2] - q[0]); e.append(q[0][2] - (n[0] * (w.x - X0 - q[0][0]) + n[1] * (w.y - Y0 - q[0][1])) / n[2])
-            if len(e) == 2:
-                ecarts.append(abs(sum(e) / 2 - z))
+            for du, dv in ((1.35, 0), (-1.35, 0), (0, 0.75), (0, -0.75)):      # sol sous les essieux et sous les deux flancs, comme garees.js
+                w = shapely.Point(X0 + x + du * math.cos(cap) - dv * math.sin(cap), Y0 + y + du * math.sin(cap) + dv * math.cos(cap)); j = surf[2].query(w, predicate="intersects")
+                if len(j):
+                    q, n = surf[0][j[0]], surf[1][j[0]]; e.append(q[0][2] - (n[0] * (w.x - X0 - q[0][0]) + n[1] * (w.y - Y0 - q[0][1])) / n[2])
+            if len(e) == 4:
+                plat.append(max(abs(v - z) for v in e)); m = sum(e) / 4; ecarts.append(max(abs(m + sg * (e[k] - e[k + 1]) / 2 - e[k + (sg < 0)]) for k in (0, 2) for sg in (1, -1)))
+        G = np.array([rect(X0 + x, Y0 + y, cap, 4.2, 1.7) for x, y, _, cap, _ in V], dtype=object); mord = 0
+        if len(G):                                                  # deux voitures l'une dans l'autre
+            i, j = shapely.STRtree(G).query(G, predicate="intersects"); k = i < j; mord = int((shapely.area(shapely.intersection(G[i[k]], G[j[k]])) > 0.3).sum())
         for C in (t, S):
-            C["voitures vérifiées"] += len(ecarts); C["voitures à plus de 15 cm du sol"] += sum(v > 0.15 for v in ecarts)
+            C["voitures l'une dans l'autre"] += mord; C["voitures vérifiées"] += len(ecarts); C["roue à plus de 15 cm du sol, voiture à plat"] += sum(v > 0.15 for v in plat); C["roue à plus de 15 cm du sol, voiture penchée"] += sum(v > 0.15 for v in ecarts)
         rue = shapely.union_all(ch) if ch else U; om = []           # ombrières
         for g, L in o["objets"].items():
             for x, y, z, cap, p in np.array(L, float).reshape(-1, 5) if g.startswith("ombriere") else ():

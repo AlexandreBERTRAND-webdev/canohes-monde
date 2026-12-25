@@ -429,10 +429,16 @@ def _voiture(D, p, c, t, tir, total):
     G = Polygon([p + d * i + r * j for i, j in ((2.1, 0.85), (-2.1, 0.85), (-2.1, -0.85), (2.1, -0.85))])
     if any(D.murs[k].intersection(G).area > 0.4 for k in D.murs_arbre.query(G)):          # le nez dans un mur, ou sous un hangar que le jeu dessine plein
         return
+    if not hasattr(D, "rangees"):
+        D.rangees = {}                                              # emprises des voitures déjà posées, par case de 5 m
+    i, j = int(p[0] // 5), int(p[1] // 5)
+    if any(G.intersection(w).area > 0.15 for a in (-1, 0, 1) for b in (-1, 0, 1) for w in D.rangees.get((i + a, j + b), ())):      # deux rangées lues de travers : une seule voiture
+        return
     q = terrasse(ctx, p); Q = np.array([p, p + d * 1.8, p - d * 1.8, p + r * 0.9, p - r * 0.9]); Z = hauteur(ctx, Q, q) if q else relief.triangle(ctx, Q); z = float(Z[0])
     if math.hypot((Z[1] - Z[2]) / 3.6, (Z[3] - Z[4]) / 1.8) > 0.15:                     # personne ne se gare en travers d'un talus
         return
     D.voitures += [float(p[0]), float(p[1]), z, c, tirage(t, tir)]; total["voitures"] += 1
+    D.rangees.setdefault((i, j), []).append(G)
     for q in W:
         ctx.occ[q] = True
 
