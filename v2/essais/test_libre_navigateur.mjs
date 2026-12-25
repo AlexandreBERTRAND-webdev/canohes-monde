@@ -120,7 +120,7 @@ function outils() {
         let k = 0;
         while (r.cum[k + 1] < s) k++;
         const p = point(r, k, (s - r.cum[k]) / (r.cum[k + 1] - r.cum[k]));
-        if (Math.abs(tour(p.cap - f.cap)) > 0.08 || !M.routeEn(f.x + Math.cos(f.cap) * 2, f.y + Math.sin(f.cap) * 2, f.z, 1, w => w !== r) || [14, 22, 30, 38].some(m => M.routeEn(...aCote(f.x, f.y, f.cap, m, 0), undefined, 4))) continue; // 38 m : pas une autre route juste derrière le champ
+        if (Math.abs(tour(p.cap - f.cap)) > 0.08 || !M.routeEn(f.x + Math.cos(f.cap) * 2, f.y + Math.sin(f.cap) * 2, f.z, 1, w => w !== r) || [14, 18].some(m => M.routeEn(...aCote(f.x, f.y, f.cap, m, 0), undefined, 3))) continue;
         if (partout(f.x, f.y, f.cap, -40, 45, 1.5, libre)) return { ...p, fin: [f.x, f.y] };
       }
     },
@@ -417,7 +417,7 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
       lent = Math.min(lent, der.vmin);
     }
     await tient('gaz');
-    der = await L('roule', 0.5);
+    der = await L('roule', 0.2); // pas plus : une autre route peut passer vingt mètres derrière
     const au = audela(der);
     dit('tout droit au croisement : il continue dans le champ d’en face', au > 6 && !der.route && !retenu && !der.bride && lent > 30, { audela: +au.toFixed(1), auPlusLent: lent, ...der });
     await image('croisement');
