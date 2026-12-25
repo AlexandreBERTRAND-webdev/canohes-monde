@@ -3,9 +3,9 @@
   "nom": "c_entree",
   "titre": "Canohès, avenue de Thuir",
   "panoramax": "6a1d3b2c-9466-48d2-ad8d-dae1c94ad6dc",
-  "x": 686041.2,
-  "y": 6172398.6,
-  "cap": 41,
+  "x": 686037.9,
+  "y": 6172395.7,
+  "cap": 42,
   "cap_photo": 41,
   "sd": "https://panoramax.openstreetmap.fr/derivates/6a/1d/3b/2c/9466-48d2-ad8d-dae1c94ad6dc/sd.jpg",
   "appareil": "HERO5 Black",
@@ -14,20 +14,25 @@
   "date": "2023-03-31",
   "licence": "CC-BY-SA-4.0",
   "credit": "rainerU, Panoramax, CC-BY-SA 4.0, 2023-03-31",
-  "tangage": 6,
+  "tangage": 7.5,
   "territoire": "plaine",
   "balance": [
    0.049,
    0.028
-  ]
+  ],
+  "cap_image": 42.0,
+  "roulis": 4.0,
+  "oeil": 1.4,
+  "flou": 0.53,
+  "recouvre": 0.626
  },
  {
   "nom": "c_ecole",
   "titre": "Canohès, école",
   "panoramax": "d368a565-b72a-433e-9780-fb0cdb1ca363",
-  "x": 686072.0,
-  "y": 6172435.2,
-  "cap": 38,
+  "x": 686067.0,
+  "y": 6172429.8,
+  "cap": 42,
   "cap_photo": 38,
   "sd": "https://panoramax.openstreetmap.fr/derivates/d3/68/a5/65/b72a-433e-9780-fb0cdb1ca363/sd.jpg",
   "appareil": "HERO5 Black",
@@ -36,20 +41,25 @@
   "date": "2023-03-31",
   "licence": "CC-BY-SA-4.0",
   "credit": "rainerU, Panoramax, CC-BY-SA 4.0, 2023-03-31",
-  "tangage": 6,
+  "tangage": 7.5,
   "territoire": "plaine",
   "balance": [
    0.049,
    0.028
-  ]
+  ],
+  "cap_image": 41.8,
+  "roulis": 0.0,
+  "oeil": 1.3,
+  "flou": 1.1,
+  "recouvre": 0.529
  },
  {
   "nom": "c_villas",
   "titre": "Canohès, villas du bord de piste",
   "panoramax": "a89fe51f-21d5-4cb8-9d9a-f2eabde79c82",
-  "x": 686373.6,
-  "y": 6173035.7,
-  "cap": 25,
+  "x": 686371.7,
+  "y": 6173033.6,
+  "cap": 29,
   "cap_photo": 25,
   "sd": "https://panoramax.openstreetmap.fr/derivates/a8/9f/e5/1f/21d5-4cb8-9d9a-f2eabde79c82/sd.jpg",
   "appareil": "HERO5 Black",
@@ -58,19 +68,24 @@
   "date": "2023-03-31",
   "licence": "CC-BY-SA-4.0",
   "credit": "rainerU, Panoramax, CC-BY-SA 4.0, 2023-03-31",
-  "tangage": 6,
+  "tangage": 6.0,
   "territoire": "plaine",
   "balance": [
    0.049,
    0.028
-  ]
+  ],
+  "cap_image": 29.0,
+  "roulis": 5.0,
+  "oeil": 1.2,
+  "flou": 2.45,
+  "recouvre": 0.769
  },
  {
   "nom": "c_hangar",
   "titre": "Canohès, zone d activité",
   "panoramax": "2e49ec49-6b1b-4406-8658-26a1694da400",
-  "x": 686409.1,
-  "y": 6173397.6,
+  "x": 686405.3,
+  "y": 6173400.5,
   "cap": 342,
   "cap_photo": 342,
   "sd": "https://panoramax.openstreetmap.fr/derivates/2e/49/ec/49/6b1b-4406-8658-26a1694da400/sd.jpg",
@@ -80,12 +95,17 @@
   "date": "2023-03-31",
   "licence": "CC-BY-SA-4.0",
   "credit": "rainerU, Panoramax, CC-BY-SA 4.0, 2023-03-31",
-  "tangage": 6,
+  "tangage": 6.0,
   "territoire": "plaine",
   "balance": [
    0.049,
    0.028
-  ]
+  ],
+  "cap_image": 342.0,
+  "roulis": 4.0,
+  "oeil": 3.2,
+  "flou": 0.56,
+  "recouvre": 0.947
  },
  {
   "nom": "v_centre",
@@ -110,14 +130,14 @@
   "titre": "Ille-sur-Têt, Rue des Jonquilles",
   "panoramax": "8d23f222-658d-4569-b4e7-e4b301527a9e",
   "territoire": "plaine",
-  "x": 669670.8,
-  "y": 6174862.2,
-  "cap": 198,
-  "cap_image": 198.0,
+  "x": 669673.0,
+  "y": 6174862.8,
+  "cap": 200,
+  "cap_image": 200.0,
   "cap_photo": 199,
   "tangage": 10.0,
   "roulis": 1.0,
-  "oeil": 1.2,
+  "oeil": 1.3,
   "champ": 72,
   "sd": "https://panoramax.openstreetmap.fr/derivates/8d/23/f2/22/658d-4569-b4e7-e4b301527a9e/sd.jpg",
   "appareil": "HERO5 Black",
@@ -129,20 +149,22 @@
   "balance": [
    0.014,
    0.03
-  ]
+  ],
+  "flou": 1.06,
+  "recouvre": 0.818
  },
  {
   "nom": "plai_1",
   "titre": "Ille-sur-Têt, Avenue Pasteur",
   "panoramax": "5abbdcf2-6264-4555-8f94-73e70ea6866d",
   "territoire": "plaine",
-  "x": 668760.7,
+  "x": 668760.4,
   "y": 6174532.3,
   "cap": 235,
   "cap_image": 235.0,
   "cap_photo": 235,
-  "tangage": -0.2,
-  "roulis": 1.0,
+  "tangage": 0.4,
+  "roulis": 2.0,
   "oeil": 1.2,
   "champ": 72,
   "sd": "https://panoramax.openstreetmap.fr/derivates/5a/bb/dc/f2/6264-4555-8f94-73e70ea6866d/sd.jpg",
@@ -155,17 +177,19 @@
   "balance": [
    0.043,
    0.02
-  ]
+  ],
+  "flou": 0.94,
+  "recouvre": 0.914
  },
  {
   "nom": "plai_4",
   "titre": "Millas, Avenue du Canigou",
   "panoramax": "18c01255-3df5-43b2-ae32-8afa9ee25b9d",
   "territoire": "plaine",
-  "x": 674488.6,
-  "y": 6176898.3,
-  "cap": 352,
-  "cap_image": 352.0,
+  "x": 674488.4,
+  "y": 6176894.9,
+  "cap": 353,
+  "cap_image": 352.8,
   "cap_photo": 352,
   "tangage": 10.8,
   "roulis": 4.0,
@@ -181,21 +205,23 @@
   "balance": [
    0.004,
    0.033
-  ]
+  ],
+  "flou": 0.73,
+  "recouvre": 0.881
  },
  {
   "nom": "plai_7",
   "titre": "Le Soler, Avenue Victor Hugo",
   "panoramax": "6aa15093-9ffb-4d9e-8a08-cb74d6aebd06",
   "territoire": "plaine",
-  "x": 682914.6,
-  "y": 6175789.4,
-  "cap": 263,
-  "cap_image": 263.0,
+  "x": 682913.9,
+  "y": 6175788.5,
+  "cap": 266,
+  "cap_image": 266.2,
   "cap_photo": 261,
-  "tangage": 5.2,
+  "tangage": 5.8,
   "roulis": 6.0,
-  "oeil": 1.8,
+  "oeil": 1.9,
   "champ": 72,
   "sd": "https://panoramax.openstreetmap.fr/derivates/6a/a1/50/93/9ffb-4d9e-8a08-cb74d6aebd06/sd.jpg",
   "appareil": "HERO5 Black",
@@ -207,7 +233,9 @@
   "balance": [
    0.041,
    0.028
-  ]
+  ],
+  "flou": 0.64,
+  "recouvre": 0.89
  },
  {
   "nom": "plai_11",
@@ -215,13 +243,13 @@
   "panoramax": "c9293d81-203f-454d-8f6f-9a6604ca1edf",
   "territoire": "plaine",
   "x": 696779.0,
-  "y": 6163571.6,
-  "cap": 56,
-  "cap_image": 56.0,
+  "y": 6163571.2,
+  "cap": 54,
+  "cap_image": 54.4,
   "cap_photo": 53,
-  "tangage": 0.0,
+  "tangage": 0.6,
   "roulis": -1.0,
-  "oeil": 1.5,
+  "oeil": 1.4,
   "champ": 80,
   "sd": "https://panoramax.openstreetmap.fr/derivates/c9/29/3d/81/203f-454d-8f6f-9a6604ca1edf/sd.jpg",
   "appareil": "HERO13 Black",
@@ -233,21 +261,23 @@
   "balance": [
    0.029,
    -0.177
-  ]
+  ],
+  "flou": 0.4,
+  "recouvre": 0.94
  },
  {
   "nom": "perp_0",
   "titre": "Perpignan, Rue Ambroise Croizat",
   "panoramax": "55c5e657-07f8-4724-b31c-03981fd1d60d",
   "territoire": "perpignan",
-  "x": 691423.5,
-  "y": 6176719.5,
-  "cap": 96,
-  "cap_image": 96.0,
+  "x": 691422.3,
+  "y": 6176719.3,
+  "cap": 95,
+  "cap_image": 94.8,
   "cap_photo": 95,
-  "tangage": 11.5,
-  "roulis": 2.0,
-  "oeil": 2.3,
+  "tangage": 11.7,
+  "roulis": 4.0,
+  "oeil": 2.2,
   "champ": 72,
   "sd": "https://panoramax.openstreetmap.fr/derivates/55/c5/e6/57/07f8-4724-b31c-03981fd1d60d/sd.jpg",
   "appareil": "HERO5 Black",
@@ -259,17 +289,19 @@
   "balance": [
    0.049,
    0.028
-  ]
+  ],
+  "flou": 0.63,
+  "recouvre": 0.887
  },
  {
   "nom": "perp_3",
   "titre": "Perpignan, Avenue Maréchal Leclerc",
   "panoramax": "c1c09273-5b08-40cf-8e34-a407b64e3757",
   "territoire": "perpignan",
-  "x": 691161.1,
-  "y": 6178014.4,
-  "cap": 285,
-  "cap_image": 285.0,
+  "x": 691164.1,
+  "y": 6178012.4,
+  "cap": 287,
+  "cap_image": 287.0,
   "cap_photo": 287,
   "tangage": -8.6,
   "roulis": -2.0,
@@ -285,15 +317,17 @@
   "balance": [
    0.005,
    -0.126
-  ]
+  ],
+  "flou": 1.42,
+  "recouvre": 0.849
  },
  {
   "nom": "perp_6",
   "titre": "Perpignan, Rue Paul Courty",
   "panoramax": "3d4f9607-3447-47f1-a974-ce491709fff6",
   "territoire": "perpignan",
-  "x": 690881.9,
-  "y": 6177706.1,
+  "x": 690882.3,
+  "y": 6177705.6,
   "cap": 339,
   "cap_image": 339.0,
   "cap_photo": 339,
@@ -311,19 +345,21 @@
   "balance": [
    0.042,
    0.019
-  ]
+  ],
+  "flou": 1.06,
+  "recouvre": 0.924
  },
  {
   "nom": "perp_9",
   "titre": "Perpignan, Chemin Del Vives",
   "panoramax": "c1aa50ff-658b-4533-84fb-d63c0a92749f",
   "territoire": "perpignan",
-  "x": 691554.3,
-  "y": 6178911.3,
-  "cap": 30,
-  "cap_image": 30.0,
+  "x": 691554.2,
+  "y": 6178911.7,
+  "cap": 32,
+  "cap_image": 32.0,
   "cap_photo": 33,
-  "tangage": 5.3,
+  "tangage": 7.4,
   "roulis": 0.0,
   "oeil": 1.2,
   "champ": 72,
@@ -337,20 +373,22 @@
   "balance": [
    0.019,
    0.026
-  ]
+  ],
+  "flou": 1.23,
+  "recouvre": 0.836
  },
  {
   "nom": "perp_10",
   "titre": "Perpignan, Rue Emile Combes",
   "panoramax": "084785ba-5cd5-4f41-a2a5-24ae951b5849",
   "territoire": "perpignan",
-  "x": 692539.8,
-  "y": 6176694.2,
-  "cap": 42,
-  "cap_image": 42.0,
+  "x": 692539.0,
+  "y": 6176692.6,
+  "cap": 41,
+  "cap_image": 41.2,
   "cap_photo": 41,
-  "tangage": -8.6,
-  "roulis": -3.0,
+  "tangage": -9.4,
+  "roulis": -2.0,
   "oeil": 1.2,
   "champ": 80,
   "sd": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/08/47/85/ba/5cd5-4f41-a2a5-24ae951b5849/sd.jpg",
@@ -363,21 +401,23 @@
   "balance": [
    0.008,
    -0.126
-  ]
+  ],
+  "flou": 0.56,
+  "recouvre": 0.865
  },
  {
   "nom": "baln_0",
   "titre": "Saint-Cyprien, Avenue du Roussillon",
   "panoramax": "9e0036c3-013d-4f25-ae49-aab0aa91a2cb",
   "territoire": "balneaire",
-  "x": 700358.7,
-  "y": 6168734.3,
-  "cap": 82,
-  "cap_image": 82.0,
+  "x": 700358.6,
+  "y": 6168732.9,
+  "cap": 80,
+  "cap_image": 80.0,
   "cap_photo": 82,
   "tangage": 1.0,
   "roulis": 2.0,
-  "oeil": 2.0,
+  "oeil": 2.1,
   "champ": 58,
   "sd": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/9e/00/36/c3/013d-4f25-ae49-aab0aa91a2cb/sd.jpg",
   "appareil": null,
@@ -389,19 +429,21 @@
   "balance": [
    -0.15,
    0.312
-  ]
+  ],
+  "flou": 0.93,
+  "recouvre": 0.812
  },
  {
   "nom": "baln_1",
   "titre": "Saint-Cyprien, Rue Georges Courteline",
   "panoramax": "adc8e95c-5cb4-4650-acdc-9247d13f220e",
   "territoire": "balneaire",
-  "x": 700083.3,
-  "y": 6168596.3,
-  "cap": 317,
-  "cap_image": 317.0,
+  "x": 700085.5,
+  "y": 6168596.8,
+  "cap": 312,
+  "cap_image": 311.8,
   "cap_photo": 311,
-  "tangage": 3.0,
+  "tangage": 4.5,
   "roulis": 1.0,
   "oeil": 1.2,
   "champ": 58,
@@ -415,21 +457,23 @@
   "balance": [
    -0.158,
    0.318
-  ]
+  ],
+  "flou": 0.49,
+  "recouvre": 0.888
  },
  {
   "nom": "baln_6",
   "titre": "Saint-Cyprien, Rue Henri Becquerel",
   "panoramax": "3331472a-c2f0-461d-a64f-a837d65df932",
   "territoire": "balneaire",
-  "x": 702550.7,
-  "y": 6168125.0,
-  "cap": 38,
-  "cap_image": 38.0,
+  "x": 702548.9,
+  "y": 6168123.8,
+  "cap": 42,
+  "cap_image": 42.0,
   "cap_photo": 30,
   "tangage": 4.0,
   "roulis": 0.0,
-  "oeil": 2.3,
+  "oeil": 1.7,
   "champ": 58,
   "sd": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/33/31/47/2a/c2f0-461d-a64f-a837d65df932/sd.jpg",
   "appareil": null,
@@ -441,19 +485,21 @@
   "balance": [
    -0.145,
    0.31
-  ]
+  ],
+  "flou": 0.53,
+  "recouvre": 0.847
  },
  {
   "nom": "baln_9",
   "titre": "Le Barcarès, Rue Annibal",
   "panoramax": "1377d6db-6073-484c-a8d0-87632e53c54d",
   "territoire": "balneaire",
-  "x": 702741.6,
-  "y": 6188049.7,
+  "x": 702741.0,
+  "y": 6188046.9,
   "cap": 340,
   "cap_image": 270.0,
   "cap_photo": 268,
-  "tangage": -3.0,
+  "tangage": -2.4,
   "roulis": 0.0,
   "oeil": 3.2,
   "champ": 80,
@@ -467,19 +513,21 @@
   "balance": [
    0.003,
    -0.054
-  ]
+  ],
+  "flou": 0.96,
+  "recouvre": 0.651
  },
  {
   "nom": "cote_0",
   "titre": "Banyuls-sur-Mer, Rue Richelieu",
   "panoramax": "cca9ced2-85f6-4103-a8db-ce397edbd457",
   "territoire": "cote_vermeille",
-  "x": 710736.6,
-  "y": 6153890.1,
+  "x": 710735.1,
+  "y": 6153894.1,
   "cap": 0,
-  "cap_image": 262.0,
+  "cap_image": 270.0,
   "cap_photo": 0,
-  "tangage": -1.5,
+  "tangage": 3.0,
   "roulis": 0.0,
   "oeil": 1.2,
   "champ": 80,
@@ -493,19 +541,21 @@
   "balance": [
    0.048,
    -0.222
-  ]
+  ],
+  "flou": 0.92,
+  "recouvre": 0.644
  },
  {
   "nom": "cote_1",
   "titre": "Collioure, Place du 18 Juin",
   "panoramax": "1b3f7400-4832-4cb7-971d-082f1bd65007",
   "territoire": "cote_vermeille",
-  "x": 706961.0,
-  "y": 6158586.0,
-  "cap": 329,
-  "cap_image": 329.0,
+  "x": 706960.8,
+  "y": 6158587.2,
+  "cap": 328,
+  "cap_image": 327.8,
   "cap_photo": 321,
-  "tangage": -5.2,
+  "tangage": -4.2,
   "roulis": 6.0,
   "oeil": 1.6,
   "champ": 59,
@@ -519,21 +569,23 @@
   "balance": [
    0.025,
    -0.036
-  ]
+  ],
+  "flou": 1.85,
+  "recouvre": 0.855
  },
  {
   "nom": "cote_2",
   "titre": "Cerbère, Rue du Riberal",
   "panoramax": "7408982f-39e2-44a9-a47c-6686a8456f1c",
   "territoire": "cote_vermeille",
-  "x": 713580.9,
-  "y": 6149090.0,
+  "x": 713580.2,
+  "y": 6149095.0,
   "cap": 25,
-  "cap_image": 315.0,
+  "cap_image": 305.0,
   "cap_photo": 315,
-  "tangage": -6.0,
+  "tangage": 0.9,
   "roulis": 0.0,
-  "oeil": 2.4,
+  "oeil": 2.0,
   "champ": 80,
   "sd": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/74/08/98/2f/39e2-44a9-a47c-6686a8456f1c/sd.jpg",
   "appareil": "QooCam 3 Ultra",
@@ -545,21 +597,23 @@
   "balance": [
    0.022,
    -0.199
-  ]
+  ],
+  "flou": 0.72,
+  "recouvre": 0.902
  },
  {
   "nom": "vall_1",
   "titre": "Céret, Rue Saint Ferréol",
   "panoramax": "f2a92dd8-bf0a-4ef5-b90d-36bac2189eed",
   "territoire": "vallespir",
-  "x": 679220.1,
-  "y": 6154273.2,
+  "x": 679220.0,
+  "y": 6154261.6,
   "cap": 200,
   "cap_image": 87.0,
   "cap_photo": 177,
-  "tangage": -3.0,
+  "tangage": -3.7,
   "roulis": 0.0,
-  "oeil": 2.1,
+  "oeil": 1.3,
   "champ": 80,
   "sd": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/f2/a9/2d/d8/bf0a-4ef5-b90d-36bac2189eed/sd.jpg",
   "appareil": "QooCam 3 Ultra",
@@ -571,21 +625,23 @@
   "balance": [
    0.023,
    -0.197
-  ]
+  ],
+  "flou": 0.74,
+  "recouvre": 0.918
  },
  {
   "nom": "vall_4",
   "titre": "Arles-sur-Tech, Boulevard Las Indis",
   "panoramax": "285d9f52-a555-46cf-a622-7e834e907ada",
   "territoire": "vallespir",
-  "x": 670103.1,
-  "y": 6151207.2,
+  "x": 670106.9,
+  "y": 6151225.0,
   "cap": 240,
-  "cap_image": 281.0,
+  "cap_image": 275.0,
   "cap_photo": 10,
-  "tangage": -3.0,
+  "tangage": -1.5,
   "roulis": 0.0,
-  "oeil": 3.2,
+  "oeil": 1.9,
   "champ": 80,
   "sd": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/28/5d/9f/52/a555-46cf-a622-7e834e907ada/sd.jpg",
   "appareil": "QooCam 3 Ultra",
@@ -597,21 +653,23 @@
   "balance": [
    0.02,
    -0.2
-  ]
+  ],
+  "flou": 0.71,
+  "recouvre": 0.895
  },
  {
   "nom": "vall_5",
   "titre": "Saint-Jean-Pla-de-Corts, Avenue des Albères",
   "panoramax": "1b821a1d-e9f2-4f43-8c88-24fcf39dd339",
   "territoire": "vallespir",
-  "x": 682851.8,
-  "y": 6156724.6,
+  "x": 682852.2,
+  "y": 6156724.4,
   "cap": 120,
-  "cap_image": 49.0,
+  "cap_image": 47.8,
   "cap_photo": 134,
-  "tangage": -1.5,
+  "tangage": 0.0,
   "roulis": 0.0,
-  "oeil": 2.5,
+  "oeil": 2.2,
   "champ": 80,
   "sd": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/1b/82/1a/1d/e9f2-4f43-8c88-24fcf39dd339/sd.jpg",
   "appareil": "QooCam 3 Ultra",
@@ -623,15 +681,17 @@
   "balance": [
    -0.007,
    -0.194
-  ]
+  ],
+  "flou": 0.32,
+  "recouvre": 0.832
  },
  {
   "nom": "vall_8",
   "titre": "Le Boulou, Avenue d’Espagne",
   "panoramax": "6c88df20-6ac1-41e5-9d56-5fd3c4c49c11",
   "territoire": "vallespir",
-  "x": 686170.8,
-  "y": 6157952.5,
+  "x": 686170.4,
+  "y": 6157950.6,
   "cap": 22,
   "cap_image": 22.0,
   "cap_photo": 22,
@@ -649,21 +709,23 @@
   "balance": [
    -0.056,
    -0.146
-  ]
+  ],
+  "flou": 0.55,
+  "recouvre": 0.811
  },
  {
   "nom": "conf_0",
   "titre": "Prades, Allées Arago",
   "panoramax": "10666e47-e8a4-4392-8c9c-935a0380f1d9",
   "territoire": "conflent",
-  "x": 652643.0,
-  "y": 6168928.3,
+  "x": 652649.1,
+  "y": 6168933.0,
   "cap": 60,
-  "cap_image": 317.0,
+  "cap_image": 313.7,
   "cap_photo": 50,
-  "tangage": -4.5,
+  "tangage": -6.0,
   "roulis": 0.0,
-  "oeil": 1.6,
+  "oeil": 2.2,
   "champ": 80,
   "sd": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/10/66/6e/47/e8a4-4392-8c9c-935a0380f1d9/sd.jpg",
   "appareil": "QooCam 3 Ultra",
@@ -675,21 +737,23 @@
   "balance": [
    -0.015,
    -0.193
-  ]
+  ],
+  "flou": 0.66,
+  "recouvre": 0.855
  },
  {
   "nom": "conf_1",
   "titre": "Prades, Avenue General de Gaulle",
   "panoramax": "8040a471-add8-4058-b826-95c4b1ab83b3",
   "territoire": "conflent",
-  "x": 652355.4,
-  "y": 6168633.0,
+  "x": 652341.0,
+  "y": 6168634.0,
   "cap": 280,
-  "cap_image": 170.0,
+  "cap_image": 171.0,
   "cap_photo": 261,
   "tangage": 9.0,
   "roulis": 0.0,
-  "oeil": 2.2,
+  "oeil": 3.0,
   "champ": 80,
   "sd": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/80/40/a4/71/add8-4058-b826-95c4b1ab83b3/sd.jpg",
   "appareil": "QooCam 3 Ultra",
@@ -701,20 +765,22 @@
   "balance": [
    -0.003,
    -0.197
-  ]
+  ],
+  "flou": 0.8,
+  "recouvre": 0.683
  },
  {
   "nom": "conf_2",
   "titre": "Vinça, Avenue du Général de Gaulle",
   "panoramax": "7ae6fa4e-3485-43e8-bf33-e35ff99dd93f",
   "territoire": "conflent",
-  "x": 661231.6,
-  "y": 6171774.0,
-  "cap": 264,
-  "cap_image": 264.0,
+  "x": 661231.7,
+  "y": 6171775.1,
+  "cap": 260,
+  "cap_image": 260.2,
   "cap_photo": 264,
-  "tangage": -2.5,
-  "roulis": -3.0,
+  "tangage": -1.8,
+  "roulis": -4.0,
   "oeil": 1.2,
   "champ": 72,
   "sd": "https://panoramax.openstreetmap.fr/derivates/7a/e6/fa/4e/3485-43e8-bf33-e35ff99dd93f/sd.jpg",
@@ -727,19 +793,21 @@
   "balance": [
    0.051,
    0.023
-  ]
+  ],
+  "flou": 0.74,
+  "recouvre": 0.876
  },
  {
   "nom": "conf_3",
   "titre": "Prades, Avenue General de Gaulle",
   "panoramax": "72f1bfba-4b53-478f-9eb7-794851c2dd03",
   "territoire": "conflent",
-  "x": 653043.6,
-  "y": 6168871.0,
+  "x": 653040.0,
+  "y": 6168869.0,
   "cap": 240,
-  "cap_image": 151.0,
+  "cap_image": 153.0,
   "cap_photo": 243,
-  "tangage": 6.0,
+  "tangage": 3.1,
   "roulis": 0.0,
   "oeil": 1.2,
   "champ": 80,
@@ -753,21 +821,23 @@
   "balance": [
    -0.011,
    -0.192
-  ]
+  ],
+  "flou": 0.56,
+  "recouvre": 0.819
  },
  {
   "nom": "cerd_1",
   "titre": "La Cabanasse, Avenue du Haut Conflent",
   "panoramax": "41dea005-3fa3-48b5-84dd-446c50e111c4",
   "territoire": "cerdagne_capcir",
-  "x": 627283.2,
-  "y": 6156371.6,
+  "x": 627281.4,
+  "y": 6156375.2,
   "cap": 320,
-  "cap_image": 66.0,
+  "cap_image": 62.0,
   "cap_photo": 156,
-  "tangage": 9.0,
+  "tangage": 11.1,
   "roulis": 0.0,
-  "oeil": 3.2,
+  "oeil": 2.4,
   "champ": 80,
   "sd": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/41/de/a0/05/3fa3-48b5-84dd-446c50e111c4/sd.jpg",
   "appareil": "QooCam 3 Ultra",
@@ -779,21 +849,23 @@
   "balance": [
    0.0,
    -0.194
-  ]
+  ],
+  "flou": 1.14,
+  "recouvre": 0.572
  },
  {
   "nom": "cerd_2",
   "titre": "Bolquère, Avenue des Lupins",
   "panoramax": "2ba90c5b-2768-4cdf-843c-c361d1467f44",
   "territoire": "cerdagne_capcir",
-  "x": 623279.1,
-  "y": 6157111.9,
+  "x": 623265.5,
+  "y": 6157091.4,
   "cap": 80,
-  "cap_image": 114.0,
+  "cap_image": 112.8,
   "cap_photo": 212,
-  "tangage": -3.0,
+  "tangage": -6.0,
   "roulis": 0.0,
-  "oeil": 2.5,
+  "oeil": 1.2,
   "champ": 80,
   "sd": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/2b/a9/0c/5b/2768-4cdf-843c-c361d1467f44/sd.jpg",
   "appareil": "QooCam 3 Ultra",
@@ -805,19 +877,21 @@
   "balance": [
    0.002,
    -0.199
-  ]
+  ],
+  "flou": 0.62,
+  "recouvre": 0.812
  },
  {
   "nom": "cerd_4",
   "titre": "La Cabanasse, Avenue du Haut Conflent",
   "panoramax": "ff2afbb2-06e2-423d-bcdc-6287735697b6",
   "territoire": "cerdagne_capcir",
-  "x": 627515.6,
-  "y": 6156731.0,
+  "x": 627527.0,
+  "y": 6156732.9,
   "cap": 240,
-  "cap_image": 355.0,
+  "cap_image": 359.0,
   "cap_photo": 85,
-  "tangage": 4.5,
+  "tangage": 5.3,
   "roulis": 0.0,
   "oeil": 2.1,
   "champ": 80,
@@ -831,19 +905,21 @@
   "balance": [
    0.055,
    -0.213
-  ]
+  ],
+  "flou": 1.46,
+  "recouvre": 0.698
  },
  {
   "nom": "feno_0",
   "titre": "Estagel, Avenue du Docteur Torreilles",
   "panoramax": "51df935f-9e1e-4446-b0a2-b2c0a9cb0f96",
   "territoire": "fenouilledes_agly",
-  "x": 675233.9,
-  "y": 6185982.6,
+  "x": 675233.6,
+  "y": 6185982.4,
   "cap": 304,
   "cap_image": 304.0,
   "cap_photo": 304,
-  "tangage": 1.2,
+  "tangage": 2.4,
   "roulis": 2.0,
   "oeil": 1.2,
   "champ": 72,
@@ -857,21 +933,23 @@
   "balance": [
    0.049,
    0.021
-  ]
+  ],
+  "flou": 0.88,
+  "recouvre": 0.845
  },
  {
   "nom": "feno_1",
   "titre": "Maury, Avenue Jean Jaurès",
   "panoramax": "ca6803a0-f0d3-4296-aed6-562f7b1e8d82",
   "territoire": "fenouilledes_agly",
-  "x": 666712.6,
-  "y": 6190137.3,
-  "cap": 280,
-  "cap_image": 280.0,
+  "x": 666712.7,
+  "y": 6190138.5,
+  "cap": 276,
+  "cap_image": 276.0,
   "cap_photo": 277,
-  "tangage": 11.5,
+  "tangage": 12.1,
   "roulis": 2.0,
-  "oeil": 1.3,
+  "oeil": 1.2,
   "champ": 72,
   "sd": "https://panoramax.openstreetmap.fr/derivates/ca/68/03/a0/f0d3-4296-aed6-562f7b1e8d82/sd.jpg",
   "appareil": "HERO5 Black",
@@ -883,15 +961,17 @@
   "balance": [
    0.054,
    0.02
-  ]
+  ],
+  "flou": 1.56,
+  "recouvre": 0.899
  },
  {
   "nom": "feno_3",
   "titre": "Saint-Paul-de-Fenouillet, Avenue Général de Gaulle",
   "panoramax": "21013c47-f1b4-4930-a093-f1a5eb378b1f",
   "territoire": "fenouilledes_agly",
-  "x": 659094.9,
-  "y": 6190097.4,
+  "x": 659107.8,
+  "y": 6190101.3,
   "cap": 60,
   "cap_image": 351.0,
   "cap_photo": 81,
@@ -909,17 +989,19 @@
   "balance": [
    0.034,
    -0.226
-  ]
+  ],
+  "flou": 0.58,
+  "recouvre": 0.857
  },
  {
   "nom": "feno_5",
   "titre": "Espira-de-l'Agly, Rue Thiers",
   "panoramax": "35c9946a-c076-49b7-95fb-76b6b71089c8",
   "territoire": "fenouilledes_agly",
-  "x": 686430.1,
-  "y": 6186335.6,
-  "cap": 224,
-  "cap_image": 224.0,
+  "x": 686428.2,
+  "y": 6186335.8,
+  "cap": 220,
+  "cap_image": 220.0,
   "cap_photo": 232,
   "tangage": 8.3,
   "roulis": 1.0,
@@ -935,21 +1017,23 @@
   "balance": [
    0.042,
    0.01
-  ]
+  ],
+  "flou": 0.69,
+  "recouvre": 0.802
  },
  {
   "nom": "aspr_0",
   "titre": "Thuir, Boulevard Léon Jean Grégory",
   "panoramax": "8b7b19f2-485a-4cd9-a5d8-66f989533f65",
   "territoire": "aspres_alberes",
-  "x": 680040.0,
-  "y": 6170519.3,
-  "cap": 30,
-  "cap_image": 30.0,
+  "x": 680038.1,
+  "y": 6170520.1,
+  "cap": 33,
+  "cap_image": 32.8,
   "cap_photo": 30,
   "tangage": 5.0,
   "roulis": 18.0,
-  "oeil": 1.6,
+  "oeil": 1.2,
   "champ": 72,
   "sd": "https://panoramax.openstreetmap.fr/derivates/8b/7b/19/f2/485a-4cd9-a5d8-66f989533f65/sd.jpg",
   "appareil": "HERO5 Black",
@@ -961,15 +1045,17 @@
   "balance": [
    0.045,
    0.022
-  ]
+  ],
+  "flou": 1.19,
+  "recouvre": 0.881
  },
  {
   "nom": "aspr_2",
   "titre": "Ponteilla, Avenue Nelson Mandela",
   "panoramax": "5b5c1fb2-f684-4de8-8d14-d98eecdd697e",
   "territoire": "aspres_alberes",
-  "x": 684423.5,
-  "y": 6169741.6,
+  "x": 684424.6,
+  "y": 6169741.0,
   "cap": 286,
   "cap_image": 286.0,
   "cap_photo": 286,
@@ -987,21 +1073,23 @@
   "balance": [
    0.041,
    0.028
-  ]
+  ],
+  "flou": 3.93,
+  "recouvre": 0.816
  },
  {
   "nom": "aspr_5",
   "titre": "Bouleternère, Rue du Roussillon",
   "panoramax": "47ea2752-b967-4542-b02d-39a75759d361",
   "territoire": "aspres_alberes",
-  "x": 665952.3,
-  "y": 6172608.7,
+  "x": 665937.0,
+  "y": 6172604.0,
   "cap": 240,
-  "cap_image": 166.0,
+  "cap_image": 163.0,
   "cap_photo": 256,
-  "tangage": -3.0,
+  "tangage": -3.8,
   "roulis": 0.0,
-  "oeil": 2.7,
+  "oeil": 1.7,
   "champ": 80,
   "sd": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/47/ea/27/52/b967-4542-b02d-39a75759d361/sd.jpg",
   "appareil": "QooCam 3 Ultra",
@@ -1013,19 +1101,21 @@
   "balance": [
    0.068,
    -0.222
-  ]
+  ],
+  "flou": 0.61,
+  "recouvre": 0.825
  },
  {
   "nom": "aspr_6",
   "titre": "Terrats, Avenue des Corbières",
   "panoramax": "c711b30e-84c1-4156-bf87-362982629e7d",
   "territoire": "aspres_alberes",
-  "x": 681195.5,
-  "y": 6167686.0,
-  "cap": 338,
-  "cap_image": 338.0,
+  "x": 681194.4,
+  "y": 6167686.5,
+  "cap": 341,
+  "cap_image": 340.8,
   "cap_photo": 337,
-  "tangage": 2.0,
+  "tangage": 2.9,
   "roulis": 3.0,
   "oeil": 1.2,
   "champ": 72,
@@ -1039,6 +1129,8 @@
   "balance": [
    0.055,
    0.026
-  ]
+  ],
+  "flou": 0.72,
+  "recouvre": 0.916
  }
 ]
