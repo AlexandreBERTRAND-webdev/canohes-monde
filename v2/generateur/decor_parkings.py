@@ -40,9 +40,9 @@ def preparer(ctx):
     plein = [q for g in plein if g is not None and not g.is_empty for q in _morceaux(g)] + [g.buffer(0.05, **MITRE) for g, _ in ctx.couche("batiment")]
     A = shapely.STRtree(plein); pris = []
     for i, (g, p) in enumerate(e.pk):
-        if e.matiere[i] not in (N.BIT, N.CLA) or not g.intersects(ctx.cadre_m):
+        if not g.intersects(ctx.cadre_m) or not (g := _dur(e, i, g)):
             continue
-        g = shapely.make_valid(shapely.force_2d(g)); S = g.simplify(0.3)
+        S = g.simplify(0.3)
         pres = [plein[k] for k in A.query(S.buffer(3), predicate="intersects")] + [q["S"] for q in pris if q["S"].intersects(S)]
         U = shapely.union_all(pres) if pres else Polygon()
         # une bande d'un ou deux mètres entre le parking et la rue est rarement autre chose que de l'enrobé : on ferme la fente si la photo est d'accord
@@ -57,7 +57,7 @@ def preparer(ctx):
         S = shapely.union_all(_morceaux(S, 10.0) or [Polygon()])
         if S.is_empty:
             continue
-        pris.append(dict(i=i, g=g, p=p, S=S, mat=int(e.matiere[i]), age=float(e.age[i])))
+        pris.append(dict(i=i, g=g, p=p, S=S, mat=int(e.matiere[i]) if e.matiere[i] in (N.BIT, N.CLA) else N.BIT, age=float(e.age[i])))
     if not pris:
         return
     if vo is not None and not vo.accotements.is_empty:
@@ -98,7 +98,7 @@ def _terrasses(ctx, vo, e, pris):
 
 def _rend(ctx, vo, e):
     """Rend au parking l'espace entre ses allées, où les routes voient des terre-pleins et des trottoirs ; un îlot planté sur la photo reste un îlot."""
-    P = [shapely.make_valid(shapely.force_2d(g)) for i, (g, _) in enumerate(e.pk) if e.matiere[i] in (N.BIT, N.CLA) and g.intersects(ctx.cadre_m)]
+    P = [d for i, (g, _) in enumerate(e.pk) if g.intersects(ctx.cadre_m) and (d := _dur(e, i, g))]
     if not P:
         return
     A = shapely.STRtree(P); gardes, n = [], 0
@@ -118,6 +118,15 @@ def _rend(ctx, vo, e):
             setattr(vo, nom, shapely.union_all([w for w in _morceaux(T.difference(z)) if w.buffer(-0.25).area > 0.5] or [Polygon()]))
     if n or aire:
         ctx.journal(f"parkings : {n} faux terre-pleins et {aire:.0f} m2 de trottoirs d'allées rendus")
+
+
+def _dur(e, i, g):
+    """Partie dure du parking i, None s'il est de grave, de terre ou de sable."""
+    dur = e.matiere[i] in (N.BIT, N.CLA); Z = [z for m, z in e.zones.get(i, ()) if (m in (N.BIT, N.CLA)) != dur]
+    if not dur and not Z:
+        return None
+    g = shapely.make_valid(shapely.force_2d(g)); g = g.difference(shapely.union_all(Z)) if dur else g.intersection(shapely.union_all(Z))
+    return shapely.union_all(_morceaux(g, 5.0)) if _morceaux(g, 5.0) else None
 
 
 def _part(ctx, e, g, matieres):

@@ -209,9 +209,9 @@ def lecture(ctx):
     e.bati = plaque([g for g, _ in ctx.couche("batiment")]); rou = plaque([g.buffer(max(float(p.get("largeur_de_chaussee") or 0), 3.5) / 2) for g, p in ctx.couche("troncon_de_route") if p.get("nature") in GOUDRON and niveau(p) == 0])
     ref = e.cl[rou & (e.hm < 0.6) & (e.cl > 0.24)]; ref = float(np.median(ref)) if len(ref) > 300 else 0.56
     e.matiere, e.age, e.sur = np.zeros(len(e.pk), np.int8), np.full(len(e.pk), 0.5), np.zeros(len(e.pk))
-    connus = matieres_connues(); f = os.path.join(ctx.COM, "parkings_places.json"); lu = json.load(open(f)) if e.pk and os.path.exists(f) else {}
+    (connus, zones), e.zones = matieres_connues(), {}; f = os.path.join(ctx.COM, "parkings_places.json"); lu = json.load(open(f)) if e.pk and os.path.exists(f) else {}
     for i, b in enumerate(ndi.find_objects(e.ids, max_label=len(e.pk))):
-        p = e.pk[i][1]; s = SURFACES.get(p.get("surface")); e.matiere[i] = BIT if s is None else s; e.sur[i] = s is not None
+        p = e.pk[i][1]; s = SURFACES.get(p.get("surface")); e.matiere[i] = connus.get(p["id"], BIT if s is None else s); e.sur[i] = s is not None or p["id"] in connus
         if b is None:
             continue
         ici = e.ids[b] == i + 1; vu = ici & (e.hm[b] < 0.7) & (e.cl[b] > 0.25) & ~rou[b] & ~e.bati[b]
@@ -219,9 +219,7 @@ def lecture(ctx):
             P[b] = np.where(ici[..., None], P[b] * PARKING[e.matiere[i]], P[b]); continue
         e.age[i] = np.clip(0.45 + (float(np.median(e.cl[b][vu])) - ref) * 1.6, 0.12, 0.95)
         q = P[b][vu].mean(0); e.sur[i] = q.max(); q = q + q[CLA] * np.array([.35, -.7, .35, 0, 0])      # un parking de béton est rare : ce qui est clair est un vieil enrobé ou de la grave
-        if p["id"] in connus:
-            e.matiere[i] = connus[p["id"]]
-        elif s is None:
+        if s is None and p["id"] not in connus:
             # des places peintes serrées sur la photo : on ne peint que sur du dur. Des rangées clairsemées ne prouvent rien : des voitures bien rangées sur du sable en donnent autant
             dens = sum(len(r[6]) for r in (lu.get(p["id"]) or {}).get("r", []) if r[7] == "p") * 12.5 / max(e.pk[i][0].area, 1.0); peint = 2.5 * float(np.clip((dens - 0.28) / 0.2, 0, 1)); e.matiere[i] = int((q * (1.9 + peint, 1 + peint / 3, 1, .8, .45)).argmax())
         P[b] = np.where((e.ids[b] == i + 1)[..., None], P[b] * PARKING[e.matiere[i]], P[b])
@@ -237,6 +235,9 @@ def lecture(ctx):
     for i, b in enumerate(ndi.find_objects(e.ids, max_label=len(e.pk))):      # dans un parking, seules de vraies plages d'une autre matière restent
         if b is not None:
             m = e.ids[b] == i + 1; k[b] = np.where(m, _plages(k[b], m, e.matiere[i]), k[b])
+    for i, (_, p) in enumerate(e.pk):                             # un parking à moitié goudronné : zones dessinées à l'oeil
+        for m, r in zones.get(p["id"], ()):
+            z = shapely.Polygon(np.array(r) - (ctx.XO, ctx.YO)); e.zones.setdefault(i, []).append((m, z)); q = plaque([z]) & (e.ids == i + 1) & (k != VEG); k[q] = m
     for v in range(NB):                                           # taches de moins de 5 pixels (20 m2) : avalées par leur voisinage
         lab, _ = ndi.label(k == v); pt = (np.bincount(lab.ravel()) < 5)[lab] & (k == v)
         if pt.any():
@@ -261,10 +262,10 @@ _CONNUS = None
 
 
 def matieres_connues():
-    """Matière de chaque parking, décidée une fois pour tout le département (donnees66/parkings_matiere.json, écrit par v2/essais/mesures/sols_parkings.py)."""
+    """({ parking : matière }, { parking : [(matière, contour)] }), décidées une fois pour tout le département (donnees66/parkings_matiere.json, écrit par v2/essais/mesures/sols_parkings.py)."""
     global _CONNUS
     if _CONNUS is None:
-        f = os.path.join(ICI, "donnees66", "parkings_matiere.json"); _CONNUS = json.load(open(f))["matiere"] if os.path.exists(f) else {}
+        f = os.path.join(ICI, "donnees66", "parkings_matiere.json"); d = json.load(open(f)) if os.path.exists(f) else {}; _CONNUS = d.get("matiere", {}), d.get("zones", {})
     return _CONNUS
 
 
