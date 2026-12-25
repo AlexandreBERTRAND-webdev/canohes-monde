@@ -200,6 +200,29 @@ def hauteur(ctx, Q, q=None):
     return t + w * w * (3 - 2 * w) * np.where(np.abs(e) < 0.7, e * np.clip((0.7 - np.abs(e)) / 0.3, 0, 1), 0)
 
 
+def pied(ctx, x, y):
+    """Altitude du pied d'un objet : la surface du parking s'il est dessus, le terrain sinon (il passe plus bas sous un parking)."""
+    q = terrasse(ctx, (x, y)); return float(hauteur(ctx, (x, y), q)[0]) if q else ctx.z1(x, y)
+
+
+def _releve(ctx):
+    """Hauteur des parkings pour le jeu (noyau/surfaces.js) : par carreau de 5 m du relief, 25 bits (le mètre carré est-il sur la terrasse ?) et l'écart entre la surface et le terrain aux quatre coins, par 2 cm.
+    Deux terrasses dans un carreau : deux lignes de suite. Sans cela, la voiture du joueur roulerait sur le terrain, plus bas que l'enrobé au bord d'un mur."""
+    pas, n = int(ctx.PAS), ctx.N - 1; I, M, H = [], [], []; a, b = (v.ravel() for v in np.meshgrid(np.arange(5) + 0.5, np.arange(5) + 0.5)); bits = 1 << np.arange(25)
+    for q in ctx.parkings:
+        S = q["S"].buffer(0.55); x0, y0, x1, y1 = S.bounds; i, j = (v.ravel() for v in np.meshgrid(np.arange(max(0, int(x0 // pas)), min(n, int(x1 // pas) + 1)), np.arange(max(0, int(y0 // pas)), min(n, int(y1 // pas) + 1))))
+        if not len(i):
+            continue
+        P = np.stack([i[:, None] * pas + a, j[:, None] * pas + b], -1); shapely.prepare(S); shapely.prepare(q["S"]); m = shapely.contains_xy(S, P[..., 0], P[..., 1]); m &= shapely.contains_xy(q["S"], P[..., 0], P[..., 1]) | ~shapely.contains_xy(ctx.parkings_union, P[..., 0], P[..., 1]); k = m.any(1); i, j, P, m = i[k], j[k], P[k], m[k]
+        if not len(i):
+            continue
+        C = np.stack([np.column_stack([i + u, j + v]) for u, v in ((0, 0), (1, 0), (0, 1), (1, 1))], 1); w = np.column_stack([(5 - a) * (5 - b), a * (5 - b), (5 - a) * b, a * b]) / 25.0
+        z = hauteur(ctx, C.reshape(-1, 2) * pas, q).reshape(-1, 4); f = hauteur(ctx, P[m], q) - (z @ w.T)[m]; e = np.bincount(np.nonzero(m)[0], f, len(i)) / m.sum(1)      # près d'une rue, la surface se courbe : on recale sur les mètres carrés vraiment dessus
+        I.append(j * n + i); M.append((m * bits).sum(1)); H.append(np.round((z + e[:, None] - ctx.Z[C[..., 1], C[..., 0]]) / 0.02).clip(0, 255))
+    if I:
+        I, M, H = np.concatenate(I), np.concatenate(M), np.concatenate(H); o = np.argsort(I, kind="stable"); ctx.meta["pkz"] = dict(i=I[o].astype("<u4"), m=M[o].astype("<u4"), h=H[o].astype("u1").ravel())
+
+
 def terrasse(ctx, p):
     """Terrasse qui porte le point p, ou None."""
     k = ctx.parkings_arbre.query(shapely.Point(*p), predicate="intersects") if getattr(ctx, "parkings", None) else []
@@ -311,7 +334,7 @@ def surfaces(D):
             pose(ctx, "chaussee", leve(T, lambda w: hauteur(ctx, w, q)), uv, np.repeat(col[:, None], 3, 1), sty); total["tri"] += len(T)
         ctx.peint_sol([q["S"].buffer(-0.5)] + ([q["g"].buffer(-0.5).intersection(ctx.voirie.E0)] if q["mat"] == N.BIT else []), 10 if q["mat"] == N.BIT else 18)
         _bordures(ctx, e, q)
-    ctx.journal(f"parkings : {len(ctx.parkings)} surfaces,", total)
+    _releve(ctx); ctx.journal(f"parkings : {len(ctx.parkings)} surfaces,", total)
 
 
 def _bordures(ctx, e, q):

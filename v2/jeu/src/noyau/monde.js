@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { decoupe, ombreLoin } from '../rendu/plages.js';
 import { envoie, nouvelleImage } from './envoi.js';
 import { compte } from './tranche.js';
+import { surfaces } from './surfaces.js';
 export const C = 2000;
 const TAB = { i8: Int8Array, u8: Uint8Array, i16: Int16Array, u16: Uint16Array, i32: Int32Array, u32: Uint32Array, f32: Float32Array };
 const VIDE = new Uint8Array(0);
@@ -104,7 +105,7 @@ export async function init(J) {
     try { let photo; if (leger) photo = peint(b); else if (typeof document !== 'undefined') fetch(b.url + 'p.jpg').then(r => r.blob()).catch(() => {});   // de près, la matière a besoin du contenu du bloc : la photo attend dans le cache du navigateur
       const rep = await lit(b.url + (leger ? 'l.bin' : 'd.bin'), b.cel, b.demande); if (table.get(c) !== b) return;
       manque.delete(c + leger); b.meta = rep.entete; b.tampon = rep.tampon; b.tab = r => new TAB[r[2]](b.tampon, r[0], r[1]);
-      const h = b.meta.ter.h; b.H = b.tab(h).slice(); if (b.meta.occ) b.occ = b.tab(b.meta.occ.d).slice(); if (b.meta.sol) b.natures = b.tab(b.meta.sol.d).slice();
+      const h = b.meta.ter.h; b.H = b.tab(h).slice(); if (b.meta.occ) b.occ = b.tab(b.meta.occ.d).slice(); if (b.meta.sol) b.natures = b.tab(b.meta.sol.d).slice(); if (b.meta.pkz) b.parking = surfaces(b.meta.pkz, b.tab, b.meta.ter.n);
       if (!leger) { await indexeRoutes(b); if (table.get(c) !== b) return; } b.donnees = true; b.temps = rep.temps; place(b); await attendPhoto(b, ...(await (photo || peint(b)))); if (table.get(c) !== b) return; b.enFile = true; attente.push({ b, it: construit(b, rep) });
     } catch (e) { if (b.mort) return; console.warn('bloc', c, leger ? 'léger' : '', e.message); table.delete(c); b.mort = true; const m = manque.get(c + leger) || { n: 0 }; m.n++; m.t = performance.now() + 2000 * 2 ** Math.min(4, m.n); // 4, 8, 16 puis 32 s : ni boucle folle, ni longue absence une fois la connexion revenue
       manque.set(c + leger, m); }
@@ -168,7 +169,7 @@ export async function init(J) {
   let vu = null;
   const blocEn = (x, y) => { if (vu && !vu.mort && vu.donnees && x >= vu.x0 && y >= vu.y0 && x < vu.x0 + C && y < vu.y0 + C) return vu; const b = blocs.get(cle(x, y)); return b && b.donnees ? (vu = b) : null; }, legerEn = (x, y) => { const b = legers.get(cle(x, y)); return b && b.donnees ? b : null; };
   const lisH = (b, x, y) => { const T = b.meta.ter, n = T.n, fx = Math.min(n - 1.0001, Math.max(0, (x - b.x0) / T.pas)), fy = Math.min(n - 1.0001, Math.max(0, (y - b.y0) / T.pas)), i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, k = j * n + i, H = b.H; return T.z0 + T.dz * ((H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + n] * (1 - u) + H[k + n + 1] * u) * v); };
-  const solEn = (x, y) => { const b = blocEn(x, y) || legerEn(x, y); if (b) return lisH(b, x, y); const z = J.lointain && J.lointain.solEn ? J.lointain.solEn(x, y) : undefined; return z !== undefined ? z : (J.joueur && J.joueur.z) || 0; };
+  const solEn = (x, y) => { const b = blocEn(x, y) || legerEn(x, y); if (b) return b.parking ? lisH(b, x, y) + b.parking(x - b.x0, y - b.y0) : lisH(b, x, y); const z = J.lointain && J.lointain.solEn ? J.lointain.solEn(x, y) : undefined; return z !== undefined ? z : (J.joueur && J.joueur.z) || 0; };
   // z tient compte du dévers r.dv (millièmes, positif quand la gauche monte) : virages relevés et raccords de carrefour (domaine Routes)
   const projette = (r, i, x, y) => { const p = r.p, x0 = p[i * 3], y0 = p[i * 3 + 1], dx = p[i * 3 + 3] - x0, dy = p[i * 3 + 4] - y0, L2 = dx * dx + dy * dy || 1e-9, u = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / L2)), qx = x0 + dx * u, qy = y0 + dy * u, L = Math.sqrt(L2), lateral = ((x - x0) * -dy + (y - y0) * dx) / L, m = r.l / 2 + 0.5, dv = r.dv ? (r.dv[i] + (r.dv[i + 1] - r.dv[i]) * u) / 1000 * Math.max(-m, Math.min(m, lateral)) : 0; return { d: Math.hypot(x - qx, y - qy), u, x: qx, y: qy, z: p[i * 3 + 2] + (p[i * 3 + 5] - p[i * 3 + 2]) * u + dv, cap: Math.atan2(dy, dx), lateral, r, i, s: r.cum[i] + L * u }; };
   // carré de la distance à un segment : écarte sans rien construire les segments hors de portée (des centaines par image, pour chaque roue et chaque voiture du trafic)

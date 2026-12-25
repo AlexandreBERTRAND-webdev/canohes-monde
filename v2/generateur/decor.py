@@ -33,7 +33,7 @@ class Decor:
     def pose(self, genre, x, y, z=None, cap=0.0, p=0.0):
         """Ajoute un objet s'il est dans le bloc. z : altitude du pied, celle du relief final par défaut."""
         if self.ctx.dedans(x, y) and not (genre in PAS_SUR_ROUTE and self.B.sur_enrobe(x, y)):
-            self.o.setdefault(genre, []).extend([x, y, self.ctx.z1(x, y) if z is None else z, cap, p])
+            self.o.setdefault(genre, []).extend([x, y, decor_parkings.pied(self.ctx, x, y) if z is None else z, cap, p])
             return True
         return False
 
