@@ -257,7 +257,7 @@ def piscines(ctx):
     bleu &= (haut < 1.0) & ~plaque([q for q, _ in ctx.couche("batiment")], 1.0) & ~plaque(routes(ctx, 0.5), 1.0)
     import nature_sol_dur
     from batiments_magasins import abords
-    bleu &= ~plaque(abords(ctx), 1.0)                                                   # au pied d'une grande surface : quai de livraison, places handicapées, bâches
+    pres = plaque(abords(ctx), 1.0)                                                     # au pied d'une grande surface : quai de livraison, places handicapées, bâches
     pk = ndi.binary_dilation(nature_sol_dur.lecture(ctx).ids > 0)                       # une place handicapée, une bâche ou une voiture bleue n'est pas un bassin
     pts = []
     for q in measure.regionprops(measure.label(ndi.binary_closing(bleu, iterations=1))):
@@ -265,7 +265,7 @@ def piscines(ctx):
             continue
         cy, cx = q.centroid
         x, y = cx + 0.5 - MARGE, COTE + MARGE - cy - 0.5
-        if not ctx.dedans(x, y):
+        if not ctx.dedans(x, y) or pres[tuple(q.coords.T)].any():
             continue
         L_, l_ = q.axis_major_length * 0.89, q.axis_minor_length * 0.89
         if l_ < 2.0 or L_ / max(l_, 0.1) > 5.5 or L_ > 32:
