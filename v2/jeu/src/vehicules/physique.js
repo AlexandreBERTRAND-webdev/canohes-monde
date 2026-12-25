@@ -63,7 +63,8 @@ export function creeVoiture(monde) {
     basCote = (monde.basCote = creeBasCote(monde)), // les piétons s'en servent aussi
     murs = creeMurs(monde),
     sain = { x: 0, y: 0, cap: 0 }, // dernière place sûre, hors des murs
-    tient = { x: 0, y: 0, cap: 0 }; // dernière place où elle tient, contre un mur ou non
+    tient = { x: 0, y: 0, cap: 0 }, // dernière place où elle tient, contre un mur ou non
+    fil = []; // les places libres d'où elle vient, la dernière à la fin : le chemin de sortie quand elle est prise au fond d'un passage étroit
   let F = null,
     n = 0;
 
@@ -97,6 +98,7 @@ export function creeVoiture(monde) {
     });
     Object.assign(sain, { x, y, cap });
     Object.assign(tient, sain);
+    fil.length = 0;
     e.z = monde.hauteurEn(x, y, z);
     lisSol(true);
     e.z = sol.z;
@@ -305,6 +307,11 @@ export function creeVoiture(monde) {
       sain.x = e.x;
       sain.y = e.y;
       sain.cap = e.cap;
+      const f = fil.at(-1);
+      if (!f || Math.hypot(f.x - e.x, f.y - e.y) > 0.4 || Math.abs(f.cap - e.cap) > 0.15) {
+        fil.push({ x: e.x, y: e.y, cap: e.cap });
+        if (fil.length > 60) fil.shift();
+      }
       e.touche = Math.max(0, e.touche - dt);
     }
     if (e.touche > 0.3) longe(dt, cmd);
@@ -349,6 +356,28 @@ export function creeVoiture(monde) {
     const attaque = Math.asin(borne(face, -1, 1)),
       vise = attaque > 1.1 ? 0.35 : borne(attaque * 5 + 0.25, 0, 2.1); // nez dans le mur : la marche arrière fera mieux
     if (e.r * cote < vise) e.r += (vise * cote - e.r) * Math.min(1, dt * 20);
+  }
+  /** Prise entre des murs : elle ressort en arrière par où elle est entrée. Ces places étaient libres : rien à toucher en chemin. */
+  function rebrousse(dt) {
+    let reste = 3.2 * dt,
+      angle = 2.6 * dt;
+    e.v = -3.2;
+    while (fil.length && reste > 0 && angle > 0) {
+      const f = fil.at(-1),
+        d = Math.hypot(f.x - e.x, f.y - e.y),
+        dc = Math.atan2(Math.sin(f.cap - e.cap), Math.cos(f.cap - e.cap)),
+        part = Math.min(1, reste / Math.max(1e-6, d), angle / Math.max(1e-6, Math.abs(dc)));
+      e.x += (f.x - e.x) * part;
+      e.y += (f.y - e.y) * part;
+      e.cap += dc * part;
+      e.distance += d * part;
+      reste -= d * part;
+      angle -= Math.abs(dc) * part;
+      if (part < 1) break;
+      fil.pop();
+    }
+    e.vy = e.r = e.contact = e.touche = e.bloque = 0;
+    for (const p of [sain, tient]) Object.assign(p, { x: e.x, y: e.y, cap: e.cap });
   }
   const libreEn = (x, y, cap) => {
     const c = Math.cos(cap),
@@ -454,16 +483,19 @@ export function creeVoiture(monde) {
   function pas(cmd, aide) {
     const dt = PAS;
     n++;
-    longitudinal(dt, cmd, aide);
-    lateral(dt, borne(cmd.dir, -1, 1), cmd);
-    const c = Math.cos(e.cap),
-      s = Math.sin(e.cap),
-      ct = Math.cos(e.tangSol);
-    e.x += (c * e.v * ct - s * e.vy) * dt;
-    e.y += (s * e.v * ct + c * e.vy) * dt;
-    e.cap += e.r * dt;
-    e.distance += Math.abs(e.v) * dt;
-    collisions(dt, cmd);
+    if (cmd.rebrousse && fil.length) rebrousse(dt);
+    else {
+      longitudinal(dt, cmd, aide);
+      lateral(dt, borne(cmd.dir, -1, 1), cmd);
+      const c = Math.cos(e.cap),
+        s = Math.sin(e.cap),
+        ct = Math.cos(e.tangSol);
+      e.x += (c * e.v * ct - s * e.vy) * dt;
+      e.y += (s * e.v * ct + c * e.vy) * dt;
+      e.cap += e.r * dt;
+      e.distance += Math.abs(e.v) * dt;
+      collisions(dt, cmd);
+    }
     if (n & 1) lisSol(false);
     if (n % 6 === 0) lisSurface();
     suspension(dt);
@@ -526,6 +558,7 @@ export function creeVoiture(monde) {
     autres,
     deFace,
     auLarge,
+    fil,
     get fiche() {
       return F;
     },

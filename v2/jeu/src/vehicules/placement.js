@@ -95,11 +95,21 @@ export function routeVoisine(monde, e, { libre = () => true, avance = 0, rayon =
     }
     return true;
   };
+  /** Une impasse : la route s'arrête à moins de 45 m devant, sans suite. À éviter si l'autre sens est plus long : on finirait dans le champ aussitôt posé. */
+  const impasse = p => {
+    const r = p.r,
+      sens = Math.cos(surAxe(r, p.s).cap - p.cap) > 0 ? 1 : -1,
+      fin = r.cum[r.cum.length - 1];
+    if (r.s || (sens > 0 ? fin - p.s : p.s) > Math.min(45, fin / 2)) return false;
+    const b = surAxe(r, sens > 0 ? fin : 0);
+    return !monde.routeEn(b.x + Math.cos(p.cap) * 2, b.y + Math.sin(p.cap) * 2, b.z, 2, w => w !== r && w.n <= Math.max(4, r.n));
+  };
   let secours = null;
   for (const { q } of L) {
     const r = q.r,
       fin = r.cum[r.cum.length - 1],
       sens = r.s || (Math.cos(q.cap - e.cap) < 0 ? -1 : 1);
+    let court = null;
     for (const m of [0, 5, -5, 10, -10, 16, -16, 24]) {
       const s = q.s + sens * (avance + m);
       if (s < 0 || s > fin) continue;
@@ -107,10 +117,12 @@ export function routeVoisine(monde, e, { libre = () => true, avance = 0, rayon =
       for (const demi of r.s ? [0] : [0, Math.PI]) {
         const p = { ...surFile(a, a.cap + (sens < 0 ? Math.PI : 0) + demi), s };
         if (!libre(p.x, p.y, p.cap)) continue;
-        if (devant(p)) return p;
-        secours ||= p;
+        if (!devant(p)) secours ||= p;
+        else if (impasse(p)) court ||= p;
+        else return p;
       }
     }
+    if (court) return court;
   }
   return secours || (L.length ? { ...surFile(L[0].q, e.cap), s: L[0].q.s } : null);
 }

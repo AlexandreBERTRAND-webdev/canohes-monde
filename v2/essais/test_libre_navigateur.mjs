@@ -27,7 +27,7 @@ function outils() {
     libre = (x, y) => M.blocEn(x, y) && !M.obstacleEn(x, y) && M.natureEn(x, y) !== 13,
     aCote = (x, y, cap, av, lat) => [x + Math.cos(cap) * av - Math.sin(cap) * lat, y + Math.sin(cap) * av + Math.cos(cap) * lat],
     partout = (x, y, cap, a, b, larg, f) => {
-      for (let s = a; s <= b; s++) for (const l of [-larg, 0, larg]) if (!f(...aCote(x, y, cap, s, l))) return false;
+      for (let s = a; s <= b; s++) for (let l = -larg; l <= larg; l++) if (!f(...aCote(x, y, cap, s, l))) return false; // tous les mètres : un poteau tient dans une case
       return true;
     },
     point = (r, i, u = 0) => ({
@@ -417,7 +417,7 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
       lent = Math.min(lent, der.vmin);
     }
     await tient('gaz');
-    der = await L('roule', 0.5);
+    der = await L('roule', 0.2); // pas plus : une autre route peut passer vingt mètres derrière
     const au = audela(der);
     dit('tout droit au croisement : il continue dans le champ d’en face', au > 6 && !der.route && !retenu && !der.bride && lent > 30, { audela: +au.toFixed(1), auPlusLent: lent, ...der });
     await image('croisement');

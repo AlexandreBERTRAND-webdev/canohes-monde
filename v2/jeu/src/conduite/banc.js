@@ -19,7 +19,7 @@ export async function mesureTrajet(J, hote, { nom, dep, arr, allure = 'tortue', 
   const S = J.joueur,
     R = J.reseau.R,
     dt = 1 / ips;
-  await prepare(J, hote, dep);
+  if (!(await prepare(J, hote, dep))) return { nom, arrive: false, raison: 'départ hors des blocs' };
   let arrive = false;
   const oter = J.bus.ecoute('arrivee', () => (arrive = true));
   if (!J.auto.lance({ destination: { nom, x: arr.x, y: arr.y }, allure })) {
@@ -27,7 +27,7 @@ export async function mesureTrajet(J, hote, { nom, dep, arr, allure = 'tortue', 
     return { nom, arrive: false, raison: 'pas de route' };
   }
   const M = releve(J, hote, dt, nom),
-    limite = (minutes || (allure === 'tortue' ? 200 : 45)) * 60;
+    limite = (minutes || (allure === 'tortue' ? 200 : Math.max(45, M.resultat.km))) * 60; // une longue route de montagne ne tient pas en 45 min
   let duree = 0; // temps du jeu, en secondes ; l'horloge de la page compterait aussi le temps de calcul
   while (!arrive && duree < limite && J.auto.actif) {
     await hote.avance(dt);
@@ -53,12 +53,14 @@ async function prepare(J, hote, dep) {
   J.auto.arrete({ net: true });
   J.monde.vise = null;
   const p = J.reseau.plusProche(dep.x, dep.y, { boucle: true });
+  if (!p) return false; // aucune route ouverte dans le coin : ce bloc manque
   if (J.teleporte) await J.teleporte(p.x, p.y, dep.cap ?? p.cap);
   else J.bus.emet('teleport', { x: p.x, y: p.y });
   Object.assign(S, { x: p.x, y: p.y, z: undefined, v: 0, cap: dep.cap ?? p.cap + (p.sens < 0 ? Math.PI : 0) });
   await hote.patiente(4000);
   S.z = J.monde.hauteurEn(S.x, S.y);
   if (!Number.isFinite(S.z)) S.z = R.Z[R.A[p.e]];
+  return true;
 }
 
 function releve(J, hote, dt, nom) {

@@ -6,6 +6,8 @@
 //   vrai    départ comme chez un joueur (sans le mode essai) : niveau et finesse choisis par le jeu lui-même
 //   lent    fait croire au jeu que chaque image dure 50 ms : la résolution puis les distances doivent baisser
 //   couches répartition de l'image la plus lourde par couche et par passe (toujours affichée ; « couches=N » : N lignes au lieu de 14)
+//   rendu=N coût de dessin d'une image fixe : la même vue dessinée N fois, attendue jusqu'au bout. Sans carte graphique c'est le processeur qui peint chaque pixel :
+//           le chiffre ne vaut qu'en comparaison (avant et après, même machine), mais il compte aussi ce que coûtent les shaders, que les triangles ne disent pas
 //   coupe   profil du processeur, démarrage puis jeu : les fonctions les plus longues (noms lisibles si le jeu est assemblé avec LISIBLE=1)
 // Lire la répartition : « direct » = scène proche, « ombre » = même objet redessiné dans les cartes d'ombre, « loin » = relief et ciel de l'arrière-plan.
 // Le total est celui de J.mesure. Un objet qui coûte autant en ombre qu'en direct doit être allégé dans ombres.js ou marqué castShadow = false ; un objet dont le nombre
@@ -213,6 +215,37 @@ await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout:
 console.log(`démarrage : ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 await profil('démarrage', true);
 await p.waitForTimeout(3000);
+const rendu = +option(/^rendu=\d/, '0').replace('rendu=', '');
+if (rendu) {
+  await p.waitForFunction(() => window.__J.monde.enAttente() === 0 && !window.__J.objets?.tuiles?.enAttente(), null, { timeout: 180000, polling: 500 }).catch(() => {});
+  await p.waitForTimeout(5000);
+  const R = await p.evaluate(n => {
+    const J = window.__J, r = J.renderer, g = r.getContext(), un = new Uint8Array(4), res = {}, sol = /^(relief|chaussee|trottoir|bordure|marquage)/, bati = /^(murs|toits|details)/;
+    J.pause = true;
+    J.camera.updateMatrixWorld(true);
+    const nom = o => { for (let p = o; p; p = p.parent) if (sol.test(p.name)) return 'sol'; else if (bati.test(p.name)) return 'murs'; return 'autre'; },
+      M = [];
+    J.scene.traverse(o => o.isMesh && o.visible && M.push([o, nom(o)]));
+    const passe = quoi => {
+      for (const [o, k] of M) o.visible = quoi === 'tout' || k === quoi;
+      const L = [];
+      for (let k = 0; k <= n; k++) {
+        const t = performance.now();
+        r.setRenderTarget(null);
+        r.clear();
+        r.render(J.scene, J.camera);
+        g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, un);
+        if (k) L.push(performance.now() - t);
+      }
+      return Math.round(L.sort((a, b) => a - b)[L.length >> 1]);
+    };
+    for (const q of ['tout', 'sol', 'murs']) res[q] = passe(q);
+    for (const [o] of M) o.visible = true;
+    J.pause = false;
+    return res;
+  }, rendu);
+  console.log(`rendu d'une image fixe (ms, médiane de ${rendu}) : tout ${R.tout} | sols et routes seuls ${R.sol} | murs et toits seuls ${R.murs}`);
+}
 if (A.includes('lent')) await p.evaluate(() => Object.defineProperty(window.__J, 'dtReel', { get: () => 0.05, set() {} }));
 await p.evaluate(avion => {
   const J = window.__J, S = J.joueur;
