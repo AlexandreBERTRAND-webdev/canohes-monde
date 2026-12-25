@@ -1,7 +1,8 @@
 """Relevé des teintes de façade sur les photos de rue Panoramax, première étape : photos, classes et cartes de position. À lancer sur GitHub par couleurs_lot.sh ; la suite est dans couleurs_photos_b.py.
 Usage : python couleurs_photos_a.py <sortie> <vues.parquet> <pano66.parquet> <BD TOPO .gpkg> <part/parts>
 1. choix des photos (le même sur toutes les machines) : celles du relevé précédent (releves/teintes_photos.csv.gz), puis, territoire par territoire, celles qui montrent le plus de bâtiments jamais lus.
-   Les photos du juge (face_a_face_lieux.json) n'y sont jamais : elles ne doivent pas servir à la fois à régler et à noter ;
+   Les photos du juge (face_a_face_lieux.json) et leurs voisines de la même suite sont ajoutées à la fin, pour connaître leur position ; elles sont marquées dans le relevé et le jeu qui passe
+   devant le juge est calculé sans elles (HORS=juge dans couleurs_murs.py) ;
 2. une prise de vue (suite) reste entière sur une machine ; un seul téléchargement à la fois par machine, quatre calculs en parallèle ;
 3. pour chaque photo : classes (photo_classes.py), puis note de recouvrement entre les bâtiments de la BD TOPO et l'image pour 81 positions autour du GPS (2 m, jusqu'à 8 m), avec la distance de chaque position à la rue.
    Une photo seule se trompe souvent de maison dans une rue de façades accolées (GPS à 3 ou 5 m) : c'est la suite des photos qui dit où est la voiture (couleurs_photos_b.py).
@@ -39,6 +40,12 @@ def dessein(vues, pano, gpkg):
             elif neuf:
                 garde[p] = t; fait |= P[p]; n += 1
         print(t, len(P), "photos possibles,", n, "ajoutées,", len(fait), "bâtiments nouveaux", flush=True)
+    P = C.execute(f"SELECT id, suite, epoch(date) FROM read_parquet('{pano}') WHERE suite IN (SELECT suite FROM read_parquet('{pano}') WHERE id IN (SELECT unnest(?)))", [sorted(juge)]).fetchall(); lieu = {e["panoramax"]: e.get("territoire") for e in json.load(open(os.path.join(ICI, "face_a_face_lieux.json"), encoding="utf-8")) if "panoramax" in e}; n = len(garde)
+    for p, s, t in [r for r in P if r[0] in juge]:             # la photo du juge et les trois d'avant et d'après
+        L = sorted((r for r in P if r[1] == s and abs(r[2] - t) < 20), key=lambda r: r[2]); i = [r[0] for r in L].index(p)
+        for r in L[max(0, i - 3):i + 4]:
+            garde.setdefault(r[0], lieu[p])
+    print("juge :", len(juge), "photos,", len(garde) - n, "ajoutées avec leurs voisines", flush=True)
     F = C.execute(f"SELECT id, lon, lat, cap, angle, appareil, auteur, strftime(date, '%Y-%m-%dT%H:%M:%S.%g'), sd, suite, epoch(date) FROM read_parquet('{pano}') WHERE id IN (SELECT unnest(?))", [list(garde)]).fetchall()
     X = Transformer.from_crs(4326, 2154, always_xy=True); S = collections.defaultdict(list)
     for r in sorted(F, key=lambda r: (r[9] or r[0], r[10])):
