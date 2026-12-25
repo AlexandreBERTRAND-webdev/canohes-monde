@@ -15,6 +15,7 @@ VALLEES = 450                                                  # m : au-dessus, 
 MAISONS = ("ville_ancien", "montagne_ancien", "montagne_enduit", "chalet", "mas", "villa", "pavillon", "immeuble", "eglise", "ecole", "public", "grange")
 CLAIR = 82                                                     # clarté la plus haute d'une tôle blanche (la photo la brûle)
 NOBLES = ("Eglise", "Chapelle", "Château", "Fort, blockhaus, casemate", "Tour, donjon", "Tour, donjon, moulin", "Monument")
+REMPARTS = ("Fort, blockhaus, casemate", "Château", "Tour, donjon", "Tour, donjon, moulin", "Moulin à vent", "Arène ou théâtre antique")
 TERRASSE = 0.10                                                # pente sous laquelle un toit sans tuiles est une étanchéité, pas une couverture
 
 
@@ -56,6 +57,12 @@ def pierre_fendue(b, l, pente, toit, accole=False):
     return c < (1 if toit == "tuiles" else 4) or sacre and toit != "tuiles" and a < 1.5 and math.hypot(a, c) < 9.6
 
 
+def nue(b):
+    """Fort, château, tour ou arènes sans une tuile sur la photo : chemins de ronde, terrasses, gradins et ruines. Leurs volumes penchés sont de la pierre, pas un toit que les tuiles des maisons voisines peuvent couvrir. Sauf un château que les fichiers disent d'ardoise, ou blanc sur la photo (zinc et ardoise au soleil, Valmy)."""
+    l, n = b.lu, b.p.get("nature")
+    return not b.plat and not b.fendue and n in REMPARTS and l is not None and l.n >= 25 and l.pcuit < 0.12 and fichiers(b) != "ardoises" and not (n == "Château" and l.coul[0] > 85)
+
+
 def tuile(b):
     return "mecanique" if b.annee > 1960 and b.graine % 100 < (45 if b.annee < 1990 else 65) else "canal"
 
@@ -91,6 +98,10 @@ def couverture(b, l, plat, sur, pente, toit, expo, morceau):
         return "dalle" if cuite or not sur or b.type in ("ville_ancien", "fort", "eglise") or b.g.area < 45 else "gravier", m
     if getattr(b, "fendue", False) and not (cuite and l.pcuit > 0.5):
         return grise(b, l, pente, toit)
+    if getattr(b, "nue", False) and not cuite and l.pcuit < 0.12:
+        if pierre_fendue(b, l, pente, toit):                     # le seul corps de logis couvert d'un fort (Libéria, à Villefranche)
+            return grise(b, l, pente, toit)
+        return "dalle", np.array([60.0, 0.0, 5.0]) if m[0] < 58 and m[2] < 5 else m
     if cuite:
         if b.alt > 1000 and b.type in ("grange", "hangar", "agricole", "abri", "annexe") and toit != "tuiles":
             return "bac", m                                      # tôle rouillée des granges
@@ -147,7 +158,7 @@ def de_loin(m):
 
 # ---------- tout le bloc ----------
 def sans_photo(L):
-    """Toit caché par un arbre, à l'ombre, ou dont la photo ne dit rien de sûr : couleur médiane des plus proches toits de même forme. Pose aussi b.fendue : église ou château d'ardoise, que ses voisins n'ont pas à corriger."""
+    """Toit caché par un arbre, à l'ombre, ou dont la photo ne dit rien de sûr : couleur médiane des plus proches toits de même forme. Pose aussi b.fendue (église ou château d'ardoise) et b.nue (terrasses d'un fort), que les voisins n'ont pas à corriger."""
     from scipy.spatial import cKDTree
     from shapely.strtree import STRtree
     juge = lambda b, accole=False: not b.plat and pierre_fendue(b, b.lu, float(np.average(pentes(b), weights=[m.Q.area + 1e-6 for m in b.modeles])), fichiers(b), accole)
@@ -156,7 +167,10 @@ def sans_photo(L):
     N = [b.g.buffer(0.6) for b in L if b.fendue and b.p.get("nature") in NOBLES]
     for b in [L[i] for i in np.unique(STRtree([b.g for b in L]).query(N, predicate="intersects")[1])] if N else ():
         b.fendue = b.fendue or juge(b, True)
-    sur = [b.fendue or b.lu is not None and b.lu.npx >= 40 and (b.plat or terre_cuite(b.lu.coul) or b.lu.pcuit > 0.35 or croyable(b.lu) or b.alt > ARDOISES) for b in L]
+    for b in L:
+        b.nue = nue(b)
+    franc = lambda b: b.p.get("nature") in NOBLES and b.lu.n >= 60 and b.lu.puni > 0.7 and b.lu.pcuit < 0.05 and b.lu.vert < 0.2 and b.lu.uni[0] > 58          # toit d'église clair et uni, sans une tuile : la photo suffit
+    sur = [b.fendue or b.nue or b.lu is not None and b.lu.npx >= 40 and (b.plat or franc(b) or terre_cuite(b.lu.coul) or b.lu.pcuit > 0.35 or croyable(b.lu) or b.alt > ARDOISES) for b in L]
     vus = [b for b, k in zip(L, sur) if k]
     for plat in (False, True):
         V = [b for b in vus if b.plat == plat and not b.fendue] or vus
