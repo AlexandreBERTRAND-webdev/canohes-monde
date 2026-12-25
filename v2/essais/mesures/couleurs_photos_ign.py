@@ -1,5 +1,5 @@
 """Relevé des teintes de façade, étape intermédiaire : la vraie place des photos de l'IGN. À lancer sur GitHub par couleurs_lot.sh, entre couleurs_photos_a.py et couleurs_photos_b.py.
-Usage : python couleurs_photos_ign.py <sortie> <calcul de l'étape a, ou dossier> <pano66.parquet> <BD TOPO .gpkg> <part/parts>
+Usage : python couleurs_photos_ign.py <sortie> <calcul de l'étape a, ou dossier> <pano66.parquet> <BD TOPO .gpkg> <part/parts> [calcul déjà fait, dont les photos ne sont pas reprises]
 La position publiée avec une photo de la voiture de l'IGN (compte ign_majec, près de la moitié du relevé) date d'environ 2,25 secondes avant la prise de vue : la voiture est déjà 5 à 25 m plus loin selon sa vitesse, donc
 devant une autre maison. Mesuré le 25/12/2026 sur 270 photos de 14 suites : le recouvrement des volumes de la BD TOPO et de l'image culmine à 2,2 ou 2,3 s à toutes les vitesses, de 2,5 à 14 m/s ; quelques suites n'ont
 pas ce retard. Pour chaque suite :
@@ -83,11 +83,11 @@ def ouvrier(entree, sortie, gpkg):
 if __name__ == "__main__":
     import duckdb
     from pyproj import Transformer
-    S, run, pano, gpkg = sys.argv[1:5]; k, n = map(int, sys.argv[5].split("/")); os.makedirs(S, exist_ok=True); t0 = time.time(); A = telecharge(run, "travail/a"); G = collections.defaultdict(list)
+    S, run, pano, gpkg = sys.argv[1:5]; k, n = map(int, sys.argv[5].split("/")); os.makedirs(S, exist_ok=True); t0 = time.time(); A = telecharge(run, "travail/a"); G = collections.defaultdict(list); deja = {json.loads(l)["photo"] for i in sys.argv[6:] for f in glob.glob(f"{telecharge(i, 'travail/deja')}/**/ign_*.jsonl", recursive=True) for l in open(f)}
     for f in sorted(glob.glob(f"{A}/**/cartes_*.jsonl", recursive=True)):
         for l in open(f):
             q = json.loads(l)
-            if str(q["auteur"]).startswith("ign_majec") and "pose" in q:
+            if str(q["auteur"]).startswith("ign_majec") and "pose" in q and q["photo"] not in deja:
                 q["dos"] = os.path.dirname(f); G[q["suite"]].append(q)
     L = [[] for _ in range(n)]
     for u in sorted(G, key=lambda u: (-len(G[u]), u)):         # une suite reste entière sur une machine

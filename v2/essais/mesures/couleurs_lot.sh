@@ -14,7 +14,7 @@ if [ "$1" = a ]; then
   python $M/couleurs_photos_a.py sortie couv/vues.parquet travail/pano66.parquet "$(ls travail/*.gpkg)" "$P"
 elif [ "$1" = ign ]; then
   python $M/panoramax_extrait.py travail/pano66.parquet > /dev/null
-  python $M/couleurs_photos_ign.py sortie "$2" travail/pano66.parquet "$(ls travail/*.gpkg)" "$P" | tee sortie/journal_ign.txt
+  python $M/couleurs_photos_ign.py sortie "$2" travail/pano66.parquet "$(ls travail/*.gpkg)" "$P" $3 | tee sortie/journal_ign.txt
 else
-  python $M/couleurs_photos_b.py sortie "$2" "$P" $3
+  python $M/couleurs_photos_b.py sortie "$2" "$P" $3 $4
 fi

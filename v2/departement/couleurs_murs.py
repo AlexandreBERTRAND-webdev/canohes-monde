@@ -258,6 +258,13 @@ class Releve:
             for a in range(na):
                 k = self.app == a; dit(f"  {self.noms[a][:44]:44s} {k.sum():6d} façades, décalage {D[a, 0]:+.3f} {D[a, 1]:+.3f}, ombre {self.gamma[0][a]:+.3f} {self.gamma[1][a]:+.3f}")
         t = teinte(uv)[:, 1:]; brut = ab80(self.t1); c = np.hypot(*t.T); self.bleu = (self.cos > 0.15) & (t[:, 1] < -5) & (t[:, 0] < 4) & (brut[:, 1] < -5) & (self.t1[:, 3] > 0.2) & ((c > 17) & (self.t1[:, 0] > 40) | (c > 8) & (self.t1[:, 0] > 62))      # vraies façades bleues : au soleil, et bleues déjà sur la photo
+        o = np.argsort(self.photo, kind="stable")                  # à l'ombre, le ciel bleuit tous les murs : une façade bleue l'est nettement plus que ses voisines de la même photo
+        for j in np.split(o, np.nonzero(np.diff(self.photo[o]))[0] + 1):
+            j = j[(self.cos[j] <= 0.15) & (self.t1[j, 0] > 22) & (self.t1[j, 3] > 0.2)]
+            for i in j if len(j) > 2 else ():
+                v = j[self.cle[j] != self.cle[i]]
+                if len(v) > 1 and brut[i, 1] < -20 and brut[i, 1] - np.median(brut[v, 1]) < -14 and t[i, 1] < -15 and t[i, 0] < 5 and self.sure[i] > 0.5:
+                    self.bleu[i] = True
         self._clarte(dit); return uv, poids
 
     def _clarte(self, dit):
