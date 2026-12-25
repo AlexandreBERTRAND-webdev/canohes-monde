@@ -358,7 +358,9 @@ def _dans_bati(B, g, marge=0.0):
 
 def _libre(D, q):
     """Vrai si l'emprise q d'un totem n'est ni à moins de 50 cm d'une chaussée, ni sous un pont, ni contre un bâtiment ou sous l'auvent d'une station."""
-    return not shapely.dwithin(_voies(D.ctx), q, 0.5) and not _dans_bati(D.B, q, 0.3) and not any(a.distance(q) < 0.3 for a in _auvents(D))
+    if not hasattr(D, "murs_voisins"):                              # maison à cheval sur le bord : elle appartient au bloc voisin
+        D.murs_voisins = shapely.STRtree([shapely.force_2d(g) for g, _ in D.ctx.couche("batiment") if not D.ctx.dedans(g.centroid.x, g.centroid.y)])
+    return not shapely.dwithin(_voies(D.ctx), q, 0.5) and not _dans_bati(D.B, q, 0.3) and not len(D.murs_voisins.query(q, predicate="dwithin", distance=0.3)) and not any(a.distance(q) < 0.3 for a in _auvents(D))
 
 
 def _auvents(D):
