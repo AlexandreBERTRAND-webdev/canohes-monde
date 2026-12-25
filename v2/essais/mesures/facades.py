@@ -46,8 +46,11 @@ def facade(M, b, w, site, details):
     global COUR
     avant = COUR                                                 # un immeuble à boutiques habille ses murs en deux fois
     COUR = dict(b=b, w=w, o=collections.Counter(), mat=collections.Counter(), bal=0, bals=[], rangs=[], n=0)
-    n0 = len(details)
+    n0, m0 = len(details), len(MURS)
     _facade(M, b, w, site, details)
+    if len(MURS) > m0 and not COUR["mat"]:                       # déjà relevé, étage par étage de magasin
+        COUR = avant
+        return
     if not COUR["mat"]:
         COUR["mat"][b.mur if w.vu else getattr(b, "mur2", b.mur)] = 1
     COUR["bals"] = [round(d[3] - d[2], 1) for d in details[n0:] if d[0] == "balcon" and len(d) < 6]       # les petits balcons d'une porte-fenêtre se comptent à part (lettre B)
