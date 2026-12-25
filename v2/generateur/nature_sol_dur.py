@@ -10,6 +10,7 @@ import shapely
 import shapely.geometry
 from scipy import ndimage as ndi
 from contexte import COTE, MARGE
+import nature_sol_surfaces as F
 from nature_outils import L, actif, niveau, plaque
 
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -207,7 +208,7 @@ def lecture(ctx):
         if s is not None and p.get("genre") == "surface" and p.get("amenity") not in ("parking", "parking_space") and p.get("building") in (None, "no") and p.get("leisure") != "swimming_pool" and p.get("natural") is None:
             q = plaque([g]); P[q] *= np.where(np.arange(NB) == s, 12.0, 0.6)
     e.bati = plaque([g for g, _ in ctx.couche("batiment")]); rou = plaque([g.buffer(max(float(p.get("largeur_de_chaussee") or 0), 3.5) / 2) for g, p in ctx.couche("troncon_de_route") if p.get("nature") in GOUDRON and niveau(p) == 0])
-    ref = e.cl[rou & (e.hm < 0.6) & (e.cl > 0.24)]; ref = float(np.median(ref)) if len(ref) > 300 else 0.56
+    ref = e.cl[rou & (e.hm < 0.6) & (e.cl > 0.24)]; ref = float(np.median(ref)) if len(ref) > 300 else 0.56; e.ref = ref
     e.matiere, e.age, e.sur = np.zeros(len(e.pk), np.int8), np.full(len(e.pk), 0.5), np.zeros(len(e.pk))
     (connus, zones), e.zones = matieres_connues(), {}; f = os.path.join(ctx.COM, "parkings_places.json"); lu = json.load(open(f)) if e.pk and os.path.exists(f) else {}
     for i, b in enumerate(ndi.find_objects(e.ids, max_label=len(e.pk))):
@@ -231,19 +232,24 @@ def lecture(ctx):
     P = np.where(cache[..., None], S, P); m = cache & (e.ids > 0); P[m] = (P[m] + 0.02) * PARKING[e.matiere[e.ids[m].astype(int) - 1]]; P /= P.sum(-1, keepdims=True) + 1e-9
     P = np.stack([ndi.gaussian_filter(P[..., k], 0.8) for k in range(NB)], -1)
     k = P.argmax(-1).astype(np.int8); fort = P.max(-1)
-    k[(k == BIT) & (fort < 0.42) & (e.ids == 0)] = GRA             # dans le doute, pas de goudron hors d'un parking
     for i, b in enumerate(ndi.find_objects(e.ids, max_label=len(e.pk))):      # dans un parking, seules de vraies plages d'une autre matière restent
         if b is not None:
             m = e.ids[b] == i + 1; k[b] = np.where(m, _plages(k[b], m, e.matiere[i]), k[b])
     for i, (_, p) in enumerate(e.pk):                             # un parking à moitié goudronné : zones dessinées à l'oeil
         for m, r in zones.get(p["id"], ()):
             z = shapely.Polygon(np.array(r) - (ctx.XO, ctx.YO)); e.zones.setdefault(i, []).append((m, z)); q = plaque([z]) & (e.ids == i + 1) & (k != VEG); k[q] = m
-    for v in range(NB):                                           # taches de moins de 5 pixels (20 m2) : avalées par leur voisinage
-        lab, _ = ndi.label(k == v); pt = (np.bincount(lab.ravel()) < 5)[lab] & (k == v)
-        if pt.any():
-            i = ndi.distance_transform_edt(pt, return_distances=False, return_indices=True); k = np.where(pt, k[i[0], i[1]], k)
+    e.k = k; pk = e.ids > 0; Q = F.accorde(ctx, e, P, pk | rou)    # hors des parkings, déjà décidés d'un seul tenant : une matière par surface, pas par pixel
+    q = Q.argmax(0).astype(np.int8); f = Q.max(0); q[(q == BIT) & (f < 0.42)] = GRA; k = np.where(pk, k, q); fort = np.where(pk, fort, f); k[rou & ~pk] = BIT
+    libre = ~pk & ~rou & ~e.bati; k[e.bati & ~pk] = F.MUR; vert = lambda k: prouve(e, k)
+    k = F.sans_ilots(k, vert, libre); k = np.where(libre, F.droit(k), k); k = F.sous_les_murs(F.sans_ilots(k, vert, libre), k == F.MUR)
     e.k, e.P = k, fort; ctx._sol_dur = e
     return e
+
+
+def prouve(e, k):
+    """Pixels d'un massif, d'une haie ou d'un arbre que l'infrarouge montre au soleil : un petit îlot vert qui en est fait reste."""
+    vert = (k == VEG) & (e.nd > 0.2) & (e.cl > 0.3 * e.ref); lab, n = ndi.label(vert, F.HUIT)
+    return (np.bincount(lab.ravel(), minlength=n + 1) >= F.MASSIF)[lab] & vert
 
 
 def _plages(k, m, s):

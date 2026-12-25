@@ -4,6 +4,7 @@ import numpy as np
 from scipy import ndimage as ndi
 from contexte import MARGE
 import nature_sol_dur
+import nature_sol_surfaces as F
 from nature_outils import actif, coeur, majorite, plaque, reduit, valeurs, lis, routes
 
 HERBE, GARRIGUE, TERRE, VIGNE, VERGER, SB_FEUILLU, SB_RESINEUX, ROCHE, SABLE, GRAVIER, BITUME, ALPINE, PRAIRIE, FOND, SPORT, JARDIN, BATTUE, BALLAST, BETON, DALLAGE = range(20)
@@ -112,7 +113,8 @@ def construire(ctx, eau):
     couvert = ndi.uniform_filter((I["haut"] > 2.2).astype(np.float32), 5) > 0.45
     sb = (foret & couvert) | (couvert & ~ctx._nature_ville & ~np.isin(a, (VERGER, VIGNE)))
     a[sb] = np.where((conif | (mixte & (z > 1100)) | (z > 1550))[sb], SB_RESINEUX, SB_FEUILLU)
-    pk = nature_sol_dur.lecture(ctx).ids > 0
+    e = nature_sol_dur.lecture(ctx); pk = e.ids > 0
+    sb &= foret | ~e.art                                                               # des arbres au-dessus d'une cour ou d'une place : le sol d'à côté continue dessous
     libre = (rpg == 0) & ~vx & ~vg & (~sb | pk)                                        # un parking planté d'arbres reste un parking
     a = nature_sol_dur.carte(ctx, a, libre)
     if hasattr(ctx, "_nature_seuil"):                                                  # le pas des portes : jamais de terre ni d'herbe entre le trottoir et une façade de rue
@@ -121,11 +123,24 @@ def construire(ctx, eau):
     for q in eau["sable"]:
         a[q] = SABLE
     a[eau["galets"]] = FOND
+    a = F.sous_les_murs(a, e.bati, ~np.isin(a, (SABLE, FOND, SPORT, BALLAST)))
     ctx._nature_sol = a
-    dans = coeur(a, 2.0).astype(np.uint8)
-    libre = ctx.sol == 0
-    ctx.sol[libre] = dans[libre]
+    pose(ctx, e, coeur(a, 2.0).astype(np.uint8))
     return a
+
+
+DURS, TENDRES = (GRAVIER, BITUME, BETON, DALLAGE), (HERBE, GARRIGUE, TERRE, PRAIRIE, JARDIN, BATTUE)
+
+
+def pose(ctx, e, a):
+    """Réunit la carte des natures et la voirie déjà peinte par Routes, puis efface ce que leur rencontre laisse : franges d'accotement entre deux goudrons, îlots de terre ou d'herbe."""
+    libre = ctx.sol == 0; s = np.where(libre, a, ctx.sol); mur = coeur(e.bati, 2.0) & libre; vert = coeur((e.k == nature_sol_dur.VEG) & (e.nd > 0.2) & (e.cl > 0.3 * e.ref), 2.0)
+    vo = getattr(ctx, "voirie", None)
+    if vo is not None and libre.any() and not vo.accotements.is_empty:                 # l'accotement prend le sol d'à côté quand celui-ci est dur
+        q = coeur(plaque(getattr(vo.accotements, "geoms", [vo.accotements])), 2.0) & (s == BATTUE); i = ndi.distance_transform_edt(~libre | mur, return_distances=False, return_indices=True); v = s[i[0], i[1]]; q &= np.isin(v, DURS); s[q] = v[q]
+    s[mur] = F.MUR; change = np.isin(s, DURS + TENDRES) & libre
+    s = F.sans_ilots(s, lambda s: np.isin(s, TENDRES) & vert, change)
+    ctx.sol = F.sous_les_murs(s, s == F.MUR, ~np.isin(s, (SABLE, FOND, SPORT, BALLAST))).astype(np.uint8)
 
 
 def sports(ctx, a):
