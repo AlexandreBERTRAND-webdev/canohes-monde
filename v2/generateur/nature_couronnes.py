@@ -128,7 +128,7 @@ def jeunes(ctx, nd, pir, jeune, M, F, d):
         L += [(o.centroid[0] + r - 4, o.centroid[1] + c - 4, o.area) for o in measure.regionprops(W, intensity_image=ndi.distance_transform_edt(E) * R) if rond(o) and o.intensity_max >= 1.2]
     for r, c, a in L:
         r, c, a = int(r), int(c), a * R * R
-        if F[r, c]:
+        if F[r, c] or nd[r, c] < (0.05 if d.ids[r // 4, c // 4] else 0.12):              # sur un trottoir, l'ombre d'un toit ou d'une voiture passe pour du vert pâle
             continue
         x, y, l = (c + 0.5) * R - MARGE, COTE + MARGE - (r + 0.5) * R, 2 * np.sqrt(a / np.pi) + 0.4
         if abs(x - COTE / 2) < COTE / 2 + 12 and abs(y - COTE / 2) < COTE / 2 + 12:
