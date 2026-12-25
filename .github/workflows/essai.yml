@@ -8,7 +8,7 @@ on:
         default: ""
       url: { description: "Adresse du jeu en ligne à tester à la place", default: "" }
       vues:
-        description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs), ou « controle [formats] [écrans] » (v2/essais/chevauchements.mjs), ou « comptes », ou « parcours », ou « libre [tablette ordinateur] » (v2/essais/test_libre_navigateur.mjs), ou « solidite [stockage reseau coupures image arrivees appareil longue] » (v2/essais/test_solidite.mjs), ou « villages [--exige-tout] », ou « memoire [minutes] [q=N] » (v2/essais/memoire.mjs), ou « yetre Village_a Village_b »"
+        description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs), ou « controle [formats] [écrans] » (v2/essais/chevauchements.mjs), ou « comptes », ou « parcours », ou « libre [tablette ordinateur] » (v2/essais/test_libre_navigateur.mjs), ou « solidite [stockage reseau coupures image arrivees appareil longue] » (v2/essais/test_solidite.mjs), ou « villages [--exige-tout] », ou « memoire [minutes] [q=N] » (v2/essais/memoire.mjs), ou « voile », ou « trafic [minutes=N] [q=N] », ou « yetre Village_a Village_b »"
         default: "temoins"
       avec:
         description: "Branches d'autres domaines à réunir le temps de l'essai, séparées par des espaces (rien n'est poussé)"
@@ -78,6 +78,11 @@ jobs:
           case "$VUES" in enfant*) set -o pipefail; node v2/essais/test_enfant.mjs "$URL" captures ${VUES#enfant} | tee captures/rapport.txt; exit;; esac
           # « comptes » et « parcours » : essais de l'interface de bout en bout
           case "$VUES" in comptes|parcours) node "v2/essais/test_$VUES.mjs" "$URL" captures | tee captures/rapport.txt; exit;; esac
+          # « voile [x:y:cap] » : le voile des changements de lieu tombe toujours (v2/essais/test_voile.mjs) ; « trafic [minutes=N] [q=N] [lieux] » : nombre de voitures en dix minutes et choix du menu
+          # (v2/essais/test_trafic.mjs). Avec compare, l'avant passe d'abord : ses ratés sont des constats, seul l'après décide.
+          case "$VUES" in voile*|trafic*) set -o pipefail; f=v2/essais/test_${VUES%% *}.mjs; case "$VUES" in *" "*) o=${VUES#* };; *) o=;; esac
+            if [ -d site_avant ]; then (cd site_avant && python3 -m http.server 8002 >/dev/null 2>&1 &); sleep 1; echo "== avant"; node $f http://127.0.0.1:8002/ captures/avant $o | tee captures/rapport_avant.txt || true; echo "== après"; fi
+            node $f "$URL" captures $o | tee captures/rapport.txt; exit;; esac
           # « memoire [minutes] [q=N] » : longue route en Fusée, mémoire et objets relevés, puis retour au départ (v2/essais/memoire.mjs)
           case "$VUES" in memoire*) set -o pipefail; node v2/essais/memoire.mjs "$URL" captures ${VUES#memoire} | tee captures/rapport.txt; exit;; aucune) exit;; esac
           if [ -d site_avant ]; then
