@@ -29,7 +29,7 @@ class Decor:
     def __init__(self, ctx):
         self.ctx, self.B = ctx, bords(ctx)
         self.o, self.fils, self.terrains, self.voitures, self.commerces = {}, [], [], [], []
-        self.clot, self.clot_g = [], []
+        self.clot, self.clot_g, self.cases_voitures = [], [], []
         self.totems, self.stations, self.totems_seuls, self.seuils = [], [], [], None      # voir decor_commerces.py
         self.osm = json.load(open(os.path.join(ctx.D, "osm.json"))) if os.path.exists(os.path.join(ctx.D, "osm.json")) else []
 
@@ -41,6 +41,22 @@ class Decor:
             self.o.setdefault(genre, []).extend([x, y, decor_parkings.pied(self.ctx, x, y) if z is None else z, cap, p])
             return True
         return False
+
+    def gare(self, x, y, z, cap, tirage, cases):
+        """Gare une voiture et inscrit ses cases (ligne, colonne) dans les obstacles, en retenant celles qu'elle est seule à occuper."""
+        occ = self.ctx.occ; neuves = [q for q in dict.fromkeys(cases) if not occ[q]]
+        for q in neuves:
+            occ[q] = True
+        self.voitures += [x, y, z, cap, tirage]; self.cases_voitures.append(neuves)
+
+    def degare(self, retirees):
+        """Retire des voitures (un vrai par voiture à enlever) et rend leurs cases : une voiture partie ne laisse pas d'obstacle invisible. Renvoie leur nombre."""
+        V = [self.voitures[i:i + 5] for i in range(0, len(self.voitures), 5)]
+        for r, C in zip(retirees, self.cases_voitures):
+            for q in C if r else ():
+                self.ctx.occ[q] = False
+        self.voitures = [w for r, v in zip(retirees, V) if not r for w in v]; self.cases_voitures = [C for r, C in zip(retirees, self.cases_voitures) if not r]
+        return len(V) - len(self.cases_voitures)
 
     def cloture(self, a, b, genre, h, teinte=0):
         """Pose un morceau de clôture. Faux s'il est refusé : jamais devant les portes d'un magasin."""

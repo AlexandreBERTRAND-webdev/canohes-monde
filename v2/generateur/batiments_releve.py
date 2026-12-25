@@ -13,6 +13,7 @@ import batiments_monuments as M
 from batiments_styles import S
 
 PORCHE = 3.0                                                   # hauteur de bâtiment (m) sous laquelle une rue ne passe pas dessous
+LIBRE = 2.75                                                   # hauteur laissée sous un toit qui passe au-dessus d'une rue (m)
 BORD = 60                                                      # on traite aussi les voisins à moins de 60 m du bloc : façades mitoyennes justes au bord
 MONUMENTS = ("Eglise", "Chapelle", "Château", "Fort, blockhaus, casemate", "Tour, donjon", "Tour, donjon, moulin", "Monument", "Arène ou théâtre antique", "Arc de triomphe")
 
@@ -207,18 +208,39 @@ def ajuste(ctx, b, sl, lab, i, net):
             for q in b.modeles:                                  # garde-fou : pas de pan sous le terrain ni de pointe absurde
                 if q.genre == "plat":
                     q.plans[0, 2] = max(q.plans[0, 2], b.sol + 2.0)
+    forme(ctx, b)
+
+
+def forme(ctx, b):
+    """À appeler dès qu'un volume a changé de hauteur ou de forme : passages couverts dégagés, pans du toit posés, mesures refaites."""
     hausse(ctx, b)
     pose_pans(b)
     resume(ctx, b)
 
 
+def _sommets(g):
+    """Sommets d'une emprise, un tous les 2 m au plus."""
+    return np.concatenate([np.zeros((0, 2))] + [np.asarray(shapely.segmentize(p, 2.0).exterior.coords)[:, :2] for p in shapely.get_parts(g) if p.geom_type == "Polygon" and p.area > 0.05])
+
+
+def _rue_haute(ctx, c):
+    """Altitude du point le plus haut de la rue dans un passage couvert : son plafond est plat, il se compte de là."""
+    return float(roulable.altitude(ctx, np.asarray(shapely.segmentize(c, 2.0).exterior.coords)[:, :2]).max())
+
+
 def hausse(ctx, b):
-    """Au-dessus d'un passage couvert, un volume lu au ras de la rue (le laser a vu la chaussée au bord du porche) barrerait la voie : il monte au plafond."""
+    """Au-dessus d'un passage couvert, un volume lu au ras de la rue (le laser a vu la chaussée au bord du porche, ou la BD TOPO ne donne que la hauteur d'une annexe) barrerait la voie : il monte au plafond."""
     for c in b.corridors:
-        z = float(ctx.z([c.centroid.coords[0]])[0])
+        haut = _rue_haute(ctx, c)
         for q in b.modeles:
-            if q.genre == "plat" and q.plans[0, 2] < z + 2.4 and F.tourne_poly(q.Q, -q.ang).intersects(c):
-                q.plans[0, 2] = z + 4.8
+            P = _sommets(F.tourne_poly(q.Q, -q.ang).intersection(c))
+            if not len(P):
+                continue
+            toit = float(q.aretes[0]) if q.genre == "squelette" else float(q.z(F.tourne(P, q.ang)).min())
+            if toit < haut + LIBRE:
+                q.plans = q.plans + np.array([0.0, 0.0, haut + 4.8 - toit])
+                if q.genre == "squelette":
+                    q.aretes = (haut + 4.8, *q.aretes[1:])
 
 
 def terrasses(b):
@@ -289,13 +311,10 @@ def resume(ctx, b):
         b.egout = float(np.percentile(z, 30))
     b.h = b.egout - b.sol
     b.passages = []
-    for q in b.corridors:
-        zr = float(ctx.z([q.centroid.coords[0]])[0])
-        toit = b.z_toit(np.array([q.representative_point().coords[0]]))[0]
-        toit = (toit if np.isfinite(toit) else b.egout) - zr
-        z = zr + max(2.4, min(4.4, toit - 1.0))
-        if toit > 2.7:                                           # assez haut pour une voiture
-            b.passages.append(dict(poly=q, z=z))
+    for q in b.corridors:                                        # assez haut pour une voiture : hausse() y a veillé
+        zr = _rue_haute(ctx, q)
+        Z = [float((P @ pl[:2] + pl[2]).min()) for P, pl in ((_sommets(p.buffer(0).intersection(q)), pl) for p, pl, _ in b.pans) if len(P)]
+        b.passages.append(dict(poly=q, z=zr + max(2.4, min(4.4, min(Z, default=b.egout) - zr - 1.0))))      # sous le plus bas des toits qui le couvrent
 
 
 def mitoyennete(ctx, L, lab):
@@ -369,8 +388,7 @@ def _travail(a):
         except Exception as e:                                   # un cas tordu ne doit pas priver le bloc de ses bâtiments
             b.sol = float(np.median(ctx.zsol(np.asarray(b.g.exterior.coords)[:, :2])))
             b.modeles = sans_mesure(ctx, b)
-            pose_pans(b)
-            resume(ctx, b)
+            forme(ctx, b)
             b.souci = repr(e)
         res.append(b)
     return res

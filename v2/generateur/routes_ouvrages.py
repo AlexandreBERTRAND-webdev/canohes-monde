@@ -271,8 +271,25 @@ def _glissiere(ctx, v, sg, m):
     return out
 
 
+def _croise(ctx, v, Q):
+    """La chaussée la plus proche de chaque point, `v` exceptée, se prend dans l'autre sens : une bretelle qui longe sa route n'a pas de muret central."""
+    vo = ctx.voirie
+    if not hasattr(vo, "sens_arbre"):
+        L = [w for w in vo.voies if w.n in (0, 1, 2, 3) and len(w.P) > 1]
+        vo.sens_arbre = shapely.STRtree([LineString(w.P) for w in L]); vo.sens_voies = L
+    r = np.ones(len(Q), bool); pt = shapely.points(Q); i, j = vo.sens_arbre.query(pt, predicate="dwithin", distance=9.0)
+    pire = np.full(len(Q), np.inf)
+    for k in np.unique(j):
+        w = vo.sens_voies[k]; m = i[j == k]
+        if w is v or w.niv != v.niv:
+            continue
+        d = np.hypot(*(Q[m][:, None] - w.P[None]).transpose(2, 0, 1)); q = d.argmin(1); d = shapely.distance(pt[m], vo.sens_arbre.geometries[k]); p = d < pire[m]
+        r[m[p]] = not w.sens or ((v.T[m] * w.T[q]).sum(1) * np.sign(v.sens or 1) * np.sign(w.sens) < 0)[p]; pire[m[p]] = d[p]
+    return r
+
+
 def _cote_central(ctx, v, sg):
-    """Côté gauche d'une chaussée rapide : GBA à mi-distance si l'autre chaussée est à moins de 9 m, glissière sinon."""
+    """Côté gauche d'une chaussée rapide : GBA à mi-distance si l'autre chaussée est à moins de 9 m, glissière sinon. Renvoie les lignes d'obstacle, celles qui sont dessinées et elles seules."""
     E = ctx.voirie.E[v.niv]; shapely.prepare(E)
     ecart = np.full(len(v.P), 99.0)
     for d in np.arange(11.0, 0.7, -0.5):
@@ -283,16 +300,19 @@ def _cote_central(ctx, v, sg):
     proche = ndi.binary_opening(ndi.binary_closing((ecart < 9.0) & (ecart > 0.9), iterations=3), iterations=2) & libre
     e = ndi.median_filter(np.where(ecart < 9.5, ecart, np.nan_to_num(np.median(ecart[ecart < 9.5])) if (ecart < 9.5).any() else 3.0), 9, mode="nearest")
     out = _glissiere(ctx, v, sg, ~proche & libre & (ecart > 9.0)) if v.n == 2 else []
-    tete = v.T[len(v.T) // 2] * (1 if v.sens > 0 else -1)
-    for a, b in suites(proche, v.S, 10.0 if v.n == 2 else 70.0):       # une vraie 2 x 2 voies, pas les deux bras d'un rond-point
-        if tete @ np.array([1.0, 0.31]) < 0:                    # la chaussée d'en face s'en charge
-            out.append(LineString(v.P[a:b + 1] + v.N[a:b + 1] * (sg * (v.hw[a:b + 1] + e[a:b + 1] / 2))[:, None]))
-            continue
-        k = stations(v, 9.0); k = np.unique(np.r_[a, k[(k > a) & (k < b)], b])
-        c = v.hw[k] + ndi.gaussian_filter1d(e, 4, mode="nearest")[k] / 2
-        P = [(sg * (c + q), z) for q, z in ((-0.33, -0.12), (-0.33, 0.07), (-0.16, 0.30), (-0.09, 0.82), (0.09, 0.82), (0.16, 0.30), (0.33, 0.07), (0.33, -0.12))]
-        met(ctx, profil(v, k, P), BETON * 1.12, "beton"); met(ctx, bouts(v, k, P), BETON * 1.12, "beton")
-        out.append(LineString(v.P[a:b + 1] + v.N[a:b + 1] * (sg * (v.hw[a:b + 1] + e[a:b + 1] / 2))[:, None]))
+    if not proche.any():
+        return out
+    proche &= _croise(ctx, v, v.P + v.N * (sg * (v.hw + e + 0.6))[:, None])
+    c = v.hw + ndi.gaussian_filter1d(e, 4, mode="nearest") / 2; axe = v.P + v.N * (sg * c)[:, None]
+    faits = ctx.voirie.__dict__.setdefault("centraux", {}).setdefault(v.niv, [])
+    reste = shapely.distance(shapely.points(axe), shapely.union_all(faits)) > 1.5 if faits else np.ones(len(axe), bool)      # la chaussée d'en face l'a déjà posé
+    for a0, b0 in suites(proche, v.S, 10.0 if v.n == 2 else 70.0):       # une vraie 2 x 2 voies, pas les deux bras d'un rond-point
+        m = np.zeros(len(axe), bool); m[a0:b0 + 1] = reste[a0:b0 + 1]
+        for a, b in suites(m, v.S, 3.0):
+            k = stations(v, 9.0); k = np.unique(np.r_[a, k[(k > a) & (k < b)], b])
+            P = [(sg * (c[k] + q), z) for q, z in ((-0.33, -0.12), (-0.33, 0.07), (-0.16, 0.30), (-0.09, 0.82), (0.09, 0.82), (0.16, 0.30), (0.33, 0.07), (0.33, -0.12))]
+            met(ctx, profil(v, k, P), BETON * 1.12, "beton"); met(ctx, bouts(v, k, P), BETON * 1.12, "beton")
+            out.append(LineString(axe[a:b + 1])); faits.append(out[-1])
     return out
 
 

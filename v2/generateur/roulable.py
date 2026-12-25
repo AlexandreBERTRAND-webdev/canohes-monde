@@ -5,6 +5,7 @@ Règle d'alex (24/12/2026) : aucun objet haut (mur, muret, parapet, clôture, ha
 - `surface(ctx, marge)` : la surface en plan, élargie de `marge` mètres, prête pour les prédicats de shapely ;
 - `dedans(ctx, P, marge)` : vrai pour les points (n, 2) posés dessus ;
 - `coupe(ctx, geom, marge)` : ce qui reste d'une ligne ou d'un polygone une fois la surface retirée ;
+- `altitude(ctx, P)` : hauteur de la chaussée en ces points, du terrain ailleurs ;
 - `cases(ctx)` : masque de 1 m (comme ctx.occ) des cases entièrement roulables ;
 - `barre(ctx, P, bas, haut)` : vrai pour un objet qui dépasse de la chaussée, tous niveaux compris (parapets, barrières, talus) ;
 - `retire(ctx, tri)`, `segments_libres(ctx, L, z, ...)` : triangles et segments de mur qui ne barrent rien ;
@@ -102,6 +103,16 @@ def longe(ctx, p0, p1, marge=0.5, maxi=1.8, pas=1.0):
         for i, j in zip(f[::2], f[1::2]):
             c = shapely.get_coordinates(LineString(Q[i:j + 1]).simplify(0.06)); out += [(p, q) for p, q in zip(c[:-1], c[1:]) if np.hypot(*(q - p)) > 0.1]
     return out
+
+
+def altitude(ctx, P):
+    """Altitude de la chaussée qui passe en chaque point (n, 2), la plus haute s'il y en a deux, et du terrain loin d'une chaussée : une rue de village en pente est parfois à plusieurs mètres du terrain mesuré."""
+    P = np.atleast_2d(np.asarray(P, float)); z = np.asarray(ctx.z(P), float); r = np.full(len(P), np.nan); vo = getattr(ctx, "voirie", None); pt = shapely.points(P)
+    for niv, g in (vo.E.items() if vo is not None else ()):
+        k = np.flatnonzero(shapely.distance(g, pt) < 0.5) if not g.is_empty else []
+        if len(k):
+            h = vo.haut[niv].z(P[k], 6.0); r[k] = np.fmax(r[k], np.where((niv == 0) | (np.abs(h - z[k]) < AFFLEURE), h, np.nan))
+    return np.where(np.isfinite(r), r, z)
 
 
 def cases(ctx, marge=-0.45):

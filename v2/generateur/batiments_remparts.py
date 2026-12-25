@@ -1,10 +1,12 @@
 """Remparts, escarpes et contrescarpes des places fortes. La BD TOPO n'en a presque aucun : ils sont lus sur le terrain laser au mètre, où un mur est une
 marche raide. Zones à relever dans styles/batiments.json, « fortifications » (centre et rayon : hors zone, une falaise passerait pour un mur)."""
 import numpy as np
+import shapely
 from scipy import ndimage as ndi
 from batiments_facades import uv_mur
 from batiments_maille import ETAGE, T, Maille
 from batiments_styles import MUR, S, hexa
+import roulable
 
 RAIDE, HAUT_MIN = 1.5, 2.6                                     # pente (m par m) et hauteur à partir desquelles une marche est un mur
 FENETRE = 2                                                    # m cherchés de part et d'autre pour lire le haut et le bas
@@ -111,7 +113,7 @@ def mur(M, z, a, b):
 
 def construire(ctx, site):
     """Pans de remparts du bloc, prêts à ranger par lots : [(x, y, {couche: [(paquet, triangles)]})]."""
-    pieces = []
+    pieces, pleins = [], []
     Z = zones(ctx)
     for k, z in enumerate(Z):
         z["col"] = np.array(hexa(z["teinte"]))
@@ -131,5 +133,8 @@ def construire(ctx, site):
                 mur(M, z, *((pied[k], tete[k], bas[k], haut[k], chemin[k], raccord[k], zr[k]) for k in (i, i + 1)))
                 pieces.append((x, y, {c: [(0, t)] for c, t in M.rendu().items()}))
                 total += float(np.hypot(*(P[i + 1] - P[i])))
+                pleins.append(shapely.convex_hull(shapely.MultiPoint(np.array([pied[i], pied[i + 1], *(tete[i:i + 2] - n[i:i + 2] * 0.55)]))))      # du pied du mur au dos du parapet
         ctx.journal("remparts :", z["nom"], round(total), "m")
+    if pleins:
+        roulable.obstacle(ctx, pleins)
     return pieces
