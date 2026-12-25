@@ -26,6 +26,7 @@ INTOUCHABLES = ("Serre", "Château", "Fort, blockhaus, casemate", "Tour, donjon"
 BITUME = np.array([0.0, 1.0])                                  # teinte (a*, b*) d'un enrobé usé, à laquelle on ramène la photo
 ROUTE = 60                                                     # clarté d'un enrobé usé sur une photo bien exposée : au-delà, toute la photo est trop claire (toits de tuiles à 66 de clarté à Perpignan, route à 55 ; à 82 à Banyuls, route à 75)
 ARDOISE = 350                                                  # m : plus bas, un toit gris bleu très sombre est un toit à l'ombre
+RAIDE = 0.5                                                    # pente : une tuile canal glisse au-delà de 0,4
 LAMELLE = 2.6                                                  # m : plus étroit, un volume plat est un reste de découpe
 # couleurs des vrais toits plats (Lab corrigé) : poids, centre, écarts types. Mesurées sur 717 volumes plats au laser, dans 19 blocs : dalle ou gravier clair, membrane blanche, béton rosé, étanchéité grise, carrelage ou enduit ocre, étanchéité sombre
 PLATS = [(0.43, (79, 0, 6), (7.5, 2.5, 3.2)), (0.19, (92, 1, 7), (4.5, 2.5, 3.8)), (0.13, (64, 6, 8), (5.5, 4.8, 4.2)), (0.11, (60, 0, 2), (8.5, 2.5, 5.7)), (0.10, (80, 9, 17), (5.5, 4.2, 6.0)), (0.04, (45, 0, 0), (8.0, 3.0, 5.0))]
@@ -306,24 +307,25 @@ def decide(i):
         coul, npx = (m.coul, m.npx) if m.npx >= 40 else (b.coul, b.npx // 2) if seul else (None, 0)
         # 1. laser
         nv, hz, U, z = 0, 0.0, np.zeros((0, 2)), np.zeros(0)
+        flou = m.sur == "flou"                                   # le laser n'y a vu aucun plan (adoucis) : il ne donne que la hauteur
         if sl is not None and not (m.n == 0 and b.mesure):
             X, r, c = R.points(ctx, sl, lab[sl] == i + 1)
             k = shapely.contains_xy(q, X[:, 0], X[:, 1])
             k2 = k & net["dedans"][r, c]
             k = k2 if k2.sum() >= 6 else k
             U, z = F.tourne(X[k], m.ang), net["z"][r[k], c[k]].astype(float)
-            e = plan[r[k], c[k]]
+            e = plan[r[k], c[k]] & (not flou)
             nv = int(e.sum())
             hz = float((pentes[r[k], c[k]][e] < 0.05).mean()) if nv else 0.0
         zm = float(np.median(z)) if len(z) >= 6 and b.mesure else float(m.plans[0][2])
         laser, relu = 0.0, None
-        if len(z) >= 10 and zm > b.sol + 1.9:
+        if len(z) >= 10 and zm > b.sol + 1.9 and not flou:
             (p0, z0), relu = relit(U, z)
             laser = float(np.clip((relu[0] - p0) * 8, -2.5, 3.0)) * min(1.0, len(z) / 25)
         if nv >= 8:
             laser += (-6.0 * (hz - 0.5) if hz > 0.5 else 2.0 * (1 - hz / 0.2) if hz < 0.2 else 0.0) * min(1.0, nv / 14)
         horizontal = nv >= 12 and hz > 0.5
-        aveugle = m.n == 0 or neuf and not (horizontal and zm > b.sol + 1.9)          # toit posé après le vol, ou hauteur prise dans les fichiers
+        aveugle = flou or m.n == 0 or neuf and not (horizontal and zm > b.sol + 1.9)          # toit posé après le vol, ou hauteur prise dans les fichiers
         # 2 à 4. photo, fichiers, quartier
         photo_ = preuve_photo(coul, npx, voisines)
         quartier = float(np.clip(0.7 * math.log((part + 0.05) / (1.05 - part)), -1.2, 1.6))
@@ -334,7 +336,7 @@ def decide(i):
         b.modeles = [t for k, t in enumerate(garde) if k not in retire]
         taille = not seul and photo_ < -1.0 and npx >= 100 and coul[0] > 58 and m.Q.area > 6              # morceau clair et sans tuiles : terrasse taillée dans le toit
         if not seul and not taille and not horizontal and s > -1.5 and (w < LAMELLE or m.Q.area < 0.12 * aire):
-            fait = absorbe(b, b.modeles.index(m), b.sol + 1.7, U, zeros if aveugle else z)
+            fait = absorbe(b, b.modeles.index(m), b.sol + 1.7, U, zeros if aveugle and not flou else z)
             if fait is True:
                 retire.add(j)
             elif fait:
@@ -492,6 +494,40 @@ def rabaisse(ctx, L, lab, zones, net, plan):
     return n
 
 
+def adoucis(ctx, L, lab, zones, net, plan):
+    """Pan très raide là où le laser n'a vu aucun plan : arbre au-dessus du toit, mur du voisin au bord, terrasse entre deux murs, maison bâtie après le vol. Sur 48 de ces pans regardés sur la photo, un seul est raide en
+    vrai ; ils font 4 % des volumes en pente, et hérissent les villages. Le volume garde sa hauteur médiane et redevient « sans réponse » (Modele.sur « flou ») : decide lui trouve sa forme avec les autres preuves.
+    Pas au-dessus de 850 m, où l'ardoise est raide, ni sur une église, ni sur un petit toit entier bien suivi par le laser (pavillon en pointe). Renvoie le nombre de volumes."""
+    n = 0
+    for i, b in enumerate(L):
+        if not b.mesure or b.monument or b.sol > ARDOISES or zones[i] is None or b.p.get("nature") in INTOUCHABLES + ("Eglise", "Chapelle") or b.p.get("cleabs") in S["particuliers"] or b.p.get("cleabs") in S["hauteurs"]:
+            continue
+        raides = [k for k, m in enumerate(b.modeles) if m.genre in ("pan", "deux", "croupe") and m.n and np.hypot(m.plans[:, 0], m.plans[:, 1]).max() > RAIDE]
+        if not raides:
+            continue
+        X, r, c = R.points(ctx, zones[i], lab[zones[i]] == i + 1)
+        avant, change = list(b.modeles), 0
+        for k in raides:
+            m = b.modeles[k]
+            d = shapely.contains_xy(F.tourne_poly(m.Q, -m.ang), X[:, 0], X[:, 1])
+            if d.sum() < 6 or plan[r[d], c[d]].mean() >= 0.04:
+                continue
+            z = net["z"][r[d], c[d]].astype(float)
+            if len(b.modeles) == 1 and ecart(m, F.tourne(X[d], m.ang), z) <= 0.3:
+                continue
+            b.modeles[k] = modele("plat", [[0.0, 0.0, max(float(np.median(z)), b.sol + 1.8)]], m, int(d.sum()))
+            b.modeles[k].sur = "flou"
+            change += 1
+        if change:
+            try:
+                R.forme(ctx, b)
+                n += change
+            except (ValueError, shapely.errors.GEOSException):
+                b.modeles = avant
+                R.forme(ctx, b)
+    return n
+
+
 def prouve(ctx, L, lab):
     """Couleurs, puis forme de tous les toits du bloc. Appelé juste après batiments_releve.releve."""
     global _G
@@ -512,7 +548,9 @@ def prouve(ctx, L, lab):
     pentes, plan = pentes_laser(ctx, lab)
     zones, net = ndi.find_objects(lab, max_label=len(L)), R.surface_laser(ctx, lab)
     bas = rabaisse(ctx, L, lab, zones, net, plan)
-    _G = (ctx, L, lab, photo, net, pentes, plan, zones, Quartier(L))
+    Q = Quartier(L)
+    flous = adoucis(ctx, L, lab, zones, net, plan)
+    _G = (ctx, L, lab, photo, net, pentes, plan, zones, Q)
     compte, change = {}, []
     for i, r in _partout("decide", [i for i in ordre if any(m.genre == "plat" for m in L[i].modeles)]):
         if r is None:
@@ -529,7 +567,9 @@ def prouve(ctx, L, lab):
         for n in r[1]:
             compte[n[5]] = compte.get(n[5], 0) + 1
         change.append(i)
+    for m in (m for b in L for m in b.modeles if m.sur == "flou"):
+        m.sur = None                                             # bâtiment que decide a laissé tel quel
     _G = (ctx, L, lab, photo)
     colore(ctx, L, [i for i in change if len(L[i].modeles) > 1])          # un volume agrandi d'une lamelle a changé d'emprise
     _G = None
-    ctx.journal("toits : photo corrigée de (a*, b*) =", ctx.blancs.round(1).tolist(), "; clarté en trop :", round(ctx.expo, 1), "; hauteurs ramenées à la BD TOPO :", bas, "; décisions :", dict(sorted(compte.items(), key=lambda t: -t[1])))
+    ctx.journal("toits : photo corrigée de (a*, b*) =", ctx.blancs.round(1).tolist(), "; clarté en trop :", round(ctx.expo, 1), "; hauteurs ramenées à la BD TOPO :", bas, "; pans raides sans preuve :", flous, "; décisions :", dict(sorted(compte.items(), key=lambda t: -t[1])))
