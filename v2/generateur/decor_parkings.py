@@ -505,6 +505,9 @@ def _toit(D, c, u, v, h):
             if D.pose(genre, float(w[0]), float(w[1]), float(hauteur(ctx, w)[0]), cap, larg + min(0.65, h / 10)):
                 n += 1; pieds += [shapely.Point(p).buffer(0.4) for p in P]
             D.toits.append(g)
+    if pieds and D.voitures:                                     # une rangée cachée par le toit se lit à un mètre près : pas de voiture dans un poteau
+        V = np.reshape(D.voitures, (-1, 5)); w = shapely.get_coordinates(shapely.centroid(pieds))[None] - V[:, None, :2]; c, s = np.cos(V[:, 3:4]), np.sin(V[:, 3:4])
+        D.degare(((abs(w[..., 0] * c + w[..., 1] * s) < 2.15) & (abs(w[..., 1] * c - w[..., 0] * s) < 0.95)).any(1))
     ctx.occ |= ctx.plateau([shapely.union_all(pieds)])
     return n
 
