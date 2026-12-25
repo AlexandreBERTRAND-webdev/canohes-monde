@@ -419,6 +419,7 @@ def construire(ctx):
     ST.prepare(ctx, tous, lab)
     cheminees(ctx, tous, lab, Z)
     MAG.equipements(ctx, tous, lab, Z)
+    MAG.parapets(ctx, tous, lab, Z)
     ctx._bati_lab = lab
     site = Site(ctx, lab, Z, len(tous))
     _G = (ctx, tous, site)

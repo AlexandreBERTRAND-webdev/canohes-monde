@@ -83,7 +83,7 @@ def couvre(M, b, site):
         libre = aretes_libres(b, m, site)
         petit = b.type in ("ville_ancien", "annexe", "abri", "villa", "pavillon", "mas") and m.Q.area < (120 if site.sobre else 40)
         if m.genre == "plat" and b.type != "serre" and not petit and (m.Q.area > 22 or b.libre):
-            acro.append(0.55 if b.type in ("immeuble", "hlm", "hangar", "commerce", "ecole") else 0.9 if b.creneaux else 0.4)
+            acro.append(getattr(b, "parapet", 0) or 0.55 if b.type in ("immeuble", "hlm", "hangar", "commerce", "ecole") else 0.9 if b.creneaux else 0.4)
             continue
         acro.append(0.0)
         if b.libre and m.Q.area < 12 or not any(libre):

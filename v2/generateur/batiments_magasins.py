@@ -644,7 +644,37 @@ def equipements(ctx, L, lab, Z):
         if len(r) * 0.25 < 0.4 * l * g or max(l, g) > 14:        # forme trop éclatée : pas un appareil
             continue
         o = u * (s.max() + s.min()) / 2 + v * (t.max() + t.min()) / 2
+        if b.g.boundary.distance(shapely.Point(o)) < 2.2:        # morceau de l'acrotère, pas un appareil
+            continue
         b.equipements.append((float(o[0]), float(o[1]), float(np.nanmedian(Z[r, c])), l, g, h))
+
+
+def parapets(ctx, L, lab, Z):
+    """Hauteur de l'acrotère des grands magasins à toit plat, lue sur le laser le long des murs libres (médiane du plus haut point à 1 m du bord, comptée depuis le toit) : b.parapet, relu par batiments_toits.couvre. Sous 70 cm, la hauteur ordinaire suffit."""
+    for b in L:
+        b.parapet = 0.0
+        if not (b.mags and b.plat and b.type == "commerce" and b.g.area >= 350 and b.g.geom_type == "Polygon"):
+            continue
+        c = np.asarray(shapely.geometry.polygon.orient(b.g, 1.0).exterior.coords)[:, :2]
+        H = []
+        for a, e in zip(c[:-1], c[1:]):
+            l = float(np.hypot(*(e - a)))
+            if l < 2:
+                continue
+            t = (e - a) / l
+            n = np.array([t[1], -t[0]])
+            P = a + t * np.arange(0.5, l, 1.0)[:, None]
+            f = lambda d: (np.clip(((ctx.COTE + ctx.MARGE - (P - n * d)[:, 1]) * 2).astype(int), 1, lab.shape[0] - 2), np.clip((((P - n * d)[:, 0] + ctx.MARGE) * 2).astype(int), 1, lab.shape[1] - 2))
+            (r0, k0), toit, dehors = f(0.5), Z[f(2.5)], lab[f(-1.5)]
+            haut = np.max([ctx.mns[r0 + i, k0 + j] for i in (-1, 0, 1) for j in (-1, 0, 1)], axis=0)
+            H.append((haut - toit)[(dehors == 0) & np.isfinite(toit) & (lab[f(2.5)] == b.num)])
+        H = np.concatenate(H) if H else np.zeros(0)
+        h = float(np.median(H)) if len(H) > 15 else 0.0
+        if 0.7 < h < 3.5:
+            b.parapet = round(h, 2)
+    H = sorted(b.parapet for b in L if b.parapet)
+    if H:
+        ctx.journal("magasins :", len(H), "acrotères de plus de 70 cm, médiane", H[len(H) // 2], "m, le plus haut", H[-1])
 
 
 def toiture(M, b, ctx):
