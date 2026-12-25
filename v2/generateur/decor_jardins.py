@@ -231,12 +231,15 @@ def _rue(ctx, P):
 
 def _devantures(D):
     """Ce qui s'étend devant les commerces et les mairies : ni mur ni grille entre la vitrine et la rue."""
-    S = []
+    S, rue = [], roulable.surface(D.ctx)
     lieux = [(c[0], c[1], c[3], c[4] / 2 + 2.5, 13) for c in D.commerces]
     mairies = np.reshape(D.o.get("mairie", []), (-1, 5))
     for x, y, cap, demi, prof in lieux + [(m[0], m[1], m[3], 5, 13) for m in mairies]:
         n, t = np.array([math.cos(cap), math.sin(cap)]), np.array([-math.sin(cap), math.cos(cap)])
-        S.append(Polygon([np.array([x, y]) + n * a + t * b for a, b in ((-1, -demi), (prof, -demi), (prof, demi), (-1, demi))]))
+        c = np.array([x, y]); q = Polygon([c + n * a + t * b for a, b in ((-1, -demi), (prof, -demi), (prof, demi), (-1, demi))])
+        if shapely.intersects(rue, q):                          # le trottoir d'en face garde son mur
+            q = shapely.union_all([g for g in shapely.get_parts(q.difference(rue)) if g.distance(LineString([c - t * demi, c + t * demi])) < 1.0] or [Polygon()])
+        S.append(q)
     u = shapely.union_all(S) if S else Polygon()
     shapely.prepare(u)
     return u

@@ -186,7 +186,7 @@ def ajoure(ctx, tri, fin=1.4, passes=5):
 
 
 def filet(ctx, couches=("ouvrage", "bordure", "trottoir")):
-    """Dernier contrôle des maillages déjà posés : un triangle qui passe à moins d'un mètre de l'axe d'une voie, entre 25 cm et 1,90 m au-dessus d'elle, est recoupé et perd ce qui barre la chaussée
+    """Dernier contrôle des maillages déjà posés : un triangle qui passe à moins d'un mètre de l'axe d'une voie, entre 19 cm et 1,90 m au-dessus d'elle, est recoupé et perd ce qui barre la chaussée
     (face sous un tablier, bout de garde-corps, talus trop long). Même règle que le compteur v2/essais/mesures/murs_sur_route.mjs. Renvoie le nombre de triangles repris."""
     vo = getattr(ctx, "voirie", None)
     if vo is None or not vo.voies:
@@ -217,7 +217,7 @@ def _en_travers(vo, T, demi, niv, t):
     P = t[0] + (t[1] - t[0]) * a[:, None] + (t[2] - t[0]) * b[:, None]; pt = shapely.points(P[:, :2]); i, j = T.query(pt, predicate="dwithin", distance=1.0); k = shapely.distance(pt[i], T.geometries[j]) < demi[j]
     for h in np.unique(niv[j[k]]):
         p = P[np.unique(i[k & (niv[j] == h)])]; d = p[:, 2] - vo.haut[h].z(p[:, :2], 6.0)
-        if ((d > 0.25) & (d < 1.9)).any():
+        if ((d > 0.19) & (d < 1.9)).any():                      # un peu plus sévère que le compteur : il lit l'altitude sur l'axe, pas sur la chaussée
             return True
     return False
 
