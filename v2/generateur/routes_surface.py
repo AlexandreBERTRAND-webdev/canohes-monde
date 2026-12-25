@@ -436,7 +436,7 @@ class Surfaces:
                 Z = shapely.polygons(np.stack([P[j] - e_(x), P[j + 1] - e_(y), q[y] + e_(y), q[x] + e_(x)], 1)); ajout[nom] = shapely.union_all(Z[shapely.is_valid(Z)])
         avant = self.trottoirs.area, self.bords.area; T = ajout.get("trottoirs", Polygon())
         if not T.is_empty:
-            T = T.buffer(0.2, join_style="mitre").buffer(-0.5, join_style="mitre").buffer(0.3, join_style="mitre", mitre_limit=2).difference(shapely.union_all([pris, self.bords])); T = shapely.union_all([self.trottoirs, T])      # `pris` laisse 5 cm sous l'enrobé
+            T = T.buffer(0.2, join_style="mitre").buffer(-0.5, join_style="mitre").buffer(0.3, join_style="mitre", mitre_limit=2).simplify(0.06).difference(shapely.union_all([pris, self.bords])); T = shapely.union_all([self.trottoirs, T])      # `pris` laisse 5 cm sous l'enrobé
             # poches fermées entre le trottoir et les murs : angles de rue, décrochements de façade
             reste = autour.difference(shapely.union_all([T, self.bords, pris, self.contour0] + B + list(shapely.buffer(C, 0.1, quad_segs=1, cap_style="square")))); bord = autour.boundary; shapely.prepare(bord); shapely.prepare(T)
             reste = [q for q in shapely.get_parts(reste) if 0.02 < q.area < POCHE and T.dwithin(q, 0.02) and not bord.dwithin(q, 0.05)]
@@ -445,8 +445,8 @@ class Surfaces:
             self.trottoirs = self._propre(self._allege(T.difference(shapely.union_all([pris, self.bords])), 0.12), 3.5)
         b = ajout.get("bords", Polygon())
         if not b.is_empty:
-            hors = shapely.union_all([pris, self.trottoirs.buffer(0.01, join_style="mitre")]); b = b.buffer(0.1, join_style="mitre").buffer(-0.1, join_style="mitre")
-            self.bords = self._propre(self._allege(shapely.union_all([self.bords, b.difference(hors)]), 0.12, self.trottoirs), 0.4)
+            hors = shapely.union_all([pris, self.trottoirs.buffer(0.01, join_style="mitre")]); b = b.buffer(0.1, join_style="mitre").buffer(-0.1, join_style="mitre").simplify(0.06)
+            self.bords = self._propre(shapely.union_all([self.bords, b.difference(hors)]), 0.4)
         ctx.journal(f"trottoirs prolongés jusqu'aux murs : {self.trottoirs.area - avant[0]:.0f} m2, sols de ruelle : {self.bords.area - avant[1]:.0f} m2")
 
     def _fins(self, prises):

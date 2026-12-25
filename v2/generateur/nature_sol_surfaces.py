@@ -15,6 +15,7 @@ ALLEE = 10                                                       # plus petite a
 MASSIF = 5                                                       # plus petit massif planté gardé quand l'infrarouge le prouve
 PAS = ((0, 1, 1.0), (1, 0, 1.0), (1, 1, 0.7), (1, -1, 0.7), (0, 3, 0.5), (3, 0, 0.5), (2, 2, 0.5), (2, -2, 0.5))      # voisins qui se mettent d'accord, et leur poids
 ACCORD, PARCELLE = 0.85, 0.9                                     # force de l'accord entre voisins, poids de la matière dominante de la parcelle
+TOURS = 6                                                        # passages de l'accord ; au-delà, plus rien ne bouge
 VOIE = 0.15                                                      # accord avec une voie ou un parking déjà décidés : la rue ne décide pas du jardin qui la borde
 HUIT = np.ones((3, 3), bool)
 MUR = 40                                                         # pixel sous un bâtiment, le temps d'effacer les îlots : ni matière, ni voisin
@@ -26,7 +27,7 @@ def confiance(e):
     w = np.clip((e.cl / e.ref - 0.42) / 0.2, 0.05, 1.0).astype(np.float32)      # à l'ombre, le bitume, la terre et l'herbe se ressemblent
     w[pied] *= 0.25; w[haut & ~feuille] = 0; w[e.bati] = 0
     bois = ndi.uniform_filter(feuille.astype(np.float32), 9)      # un arbre seul se pose sur le sol d'à côté ; un bosquet, un parc, un jardin planté ont leur propre sol
-    w[feuille] = (np.maximum(w, 0.5) * np.clip(0.25 + 1.2 * (bois - 0.25), 0.25, 0.9))[feuille]
+    w[feuille] = (np.maximum(w, 0.5) * np.where(e.dur, 0.1, np.clip(0.25 + 1.2 * (bois - 0.25), 0.25, 0.9)))[feuille]      # sol imperméable selon l'OCS GE : l'arbre pousse dans le goudron
     return w
 
 
@@ -53,7 +54,7 @@ def accorde(ctx, e, P, fixe):
         vu = np.exp(-((c[a] - c[b]) / 0.09) ** 2 - ((d[a] - d[b]) / 0.10) ** 2); vu = np.maximum(vu, 1 - np.minimum(w[a], w[b]))
         L.append((a, b, (poids * ACCORD * vu * np.where(u[a] == u[b], 1.0, np.where(fixe[a] | fixe[b], VOIE, 0.35))).astype(np.float32)))
     e.w = w; Q = _part(U)
-    for _ in range(10):
+    for _ in range(int(TOURS)):
         S = U.copy()
         for a, b, f in L:
             S[(slice(None), *a)] += f * Q[(slice(None), *b)]; S[(slice(None), *b)] += f * Q[(slice(None), *a)]
@@ -65,9 +66,10 @@ def _part(U):
     Q = np.exp(U - U.max(0)); return Q / Q.sum(0)
 
 
-def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4, durs=(), sur=None):
+def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4, durs=(), sur=None, voie=None):
     """Rend chaque îlot de moins de `taille` pixels à la matière qui le borde le plus. `garde(k)` : pixels d'îlots prouvés ; `change` : là où on a le droit de toucher.
-    Une terrasse ou une allée de maison (matière de `durs`, au moins ALLEE pixels, sol tendre autour) reste quand la photo la montre bien (`sur`, de 0 à 1)."""
+    Une terrasse ou une allée de maison (matière de `durs`, au moins ALLEE pixels, sol tendre autour) reste quand la photo la montre bien (`sur`, de 0 à 1).
+    `voie` : une chaussée compte peu comme voisine, sinon la bande d'herbe qui la borde deviendrait du goudron."""
     k = k.copy(); H, W = k.shape
     for _ in range(tours):
         lab, n = _regions(k); aire = np.bincount(lab.ravel(), minlength=n + 1); petit = aire < taille; petit[np.unique(lab[k == MUR])] = False
@@ -81,7 +83,7 @@ def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4, durs=(), sur=No
         V = np.zeros((n + 1, int(k.max()) + 1), np.float32)       # longueur de frontière de chaque îlot avec chaque matière ; celle d'un autre îlot compte peu
         for a, b in (((slice(0, H - 1), slice(None)), (slice(1, H), slice(None))), ((slice(None), slice(0, W - 1)), (slice(None), slice(1, W)))):
             for p, q in ((a, b), (b, a)):
-                m = petit[lab[p]] & (lab[p] != lab[q]) & (k[q] != MUR); np.add.at(V, (lab[p][m], k[q][m]), np.where(petit[lab[q][m]], 0.1, 1.0))
+                m = petit[lab[p]] & (lab[p] != lab[q]) & (k[q] != MUR); np.add.at(V, (lab[p][m], k[q][m]), np.where(petit[lab[q][m]], 0.1, 1.0) if voie is None else np.where(petit[lab[q][m]], 0.1, np.where(voie[q][m], 0.25, 1.0)))
         m = petit & (V.sum(1) > 0); nv = V.argmax(1)
         if len(durs):
             v = np.zeros(n + 1, int); v[lab.ravel()] = k.ravel(); p = 1.0 if sur is None else np.bincount(lab.ravel(), sur.ravel(), n + 1) / np.maximum(aire, 1)

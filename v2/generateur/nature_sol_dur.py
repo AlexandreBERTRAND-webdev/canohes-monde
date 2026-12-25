@@ -240,15 +240,20 @@ def lecture(ctx):
             z = shapely.Polygon(np.array(r) - (ctx.XO, ctx.YO)); e.zones.setdefault(i, []).append((m, z)); q = plaque([z]) & (e.ids == i + 1) & (k != VEG); k[q] = m
     e.k = k; pk = e.ids > 0; Q = F.accorde(ctx, e, P, pk | rou)    # hors des parkings, déjà décidés d'un seul tenant : une matière par surface, pas par pixel
     q = Q.argmax(0).astype(np.int8); f = Q.max(0); q[(q == BIT) & (f < 0.42)] = GRA; k = np.where(pk, k, q); fort = np.where(pk, fort, f); k[rou & ~pk] = BIT
-    libre = ~pk & ~rou & ~e.bati; k[e.bati & ~pk] = F.MUR; o = dict(garde=lambda k: prouve(e, k), change=libre, durs=(BIT, CLA, GRA), sur=P[..., :3].sum(-1))
+    libre = ~pk & ~rou & ~e.bati; k[e.bati & ~pk] = F.MUR; o = dict(garde=lambda k: prouve(e, k), change=libre, durs=(BIT, CLA, GRA), sur=P[..., :3].sum(-1), voie=rou)
     k = F.sans_ilots(k, **o); k = np.where(libre, F.droit(k), k); k = F.sous_les_murs(F.sans_ilots(k, **o), k == F.MUR)
     e.k, e.P = k, fort; ctx._sol_dur = e
     return e
 
 
+def plante(e):
+    """Vert au soleil dans l'infrarouge ; un arbre au-dessus d'un sol imperméable (OCS GE) ne prouve pas de terre à son pied."""
+    return (e.nd > 0.2) & (e.cl > 0.3 * e.ref) & ~(e.dur & (e.hm > 1.5))
+
+
 def prouve(e, k):
     """Pixels d'un massif, d'une haie ou d'un arbre que l'infrarouge montre au soleil : un petit îlot vert qui en est fait reste."""
-    vert = (k == VEG) & (e.nd > 0.2) & (e.cl > 0.3 * e.ref); lab, n = ndi.label(vert, F.HUIT)
+    vert = (k == VEG) & plante(e); lab, n = ndi.label(vert, F.HUIT)
     return (np.bincount(lab.ravel(), minlength=n + 1) >= F.MASSIF)[lab] & vert
 
 

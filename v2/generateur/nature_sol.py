@@ -134,14 +134,14 @@ DURS, TENDRES = (GRAVIER, BITUME, BETON, DALLAGE), (HERBE, GARRIGUE, TERRE, PRAI
 
 def pose(ctx, e, a):
     """Réunit la carte des natures et la voirie déjà peinte par Routes, puis efface ce que leur rencontre laisse : franges d'accotement entre deux goudrons, îlots de terre ou d'herbe."""
-    libre = ctx.sol == 0; s = np.where(libre, coeur(a, 2.0).astype(np.uint8), ctx.sol); mur = coeur(e.bati, 2.0) & libre; vert = coeur((e.k == nature_sol_dur.VEG) & (e.nd > 0.2) & (e.cl > 0.3 * e.ref), 2.0)
-    vo, cote = getattr(ctx, "voirie", None), np.zeros(s.shape, bool); garde = lambda s: np.isin(s, TENDRES) & vert
+    libre = ctx.sol == 0; s = np.where(libre, coeur(a, 2.0).astype(np.uint8), ctx.sol); mur = coeur(e.bati, 2.0) & libre; vert = coeur((e.k == nature_sol_dur.VEG) & nature_sol_dur.plante(e), 2.0); o = dict(garde=lambda s: np.isin(s, TENDRES) & vert, durs=DURS)
+    vo, cote = getattr(ctx, "voirie", None), np.zeros(s.shape, bool)
     if vo is not None and libre.any() and not vo.accotements.is_empty:                 # l'accotement prend le sol d'à côté quand celui-ci est dur
         cote = coeur(plaque(getattr(vo.accotements, "geoms", [vo.accotements])), 2.0) & (s == BATTUE)
-    s[mur] = F.MUR; s = F.sans_ilots(s, garde, np.isin(s, DURS + TENDRES) & (libre | cote), durs=DURS)
+    s[mur] = F.MUR; o["voie"] = ~libre & ~cote & (s == BITUME); s = F.sans_ilots(s, change=np.isin(s, DURS + TENDRES) & (libre | cote), **o)
     if cote.any():
         i = ndi.distance_transform_edt(~libre | mur, return_distances=False, return_indices=True); v = s[i[0], i[1]]; q = cote & (s == BATTUE) & np.isin(v, DURS); s[q] = v[q]
-        s = F.sans_ilots(s, garde, np.isin(s, DURS + TENDRES) & (libre | cote), durs=DURS)
+        s = F.sans_ilots(s, change=np.isin(s, DURS + TENDRES) & (libre | cote), **o)
     n = libre & ~mur & (s != coeur(a, 2.0)); k = int(round(MARGE / 2.0)); a[k:-k, k:-k][n] = s[n]                 # les herbes et les buissons semés lisent cette carte
     ctx.sol = F.sous_les_murs(s, s == F.MUR, ~np.isin(s, (SABLE, FOND, SPORT, BALLAST))).astype(np.uint8)
 
