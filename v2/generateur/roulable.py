@@ -409,6 +409,17 @@ def perce(passages, I, a, t):
     return out
 
 
+def dessous(ctx, P, z, gabarit=2.2):
+    """Points P sur une rue ou un chemin au sol qui passe à plus de `gabarit` sous l'altitude z : là où un pont commence pile au-dessus d'un chemin, la route du haut cache le chemin à `barre`."""
+    pt = shapely.points(np.atleast_2d(np.asarray(P, float))); r = np.zeros(len(pt), bool); boite = shapely.box(*shapely.total_bounds(pt)).buffer(8.0)
+    for v in (ctx.voirie.voies if getattr(ctx, "voirie", None) else []):
+        if v.niv > 0 or len(v.P) < 2 or (v.P.max(0) < boite.bounds[:2]).any() or (v.P.min(0) > boite.bounds[2:]).any():
+            continue
+        g = LineString(v.P[:, :2]); s = shapely.line_locate_point(g, pt)
+        r |= (shapely.distance(g, pt) < float(np.mean(v.hw)) - 0.1) & (np.interp(s, v.S, v.Z) < z - gabarit)
+    return r
+
+
 def sur_axe(ctx, P, marge=0.0):
     """Points P à moins de min(1 m, quart de la largeur) + marge de l'axe d'une rue ou d'un chemin au sol : là où passe forcément une voiture."""
     if not hasattr(ctx, "_roulable_axes"):

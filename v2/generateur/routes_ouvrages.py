@@ -165,7 +165,8 @@ def _culees(ctx, v, ep, deb):
         coins = np.array([p + n * a + t * b for a, b in ((-h, 0.6), (h, 0.6), (h, -1.0), (-h, -1.0))])
         sol = min(ctx.z(np.clip(coins, 0, ctx.COTE)).min(), z - ep) - 1.2
         q = shapely.get_coordinates(shapely.segmentize(LineString(np.vstack([coins, coins[:1]])), 1.2))      # par pans d'un mètre : il s'ouvre si un chemin passe là
-        libre = ~np.any([roulable.barre(ctx, q[:-1] * (1 - f) + q[1:] * f, sol, z - 0.3) for f in (0.05, 0.35, 0.65, 0.95)], axis=0); m = int(libre.sum())
+        libre = ~np.any([roulable.barre(ctx, q[:-1] * (1 - f) + q[1:] * f, sol, z - 0.3) for f in (0.05, 0.35, 0.65, 0.95)], axis=0)
+        libre &= ~np.any([roulable.dessous(ctx, q[:-1] * (1 - f) + q[1:] * f, z - ep) for f in (0.05, 0.35, 0.65, 0.95)], axis=0); m = int(libre.sum())
         if not m:
             continue
         a, b = np.column_stack([q[:-1][libre], np.full(m, sol)]), np.column_stack([q[1:][libre], np.full(m, sol)])

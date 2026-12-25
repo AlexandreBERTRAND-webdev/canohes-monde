@@ -62,7 +62,7 @@ def surface(M, b, q, pl, couche="murs", dz=0.0):
 
 def aretes_libres(b, m, site):
     """Pour chaque arête du volume m : vrai si rien n'y est accolé à la même hauteur (on peut donc y déborder)."""
-    c, t, n, l = F.aretes(m.Q)
+    c, t, n, l = F.aretes(m.Q); d = max(debord(b)) + 0.15       # avec la gouttière
     res = []
     for k in range(len(c)):
         s = np.array([0.2, 0.5, 0.8]) * l[k]
@@ -71,13 +71,13 @@ def aretes_libres(b, m, site):
         if m.genre in ("deux", "croupe"):
             z = np.min([zp(F.vers_local(p, m.ang), P) for p in m.plans], axis=0)
         lab, zt = site.voisin(P)
-        res.append(bool(l[k] > 0.7 and ((lab == 0) | (zt < z - 1.2)).all() and not (lab == b.num).any() and not _sur_rue(site.ctx, c[k] - n[k] * 0.45, t[k] * l[k], m.ang, float(z.min()))))
+        res.append(bool(l[k] > 0.7 and ((lab == 0) | (zt < z - 1.2)).all() and not (lab == b.num).any() and not _sur_rue(site.ctx, c[k] - n[k] * d - t[k] * d, t[k] * (l[k] + 2 * d), m.ang, float(z.min()))))
     return res
 
 
 def _sur_rue(ctx, a, v, ang, z):
     """Un débord bas au-dessus d'une rue plus haute que la maison (rue en pente) : une voiture le prendrait dans le pare-brise."""
-    P = F.tourne(a + v * np.linspace(-0.03, 1.03, max(12, int(np.hypot(*v))))[:, None], -ang); P = P[roulable.sur_axe(ctx, P, 0.15)]      # au bord de la rue, il ne gêne personne
+    P = F.tourne(a + v * np.linspace(0, 1, max(12, int(2 * np.hypot(*v))))[:, None], -ang); P = P[roulable.sur_axe(ctx, P, 0.25)]      # au bord de la rue, il ne gêne personne
     return bool(len(P) and roulable.barre(ctx, P, z - 0.4, z).any())
 
 

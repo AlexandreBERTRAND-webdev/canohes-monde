@@ -35,9 +35,7 @@ def jardins(D):
     genes = [shapely.union_all([g for g in [d] + obstacles if not g.is_empty] or [Polygon()]) for d in (D.devant, D.seuil)]
     for g in genes:
         shapely.prepare(g)
-    bassins = list(getattr(ctx, "bassins", [])); noye = np.zeros(len(G), bool)      # une limite du cadastre qui traverse une piscine n'est pas une clôture : même jardin des deux côtés
-    if bassins:
-        i, j = shapely.STRtree(bassins).query(G, predicate="intersects"); np.logical_or.at(noye, i, shapely.length(shapely.intersection(G[i], np.array(bassins, object)[j])) > 1.0); noye &= ~np.isin(preuve, (TOPO, OSM))
+    noye = _noyees(G, list(getattr(ctx, "bassins", []))) & ~np.isin(preuve, (TOPO, OSM))
     M, lu = [], 0.0                                             # morceaux gardés : [bout, bout, genre, hauteur, teinte, preuve]
     for k, ln in enumerate(G):
         if noye[k]:
@@ -58,6 +56,15 @@ def jardins(D):
     P = _recules(ctx, R["portails"]); M, seuls = _tenus(D, M, P, enceintes); M, P2 = _seuils(D, M, P); M, encore = _tenus(D, M, P2, enceintes)
     pose = sum(_pose(D, *m[:5]) for m in M); retirees = _voitures(D, M, P2); n = _portails(D, P2, M)
     ctx.journal(f"clôtures relevées : {len(S)} ({lu / 1000:.1f} km), posées {pose / 1000:.1f} km, bouts isolés retirés {seuls + encore}, portails {n} sur {len(P)}, voitures retirées {retirees}")
+
+
+def _noyees(G, bassins):
+    """Limites du cadastre qui coupent une piscine par le milieu : même jardin des deux côtés, pas de clôture. Celle qui n'en rogne qu'un bord est un vrai mur : le bassin, lu sur la photo, a un mètre de jeu."""
+    r = np.zeros(len(G), bool)
+    for i, j in zip(*(shapely.STRtree(bassins).query(G, predicate="intersects") if bassins else ((), ()))):
+        a, b = shapely.get_coordinates(G[i])[[0, -1]]; u = (b - a) / max(math.dist(a, b), 1e-6) * 60; n = np.array([-u[1], u[0]]); q = bassins[j]
+        r[i] |= G[i].intersection(q).length > 1.0 and 0.25 < Polygon([a - u, b + u, b + u + n, a - u + n]).intersection(q).area / q.area < 0.75
+    return r
 
 
 def _vues(S, preuve):
