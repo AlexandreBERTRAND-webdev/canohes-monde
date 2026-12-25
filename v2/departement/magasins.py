@@ -20,7 +20,7 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 D66 = os.path.join(RACINE, "v2", "generateur", "donnees66")
 DEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 DONNE = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
-VERSION = 15                                                       # à augmenter quand la règle change : un fichier plus ancien est refait
+VERSION = 16                                                       # à augmenter quand la règle change : un fichier plus ancien est refait
 VERSION_OSM = 1
 
 ENSEIGNES = json.load(open(os.path.join(D66, "enseignes.json"), encoding="utf-8"))
