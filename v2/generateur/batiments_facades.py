@@ -2,6 +2,7 @@
 Une bande = un ou plusieurs étages identiques sur la longueur du mur ; ses travées consécutives de même type forment un seul rectangle."""
 import copy, math
 import numpy as np
+import batiments_limites as LI
 import batiments_ouvertures as OU
 import batiments_vie
 from batiments_maille import T, CEL, ETAGE, uv_mur
@@ -221,6 +222,7 @@ def morceau(w, s0, s1):
     return m
 
 
+ENTREES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE")
 PORTES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE", "VITRINE", "PFV", "BAIE")
 
 
@@ -346,18 +348,21 @@ def _facade(M, b, w, site, details, entiere=True):
         aveugle(M, b, w, w.s0, w.s1, w.zb, z0 + k0 * h)
     boisage = "bois" if b.bardage_bois and k1 > 1 else None
     teinte = b.boisage if boisage else None
-    rangs = {k: OU.rangee(b, w, n, k, k1) for k in range(k0, k1)}
+    voisin = LI.bouchees(b, w, cw, marge, n, site)
+    libre = (lambda t, z: LI.degage(t, voisin, z, ENTREES)) if voisin.max() > -900 else lambda t, z: t       # rien de percé contre le mur d'un voisin
+    rangs = {k: libre(OU.rangee(b, w, n, k, k1), z0 + (k + 0.5) * h) for k in range(k0, k1)}
     if k0 == 0:
         aval = en_aval(w, z0)
-        types = OU.rangee(b, w, n, 1, max(2, k1)) if aval else rangs[0]
+        types = libre(OU.rangee(b, w, n, 1, max(2, k1)), z0 + 0.5 * h) if aval else rangs[0]
         zr = seuil(w, z0)                                        # rue en pente : la porte et la vitrine de ce mur s'ouvrent au ras de son trottoir
         if z0 - w.sol[1] > 2.3 and b.type not in ("annexe", "abri"):        # façade aval d'une maison en pente : la rue passe un niveau plus bas
             if w.face == "rue":
-                dessous, types = types, OU.rangee(b, w, n, 1, max(2, k1))
+                dessous, types = types, libre(OU.rangee(b, w, n, 1, max(2, k1)), z0 + 0.5 * h)
             else:
                 dessous = ["AVEUGLE" if t == "BAIE" and k % 2 else b.fenetre if t in PORTES else t for k, t in enumerate(types)]
             nb = max(1, int((z0 - w.sol[1]) / 2.45))
             hb = min(3.1, (z0 - w.sol[1]) / nb)
+            dessous = libre(dessous, w.sol[1] + 0.5 * hb)
             bande(M, b, w, w.sol[1], hb, 1, dessous, cw, marge, w.zb)
             abords(b, w, dessous, cw, marge, w.sol[1] + 0.05, hb, details)
             batiments_vie.rez(b, w, dessous, cw, marge, w.sol[1], hb, site)

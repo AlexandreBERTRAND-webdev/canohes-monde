@@ -182,6 +182,65 @@ def acces(b, W, site):
         max(L, key=lambda q: q[:4])[4].acces = True
 
 
+def bouchees(b, w, cw, marge, n, site, pres=1.1):
+    """Devant chacune des n travées du mur : altitude du toit d'un autre bâtiment à moins de « pres » mètres, ou rien (-999). ferme() ne voit que le mur entier : un voisin qui n'en cache qu'un bout laissait des fenêtres contre son mur."""
+    s = w.s0 + marge + (np.arange(n) + 0.5) * cw
+    haut = np.full(n, -999.0)
+    for d in np.arange(0.35, pres + 0.01, 0.25):
+        q, z = site.voisin(w.A + w.t * s[:, None] + w.n * d)
+        haut = np.where((q > 0) & (q != b.num), np.maximum(haut, z), haut)
+    return haut
+
+
+def degage(types, haut, z, portes):
+    """Ouvertures d'un étage dont le milieu est à l'altitude z : rien derrière le mur d'un voisin ; une porte cachée passe à la travée libre la plus proche."""
+    cache = [h > z + 0.3 for h in haut]
+    if not any(c and t != "AVEUGLE" for c, t in zip(cache, types)):
+        return types
+    t = list(types)
+    for k, c in enumerate(cache):
+        if c and t[k] != "AVEUGLE":
+            if t[k] in portes:
+                L = [j for j in range(len(t)) if not cache[j] and t[j] not in portes]
+                if L:
+                    t[min(L, key=lambda j: abs(j - k))] = t[k]
+            t[k] = "AVEUGLE"
+    return t
+
+
+def devant_ouvertures(ctx, M, sures, pres=1.0):
+    """Clôtures [bout, bout, genre, hauteur, teinte, preuve] sans les parties qui longent à moins d'un mètre un mur percé de portes ou de fenêtres. Le laser y a pris une voiture, un étal ou le bord du toit, ou la limite
+    du cadastre est décalée : personne ne monte un mur contre ses fenêtres. Les preuves « sures » (cartes) restent entières, comme une clôture qui arrive droit sur la maison."""
+    F = [(np.array(m), np.array(n), l / 2) for b in getattr(ctx, "_bati", []) for m, n, l, face, jour, *_ in getattr(b, "poses", []) if face != "aveugle" and not jour and l > 1.7]
+    if not F or not M:
+        return M, 0.0
+    m, n, l = np.array([f[0] for f in F]), np.array([f[1] for f in F]), np.array([f[2] for f in F])
+    t = np.stack([-n[:, 1], n[:, 0]], 1)
+    arbre = shapely.STRtree(shapely.linestrings(np.stack([m - t * l[:, None], m + t * l[:, None]], 1)))
+    R, ote = [], 0.0
+    for q in M:
+        a, e = np.asarray(q[0], float), np.asarray(q[1], float)
+        L = math.dist(a, e)
+        K = arbre.query(shapely.LineString([a, e]), predicate="dwithin", distance=pres) if q[5] not in sures and L > 0.5 else ()
+        u = (e - a) / max(L, 1e-6)
+        K = [k for k in K if abs(u @ n[k]) < 0.42]
+        if not len(K):
+            R.append(q)
+            continue
+        k = max(1, int(round(L / 0.25)))
+        P, gene = a + u * (np.arange(k) + 0.5)[:, None] * L / k, np.zeros(k, bool)
+        for i in K:
+            v = P - m[i]
+            gene |= (v @ n[i] > 0.05) & (v @ n[i] < pres) & (np.abs(v @ t[i]) < l[i])
+        if gene.sum() * L / k < 0.7:
+            R.append(q)
+            continue
+        ote += gene.sum() * L / k
+        g = np.flatnonzero(np.diff(np.r_[0, (~gene).astype(int), 0]))
+        R += [[a + u * L * i / k, a + u * L * j / k, *q[2:]] for i, j in zip(g[::2], g[1::2]) if (j - i) * L / k > 0.8]
+    return R, ote
+
+
 def principale(W):
     """Désigne la façade d'entrée parmi les murs sur rue encore percés ; s'il n'en reste pas, le meilleur mur libre en tient lieu."""
     larg = lambda w: w.s1 - w.s0

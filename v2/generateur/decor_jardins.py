@@ -6,6 +6,7 @@ import math, os, sys
 import numpy as np
 import shapely
 from shapely.geometry import LineString, Polygon
+import batiments_limites
 import decor_parkings
 import roulable
 
@@ -54,6 +55,9 @@ def jardins(D):
                     if h and math.dist(a, b) >= 0.3:
                         M.append([a, b, int(genre[k]), h, teinte[k], int(preuve[k])])
         lu += ln.length
+    M, contre = batiments_limites.devant_ouvertures(ctx, M, (TOPO, OSM))
+    if contre:
+        ctx.journal(f"clôtures retirées contre des portes et des fenêtres : {contre:.0f} m")
     P = _recules(ctx, R["portails"]); M, seuls = _tenus(D, M, P, enceintes); M, P2 = _seuils(D, M, P); M, encore = _tenus(D, M, P2, enceintes)
     pose = sum(_pose(D, *m[:5]) for m in M); retirees = _voitures(D, M, P2); n = _portails(D, P2, M)
     ctx.journal(f"clôtures relevées : {len(S)} ({lu / 1000:.1f} km), posées {pose / 1000:.1f} km, bouts isolés retirés {seuls + encore}, portails {n} sur {len(P)}, voitures retirées {retirees}")
