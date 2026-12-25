@@ -204,7 +204,7 @@ int ouverture(int type, bool mel, ivec2 k, int n, float h, int s) {
     if (k.y > 0) return mel && grande ? 2 : fen;
     return (k.x + s) % 3 == 0 || (n < 3 && k.x == 0) ? (mel ? 4 : 2) : fen;
   }
-  if (!mel) return type;
+  if (!mel || type == 2) return type;                      // type 2 marqué « mélange » : porte-fenêtre devant un vrai balcon, sans garde-corps peint
   if (type == 11 || type == 4) return (k.x + s) % (2 + (s / 7) % 3) == 0 ? (type == 11 ? 12 : 4) : 11;   // immeuble : colonnes de loggias ou de baies
   if (type == 5) return h < 0.5 ? 0 : h < 0.8 ? 5 : 11;    // pignon d'immeuble
   if (type == 18) return h < 0.40 ? 0 : 18;
@@ -344,7 +344,7 @@ void composeBati(inout vec3 couleur) {
   }
   vec3 menuiserie = uMenuiseries[int(mod(vInfo.z, 16.0) + 0.5)], m, c;
   couleur = dessinB(vec3(f.x, 1.0 - f.y, couche), dx, dy, mur, a, menuiserie * (0.86 + 0.28 * hb), cadres, h, m, c);
-  if (choix == 2) {
+  if (choix == 2 && (vInfo.z < 15.5 || type > 2.5)) {
     float fer = gardeB(p, vec2(abs(dx.x) + abs(dy.x), abs(dx.y) + abs(dy.y)) * vec2(3.0, 2.9) + 1e-4);
     couleur = mix(couleur, vec3(0.012, 0.012, 0.014), fer); bVitre *= 1.0 - fer; bEclat *= 1.0 - fer; bRelief *= 1.0 - fer; bRugosite = mix(bRugosite, 0.5, fer);
   }

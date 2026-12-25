@@ -88,15 +88,16 @@ class Limites:
         return vu.sum() >= 2
 
     def rue_en_face(self, b, w, site, portee=12.0):
-        """Droit devant ce mur, l'axe d'une rue à moins de « portee » mètres, sans bâtiment entre les deux (deux regards sur trois). La rue la plus proche d'une maison de coin n'est pas toujours celle que ce mur regarde."""
+        """Droit devant ce mur, l'axe d'une rue à moins de « portee » mètres, sans bâtiment entre les deux (deux regards sur trois). La rue la plus proche d'une maison de coin n'est pas toujours celle que ce mur regarde.
+        Un mur qui part du toit d'un bâtiment plus bas (boutique, garage, remise) se voit de la rue par-dessus ce toit."""
         if not site.rue_ok:
             return False
-        vu = 0
+        vu, haut = 0, w.zb > w.sol[1] + 0.3
         for u in (0.2, 0.5, 0.8):
             a = np.array(w.p(w.s0 + u * (w.s1 - w.s0), 0)[:2]) + w.n * 0.45
             for d in np.arange(0.5, portee + 0.1, 1.0):
-                q = self.num(self.bat, (a + w.n * d)[None])[0]
-                if q and q != b.num:
+                q, z = site.voisin((a + w.n * d)[None])
+                if q[0] and q[0] != b.num and not (haut and z[0] < w.zb + 0.6):
                     break
                 if site.vers_rue(a + w.n * d)[0] < 1.6:
                     vu += 1
@@ -133,6 +134,10 @@ def ferme(b, w, site):
     u, v = np.random.default_rng([b.graine & 0xFFFFFF, 41, *(int(x * 40) & 0xFFFF for x in w.p((w.s0 + w.s1) / 2, 0)[:2])]).random(2)
     dessus = w.zb > w.sol[1] + 0.3                               # au-dessus du toit d'un voisin
     vitres = b.reel.vitres if b.reel and b.reel.vitres is not None and b.reel.logements == 1 and len(b.reel.vitres) and ecart < 0.6 else None
+    if 0.6 > bouche and lim >= 0.6 and not dessus and site.limites.rue_en_face(b, w, site):
+        lim = 0.0                                                # la rue est là, rien entre les deux : la bande cadastrée devant ce mur est son jardin ou un délaissé (12 murs percés sur 14 vus en photo)
+    if dessus and bouche >= 0.6 and lim < 0.6 and site.limites.rue_en_face(b, w, site, 25.0):
+        bouche = 0.0                                             # au-dessus de sa propre boutique ou de son garage, face à la rue : la façade continue (5 murs percés sur 5 lisibles en photo)
     if bouche >= 0.6 or w.face != "rue" and lim >= 0.6:
         jour = JOURS[fam][w.face == "jardin"] * (0.4 if dessus else 1) * (1.8 if vitres and c in vitres else 1)
         if bouche < 0.6 and b.type not in ("annexe", "abri") and u < jour and w.s1 - w.s0 > 2.4:
@@ -153,9 +158,11 @@ def ferme(b, w, site):
     rue = sur_voie(b, w, site)                                   # mur de derrière ou de côté, mais visible d'une rue : maison de coin, il garde ses ouvertures
     if vitres is not None:                                       # le diagnostic est bruité : il pèse, il ne décide pas seul
         nu = min(0.9, nu * 4) if c not in vitres else nu * 0.4
+    if not rue and u < nu and site.limites.rue_en_face(b, w, site, 25.0):      # en retrait mais visible de la rue : 17 percés sur 27 vus en photo parmi ceux que le hasard fermait
+        nu *= 0.4
     if u < nu * (0.12 if rue else 1):
         w.face, w.libre = "aveugle", True
-    elif not rue and w.face == "cote" and fam == "village" and v < 0.4:      # pignon de village percé de petites ouvertures seulement
+    elif not rue and w.face == "cote" and fam == "village" and v < 0.4 and not site.limites.rue_en_face(b, w, site, 25.0):      # pignon de village percé de petites ouvertures seulement, si aucune rue ne le regarde
         w.jour = True
 
 
@@ -245,16 +252,18 @@ def principale(W):
     """Désigne la façade d'entrée parmi les murs sur rue encore percés ; s'il n'en reste pas, le meilleur mur libre en tient lieu."""
     larg = lambda w: w.s1 - w.s0
     R = [w for w in W if w.face == "rue"]
-    if not R:
+    bas = [w for w in R if w.zb <= w.sol[1] + 0.3]               # un mur au-dessus du toit d'une boutique ou d'un garage n'a pas d'entrée
+    if not bas:
         L = [w for w in W if (w.face in ("jardin", "cote") and not w.jour or w.libre) and w.zb <= w.sol[1] + 0.3 and larg(w) > 2.1]
-        if not L:                                                # enclavé de tous côtés : le mur tourné vers la rue garde ses ouvertures
+        if not L and not R:                                      # enclavé de tous côtés : le mur tourné vers la rue garde ses ouvertures
             L = [w for w in W if w.repli]
-        if not L:
+        if not L and not R:
             return None
-        m = max(L, key=lambda w: larg(w) + 3 * (w.face == "jardin"))
-        m.face = "rue"
-        R = [m]
-    m = max(R, key=larg)
+        if L:
+            m = max(L, key=lambda w: larg(w) + 3 * (w.face == "jardin"))
+            m.face = "rue"
+            bas, R = [m], R + [m]
+    m = max(bas or R, key=larg)
     for w in R:
         w.seconde = w is not m
     return m

@@ -9,7 +9,7 @@ from batiments_maille import T, CEL, ETAGE, uv_mur
 from batiments_releve import CRENELES
 from batiments_styles import MUR
 
-PAS_TRAVEE = dict(immeuble=3.1, hlm=3.3, ecole=3.5, hangar=3.6, commerce=3.4, agricole=3.8, eglise=4.4, fort=5.5, serre=2.0, contemporain=3.6, grange=4.2, grange_plaine=4.0, mas=3.8, annexe=2.7, abri=2.0, public=3.2, ville_ancien=2.7, montagne_ancien=2.8)
+PAS_TRAVEE = dict(immeuble=3.1, hlm=3.3, ecole=3.5, hangar=3.6, commerce=3.4, agricole=3.8, eglise=4.4, fort=5.5, serre=2.0, contemporain=3.6, grange=4.2, grange_plaine=4.0, mas=3.8, annexe=2.7, abri=2.0, public=3.2, ville_ancien=3.1, montagne_ancien=3.2)          # vieux murs : une ouverture pour 4,2 m sur les photos de rue, il en faut donc deux de 6 à 9 m et trois au-delà
 DEBORD = dict(hangar=0.1, commerce=0.1, serre=0, annexe=0.2, abri=0.2)                   # débords trop courts pour abriter le mur
 SANS_FENETRE = ("hangar", "agricole", "commerce", "annexe", "abri", "grange", "grange_plaine", "fort", "eglise")               # pas de travée forcée sur un mur étroit
 
@@ -37,6 +37,14 @@ class Mur:
         return float(np.interp(s, [q[0] for q in self.profil], [q[1] for q in self.profil]))
 
 
+RECOUVRE = 0.02                                                # m : chaque étage descend un peu devant celui du dessous
+
+
+def bout(w, s):
+    """Bout droit d'un morceau de mur : s'il touche le morceau suivant du même mur, il passe un peu devant lui. Leurs étages n'ont pas les mêmes coupes : sans cela, des points de ciel le long du joint."""
+    return s + RECOUVRE if s > w.s1 - 0.005 and w.s1 < w.L - 0.05 else s
+
+
 BANDE_COIN = 0.95                                              # largeur (m) de l'ombre portée par un angle rentrant
 
 
@@ -57,14 +65,20 @@ def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pi
     f = lambda u, v: uv_mur(u, v, n, b.volets, b.socle and pied and va < 0.5, b.cadres, melange)
     if typ == "AVEUGLE" and not rang:                            # pas d'ouverture à placer : v suit la pente du sol
         f = lambda u, v: uv_mur(u, w.hsol(sa + (u - ua) * (sb - sa) / (ub - ua), za if v == va else zb) / ETAGE, n, b.volets, b.socle and pied, b.cadres)
+    if typ == "PFB":                                             # porte-fenêtre devant un vrai balcon : même dessin, sans le garde-corps peint contre elle (type 2 marqué « mélange »)
+        typ, melange = "PFV", True
+        f = lambda u, v: uv_mur(u, v, n, b.volets, b.socle and pied and va < 0.5, b.cadres, True)
     M.marque = "aveugle" if typ == "AVEUGLE" else "facade"
     col = b.col if col is None else col
     bas = None
     if zb > w.abri - 0.3:
         bas = np.array(col, float)
         bas[1] = max(0.0, bas[1] - (zb - za) / 29)
+    if za > w.zb + 0.05:                                         # deux étages n'ont pas les mêmes coupes et les positions du fichier sont arrondies : sans ce recouvrement, le ciel passe en pointillé entre eux.
+        za -= RECOUVRE                                           # Par le bas, pour que toutes les travées d'un étage aient les mêmes bouts : par le haut, une seule de deux voisines montait, et le jour passait entre elles
     for s, e, coin in coupes_coin(w, sa, sb):
         us, ue = (ua + (ub - ua) * (x - sa) / (sb - sa) for x in (s, e))
+        e = bout(w, e)
         M.quad("murs", w.p(s, za), w.p(e, za), w.p(e, zb), w.p(s, zb), f(us, va), f(ue, va), f(ue, vb), f(us, vb), col, T[typ] + 32 * MUR[mat or b.mur], bas, coin)
 
 
@@ -80,7 +94,7 @@ def aveugle(M, b, w, sa, sb, za, zb, mat=None, col=None):
 
 def pignon(M, b, w, z0, mat=None, col=None):
     """Partie du mur comprise entre l'horizontale z0 et le profil du toit."""
-    pts = [(w.s0, w.haut(w.s0))] + [q for q in w.profil if w.s0 + 0.01 < q[0] < w.s1 - 0.01] + [(w.s1, w.haut(w.s1))]
+    pts = [(w.s0, w.haut(w.s0))] + [q for q in w.profil if w.s0 + 0.01 < q[0] < w.s1 - 0.01] + [(bout(w, w.s1), w.haut(w.s1))]
     f = lambda s, z: uv_mur((s - w.s0) / CEL, w.hsol(s, z) / ETAGE, 31, b.volets, False, b.cadres)
     sty = T["AVEUGLE"] + 32 * MUR[mat or b.mur]
     M.marque = "pignon"
@@ -88,7 +102,7 @@ def pignon(M, b, w, z0, mat=None, col=None):
         za, zb = max(za, z0), max(zb, z0)
         if sb - sa < 0.01 or max(za, zb) - z0 < 0.03:
             continue
-        P = [(sa, z0), (sb, z0), (sb, zb), (sa, za)]
+        P = [(sa, z0 - RECOUVRE * (za > z0 + 0.01)), (sb, z0 - RECOUVRE * (zb > z0 + 0.01)), (sb, zb), (sa, za)]
         for i, j, k in ((0, 1, 2), (0, 2, 3)):
             q = [P[i], P[j], P[k]]
             if abs((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0])) > 0.01:
@@ -97,7 +111,7 @@ def pignon(M, b, w, z0, mat=None, col=None):
 
 def voile(M, b, w, z0, mat=None, col=None):
     """Mur aveugle d'un seul tenant, de l'horizontale z0 jusqu'au profil du toit : deux triangles par segment du profil."""
-    pts = [(w.s0, w.haut(w.s0))] + [q for q in w.profil if w.s0 + 0.01 < q[0] < w.s1 - 0.01] + [(w.s1, w.haut(w.s1))]
+    pts = [(w.s0, w.haut(w.s0))] + [q for q in w.profil if w.s0 + 0.01 < q[0] < w.s1 - 0.01] + [(bout(w, w.s1), w.haut(w.s1))]
     col = b.col if col is None else col
     M.marque = "aveugle"
     for (sa, za), (sb, zb) in zip(pts[:-1], pts[1:]):
@@ -194,7 +208,7 @@ def au_sol(b, t, h, aval):
         return "PETITE"
     if t in PORTES and t != "VITRINE" and (h < -0.35 or h > 2.2 and not aval) or t == "VITRINE" and h < -0.35:
         return "PETITE" if b.gf in ("annexe", "abri") else b.fenetre
-    return "BAIE" if t == "PFV" and not aval else t
+    return "BAIE" if t in ("PFV", "PFB") and not aval else t
 
 
 def hautes(w, z):
@@ -223,7 +237,7 @@ def morceau(w, s0, s1):
 
 
 ENTREES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE")
-PORTES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE", "VITRINE", "PFV", "BAIE")
+PORTES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE", "VITRINE", "PFV", "PFB", "BAIE")
 
 
 def travees(b, larg):
@@ -342,6 +356,9 @@ def _facade(M, b, w, site, details, entiere=True):
         h = (zt - z0) / k1
         if abs(h - hf) > 0.22 * hf and not bas_seul:
             h = hf
+        if k0 == 0 and (w.face in ("rue", "jardin") or w.vu) and b.gf in OU.HABITE and zt - z0 - k1 * h > 1.1 and (zt - z0) / (k1 + 1) >= 2.4:
+            k1 += 1                                              # aile moins haute que le corps principal : elle a ses propres étages, pas une bande nue de 2 m sous le toit
+            h = (zt - z0) / k1
     zfin = z0 + k1 * h
     bas = w.zb if k0 == 0 else None
     if k0 > 0 and z0 + k0 * h - w.zb > 0.03:
@@ -401,6 +418,8 @@ def _facade(M, b, w, site, details, entiere=True):
     batiments_vie.mur(b, w, zt, h, site)
     if zt - zfin > 0.04:
         aveugle(M, b, w, w.s0, w.s1, zfin, zt, boisage, teinte)
+    if combles(M, b, w, max(zt, zfin), h, k1, site, boisage, teinte):
+        return
     pignon(M, b, w, max(zt, zfin), boisage, teinte)
     if b.gf in ("village", "maison") and max(hts) - zt > 2.0 and larg > 5:
         s = w.profil[int(np.argmax([q[1] for q in w.profil]))][0]
@@ -409,6 +428,25 @@ def _facade(M, b, w, site, details, entiere=True):
             o = np.array([w.n[0], w.n[1], 0]) * 0.02
             q = [np.array(w.p(s + a, zt + c)) + o for a, c in ((-0.75, -0.1), (0.75, -0.1), (0.75, 1.45), (-0.75, 1.45))]
             M.quad("details", *q, f(0.2, 1.2), f(0.8, 1.2), f(0.8, 1.9), f(0.2, 1.9), b.boisage if boisage else b.col, T["PETITE"] + 32 * MUR[boisage or b.mur])
+
+
+def combles(M, b, w, z, h, k, site, boisage, teinte):
+    """Mur visible d'une rue qui monte encore d'un étage entier au-dessus de son égout le plus bas z (grand pignon, toit d'un seul pan) : cet étage a ses fenêtres là où il tient. Rend faux s'il n'y en a pas."""
+    q = hautes(w, z + 0.8 * h) if b.gf in OU.HABITE and (w.face == "rue" or w.vu) and not w.jour else None
+    if not q or q[1] - q[0] < 2.4:
+        return False
+    m = morceau(w, *q)
+    n, cw, marge = travees(b, q[1] - q[0])
+    e = min(h, min([m.haut(m.s0), m.haut(m.s1)] + [v for s, v in m.profil if m.s0 < s < m.s1]) - z)
+    if n < 1 or e < 2.0:
+        return False
+    t = LI.degage([b.fenetre if v in PORTES or v == "LOGGIA" else v for v in OU.rangee(b, m, n, k, k + 1)], LI.bouchees(b, m, cw, marge, n, site), z + 0.5 * e, ENTREES)
+    bande(M, b, m, z, e, 1, t, cw, marge, None, 1, boisage, teinte)
+    pignon(M, b, m, z + e, boisage, teinte)
+    for s0, s1 in ((w.s0, q[0]), (q[1], w.s1)):
+        if s1 - s0 > 0.02:
+            pignon(M, b, morceau(w, s0, s1), z, boisage, teinte)
+    return True
 
 
 def grand_volume(M, b, w, zt, n, cw, marge):
@@ -471,7 +509,12 @@ def abords(b, w, types, cw, marge, z0, h, details):
 
 
 def balcons(b, w, types, cw, marge, z0, h, etages, details):
-    """Balcons saillants des immeubles et des chalets qui en ont."""
+    """Balcons saillants des immeubles et des chalets qui en ont ; petits balcons de fer des vieilles rues et balcons déclarés des maisons, un par porte-fenêtre « PFB »."""
+    for i, t in enumerate(types):
+        if t == "PFB":
+            s, d = w.s0 + marge + (i + 0.5) * cw, 0.29 * cw
+            for k in range(etages):
+                details.append(("balcon", w, max(w.s0 + 0.05, s - d), min(w.s1 - 0.05, s + d), z0 + k * h, 0.6 if b.gf != "maison" else 0.95))
     if not b.balcon or (not w.balcons if b.gf == "immeuble" else w.face == "cote" or w.seconde or w.decale):
         return
     if b.type == "chalet":

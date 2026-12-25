@@ -29,7 +29,7 @@ function ouverture(type, mel, x, y, n, h, s) {
     return !mel && n > 3 && s % 2 === 0 && x === (p + 2) % n ? 6 : fen;
   }
   if (type === 23) { if (y > 0) return mel && grande ? 2 : fen; return (x + s) % 3 === 0 || (n < 3 && x === 0) ? (mel ? 4 : 2) : fen; }
-  if (!mel) return type;
+  if (!mel || type === 2) return type;
   if (type === 11 || type === 4) return (x + s) % (2 + (ent(s, 7) % 3)) === 0 ? (type === 11 ? 12 : 4) : 11;
   if (type === 5) return h < 0.5 ? 0 : h < 0.8 ? 5 : 11;
   if (type === 18) return h < 0.4 ? 0 : 18;
@@ -71,7 +71,7 @@ function releveBaies(b, T, t0, t1) {
       const image = imageTravee(choix, h, hb);
       if (!BAIES[image] || !BAIES[image][0]) continue;
       const bas = dv - 0.5, m = [0, 1, 2].map(k => A[k] + du * parU[k] + bas * parV[k]);
-      range(b, m[0], m[1], { image, fer: choix === 2, cadre, h, x: m[0], y: m[1], z: m[2], tx: parU[0] / larg, ty: parU[1] / larg, sx: larg / 3, sy: haut / 2.9, col: [col[c], col[c + 1], col[c + 2]], menu: bande % 16, mat: sty[i] >> 5 }, 'baies', Math.atan2(-parU[0], parU[1]));
+      range(b, m[0], m[1], { image, fer: choix === 2 && !(mel && type === 2), cadre, h, x: m[0], y: m[1], z: m[2], tx: parU[0] / larg, ty: parU[1] / larg, sx: larg / 3, sy: haut / 2.9, col: [col[c], col[c + 1], col[c + 2]], menu: bande % 16, mat: sty[i] >> 5 }, 'baies', Math.atan2(-parU[0], parU[1]));
     }
   }
 }
