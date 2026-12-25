@@ -137,7 +137,7 @@ def nu(lab, matiere, b):
     """Un mur nu a la clarté de la pierre du pays, et jamais une teinte froide : galets, schiste, granit et brique tirent tous vers le brun."""
     if matiere not in PIERRES:
         return lab
-    k = (lab[0] + 16) / 96; L = CLARTE_PIERRE.get(getattr(b, "pays", None), 66) + 0.8 * (lab[0] - 77); return np.array([L, *(np.maximum(lab[1:] / k, [2.0, 9.0]) * (L + 16) / 96)])
+    k = (lab[0] + 16) / 96; L = CLARTE_PIERRE.get(getattr(b, "pays", None), 66) + 0.8 * (lab[0] - 79); return np.array([L, *(np.maximum(lab[1:] / k, [2.0, 9.0]) * (L + 16) / 96)])
 
 
 def table(ctx):

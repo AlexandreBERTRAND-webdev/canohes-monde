@@ -136,7 +136,7 @@ def ouvrier(entree, sortie, A, gpkg, S):
     from photo_recalage import murs, rendu
     cv2.setNumThreads(1)
     while (q := entree.get()) is not None:
-        t = time.time(); R = {k: q[k] for k in ("photo", "x", "y", "territoire", "appareil", "auteur", "date", "accord", "suite")}; R["facades"] = []; pid, g, champ, x, y = q["photo"], q["genre"], q["champ"], q["x"], q["y"]
+        t = time.time(); R = {k: q[k] for k in ("photo", "x", "y", "territoire", "appareil", "auteur", "date", "accord", "suite", "zc", "cap0", "genre")}; R["facades"] = []; pid, g, champ, x, y = q["photo"], q["genre"], q["champ"], q["x"], q["y"]
         try:
             im = Image.open(f"{A}/ph/{pid}.jpg").convert("RGB"); I0 = np.asarray(im); cl = np.asarray(Image.open(f"{A}/cl/{pid}.png")); h, l = (2 * v for v in cl.shape); vu = lambda *c: np.isin(cl, c); B, W = murs(gpkg, x, y); p0 = q["pose"]; dx, dy, flou = q["ou"]
             pt = np.asarray(im.resize((l // 2, h // 2), Image.BOX)); bas = np.zeros(cl.shape, bool); bas[int(cl.shape[0] * 0.52):] = True

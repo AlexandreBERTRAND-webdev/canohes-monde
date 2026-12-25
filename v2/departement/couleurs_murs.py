@@ -22,13 +22,12 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 REL = os.path.join(ICI, "releves"); DON = os.path.join(ICI, "..", "generateur", "donnees66")
 ENROBE = (0.040, -0.075)                                       # ln(R/G), ln(B/G) linéaires d'un enrobé vieilli : sRGB (103, 101, 97)
 PEINTURE = (0.018, -0.052)                                     # les mêmes rapports pour la peinture blanche usée de la chaussée (Lab 85 ; -0,3 ; 3)
-CLARTE = dict(a=(-25, 0, 4, 10, 14, 20, 26, 36), L=(66, 88, 87, 76, 69, 59, 54, 44))      # clarté d'un mur selon son rouge (a à L = 80) : moyenne des contrastes lus sur les photos de rue et de 143 façades de quai lues une à une
+CLARTE = dict(a=(-25, 0, 4, 10, 14, 20, 26, 36), L=(64, 85, 84, 75, 68, 59, 54, 44))      # clarté d'un mur selon son rouge (a à L = 80) : moyenne des contrastes lus sur les photos de rue et de 143 façades de quai lues une à une
 CLASSES = ("ancien", "moderne", "recent", "contemporain", "immeuble", "activite", "annexe")
 MATIERES = ("enduit", "pierre")
 GROUPES = dict(plaine="g_plaine", perpignan="g_plaine", balneaire="g_cote", cote_vermeille="g_cote", fenouilledes_agly="g_collines", aspres_alberes="g_collines", vallespir="g_montagne", conflent="g_montagne", cerdagne_capcir="g_montagne")
 TERRITOIRES = tuple(GROUPES)
 TROUVE, FAUX = 0.87, 0.13                                      # empreintes : pierres trouvées (façades étiquetées mises de côté), et enduits pris pour de la pierre (recompte à l’oeil de 80 vieilles façades de la plaine : une sur cinq en pierre, contre trois sur dix)
-PIERRE_SOMBRE = 0.24                                           # un mur nu renvoie moins de lumière qu'un enduit de même teinte (logarithme ; mesuré sur les mêmes photos)
 GRAIN_PIERRE = 3.2                                             # rugosité vue au-delà de laquelle le mur est de pierre, de galets ou de brique apparente
 
 
