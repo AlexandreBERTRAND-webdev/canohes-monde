@@ -234,7 +234,7 @@ def lecture(ctx):
     k = P.argmax(-1).astype(np.int8); fort = P.max(-1)
     for i, b in enumerate(ndi.find_objects(e.ids, max_label=len(e.pk))):      # dans un parking, seules de vraies plages d'une autre matière restent
         if b is not None:
-            m = e.ids[b] == i + 1; k[b] = np.where(m, _plages(k[b], m, e.matiere[i]), k[b])
+            m = e.ids[b] == i + 1; p = e.pk[i][1]; k[b] = np.where(m, _plages(k[b], m, e.matiere[i], p["id"] in connus or p.get("surface") in SURFACES), k[b])
     for i, (_, p) in enumerate(e.pk):                             # un parking à moitié goudronné : zones dessinées à l'oeil
         for m, r in zones.get(p["id"], ()):
             z = shapely.Polygon(np.array(r) - (ctx.XO, ctx.YO)); e.zones.setdefault(i, []).append((m, z)); q = plaque([z]) & (e.ids == i + 1) & (k != VEG); k[q] = m
@@ -257,15 +257,16 @@ def prouve(e, k):
     return (np.bincount(lab.ravel(), minlength=n + 1) >= F.MASSIF)[lab] & vert
 
 
-def _plages(k, m, s):
-    """Dans le parking m de matière s : garde les îlots plantés d'au moins 16 m2 et les plages d'un autre sol d'au moins 160 m2."""
+def _plages(k, m, s, connu=False):
+    """Dans le parking m de matière s : garde les îlots plantés d'au moins 16 m2 et les plages d'un autre sol d'au moins 160 m2 ; 600 m2 si la matière du parking est
+    connue (des bus blancs ou des camions passent pour du gravier)."""
     r = np.full(k.shape, s, np.int8)
     for v in range(NB):
         if v == s:
             continue
         q = ndi.binary_opening(m & (k == v), np.ones((2, 2))); lab, n = ndi.label(q)
         if n:
-            r[(np.bincount(lab.ravel()) >= (4 if v == VEG else 40))[lab] & q] = v
+            r[(np.bincount(lab.ravel()) >= (4 if v == VEG else 150 if connu else 40))[lab] & q] = v
     return r
 
 

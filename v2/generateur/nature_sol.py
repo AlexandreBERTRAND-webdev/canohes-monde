@@ -1,11 +1,15 @@
 """Nature du sol (2 m par pixel) : parcelles agricoles déclarées (RPG), végétation BD TOPO, sports, jardins, photo, altitude et pente.
 Numéros des natures : voir v2/CONTRAT.md."""
+import os
+import sys
 import numpy as np
 from scipy import ndimage as ndi
 from contexte import MARGE
 import nature_sol_dur
 import nature_sol_surfaces as F
 from nature_outils import actif, coeur, majorite, plaque, reduit, valeurs, lis, routes
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "departement"))      # relevé des clôtures (clotures.py)
 
 HERBE, GARRIGUE, TERRE, VIGNE, VERGER, SB_FEUILLU, SB_RESINEUX, ROCHE, SABLE, GRAVIER, BITUME, ALPINE, PRAIRIE, FOND, SPORT, JARDIN, BATTUE, BALLAST, BETON, DALLAGE = range(20)
 # groupes de cultures du RPG (champ code_group), plus sûrs que les codes de culture : VRG = verger (groupe 20), VRC = vigne de cuve (groupe 21)
@@ -119,6 +123,7 @@ def construire(ctx, eau):
     a = nature_sol_dur.carte(ctx, a, libre)
     if hasattr(ctx, "_nature_seuil"):                                                  # le pas des portes : jamais de terre ni d'herbe entre le trottoir et une façade de rue
         s = ctx._nature_seuil & np.isin(a, (HERBE, TERRE, JARDIN, BATTUE, GARRIGUE)); a[s] = np.where(ctx._nature_dense > 0.3, DALLAGE, GRAVIER)[s]
+        m = devant(ctx, e) & libre & np.isin(a, TENDRES + (GRAVIER,)); a[m] = BITUME
     sports(ctx, a)
     for q in eau["sable"]:
         a[q] = SABLE
@@ -129,6 +134,22 @@ def construire(ctx, eau):
     return a
 
 
+def devant(ctx, e):
+    """En ville serrée, l'espace étroit entre un trottoir et la façade d'en face, quand aucune clôture ne les sépare : il appartient à la rue, il est revêtu comme elle."""
+    import clotures
+    import shapely
+    vo = getattr(ctx, "voirie", None); T = [g for g in (getattr(vo, "trottoirs", None), getattr(vo, "bords", None)) if g is not None and not g.is_empty]
+    if not T:
+        return np.zeros(e.k.shape, bool)
+    t = plaque(T); d, i = ndi.distance_transform_edt(~t, return_indices=True)
+    m = ~t & ~e.bati & (d * 2 + ctx._nature_dbat < DEVANT) & (ctx._nature_dense > 0.25) & ~((e.k == nature_sol_dur.VEG) & nature_sol_dur.plante(e)); r, c = np.nonzero(m); R = clotures.lis(ctx.COM, ctx.ix, ctx.iy)
+    if len(r) and R is not None and len(R["segments"]):
+        xy = lambda r, c: np.column_stack([c * 2 + 1 - MARGE, ctx.COTE + MARGE - r * 2 - 1]); L = shapely.linestrings(np.stack([xy(r, c), xy(i[0][r, c], i[1][r, c])], 1))
+        k, _ = shapely.STRtree(shapely.linestrings(R["segments"].reshape(-1, 2, 2))).query(L, predicate="intersects"); m[r[k], c[k]] = False
+    return ndi.binary_opening(m | t, np.ones((2, 2))) & m
+
+
+DEVANT = 9.0                                                     # du trottoir à la façade, en m
 DURS, TENDRES = (GRAVIER, BITUME, BETON, DALLAGE), (HERBE, GARRIGUE, TERRE, PRAIRIE, JARDIN, BATTUE, SB_FEUILLU, SB_RESINEUX)
 
 
