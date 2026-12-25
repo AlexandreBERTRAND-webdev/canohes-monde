@@ -8,6 +8,7 @@
 //   couches répartition de l'image la plus lourde par couche et par passe (toujours affichée ; « couches=N » : N lignes au lieu de 14)
 //   rendu=N coût de dessin d'une image fixe : la même vue dessinée N fois, attendue jusqu'au bout. Sans carte graphique c'est le processeur qui peint chaque pixel :
 //           le chiffre ne vaut qu'en comparaison (avant et après, même machine), mais il compte aussi ce que coûtent les shaders, que les triangles ne disent pas
+//           Avec une vraie carte graphique (essai.yml, machine = macos-15), prendre un grand écran (ec2360_1640) et retrancher « rien » : c'est le prix de la lecture du résultat
 //   coupe   profil du processeur, démarrage puis jeu : les fonctions les plus longues (noms lisibles si le jeu est assemblé avec LISIBLE=1)
 // Lire la répartition : « direct » = scène proche, « ombre » = même objet redessiné dans les cartes d'ombre, « loin » = relief et ciel de l'arrière-plan.
 // Le total est celui de J.mesure. Un objet qui coûte autant en ombre qu'en direct doit être allégé dans ombres.js ou marqué castShadow = false ; un objet dont le nombre
@@ -218,6 +219,7 @@ await profil('démarrage', true);
 await p.waitForTimeout(3000);
 const rendu = +option(/^rendu=\d/, '0').replace('rendu=', '');
 if (rendu) {
+  if (A.includes('avion')) await p.evaluate(() => { const J = window.__J, S = J.joueur; J.changeMode('avion'); S.z = J.monde.solEn(S.x, S.y) + 300; S.hauteurSol = 300; });
   await p.waitForFunction(() => window.__J.monde.enAttente() === 0 && !window.__J.objets?.tuiles?.enAttente(), null, { timeout: 180000, polling: 500 }).catch(() => {});
   await p.waitForTimeout(5000);
   const R = await p.evaluate(n => {
@@ -238,7 +240,7 @@ if (rendu) {
         g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, un);
         if (k) L.push(performance.now() - t);
       }
-      return Math.round(L.sort((a, b) => a - b)[L.length >> 1]);
+      return +L.sort((a, b) => a - b)[L.length >> 1].toPrecision(3);
     };
     for (const q of ['tout', 'sol', 'murs']) res[q] = passe(q);
     const couches = ['relief', 'chaussee', 'trottoir', 'bordure', 'marquage', 'ouvrage', 'murs', 'toits', 'details'], de = o => { for (let p = o; p; p = p.parent) if (couches.includes(p.name)) return p.name; return 'reste'; };
