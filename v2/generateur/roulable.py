@@ -147,7 +147,25 @@ def barre(ctx, P, bas, haut, retrait=0.12, saillie=0.25, gabarit=2.2):
             z = ctx.voirie.haut[niv].z(P[k], 6.0)
             with np.errstate(invalid="ignore"):
                 r[k] = (haut[k] > z + saillie) & (bas[k] < z + gabarit)
+    for g, v in _croisements(ctx):
+        k = np.flatnonzero(~r & shapely.contains_xy(g, P[:, 0], P[:, 1]))
+        if len(k):
+            z = np.interp(shapely.line_locate_point(LineString(v.P[:, :2]), shapely.points(P[k])), v.S, v.Z)
+            r[k] = (haut[k] > z + saillie) & (bas[k] < z + gabarit)
     return r
+
+
+def _croisements(ctx):
+    """Là où deux voies du sol se croisent à plus de 1,5 m l'une de l'autre (un pont commence pile au-dessus d'un chemin) : [(chaussée du bas, voie du bas)]. La surface commune n'y connaît que celle du haut."""
+    if not hasattr(ctx, "_roulable_etages"):
+        V = [v for v in ctx.voirie.voies if v.niv <= 0 and len(v.P) > 1]; G = [LineString(v.P[:, :2]) for v in V]; R = []
+        for i, j in zip(*(shapely.STRtree(G).query(G, predicate="dwithin", distance=2.0) if G else ((), ()))):
+            if i != j:
+                p = shapely.Point(shapely.shortest_line(G[i], G[j]).coords[0]); z, h = (float(np.interp(G[k].project(p), V[k].S, V[k].Z)) for k in (i, j))
+                if z < h - 1.5:
+                    R.append((G[i].buffer(float(np.mean(V[i].hw)) - 0.12, cap_style="flat").intersection(p.buffer(12.0)), V[i]))
+        ctx._roulable_etages = R
+    return ctx._roulable_etages
 
 
 def retire(ctx, tri, **opt):
@@ -407,17 +425,6 @@ def perce(passages, I, a, t):
         c = [r[0]] + sorted(x for x in C if r[0] + 0.05 < x < r[1] - 0.05) + [r[1]]
         out += [[u, v, *r[2:]] for u, v in zip(c[:-1], c[1:])]
     return out
-
-
-def dessous(ctx, P, z, gabarit=2.2):
-    """Points P sur une rue ou un chemin au sol qui passe à plus de `gabarit` sous l'altitude z : là où un pont commence pile au-dessus d'un chemin, la route du haut cache le chemin à `barre`."""
-    pt = shapely.points(np.atleast_2d(np.asarray(P, float))); r = np.zeros(len(pt), bool); boite = shapely.box(*shapely.total_bounds(pt)).buffer(8.0)
-    for v in (ctx.voirie.voies if getattr(ctx, "voirie", None) else []):
-        if v.niv > 0 or len(v.P) < 2 or (v.P.max(0) < boite.bounds[:2]).any() or (v.P.min(0) > boite.bounds[2:]).any():
-            continue
-        g = LineString(v.P[:, :2]); s = shapely.line_locate_point(g, pt)
-        r |= (shapely.distance(g, pt) < float(np.mean(v.hw)) - 0.1) & (np.interp(s, v.S, v.Z) < z - gabarit)
-    return r
 
 
 def sur_axe(ctx, P, marge=0.0):
