@@ -289,6 +289,7 @@ def decide(i):
     pf_, an = preuve_fichiers(ctx, b, seul)
     connue = float(b.p.get("hauteur") or 0)
     neuf = not b.mesure or (seul and connue - b.h > 1.6 and b.h < 2.4) or (an or 0) >= 2022          # le laser a vu le terrain, ou la maison d'avant
+    atelier = b.p.get("usage_1") in ("Agricole", "Industriel") or b.p.get("nature") == "Industriel, agricole ou commercial"
     for j in sorted(range(len(garde)), key=lambda k: garde[k].Q.area):
         m = garde[j]
         if m.genre != "plat":
@@ -320,7 +321,8 @@ def decide(i):
         # 2 à 4. photo, fichiers, quartier
         photo_ = preuve_photo(coul, npx, voisines)
         quartier = float(np.clip(0.7 * math.log((part + 0.05) / (1.05 - part)), -1.2, 1.6))
-        sol_vu = aveugle and len(z) and float(np.median(z)) < b.sol + 1.9          # le laser n'a vu que le terrain, plat bien sûr : il ne dit rien du toit
+        # le laser n'a vu que le terrain, plat bien sûr : il ne dit rien du toit. Mais un toit neuf ni couleur de tuile ni hangar est le plus souvent une terrasse ou un abri plat (planche de 32 photos)
+        sol_vu = aveugle and len(z) and float(np.median(z)) < b.sol + 1.9 and (atelier or coul is not None and coul[1] > 2.5 and coul[2] > 4)
         s = laser * (0.0 if sol_vu else 0.25 if aveugle else 1.0) + photo_ + pf_ + quartier - (0.0 if seul else 0.6)
         notes.append((round(laser, 1), round(photo_, 1), round(pf_, 1), round(quartier, 1), round(s, 1)))
         b.modeles = [t for k, t in enumerate(garde) if k not in retire]
@@ -447,8 +449,9 @@ def rabaisse(ctx, L, lab, zones, net, plan):
     n = 0
     trop = lambda z, h: z > h + 2.5 and z > 1.6 * h
     for i, b in enumerate(L):
-        h = float(b.p.get("hauteur") or 0)
-        if not b.mesure or b.monument or h <= 0 or b.p.get("cleabs") in S["particuliers"] or b.p.get("cleabs") in S["hauteurs"] or zones[i] is None:
+        connue = float(b.p.get("hauteur") or 0)
+        h = connue or (3.4 if b.g.area < 300 else 6.0)           # cabane sans hauteur dans les fichiers : une hauteur d'appentis
+        if not b.mesure or b.monument or not connue and b.p.get("nature") in INTOUCHABLES or b.p.get("cleabs") in S["particuliers"] or b.p.get("cleabs") in S["hauteurs"] or zones[i] is None:
             continue
         hauts = [float(m.aretes[0] if m.genre == "squelette" else m.z(np.array([m.Q.centroid.coords[0]]))[0]) - b.sol for m in b.modeles]
         if not trop(b.h, h) and not any(trop(z, h) for z in hauts):
@@ -459,11 +462,14 @@ def rabaisse(ctx, L, lab, zones, net, plan):
         lisse = plan[r, c]
         toit = lambda k, part: k.any() and lisse[k].mean() >= part
         flou = lambda k, z: not k.any() or math.sqrt(np.mean(np.minimum(d[k] ** 2, F.ECRETE ** 2))) >= (0.33 if z > h + 4 else 0.45)          # sinon toit net : c'est la BD TOPO qui se trompe
-        if trop(b.h, h) and flou(vu, b.h) and not toit(vu, 0.15):
+        cabane = b.g.area < 40 and b.h > h + (6 if connue else 0)          # trop peu de points pour juger du flou : une cabane de 19 m est un arbre
+        if trop(b.h, h) and (cabane or flou(vu, b.h)) and not toit(vu, 0.15):
             b.modeles, b.libre = R.sans_mesure(ctx, b), False
             if b.lu is None or b.lu.vert > 0.3 or not terre_cuite(b.coul):
                 b.lu, b.coul, b.npx = None, None, 0
             b.modeles[0].lu, b.modeles[0].coul, b.modeles[0].npx = b.lu, b.coul, b.npx
+        elif not connue:
+            continue
         else:
             dans = [vu & shapely.contains_xy(F.tourne_poly(m.Q, -m.ang), X[:, 0], X[:, 1]) for m in b.modeles]
             petit = lambda m: m.Q.area < 20 and m.lu is not None and m.lu.uni[0] > 50 and m.lu.vert < 0.25          # cage d'escalier au soleil : trop petite pour une fenêtre plane
