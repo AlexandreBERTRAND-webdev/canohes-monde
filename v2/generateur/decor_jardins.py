@@ -4,6 +4,7 @@ import math
 import numpy as np
 import shapely
 from shapely.geometry import LineString, Point, Polygon
+import decor_parkings
 
 MUR, GRILLE, GRILLAGE, HAIE, PIERRE, BOIS, MURHAIE = range(7)
 
@@ -140,6 +141,9 @@ def _pose(D, p0, p1, genre, ha, teinte):
         x, y = p0 + u * s
         if 0 <= x < C and 0 <= y < C:
             D.ctx.occ[int(C - 1 - y // 1), int(x)] = True
+
+
+_pose = decor_parkings.hors_parkings(_pose)                        # rien en plein parking
 
 
 def _portail(D, q, rue, bu, style, haut, teinte, h):

@@ -401,8 +401,13 @@ def _voiture(D, p, c, t, tir, total):
         return
     if _sur_rue(ctx, p, d) > 0.12:                               # vue sur une allée ou dans une rue : elle roulait
         return
+    if not hasattr(D, "murs"):
+        D.murs = [g for g, _ in ctx.couche("batiment")]; D.murs_arbre = shapely.STRtree(D.murs)
+    G = Polygon([p + d * i + r * j for i, j in ((2.1, 0.85), (-2.1, 0.85), (-2.1, -0.85), (2.1, -0.85))])
+    if any(D.murs[k].intersection(G).area > 0.4 for k in D.murs_arbre.query(G)):          # le nez dans un mur, ou sous un hangar que le jeu dessine plein
+        return
     q = terrasse(ctx, p); Q = np.array([p, p + d * 1.8, p - d * 1.8, p + r * 0.9, p - r * 0.9]); Z = hauteur(ctx, Q, q) if q else relief.triangle(ctx, Q); z = float(Z[0])
-    if math.hypot((Z[1] - Z[2]) / 3.6, (Z[3] - Z[4]) / 1.8) > 0.16:                     # personne ne se gare en travers d'un talus
+    if math.hypot((Z[1] - Z[2]) / 3.6, (Z[3] - Z[4]) / 1.8) > 0.15:                     # personne ne se gare en travers d'un talus
         return
     D.voitures += [float(p[0]), float(p[1]), z, c, tirage(t, tir)]; total["voitures"] += 1
     for q in W:
@@ -424,15 +429,23 @@ def voitures_seules(D):
     if not pk or not os.path.exists(f):
         return
     lu = json.load(open(f)); durs = {q["p"]["id"] for q in ctx.parkings}
-    for g, p in pk:
+    zones = N.lecture(ctx).zones
+    for i, (g, p) in enumerate(pk):
         q = lu.get(p["id"]) or {}
         for x, y, a, t in q.get("v", []):
             h = ctx.alea(x - ctx.XO, y - ctx.YO, 17); _voiture(D, np.array([x - ctx.XO, y - ctx.YO]), a + (math.pi if h.random() < 0.5 else 0), t, h.random(), total)
-        if p["id"] not in durs:                                    # sol souple : les voitures des rangées, sans les traits
+        if p["id"] not in durs or i in zones:                      # sol souple : les voitures des rangées, sans les traits
+            if N.ombrieres(ctx).get(p["id"]) and p["id"] not in durs:      # sous les ombrières, les rangées qu'elles cachent
+                for o, u, v, S in _lues(ctx, dict(p=p, S=g), lu):
+                    _voitures(D, o, u, v, S, total)
+                continue
             for x, y, cr, cp, l, L, s, src in q.get("r", []):
                 if s.count("o") < 3 or s.count("o") < 0.5 * sum(not c.isdigit() for c in s):      # sur la terre, des buissons et des ombres font aussi des taches régulières : il faut une vraie file de voitures
                     continue
-                u, v = np.array([math.cos(cr), math.sin(cr)]) * l, np.array([math.cos(cp), math.sin(cp)]) * L; _voitures(D, np.array([x - ctx.XO, y - ctx.YO]) - u / 2, u, v, _signes(s), total)
+                u, v = np.array([math.cos(cr), math.sin(cr)]) * l, np.array([math.cos(cp), math.sin(cp)]) * L; o = np.array([x - ctx.XO, y - ctx.YO]) - u / 2; S = _signes(s)
+                if p["id"] in durs:                                # parking à moitié goudronné : la partie dure a déjà ses places
+                    S = [[".", 0] if terrasse(ctx, o + u * (k + 0.5) + v / 2) else c for k, c in enumerate(S)]
+                _voitures(D, o, u, v, S, total)
     if total["voitures"]:
         ctx.journal("voitures vues hors des places :", total["voitures"])
 
@@ -465,11 +478,11 @@ def ombrieres(D):
     from rasterio import features
     from rasterio.transform import from_origin
     from contexte import COTE, MARGE
-    ctx = D.ctx; e = N.lecture(ctx); n = 0
-    if not ctx.parkings:
+    ctx = D.ctx; e = N.lecture(ctx); n = 0; vus = N.ombrieres(ctx); V = [o for _, p in N.parkings(ctx) for o in vus.get(p["id"], [])]
+    if not ctx.parkings and not V:
         return
     bat = [g for g, _ in ctx.couche("batiment")]; B = shapely.STRtree(bat) if bat else None
-    vus = N.ombrieres(ctx); uns = {q["p"]["id"]: q for q in ctx.parkings}; V = [o for i in uns for o in vus.get(i, [])]
+    uns = {q["p"]["id"]: q for q in ctx.parkings}
     for c, u, v, g in V:                                          # hauteur : celle du laser s'il l'a vue, 3 m sinon
         i, j = (np.clip(w, 2, len(ctx.mnh) - 3) for w in (int((COTE + MARGE - c[1]) * 2), int((c[0] + MARGE) * 2))); z = float(np.median(ctx.mnh[i - 2:i + 3, j - 2:j + 3]))
         n += _toit(D, c, 2 * u, 2 * v, z if 2.4 < z < 6.5 else 3.0)
@@ -526,6 +539,33 @@ def abris(D):
                 D.voitures = _retire(D.voitures, c, 3.4); n += _abri(D, *c, math.atan2(v[1], v[0])); poses.append(tuple(c))
     if n:
         ctx.journal("abris à chariots :", n)
+
+
+def hors_parkings(pose):
+    """Enveloppe la pose d'une clôture, d'un mur ou d'une haie : pose(D, a, b, genre, ...) n'est appelée que pour les morceaux qui ne sont pas en plein parking
+    (le même parking des deux côtés, la même terrasse s'il est goudronné : un mur entre deux terrasses reste). Une haie que l'infrarouge voit bien verte reste."""
+    def f(D, a, b, genre, *reste):
+        return sum(pose(D, p, q, genre, *reste) or 0 for p, q in _dehors(D.ctx, np.asarray(a, float), np.asarray(b, float), genre))
+    return f
+
+
+def _dehors(ctx, a, b, genre, cote=1.0):
+    L = float(np.hypot(*(b - a)))
+    if not hasattr(ctx, "_mous"):
+        e = N.lecture(ctx); durs = {q["i"] for q in getattr(ctx, "parkings", [])}; ctx._mous = [shapely.force_2d(g).buffer(-0.5) for i, (g, _) in enumerate(e.pk) if i not in durs]; ctx._mous_arbre = shapely.STRtree(ctx._mous)
+    if L < 0.5 or not len(ctx._mous) and not getattr(ctx, "parkings", None):
+        return [(a, b)]
+    n = max(1, round(L / 0.5)); u = (b - a) / L; m = np.array([-u[1], u[0]]) * cote; P = a + (b - a) * ((np.arange(n) + 0.5) / n)[:, None]; dedans = np.zeros(n, bool)
+    for A in [ctx._mous_arbre] + ([ctx.parkings_arbre] if getattr(ctx, "parkings", None) else []):
+        c = [set(zip(*A.query(shapely.points(P + k), predicate="intersects"))) for k in (m, -m)]
+        for i, _ in c[0] & c[1]:
+            dedans[i] = True
+    if not dedans.any():
+        return [(a, b)]
+    if genre in (3, 6) and lis(ctx, N.lecture(ctx).nd, *P[dedans].T, 2.0, 0).mean() > 0.16:
+        return [(a, b)]
+    dedans = ndi.binary_closing(np.pad(dedans, 3, mode="edge"), np.ones(5))[3:-3]; f = np.flatnonzero(np.diff(np.r_[0, (~dedans).astype(int), 0]))
+    return [(a + (b - a) * i / n, a + (b - a) * j / n) for i, j in zip(f[::2], f[1::2]) if (j - i) * L / n > 0.9]
 
 
 def _abri(D, x, y, cap):

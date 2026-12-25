@@ -5,7 +5,7 @@ Usage : python v2/departement/parkings_ombrieres.py <communs> <sortie.json> [<k>
 
 Un toit de panneaux est un rectangle bleu nuit, uni, de plus de 90 m2. Une ombre portée est plus sombre, plus tachée, et a rarement quatre bords droits ; ce qui restait de faux a été écarté à l'oeil (FAUX).
 Résultat : { id du parking : [[x, y, cap de la longueur, longueur, largeur], ...] } en Lambert-93, (x, y) = centre. Livré en departement/parkings_ombrieres.json, posé par decor_parkings.ombrieres."""
-import json, math, sys, time
+import json, math, os, sys, time
 import numpy as np
 import shapely
 from scipy import ndimage as ndi
@@ -18,7 +18,7 @@ AIRE = 900
 
 def charge(com):
     L = [(shapely.make_valid(shapely.force_2d(shape(f["geometry"]))), f["properties"]) for f in json.load(open(com + "/parkings.geojson"))["features"]]
-    return sorted((q for q in L if q[0].area > AIRE), key=lambda q: q[1]["id"])
+    return sorted((q for q in L if q[0].area > AIRE or q[1]["id"] in TRACES), key=lambda q: q[1]["id"])
 
 
 # relus à l'oeil le 24/12/2026 : ombres de bâtiments ou d'arbres, toits
@@ -29,6 +29,8 @@ VRAIS = set("p615522_6156239 p668475_6174333 p670067_6175211 p678366_6176070 p68
 # trame blanche trop large pour être lue : tracées à la main sur la même photo
 TRACES = {"p678366_6176070": [[678375.0, 6176091.1, 2.739, 38.0, 11.1], [678369.2, 6176074.2, 2.732, 35.0, 11.5], [678362.8, 6176057.8, 2.735, 30.0, 11.5], [678357.1, 6176041.1, 2.736, 26.7, 11.6]],
           "p615522_6156239": [[615522.5, 6156239.0, 3.12, 22.1, 8.4]]}
+# relevé du 25/12/2026 : toutes les vignettes de parkings de plus de 650 m2 regardées une à une ; ce que la lecture manquait ou prenait avec son ombre est tracé à l'oeil
+TRACES.update(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "parkings_ombrieres_yeux.json"))))
 
 
 def panneaux(g, sur=False):
@@ -97,7 +99,7 @@ def main():
             T.update(json.load(open(f)))
         json.dump(dict(sorted(T.items())), open(sys.argv[2], "w"), separators=(",", ":")); print(len(T), "parkings,", sum(map(len, T.values())), "ombrières,", round(sum(o[3] * o[4] for q in T.values() for o in q)), "m2"); return
     q = sys.argv[3] if len(sys.argv) > 3 else "0/1"; L = charge(sys.argv[1]); T, t0 = {}, time.time()
-    L = [w for w in L if w[1]["id"] in VRAIS] if q == "vus" else L[int(q.split("/")[0])::int(q.split("/")[1])]
+    L = [w for w in L if w[1]["id"] in VRAIS | set(TRACES)] if q == "vus" else L[int(q.split("/")[0])::int(q.split("/")[1])]
     for j, (g, p) in enumerate(L):
         try:
             o = [] if p["id"] in FAUX else TRACES.get(p["id"]) or panneaux(g, p["id"] in VRAIS)

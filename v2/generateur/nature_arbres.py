@@ -142,6 +142,15 @@ def essences(ctx, x, y, h, l, dr, d, u, u2):
     return e.astype(np.uint8)
 
 
+def arbres_de_parking(ctx, x, y, h, l, e, u):
+    """Dans un parking, à partir de 2,6 m, c'est un arbre planté sur tige : un tronc, jamais un buisson. Une essence par parking (platane, mûrier ou micocoulier, pin), comme les plantations d'alignement."""
+    pk = nature_sol_dur.lecture(ctx).ids; i = lis(ctx, pk, x, y, 2.0, 0).astype(int); i = np.where(i > 0, i, lis(ctx, ndi.maximum_filter(pk, 3), x, y, 2.0, 0).astype(int))
+    ids = np.array([0.0] + [ctx.alea(*g.centroid.coords[0], 31).random() for g, _ in nature_sol_dur.parkings(ctx)]); t = ids[i.clip(0, len(ids) - 1)]
+    m = (i > 0) & (h >= 2.6) & np.isin(e, (BUISSON, LAURIER, CANNE, MIMOSA, FRUITIER, OLIVIER, CHENE_VERT, LIEGE))
+    choix = np.where(t < 0.62, FEUILLU, np.where(t < 0.86, PLATANE, PARASOL)); choix = np.where((u > 0.85) | (choix == PARASOL) & (h < 3.5), FEUILLU, choix)
+    return np.where(m, choix, e).astype(np.uint8), np.where(m, np.minimum(l, 0.95 * h), l)
+
+
 def vegetal(ctx, x, y, h, l, d):
     """Écarte ce qui n'est pas un arbre : véhicules, serres, mobilier, rangs de vigne, faux relief des falaises."""
     ph = ctx.photo.astype(np.float32) / 255
@@ -225,7 +234,7 @@ def construire(ctx):
     u = hasard(X8, Y8, 1); u2 = hasard(X8, Y8, 2)
     d = contexte_arbres(ctx, x, y)
     e = essences(ctx, x, y, h, l, dr, d, u, u2)
-    e = np.where(mouille & (h < 6), CANNE, e).astype(np.uint8)
+    e = np.where(mouille & (h < 6), CANNE, e).astype(np.uint8); e, l = arbres_de_parking(ctx, x, y, h, l, e, u)
     espace = np.clip((dr - 45) / 150, 0, 1) * 0.8 * serre + serre                      # là où l'on a éclairci, les arbres gardés remplissent le vide
     bois = d["conif"] | d["feuil"] | d["mixte"]
     l = np.clip(l * np.where(bois, np.minimum(1.0 + 0.8 * (espace - 1), 1.9), 1.0) * 1.08, FORME[e, 0] * h, FORME[e, 1] * h * np.where(bois, 1.25, 1.0))

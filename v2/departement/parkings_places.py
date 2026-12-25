@@ -9,7 +9,7 @@ Le bleu au sol donne les places handicapées ; ce qui dépasse de la couleur du 
 
 Résultat, par parking : rangées [x, y, cap de la rangée, cap des places, largeur, longueur, places, source] ; (x, y) = milieu du bord d'entrée de la première place ;
 places = un signe par place : « . » libre, « o » occupée par une voiture (suivi de sa teinte 0..9), « b » handicapée libre, « B » handicapée occupée (suivi de sa teinte), « x » pas de place (arbre, abri, passage). La teinte 7 dit seulement « sombre » : le jeu tire alors une couleur du vrai parc automobile.
-source : p photo, a allées OpenStreetMap, f forme du parking.
+source : p photo, a allées OpenStreetMap, f forme du parking, y place handicapée vue à l'oeil (parkings_pmr.json).
 Et les voitures vues hors des places : v = [x, y, cap, teinte]."""
 import gzip, hashlib, io, json, math, os, sys, time, urllib.parse, urllib.request, warnings
 import numpy as np
@@ -486,6 +486,43 @@ def accorde(R_, W):
     return out, [w[:4] for w in seules if w[4]]
 
 
+def _coupe(s):
+    """Signes d'une rangée, un par place, avec la teinte de la voiture."""
+    S = []
+    for ch in s:
+        if ch.isdigit():
+            S[-1] += ch
+        else:
+            S.append(ch)
+    return S
+
+
+def handicapees(R_, vraies):
+    """Le bleu lu par la machine se trompe deux fois sur trois (voitures bleues, ombres, panneaux) : seules restent handicapées les places vues à l'oeil (parkings_pmr.json).
+    Une place vue qui n'est dans aucune rangée devient une rangée d'une place (source y)."""
+    L = [[*r[:6], _coupe(r[6]), r[7]] for r in R_]; libres = []
+    for r in L:
+        r[6] = [c.replace("b", ".").replace("B", "o") for c in r[6]]
+    centres = [(i, k, np.array([r[0], r[1]]) + np.array([math.cos(r[2]), math.sin(r[2])]) * r[4] * k + np.array([math.cos(r[3]), math.sin(r[3])]) * r[5] / 2) for i, r in enumerate(L) for k in range(len(r[6]))]
+    for x, y, a in vraies:
+        d = [(float(np.hypot(*(c - (x, y)))), i, k) for i, k, c in centres]; q = min(d, default=(99, 0, 0)); r = L[q[1]] if d else None
+        if q[0] < 2.2 and (a is None or _ecart(np.array(a), r[3]) < 0.5):
+            c = r[6][q[2]]; r[6][q[2]] = "B" + c[1:] if c[0] in "oB" else "b"
+        else:
+            libres.append((x, y, a if a is not None else r[3] if q[0] < 9 else None))
+    for x, y, a in libres:
+        if a is None:
+            continue
+        v = np.array([math.cos(a), math.sin(a)]); u = np.array([v[1], -v[0]]); o = np.array([x, y]) - v * 2.5; n = [round(float(o[0]), 1), round(float(o[1]), 1), round(math.atan2(u[1], u[0]), 3), round(a, 3), 3.3, 5.0, ["b"], "y"]; g = _emprise([*n[:6], "b", "y"])
+        for r in L:                                               # elle remplace ce qu'elle recouvre
+            e = np.array([math.cos(r[2]), math.sin(r[2])]) * r[4]; p = np.array([math.cos(r[3]), math.sin(r[3])]) * r[5]; o = np.array([r[0], r[1]]) - e / 2
+            for k in range(len(r[6])):
+                if r[6][k] != "x" and Polygon([o + e * k, o + e * (k + 1), o + e * (k + 1) + p, o + e * k + p]).intersection(g).area > 2.0:
+                    r[6][k] = "x"
+        L.append(n)
+    return [[*r[:6], "".join(r[6]), r[7]] for r in L if any(c[0] != "x" for c in r[6])]
+
+
 # ---------------------------------------------------------------- données
 
 def charge(com):
@@ -555,11 +592,10 @@ def main():
         T = {}
         for f in sys.argv[3:]:
             T.update(json.load(open(f)))
-        for q in T.values():
-            n, _, b = compte(q.get("r", []))
-            if b > max(6, 0.1 * n):                                # autant de places bleues n'existe pas : panneaux solaires turquoise, voitures bleues, ombre
-                for r in q["r"]:
-                    r[6] = r[6].replace("b", ".").replace("B", "o")
+        f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parkings_pmr.json"); vraies = json.load(open(f))["places"]
+        for i, q in T.items():
+            if "r" in q:
+                q["r"] = handicapees(q["r"], vraies.get(i, []))
         T = {i: {k: q[k] for k in "rv" if q.get(k)} for i, q in sorted(T.items()) if q.get("r") or q.get("v")}
         with gzip.GzipFile(sys.argv[2], "wb", mtime=0) as f:
             f.write(json.dumps(T, separators=(",", ":")).encode())
