@@ -256,6 +256,8 @@ def piscines(ctx):
     haut = ndi.zoom(ctx.mnh, 0.5, order=1, grid_mode=True, mode="nearest")
     bleu &= (haut < 1.0) & ~plaque([q for q, _ in ctx.couche("batiment")], 1.0) & ~plaque(routes(ctx, 0.5), 1.0)
     import nature_sol_dur
+    from batiments_magasins import abords
+    bleu &= ~plaque(abords(ctx), 1.0)                                                   # au pied d'une grande surface : quai de livraison, places handicapées, bâches
     pk = ndi.binary_dilation(nature_sol_dur.lecture(ctx).ids > 0)                       # une place handicapée, une bâche ou une voiture bleue n'est pas un bassin
     pts = []
     for q in measure.regionprops(measure.label(ndi.binary_closing(bleu, iterations=1))):
