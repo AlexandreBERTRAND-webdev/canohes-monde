@@ -320,7 +320,8 @@ def decide(i):
         # 2 à 4. photo, fichiers, quartier
         photo_ = preuve_photo(coul, npx, voisines)
         quartier = float(np.clip(0.7 * math.log((part + 0.05) / (1.05 - part)), -1.2, 1.6))
-        s = laser * (0.25 if aveugle else 1.0) + photo_ + pf_ + quartier - (0.0 if seul else 0.6)
+        sol_vu = aveugle and len(z) and float(np.median(z)) < b.sol + 1.9          # le laser n'a vu que le terrain, plat bien sûr : il ne dit rien du toit
+        s = laser * (0.0 if sol_vu else 0.25 if aveugle else 1.0) + photo_ + pf_ + quartier - (0.0 if seul else 0.6)
         notes.append((round(laser, 1), round(photo_, 1), round(pf_, 1), round(quartier, 1), round(s, 1)))
         b.modeles = [t for k, t in enumerate(garde) if k not in retire]
         taille = not seul and photo_ < -1.0 and npx >= 100 and coul[0] > 58 and m.Q.area > 6              # morceau clair et sans tuiles : terrasse taillée dans le toit
