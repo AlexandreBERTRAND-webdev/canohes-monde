@@ -11,7 +11,7 @@ import numpy as np
 import shapely
 from shapely import affinity
 from scipy import ndimage as ndi
-from shapely.geometry import LineString, MultiPolygon, Polygon
+from shapely.geometry import LineString, Polygon
 import nature_sol_dur as N
 import relief
 from nature_outils import lis, niveau
@@ -46,7 +46,7 @@ def preparer(ctx):
         U = shapely.union_all(pres) if pres else Polygon()
         # une bande d'un ou deux mètres entre le parking et la rue est rarement autre chose que de l'enrobé : on ferme la fente si la photo est d'accord
         if not U.is_empty:
-            plat = lambda g: MultiPolygon(_morceaux(g))                      # sur une grille, GEOS refuse un mélange de surfaces et de lignes
+            plat = lambda g: shapely.MultiPolygon(_morceaux(g))                      # sur une grille, GEOS refuse un mélange de surfaces et de lignes
             V = plat(shapely.union_all([plat(S), plat(U.intersection(shapely.box(*S.buffer(8).bounds)))], grid_size=0.001))          # au millimètre : sans grille, GEOS échoue parfois sur deux bords presque confondus (345_3088)
             fente = plat(plat(V.buffer(1.3, **MITRE).buffer(-1.3, **MITRE)).difference(V, grid_size=0.001)).intersection(S.buffer(3.0), grid_size=0.001)
             bons = [q for q in _morceaux(fente, 0.05) if _part(ctx, e, q.buffer(0.8), (N.BIT, N.CLA, N.GRA)) > 0.5]
