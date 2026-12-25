@@ -16,7 +16,19 @@ import relief, roulable, routes, batiments, batiments_facades as FA, batiments_l
 COM, D, SORTIE, IX, IY = sys.argv[1:6]
 VRAIES = ("FVB", "PFV", "FVR", "BAIE", "IMM", "LOGGIA", "ECOLE", "VITRINE", "PIERRE")       # fenêtres ou baies par lesquelles on voit chez le voisin
 MURS, COUR = [], None
-_rect, _facade = FA.rect, FA.facade
+_rect, _facade, _bande = FA.rect, FA.facade, FA.bande
+LETTRE = dict(AVEUGLE=".", PETITE="p", PFV="g", BAIE="b", LOGGIA="l", PORTE_A="D", PORTE_M="D", HALL="H", GARAGE="G", COCHERE="C", VITRINE="V")       # le reste : F, une fenêtre
+
+
+def bande(M, b, w, z0, hf, etages, types, cw, marge, zbas=None, v0=0, *a, **k):
+    """Travées de chaque étage, du bas vers le haut : « DFG|FFF » = porte, fenêtre, garage, puis trois fenêtres."""
+    if COUR is not None:
+        n, COUR["n"] = COUR["n"], COUR["n"] + 1
+        if not n:
+            COUR["rangs"] += [(z0 + e * hf, "".join(LETTRE.get(t, "F") for t in types)) for e in range(etages)]
+    _bande(M, b, w, z0, hf, etages, types, cw, marge, zbas, v0, *a, **k)
+    if COUR is not None:
+        COUR["n"] -= 1
 
 
 def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pied=False, melange=False, **k):
@@ -32,17 +44,18 @@ def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pi
 
 def facade(M, b, w, site, details):
     global COUR
-    COUR = dict(b=b, w=w, o=collections.Counter(), mat=collections.Counter(), bal=0)
+    COUR = dict(b=b, w=w, o=collections.Counter(), mat=collections.Counter(), bal=0, bals=[], rangs=[], n=0)
     n0 = len(details)
     _facade(M, b, w, site, details)
     if not COUR["mat"]:
         COUR["mat"][b.mur if w.vu else getattr(b, "mur2", b.mur)] = 1
-    COUR["bal"] = sum(d[0] == "balcon" for d in details[n0:])
+    COUR["bals"] = [round(d[3] - d[2], 1) for d in details[n0:] if d[0] == "balcon"]
+    COUR["bal"] = len(COUR["bals"])
     MURS.append(COUR)
     COUR = None
 
 
-FA.rect, FA.facade = rect, facade
+FA.rect, FA.facade, FA.bande = rect, facade, bande
 BOITES, _recule = [], roulable.recule
 
 
@@ -96,7 +109,8 @@ def main():
                            aire=round(b.g.area, 1), h=round(b.h, 1), haut_bati=round(b.haut, 1), niv=b.niv, plat=int(b.plat), mitoyen=round(b.mitoyen, 2), densite=b.densite, commerces=len(b.commerces),
                            x=round(float(P[0]) + ctx.XO, 1), y=round(float(P[1]) + ctx.YO, 1), nx=round(float(w.n[0]), 3), ny=round(float(w.n[1]), 3), mur=max(m["mat"], key=m["mat"].get), fenetre=b.fenetre,
                            long=round(w.s1 - w.s0, 2), haut=round(w.haut((w.s0 + w.s1) / 2) - w.zb, 2), face=w.face, jour=int(w.jour), dessus=int(w.zb > w.sol[0] + 0.5), limite=round(part, 2), limite_jeu=round(sien.mesure(b, w)[0], 2), d_limite=dist, voisin_bati=int(bati), bouche=round(bouche, 2),
-                           vraies=sum(v for k, v in o.items() if k[1:] in VRAIES), petites=o["rPETITE"] + o["ePETITE"], garage=o["rGARAGE"], grande=o["rINDUS"] + o["rGRANGE"] + o["rPORTAIL"], porte=o["rPORTE_A"] + o["rPORTE_M"] + o["rHALL"] + o["rCOCHERE"], pfv_etage=o["ePFV"], pfv_rez=o["rPFV"], baie_etage=o["eBAIE"], baie_rez=o["rBAIE"], loggia=o["eLOGGIA"] + o["rLOGGIA"], balcon=m["bal"]))
+                           vraies=sum(v for k, v in o.items() if k[1:] in VRAIES), petites=o["rPETITE"] + o["ePETITE"], garage=o["rGARAGE"], grande=o["rINDUS"] + o["rGRANGE"] + o["rPORTAIL"], porte=o["rPORTE_A"] + o["rPORTE_M"] + o["rHALL"] + o["rCOCHERE"], pfv_etage=o["ePFV"], pfv_rez=o["rPFV"], baie_etage=o["eBAIE"], baie_rez=o["rBAIE"], loggia=o["eLOGGIA"] + o["rLOGGIA"], balcon=m["bal"],
+                           insee=b.insee or "", vu=int(w.vu), seconde=int(w.seconde), cochere=o["rCOCHERE"], rangs="|".join(t for _, t in sorted(m["rangs"])), balcon_long=max(m["bals"], default=0), garde_corps=b.garde_corps if m["bal"] else "", bas=round(w.zb - w.sol[0], 1)))
     os.makedirs(SORTIE, exist_ok=True)
     with open(os.path.join(SORTIE, f"murs_{bloc}.csv"), "w", newline="") as f:
         e = csv.DictWriter(f, lignes[0].keys())
