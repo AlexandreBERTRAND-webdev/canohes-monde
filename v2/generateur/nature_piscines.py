@@ -50,11 +50,11 @@ def photo(ctx):
     return dict(r=r, v=v, b=b, p=p, eau=(ve - p) / (ve + p + 8), cyan=((v + b) / 2 - r) / (r + v + b + 8))
 
 
-NIVEAUX = ((0.20, 0.025), (0.27, 0.055), (0.34, 0.09))          # part d'eau, part de bleu-vert : du seuil large au plus franc
+NIVEAUX = ((0.20, 0.025), (0.27, 0.055), (0.34, 0.09), (0.34, 0.012), (0.08, 0.065))      # part d'eau, part de bleu-vert : du seuil large au plus franc, puis l'eau délavée par le soleil et les petits bassins hors sol bleus
 
 
 def taches(ctx, P):
-    """Taches d'eau possibles sur la photo, à trois seuils : un bassin bleu vif posé sur des dalles bleutées ne se détache qu'au plus franc. Le tri vient après."""
+    """Taches d'eau possibles sur la photo, à plusieurs seuils : un bassin bleu vif posé sur des dalles bleutées ne se détache qu'au plus franc. Le tri vient après."""
     M = P["v"] > 45
     M &= ndi.uniform_filter(ctx.mnh, 3) < 1.9                      # un bassin hors sol dépasse d'un mètre vingt
     M &= ~plaque([g for g, _ in ctx.couche("batiment")], R) & ~plaque(routes(ctx, 0.5), R)
@@ -63,7 +63,7 @@ def taches(ctx, P):
     return [ndi.label(ndi.binary_opening(M & (P["eau"] > e) & (P["cyan"] > c), iterations=1))[0] for e, c in NIVEAUX]
 
 
-NOMS = ("eau", "eau_haut", "cyan", "clair", "eau_autour", "cyan_autour", "bord", "plein", "vert", "haut", "aire", "allonge", "dur", "source_cadastre", "source_osm")
+NOMS = ("eau", "eau_haut", "cyan", "clair", "eau_autour", "cyan_autour", "bord", "plein", "vert", "haut", "aire", "allonge", "bleu", "source_cadastre", "source_osm")
 
 
 def mesure(P, ctx, r, c, forme, source):
@@ -75,7 +75,7 @@ def mesure(P, ctx, r, c, forme, source):
     lisere = ndi.binary_dilation(forme) & ~ndi.binary_erosion(forme); pente = np.hypot(ndi.sobel(q["eau"], 0), ndi.sobel(q["eau"], 1)) / 8
     a = forme.sum() * R * R; y, x = np.nonzero(forme); v = np.linalg.eigvalsh(np.cov(np.stack([x, y]))) if len(x) > 3 else np.array([1, 1])
     return [m("eau", dedans), m("eau", dedans, 85), m("cyan", dedans), (m("r", dedans) + m("v", dedans) + m("b", dedans)) / 765, m("eau", tour), m("cyan", tour), float(pente[lisere].mean()), a / max(1.0, 4 * np.pi * np.sqrt(max(v[0], 0) * v[1]) * R * R),
-            float(((q["p"] - q["r"]) / (q["p"] + q["r"] + 1))[dedans].mean()), float(np.median(ctx.mnh[s][dedans])), a, float(np.sqrt(v[1] / max(v[0], 0.1))), 0.0, float(source in (1, 3)), float(source in (2, 3))]
+            float(((q["p"] - q["r"]) / (q["p"] + q["r"] + 1))[dedans].mean()), float(np.median(ctx.mnh[s][dedans])), a, float(np.sqrt(v[1] / max(v[0], 0.1))), float(np.median(((q["b"] - q["v"]) / (q["r"] + q["v"] + q["b"] + 8))[dedans])), float(source in (1, 3)), float(source in (2, 3))]
 
 
 def candidats(ctx):
@@ -122,8 +122,8 @@ def dessine(q, x, y):
 
 def variables(A):
     """Mesures (n, 15) -> variables du modèle."""
-    e, eh, c, cl, ea, ca, bo, pl, ve, ha, ai, al, _, sc, so = np.asarray(A, float).reshape(-1, 15).T; f = (sc + so > 0) * 1.0
-    return np.column_stack([e, eh, c, cl, e - ea, c - ca, bo, pl, ve, np.clip(ha, 0, 2), np.log(ai), np.log(ai) ** 2, np.log(al), f, f * e, f * c, sc * so, np.maximum(c - 0.06, 0), np.maximum(e - 0.35, 0), e * c * 10, np.maximum(0.45 - cl, 0), np.maximum(al - 3, 0)])
+    e, eh, c, cl, ea, ca, bo, pl, ve, ha, ai, al, bv, sc, so = np.asarray(A, float).reshape(-1, 15).T; f = (sc + so > 0) * 1.0
+    return np.column_stack([e, eh, c, cl, e - ea, c - ca, bo, pl, ve, np.clip(ha, 0, 2), np.log(ai), np.log(ai) ** 2, np.log(al), f, f * e, f * c, sc * so, np.maximum(c - 0.06, 0), np.maximum(e - 0.35, 0), e * c * 10, np.maximum(0.45 - cl, 0), np.maximum(al - 3, 0), bv, np.maximum(-bv, 0), np.abs(bv - 0.03)])
 
 
 _M = None
@@ -148,8 +148,11 @@ def retenues(ctx):
     garde = p > np.where([s > 0 for _, s, _ in O], SEUILS[1], SEUILS[0])
     pres = shapely.STRtree(abords(ctx)); G = []                                         # au pied d'une grande surface : quai de livraison, places handicapées, bâches
     r, c = ((COTE + MARGE - y) / 2).astype(int), ((x + MARGE) / 2).astype(int)
+    voisins = shapely.STRtree([g for g, _, _ in O])
     for i in np.argsort(-p):
         g, s, _ = O[i]
+        if garde[i] and not s:                                                          # le même bassin vu à plusieurs seuils : la forme la plus grande parmi les presque aussi sûres (la meilleure n'en couvre que les trois quarts)
+            i = max((j for j in voisins.query(g, predicate="intersects") if garde[j] and not O[j][1] and p[j] > p[i] - 0.15), key=lambda j: O[j][0].area); g = O[i][0]
         if garde[i] and (s or not pk[r[i], c[i]] and not len(pres.query(g, predicate="intersects"))) and not any(g.distance(h) < 0.6 for h, _ in G if abs(h.centroid.x - x[i]) + abs(h.centroid.y - y[i]) < 60):
             G.append((g, s))
     return G
