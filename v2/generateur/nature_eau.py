@@ -266,14 +266,14 @@ def piscines(ctx):
 
 
 def bassin(ctx, g):
-    """Bassin à sa vraie forme, coins adoucis, margelle claire, posé sur le point haut du terrain."""
+    """Bassin à sa vraie forme, coins coupés, margelle claire, posé sur le point haut du terrain ; une quarantaine de triangles : il y en a plus de six cents dans certains blocs."""
     q = np.asarray(g.minimum_rotated_rectangle.exterior.coords); l_ = min(np.hypot(*(q[1] - q[0])), np.hypot(*(q[2] - q[1]))); r = min(0.7, l_ / 4)
-    p = g.simplify(0.15).buffer(-r).buffer(r, quad_segs=3); p = g if p.is_empty or p.geom_type != "Polygon" else p
+    p = g.simplify(0.15).buffer(-r).buffer(r, quad_segs=1).simplify(0.04); p = g if p.is_empty or p.geom_type != "Polygon" else p
     c0 = np.asarray(p.centroid.coords[0]); pts = np.asarray(orient(p).exterior.coords)[:, :2]
     u, v = pts[:-1] - c0, pts[1:] - c0
     if (u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0] < 0).any():                              # un haricot trop creusé ne s'ouvre pas en éventail : son enveloppe suffit
         p = p.convex_hull; c0 = np.asarray(p.centroid.coords[0]); pts = np.asarray(orient(p).exterior.coords)[:, :2]
-    m = p.buffer(0.55, quad_segs=2); c = np.asarray(m.exterior.coords)[:-1]
+    m = p.buffer(0.55, join_style="mitre", mitre_limit=1.6); c = np.asarray(m.exterior.coords)[:-1]
     z = float(ctx.z(c).max()) + 0.10; bas = float(ctx.z(c).min()) - 0.3
     n = len(pts) - 1; tri = np.stack([np.tile(c0, (n, 1)), pts[:-1], pts[1:]], 1)
     bord = code([1.2] * n, [0] * n, PISCINE)

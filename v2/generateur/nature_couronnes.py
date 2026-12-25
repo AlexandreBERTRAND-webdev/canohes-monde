@@ -6,7 +6,7 @@ import numpy as np
 from scipy import ndimage as ndi
 from contexte import COTE, MARGE
 import nature_sol_dur
-from nature_outils import lis, plaque, routes
+from nature_outils import lis, plaque, plus_proche, routes
 
 R = 0.5                                                          # m par pixel, comme le laser
 VIVANT = 0.13                                                    # indice de végétation d'un feuillage
@@ -15,29 +15,32 @@ BAS = 2.4                                                        # en dessous : 
 
 def feuillage(ctx):
     """Indice de végétation et proche infrarouge à 50 cm, lissés sur 1,5 m."""
-    from PIL import Image
-    nature_sol_dur.images(ctx.D, ctx.XO, ctx.YO)
-    with Image.open(os.path.join(ctx.D, "v_sol_irc.jpg")) as im:
-        a = np.asarray(im.convert("RGB"))
-    p, r = (ndi.uniform_filter(a[..., k].astype(np.float32), 3) for k in (0, 1))
+    q = ctx.__dict__.pop("_nature_infrarouge", None)             # déjà lu pour les piscines
+    if q is None:
+        from PIL import Image
+        nature_sol_dur.images(ctx.D, ctx.XO, ctx.YO)
+        with Image.open(os.path.join(ctx.D, "v_sol_irc.jpg")) as im:
+            a = np.asarray(im.convert("RGB"))
+        q = [ndi.uniform_filter(a[..., k], 3, output=np.float32) for k in (0, 1)]
+    p, r = q
     return (p - r) / (p + r + 1), p
 
 
 def vivant(ctx, nd, d):
     """Ce qui est vert, au-dessus de zéro. Sur un sol dur, un jeune arbre laisse voir le bitume et son indice reste sous le seuil : il suffit qu'il soit plus vert et plus sombre que le sol d'à côté (un camion blanc est plus clair)."""
-    q = 4; n = nd.shape[0] // q; moy = lambda a: a.reshape(n, q, n, q).mean((1, 3), dtype=np.float32)
-    f = lambda a: ndi.median_filter(moy(a), 9).repeat(q, 0).repeat(q, 1)
+    q = 4; n = nd.shape[0] // q; moy = lambda a, q=q, n=n: a.reshape(n, q, n, q).mean((1, 3), dtype=np.float32)
+    f = lambda a: ndi.median_filter(moy(moy(a), 2, n // 2), 5).repeat(2 * q, 0).repeat(2 * q, 1)      # sol médian à une dizaine de mètres à la ronde
     c = ndi.uniform_filter(ctx.photo.astype(np.float32).mean(-1), 3).repeat(2, 0).repeat(2, 1); dur = ((d.dur > 0) | (d.ids > 0)).repeat(q, 0).repeat(q, 1)
     ecart = np.where(dur & (c < 0.8 * f(c)), nd - f(nd), -1.0)
     return np.maximum(nd - VIVANT, ecart - 0.04), (ecart > 0.09) & (nd > -0.14)          # le laser a vu une hauteur : un soupçon de vert suffit ; sinon il en faut plus
 
 
 def zone(ctx):
-    """Où les arbres se comptent un par un : rues, places, parkings, villes et villages, à 12 m autour des routes ; jamais un bois fermé loin des maisons."""
-    from nature_sol import vegetation
-    d = nature_sol_dur.lecture(ctx); pres = plaque(routes(ctx, 12.0))
+    """Où les arbres se comptent un par un : rues, places, parkings, villes et villages, parcs et cimetières, abords des maisons (45 m), à 12 m autour des routes ; jamais un bois fermé loin des maisons, ni un rang de verger ou de vigne."""
+    from nature_sol import VERGER, VIGNE, vegetation
+    d = nature_sol_dur.lecture(ctx); pres = plaque(routes(ctx, 12.0)); parc = plaque([g for g, _ in ctx.couche("zone_d_activite_ou_d_interet", True) if g.area < 3e5])      # parc, square, cimetière, stade, camping, école
     bois = plaque([g for k, l in vegetation(ctx).items() if k and k.startswith("Forêt fermée") for g in l])
-    z = ctx._nature_ville | pres | ndi.binary_dilation(d.ids > 0, iterations=2)
+    z = ctx._nature_ville | pres | ndi.binary_dilation(d.ids > 0, iterations=2) | ((parc | (ctx._nature_dbat < 45)) & ~np.isin(ctx._nature_sol, (VERGER, VIGNE)))
     z &= ~bois | ctx._nature_ville | (d.ids > 0)
     return z.repeat(4, 0).repeat(4, 1)
 
@@ -67,10 +70,10 @@ def couronnes(ctx):
     vif, jeune = vivant(ctx, nd, d)
     H = np.where(plaque([g.buffer(1.2) for g, _ in ctx.couche("batiment")], R) | sans_arbre(ctx), 0, ctx.mnh)      # un toit déborde du plan : sa rive ferait de faux cyprès
     zo = zone(ctx)
-    vert = ndi.maximum_filter(vif, 3) > -0.03            # le laser et la photo sont décalés d'un pixel ou deux
     S = ndi.gaussian_filter(H, 1.6)
+    vert = ndi.maximum_filter(vif, 3) > np.interp(S, [2.5, 4.0], [-0.03, -0.10]).astype(np.float32)      # le laser et la photo sont décalés d'un pixel ou deux ; un chêne liège, un olivier ou un pin clairsemé sont à peine verts, mais rien d'autre n'a quatre mètres de haut hors des bâtiments
     M = zo & vert & (S > 1.8)
-    M = ndi.binary_opening(M, iterations=1)
+    M = ndi.binary_opening(ndi.binary_closing(M) & zo & (S > 1.8), iterations=1)
     pics = M & (S >= ndi.maximum_filter(S, 5))
     r, c = np.nonzero(pics); v = S[r, c]; bon = np.ones(len(r), bool)
     for bas, haut, q in ((0, 5.5, 3), (5.5, 10, 4), (10, 90, 6)):                       # fenêtre selon la hauteur : un grand arbre n'a pas deux cimes à 3 m l'une de l'autre
@@ -90,31 +93,41 @@ def couronnes(ctx):
     l = 2 * np.sqrt(aire / np.pi) * R
     rond = aire / (2 * np.pi * np.maximum(var, 1e-6))                                    # 1 pour un disque plein, moins pour une bande
     # le pied : le point permis le plus proche du centre de la couronne
-    F = interdits(ctx); vers, i = ndi.distance_transform_edt(F, return_indices=True)
-    r0, c0 = np.round(my).astype(int), np.round(mx).astype(int); r1, c1 = i[0][r0, c0], i[1][r0, c0]
-    loin = vers[r0, c0] * R
+    F = interdits(ctx); r0, c0 = np.round(my).astype(int), np.round(mx).astype(int); r1, c1, loin = plus_proche(F, r0, c0); loin = loin * R
     X = lambda c: (c + 0.5) * R - MARGE
     Y = lambda r: COTE + MARGE - (r + 0.5) * R
     T = np.column_stack([X(mx), Y(my), np.where(loin > 0, X(c1), X(mx)), np.where(loin > 0, Y(r1), Y(my)), h, l, moy(nd[rr, cc]), moy(pir[rr, cc]), rond, loin])
-    ok = (aire * R * R > 3.0) & (h > BAS) & (moy(ndi.maximum_filter(vif, 3)[rr, cc] > 0) > 0.5) & (loin < l / 2 + 1.5)
+    ok = (aire * R * R > 3.0) & (h > BAS) & ((moy(ndi.maximum_filter(vif, 3)[rr, cc] > 0) > 0.5) | (h > 4) & (moy(nd[rr, cc]) > 0.04)) & (loin < l / 2 + 1.5)
     ok &= (np.abs(T[:, 2:4] - COTE / 2) < COTE / 2 + 12).all(1)
     ok &= ~((l < 3.4) & (h > 2.6 * l) & (lis(ctx, ctx._nature_dbat, T[:, 0], T[:, 1], 2.0) < 3.0))      # une lame haute et mince contre un mur : la rive du toit, une cheminée
+    ok &= ~((T[:, 6] < 0.04) & (h > 5)) & ~((T[:, 6] < 0.10) & ((rond < 0.7) | (lis(ctx, ctx._nature_dbat, T[:, 0], T[:, 1], 2.0) < 3.0)))      # haut sans être vert, ou pâle et en lame : ombre d'un mur, cheminée, grue
     T = decrits(ctx, np.concatenate([T[ok], jeunes(ctx, nd, pir, jeune, M, F, d)]), nd, pir, vif, F)
     return T, ndi.binary_dilation(M, iterations=2), zo
 
 
 def jeunes(ctx, nd, pir, jeune, M, F, d):
-    """Arbres de parking plantés après le relevé laser : une tache ronde, isolée, plus verte et plus sombre que le bitume. Ni pelouse, ni haie, ni voiture (plus longues), ni place peinte en bleu (plus claire)."""
+    """Arbres de parking, de place et de trottoir plantés après le relevé laser : une tache ronde, isolée, plus verte et plus sombre que le bitume. Ni pelouse, ni haie, ni voiture (plus longues), ni place peinte en bleu (plus claire)."""
     from skimage import measure
-    pk = ndi.binary_dilation(d.ids > 0, iterations=2).repeat(4, 0).repeat(4, 1); O = []
+    from skimage.segmentation import watershed
+    public = ctx._nature_ville & ~plaque([g for g, _ in ctx.couche("cadastre")])      # hors parcelle : trottoirs, places, giratoires
+    pk = (ndi.binary_dilation(d.ids > 0, iterations=4) | public).repeat(4, 0).repeat(4, 1); O = []
     if not pk.any():
         return np.zeros((0, 10))
-    B = ndi.binary_opening(pk & jeune & (ctx.mnh < 2.4) & ~ndi.binary_dilation(M, iterations=3), iterations=1)
-    for q in measure.regionprops(measure.label(B)):
-        a = q.area * R * R
-        if not 3 <= a <= 45 or q.solidity < 0.75 or q.axis_major_length > 1.8 * q.axis_minor_length:
+    B = ndi.binary_opening(pk & jeune & (ctx.mnh < 2.4) & ~ndi.binary_dilation(M, iterations=3), iterations=1); L = []
+    rond = lambda q: 3 <= q.area * R * R <= 45 and q.solidity >= 0.75 and q.axis_major_length <= 1.8 * q.axis_minor_length
+    for q in measure.regionprops(ndi.label(B)[0]):
+        if q.area * R * R < 3:
             continue
-        r, c = (int(v) for v in q.centroid)
+        if rond(q):
+            L.append((*q.centroid, q.area)); continue
+        if q.area * R * R < 8:
+            continue
+        # plusieurs jeunes arbres qui se touchent, ou un arbre et son ombre : un arbre par tache plus verte. Large d'au moins 2,4 m, là où le laser ne voyait rien, sinon c'est une haie
+        r, c = q.bbox[:2]; w = np.s_[r:q.bbox[2], c:q.bbox[3]]; E = np.pad(q.image & (ndi.maximum_filter(ctx.mnh[w], 3) < 0.6), 4)
+        S = ndi.gaussian_filter(np.where(E, np.pad(nd[w], 4), -0.2), 1.8); W = watershed(-S, ndi.label(E & (S >= ndi.maximum_filter(S, 9)) & (S > 0.08), np.ones((3, 3)))[0], mask=E)
+        L += [(o.centroid[0] + r - 4, o.centroid[1] + c - 4, o.area) for o in measure.regionprops(W, intensity_image=ndi.distance_transform_edt(E) * R) if rond(o) and o.intensity_max >= 1.2]
+    for r, c, a in L:
+        r, c, a = int(r), int(c), a * R * R
         if F[r, c]:
             continue
         x, y, l = (c + 0.5) * R - MARGE, COTE + MARGE - (r + 0.5) * R, 2 * np.sqrt(a / np.pi) + 0.4

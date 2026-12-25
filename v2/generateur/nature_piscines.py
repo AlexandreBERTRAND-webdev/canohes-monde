@@ -45,8 +45,8 @@ def photo(ctx):
     for nom in ("rvb", "irc"):
         with Image.open(os.path.join(ctx.D, f"v_sol_{nom}.jpg")) as im:
             o[nom] = np.asarray(im.convert("RGB"))
-    f = lambda a: ndi.uniform_filter(a.astype(np.float32), 3)
-    r, v, b = (f(o["rvb"][..., k]) for k in range(3)); p, ve = f(o["irc"][..., 0]), f(o["irc"][..., 2])
+    f = lambda a: ndi.uniform_filter(a, 3, output=np.float32)
+    r, v, b = (f(o["rvb"][..., k]) for k in range(3)); p, ro, ve = (f(o["irc"][..., k]) for k in range(3)); ctx._nature_infrarouge = (p, ro)      # nature_couronnes.feuillage les reprend
     return dict(r=r, v=v, b=b, p=p, eau=(ve - p) / (ve + p + 8), cyan=((v + b) / 2 - r) / (r + v + b + 8))
 
 
@@ -97,9 +97,13 @@ def candidats(ctx):
                     g = shapely.affinity.translate(g, dx, dy); f = shapely.contains_xy(g, (xx + 0.5) * R - MARGE, COTE + MARGE - (yy + 0.5) * R)
         O.append((g, s, mesure(P, ctx, r, c, f, s)))
     pris = plaque([g.buffer(1.0) for g, _, _ in O], R)
+    vus = set()
     for q in (q for E in N for q in measure.regionprops(E)):
         a = q.area * R * R
-        if not 5 <= a <= 420 or q.solidity < 0.6 or q.axis_minor_length * R < 1.6 or pris[tuple(q.coords.T)].mean() > 0.15:
+        if not 5 <= a <= 420 or (q.bbox, round(np.log(a) * 12)) in vus:                 # la même tache, à un pixel près, à un autre seuil
+            continue
+        vus.add((q.bbox, round(np.log(a) * 12)))
+        if q.solidity < 0.6 or q.axis_minor_length * R < 1.6 or pris[tuple(q.coords.T)].mean() > 0.15:
             continue
         cy, cx = q.centroid; x, y = (cx + 0.5) * R - MARGE, COTE + MARGE - (cy + 0.5) * R
         if not ctx.dedans(x, y):
@@ -146,13 +150,13 @@ def retenues(ctx):
     p = proba([m for _, _, m in O]); C = [g.centroid for g, _, _ in O]; x, y = np.array([q.x for q in C]), np.array([q.y for q in C])
     pk = ndi.binary_dilation(nature_sol_dur.lecture(ctx).ids > 0)                       # une place handicapée, une bâche ou une voiture bleue n'est pas un bassin
     garde = p > np.where([s > 0 for _, s, _ in O], SEUILS[1], SEUILS[0])
-    pres = shapely.STRtree(abords(ctx)); G = []                                         # au pied d'une grande surface : quai de livraison, places handicapées, bâches
+    pres = shapely.STRtree(abords(ctx)); G, ici = [], []                                         # au pied d'une grande surface : quai de livraison, places handicapées, bâches
     r, c = ((COTE + MARGE - y) / 2).astype(int), ((x + MARGE) / 2).astype(int)
     voisins = shapely.STRtree([g for g, _, _ in O])
     for i in np.argsort(-p):
         g, s, _ = O[i]
         if garde[i] and not s:                                                          # le même bassin vu à plusieurs seuils : la forme la plus grande parmi les presque aussi sûres (la meilleure n'en couvre que les trois quarts)
             i = max((j for j in voisins.query(g, predicate="intersects") if garde[j] and not O[j][1] and p[j] > p[i] - 0.15), key=lambda j: O[j][0].area); g = O[i][0]
-        if garde[i] and (s or not pk[r[i], c[i]] and not len(pres.query(g, predicate="intersects"))) and not any(g.distance(h) < 0.6 for h, _ in G if abs(h.centroid.x - x[i]) + abs(h.centroid.y - y[i]) < 60):
-            G.append((g, s))
+        if garde[i] and (s or not pk[r[i], c[i]] and not len(pres.query(g, predicate="intersects"))) and not any(g.distance(O[j][0]) < 0.6 for j in ici if abs(x[j] - x[i]) + abs(y[j] - y[i]) < 60):
+            G.append((g, s)); ici.append(i)
     return G

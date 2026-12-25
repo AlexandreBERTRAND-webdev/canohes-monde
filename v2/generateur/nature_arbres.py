@@ -7,7 +7,7 @@ from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 from contexte import COTE, MARGE, TS
 import nature_couronnes, nature_sol_dur
-from nature_outils import lis, niveau, plaque, routes
+from nature_outils import lis, niveau, plaque, plus_proche, routes
 from nature_sol import BATTUE, SPORT, VERGER, VIGNE, vegetation
 
 (FEUILLU, CHENE_VERT, LIEGE, PLATANE, OLIVIER, PIN, PARASOL, CYPRES, PALMIER, SAPIN, CROCHETS, HETRE, PEUPLIER, FRUITIER, EUCALYPTUS, MIMOSA, BUISSON, CANNE, LAURIER) = range(19)
@@ -170,6 +170,8 @@ def en_ville(ctx, x, y, h, l, K, d, e, u):
     pk = nature_sol_dur.lecture(ctx).ids; rang = lis(ctx, ndi.maximum_filter(pk, 5), x, y, 2.0, 0).astype(int)
     public = (rang > 0) | (lis(ctx, plaque([g for g, _ in ctx.couche("cadastre")]).astype(np.uint8), x, y, 2.0, 0) == 0)      # hors parcelle : rue, place, boulevard
     t = rues(ctx, x, y); ids = np.array([0.0] + [ctx.alea(*g.centroid.coords[0], 31).random() for g, _ in nature_sol_dur.parkings(ctx)]); t = np.where(rang > 0, ids[rang.clip(0, len(ids) - 1)], t)
+    _, k = np.unique(np.where(rang > 0, 2.0 + rang, t), return_inverse=True); n = np.bincount(k, public); v = np.bincount(k, public & f) / np.maximum(n, 1)
+    f = np.where(public & (n[k] >= 4) & (v[k] > 0.65), True, np.where(public & (n[k] >= 4) & (v[k] < 0.35), False, f))      # une plantation est d'une seule essence : la majorité de la rue ou du parking l'emporte sur une couronne mal lue
     cote = (X > 688000) & (d["z"] < 60); bas = d["z"] < 700
     # rue, place, parking
     p = np.where(t < 0.60, FEUILLU, np.where(t < 0.86, PLATANE, np.where(t < 0.93, FRUITIER, LAURIER)))                     # petits arbres : micocoulier, mûrier, tilleul ; jeunes platanes ; prunier, laurier sur tige
@@ -235,10 +237,9 @@ def ecarte_des_routes(ctx, x, y):
     route = plaque(routes(ctx, 1.0, 0) + dessinee, 0.5)
     if not route.any():
         return x, y
-    d, i = ndi.distance_transform_edt(route, return_indices=True)
     r = np.clip(((COTE + MARGE - y) * 2).astype(int), 0, route.shape[0] - 1); c = np.clip(((x + MARGE) * 2).astype(int), 0, route.shape[1] - 1)
-    dedans = d[r, c] > 0
-    return np.where(dedans, (i[1][r, c] + 0.5) / 2 - MARGE, x), np.where(dedans, COTE + MARGE - (i[0][r, c] + 0.5) / 2, y)
+    r1, c1, d = plus_proche(route, r, c)
+    return np.where(d > 0, (c1 + 0.5) / 2 - MARGE, x), np.where(d > 0, COTE + MARGE - (r1 + 0.5) / 2, y)
 
 
 def lum_jaune(ph, r, k):
