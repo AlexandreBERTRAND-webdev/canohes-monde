@@ -443,22 +443,23 @@ def verifie(sortie=None, communs=None):
     R = X.batiments(); P0 = BC.P; ter = {t: next(c for c, u in BC.TER.items() if u == t) for t in TERRITOIRES}; ctx0 = dict(XO=0.0, YO=0.0)
 
     def essai(table_, palettes_, B, **reglage):
-        """Ce que le générateur donnerait aux bâtiments B en ne connaissant que « table_ » et ces palettes : écart médian par territoire, puis écart des éventails (rang par rang, une fois ôté le bruit de lecture)."""
-        E, W = {}, {}
+        """Ce que le générateur donnerait aux bâtiments B en ne connaissant que « table_ » et ces palettes : écart médian par territoire, puis écart de la teinte moyenne des quartiers de 250 m et écart des éventails (rang par rang, une fois ôté le bruit de lecture)."""
+        E, W, Q = {}, {}, collections.defaultdict(list); poids = BC.POIDS_PAYS; BC.POIDS_PAYS = reglage.pop("poids_pays", poids)
         with tempfile.TemporaryDirectory() as d:
             BC.P = dict(P0, murs=palettes_, ecran=dict(a0=0, ka=1, b0=0, kb=1), **reglage); ecrit(table_, d); ctx = types.SimpleNamespace(COM=d, **ctx0)
             for r in B:
                 g = ab80(srgb2lab(np.array(BC.couleur(_Faux(r, ter[r[3]]), ctx).mur))); v = vraisemblable(teinte(np.array([r[6], r[7]])), r[13])[1:]
+                Q[r[1] // 250, r[2] // 250].append(g - v)
                 for t in (r[3], "tout"):
                     E.setdefault(t, []).append(float(np.hypot(*(g - v)))); W.setdefault(t, []).append((g, v))
-        BC.P = P0; F = {}
+        BC.P, BC.POIDS_PAYS = P0, poids; F = dict(quartiers=_m([np.hypot(*np.mean(q, 0)) for q in Q.values() if len(q) >= 6]))
         for t, L in W.items():
             if len(L) >= 15:
                 G, V_ = (np.array([q[j] for q in L]) for j in (0, 1)); F[str(t)] = round(float(np.mean([np.mean(abs(np.sort(G[:, j]) - np.sort(_debruit(V_[:, j], br[j])))) for j in (0, 1)])), 1)
         return {t: (len(E[t]), _m(E[t])) for t in (*TERRITOIRES, "tout") if t in E}, F
     A, B = [r for r in R if not hors(r[0])], [r for r in R if hors(r[0]) and r[9] > 0.4 and r[4]]; P, _ = fait_palettes(A + commons(), bruit=br); S["mis_de_cote"] = {}
-    for serre, part in ((1.0, 0.0), (1.0, 0.5), (P0["serre"], P0["part_voisins"]), (0.7, 0.5), (0.7, 1.0), (0.5, 0.5), (0.0, 0.0)):
-        k = f"jamais vus : serre {serre}, voisins {part}"; S["mis_de_cote"][k] = essai(A, P, B, serre=serre, part_voisins=part); print(k, "| maison par maison", S["mis_de_cote"][k][0], "| éventail", S["mis_de_cote"][k][1])
+    for serre, poids in ((1.0, 1e9), (P0["serre"], 1e9), (P0["serre"], 8.0), (P0["serre"], 4.0), (P0["serre"], 2.0), (0.6, 4.0), (0.0, 4.0)):
+        k = f"jamais vus : serre {serre}, poids de la palette {poids:g}"; S["mis_de_cote"][k] = essai(A, P, B, serre=serre, poids_pays=poids); print(k, "| maison par maison", S["mis_de_cote"][k][0], "| éventail", S["mis_de_cote"][k][1])
     # bâtiments vus deux jours différents (ou par deux appareils) : la table ne connaît qu'un des deux jours, l'autre juge
     j = np.array([zlib.crc32(f"{X.P[p]['date'][:10]}{X.app_p[p]}".encode()) % 2 for p in X.photo]); RA, RB = X.batiments(j == 0), X.batiments(j == 1); c = {r[0] for r in RA if r[9] > 0.3}; RB = [r for r in RB if r[0] in c and r[9] > 0.3 and r[4]]; S["vus_un_autre_jour"] = {}
     # clarté : celle que donne un jour contre celle que donne l'autre ; à côté, ce que vaudrait une clarté unique pour tous

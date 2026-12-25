@@ -1,5 +1,5 @@
 """Relevé des teintes de façade, deuxième étape : où était l'appareil, puis quelle teinte a chaque mur. À lancer sur GitHub par couleurs_lot.sh, après couleurs_photos_a.py.
-Usage : python couleurs_photos_b.py <sortie> <numéro du calcul de l'étape a, ou dossier déjà rempli> <part/parts>
+Usage : python couleurs_photos_b.py <sortie> <calcul de l'étape a, ou dossier déjà rempli> <part/parts> [calcul de couleurs_photos_ign.py : place des photos de l'IGN]
 Position. La note d'une photo seule (recouvrement des volumes et de l'image) est plate le long d'une rue de façades accolées : elle choisit au hasard à 3 ou 5 m près, donc une maison à côté. L'erreur du GPS, elle, change
 lentement d'une photo à la suivante, l'appareil était sur la rue, et chaque appareil a un retard constant le long de sa marche. suite() réunit tout cela (chaîne de Markov cachée sur une grille de 1 m) et rend aussi
 l'incertitude qui reste (« flou », en mètres).
@@ -204,10 +204,10 @@ def telecharge(run, S):
 
 if __name__ == "__main__":
     S, run = sys.argv[1:3]; k, n = map(int, sys.argv[3].split("/")); os.makedirs(f"{S}/vues", exist_ok=True); t0 = time.time(); A = telecharge(run, "travail/a"); gpkg = (glob.glob("travail/*.gpkg") + ["wfs"])[0]
-    F, ou = [], {}
+    F, neuf = [], {q["photo"]: q for f in glob.glob(f"{telecharge(sys.argv[4], 'travail/ign')}/**/ign_*.jsonl", recursive=True) for q in map(json.loads, open(f))} if len(sys.argv) > 4 else {}
     for f in sorted(glob.glob(f"{A}/**/cartes_*.jsonl", recursive=True)):
         for l in open(f):
-            q = json.loads(l); q["dos"] = os.path.dirname(f); F.append(q)
+            q = json.loads(l); q = neuf.get(q["photo"], q); q["dos"] = os.path.dirname(f); F.append(q)
     rec, courbes = retards(F); print("retards", rec, flush=True); reg = dict(REGLAGE, **json.loads(os.environ.get("REGLAGE", "{}"))); M = morceaux(F); veut = set(open(os.environ["SEULES"]).read().split()) if os.environ.get("SEULES") else None
     for L in M:
         for q, o in zip(L, suite(L, reg, rec)):
