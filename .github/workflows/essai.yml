@@ -74,6 +74,8 @@ jobs:
           case "$VUES" in solidite*) set -o pipefail; node v2/essais/test_solidite.mjs "$URL" captures ${VUES#solidite} | tee captures/rapport.txt; exit;; esac
           # « libre [formats] » : rouler où on veut, avec les vrais boutons (v2/essais/test_libre_navigateur.mjs)
           case "$VUES" in libre*) set -o pipefail; node v2/essais/test_libre_navigateur.mjs "$URL" captures ${VUES#libre} | tee captures/rapport.txt; exit;; esac
+          # « enfant [nom:x:y:cap:mode[:secondes] ...] » : dix minutes de jeu au hasard, captures en roulant et en volant (v2/essais/test_enfant.mjs)
+          case "$VUES" in enfant*) set -o pipefail; node v2/essais/test_enfant.mjs "$URL" captures ${VUES#enfant} | tee captures/rapport.txt; exit;; esac
           # « comptes » et « parcours » : essais de l'interface de bout en bout
           case "$VUES" in comptes|parcours) node "v2/essais/test_$VUES.mjs" "$URL" captures | tee captures/rapport.txt; exit;; esac
           # « memoire [minutes] [q=N] » : longue route en Fusée, mémoire et objets relevés, puis retour au départ (v2/essais/memoire.mjs)
