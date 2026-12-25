@@ -467,7 +467,7 @@ def rabaisse(ctx, L, lab, zones, net, plan):
         else:
             dans = [vu & shapely.contains_xy(F.tourne_poly(m.Q, -m.ang), X[:, 0], X[:, 1]) for m in b.modeles]
             petit = lambda m: m.Q.area < 20 and m.lu is not None and m.lu.uni[0] > 50 and m.lu.vert < 0.25          # cage d'escalier au soleil : trop petite pour une fenêtre plane
-            faux = [k for k, (m, z) in enumerate(zip(b.modeles, hauts)) if trop(z, h) and flou(dans[k], z) and not toit(dans[k], 0.04) and not petit(m)]
+            faux = [k for k, (m, z) in enumerate(zip(b.modeles, hauts)) if trop(z, h) and flou(dans[k], z) and not toit(dans[k], 0.15 if z > h + 6 else 0.04) and not (z < h + 4 and petit(m))]          # perché à plus de 6 m : arbre ou tour voisine, sauf vrai plan
             if not faux:
                 continue
             for k in faux:
