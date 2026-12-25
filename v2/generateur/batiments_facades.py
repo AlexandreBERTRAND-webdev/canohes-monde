@@ -9,7 +9,7 @@ from batiments_maille import T, CEL, ETAGE, uv_mur
 from batiments_releve import CRENELES
 from batiments_styles import MUR
 
-PAS_TRAVEE = dict(immeuble=3.1, hlm=3.3, ecole=3.5, hangar=3.6, commerce=3.4, agricole=3.8, eglise=4.4, fort=5.5, serre=2.0, contemporain=3.6, grange=4.2, grange_plaine=4.0, mas=3.8, annexe=2.7, abri=2.0, public=3.2, ville_ancien=2.7, montagne_ancien=2.8)
+PAS_TRAVEE = dict(immeuble=3.1, hlm=3.3, ecole=3.5, hangar=3.6, commerce=3.4, agricole=3.8, eglise=4.4, fort=5.5, serre=2.0, contemporain=3.6, grange=4.2, grange_plaine=4.0, mas=3.8, annexe=2.7, abri=2.0, public=3.2, ville_ancien=3.1, montagne_ancien=3.2)          # vieux murs : une ouverture pour 4,2 m sur les photos de rue, il en faut donc deux de 6 à 9 m et trois au-delà
 DEBORD = dict(hangar=0.1, commerce=0.1, serre=0, annexe=0.2, abri=0.2)                   # débords trop courts pour abriter le mur
 SANS_FENETRE = ("hangar", "agricole", "commerce", "annexe", "abri", "grange", "grange_plaine", "fort", "eglise")               # pas de travée forcée sur un mur étroit
 
@@ -37,6 +37,7 @@ class Mur:
         return float(np.interp(s, [q[0] for q in self.profil], [q[1] for q in self.profil]))
 
 
+RECOUVRE = 0.02                                                # m : chaque rectangle de mur monte un peu derrière celui du dessus
 BANDE_COIN = 0.95                                              # largeur (m) de l'ombre portée par un angle rentrant
 
 
@@ -57,12 +58,17 @@ def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pi
     f = lambda u, v: uv_mur(u, v, n, b.volets, b.socle and pied and va < 0.5, b.cadres, melange)
     if typ == "AVEUGLE" and not rang:                            # pas d'ouverture à placer : v suit la pente du sol
         f = lambda u, v: uv_mur(u, w.hsol(sa + (u - ua) * (sb - sa) / (ub - ua), za if v == va else zb) / ETAGE, n, b.volets, b.socle and pied, b.cadres)
+    if typ == "PFB":                                             # porte-fenêtre devant un vrai balcon : même dessin, sans le garde-corps peint contre elle (type 2 marqué « mélange »)
+        typ, melange = "PFV", True
+        f = lambda u, v: uv_mur(u, v, n, b.volets, b.socle and pied and va < 0.5, b.cadres, True)
     M.marque = "aveugle" if typ == "AVEUGLE" else "facade"
     col = b.col if col is None else col
     bas = None
     if zb > w.abri - 0.3:
         bas = np.array(col, float)
         bas[1] = max(0.0, bas[1] - (zb - za) / 29)
+    if zb < min(w.haut(sa), w.haut(sb)) - 0.05:                  # deux étages n'ont pas les mêmes coupes et les positions du fichier sont arrondies : sans ce recouvrement, le ciel passe en pointillé entre eux
+        zb += RECOUVRE
     for s, e, coin in coupes_coin(w, sa, sb):
         us, ue = (ua + (ub - ua) * (x - sa) / (sb - sa) for x in (s, e))
         M.quad("murs", w.p(s, za), w.p(e, za), w.p(e, zb), w.p(s, zb), f(us, va), f(ue, va), f(ue, vb), f(us, vb), col, T[typ] + 32 * MUR[mat or b.mur], bas, coin)
@@ -88,7 +94,7 @@ def pignon(M, b, w, z0, mat=None, col=None):
         za, zb = max(za, z0), max(zb, z0)
         if sb - sa < 0.01 or max(za, zb) - z0 < 0.03:
             continue
-        P = [(sa, z0), (sb, z0), (sb, zb), (sa, za)]
+        P = [(sa, z0 - RECOUVRE * (za > z0 + 0.01)), (sb, z0 - RECOUVRE * (zb > z0 + 0.01)), (sb, zb), (sa, za)]
         for i, j, k in ((0, 1, 2), (0, 2, 3)):
             q = [P[i], P[j], P[k]]
             if abs((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0])) > 0.01:
@@ -194,7 +200,7 @@ def au_sol(b, t, h, aval):
         return "PETITE"
     if t in PORTES and t != "VITRINE" and (h < -0.35 or h > 2.2 and not aval) or t == "VITRINE" and h < -0.35:
         return "PETITE" if b.gf in ("annexe", "abri") else b.fenetre
-    return "BAIE" if t == "PFV" and not aval else t
+    return "BAIE" if t in ("PFV", "PFB") and not aval else t
 
 
 def hautes(w, z):
@@ -223,7 +229,7 @@ def morceau(w, s0, s1):
 
 
 ENTREES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE")
-PORTES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE", "VITRINE", "PFV", "BAIE")
+PORTES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE", "VITRINE", "PFV", "PFB", "BAIE")
 
 
 def travees(b, larg):
@@ -471,7 +477,12 @@ def abords(b, w, types, cw, marge, z0, h, details):
 
 
 def balcons(b, w, types, cw, marge, z0, h, etages, details):
-    """Balcons saillants des immeubles et des chalets qui en ont."""
+    """Balcons saillants des immeubles et des chalets qui en ont ; petits balcons de fer des vieilles rues et balcons déclarés des maisons, un par porte-fenêtre « PFB »."""
+    for i, t in enumerate(types):
+        if t == "PFB":
+            s, d = w.s0 + marge + (i + 0.5) * cw, 0.29 * cw
+            for k in range(etages):
+                details.append(("balcon", w, max(w.s0 + 0.05, s - d), min(w.s1 - 0.05, s + d), z0 + k * h, 0.6 if b.gf != "maison" else 0.95))
     if not b.balcon or (not w.balcons if b.gf == "immeuble" else w.face == "cote" or w.seconde or w.decale):
         return
     if b.type == "chalet":

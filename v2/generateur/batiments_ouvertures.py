@@ -3,27 +3,40 @@ le jeu ne tire plus rien de la couleur du mur (les types RUE et COUR ne servent 
 
 Ordre de confiance pour un balcon ou des volets : le diagnostic énergétique du bâtiment (ctx.reel), puis ceux de ses voisins de même époque, puis la fréquence relevée
 dans les diagnostics et sur les photos de rue pour le même genre de maison (v2/essais/mesures/croise_dpe.py)."""
+import json, os
 import numpy as np
 from batiments_styles import S
+from contexte import RACINE
 from reels import muets
 
 VILLAGE, MAISONS, IMMEUBLES = ("ville_ancien", "mas", "montagne_ancien"), ("villa", "pavillon", "contemporain", "montagne_enduit", "chalet"), ("immeuble", "hlm")
+HABITE = ("village", "ville", "maison", "immeuble")
 # Part des bâtiments à étage qui ont un balcon ou une porte-fenêtre à garde-corps, et part des volets roulants : (construit avant, part). Relevé sur les 72 800 bâtiments
-# diagnostiqués du département, plus quelques points pour les garde-corps que le diagnostic ne voit pas ; au village, ils viennent des photos de rue.
-BALCONS = dict(village=[(9999, 0.27)], ville=[(9999, 0.42)], maison=[(1949, 0.16), (1968, 0.21), (1982, 0.25), (2006, 0.29), (2013, 0.26), (9999, 0.21)],
+# diagnostiqués du département, plus quelques points pour les garde-corps que le diagnostic ne voit pas (18 maisons de 1949 à 1989 sur 34 vues de la rue en ont un, contre un quart de déclarés) ; au village, ils viennent des photos de rue (RUES).
+BALCONS = dict(maison=[(1949, 0.25), (1968, 0.38), (1990, 0.40), (2006, 0.29), (2013, 0.26), (9999, 0.21)],
                montagne=[(9999, 0.45)])
 # Part des immeubles qui ont des balcons, selon leur nombre de logements : (moins de, part). Relevé sur les immeubles d'au moins huit diagnostics (v2/essais/mesures/balcons_diagnostics.py) ;
 # au bord de la mer, un balcon est déclaré dans 82 à 92 % des 302 immeubles connus, et les quatre vus en photo en ont.
 BALCONS_IMMEUBLE = ((3, 0.15), (6, 0.33), (10, 0.50), (20, 0.68), (60, 0.82), (1 << 30, 0.88))
 BALCONS_LITTORAL = ((3, 0.15), (6, 0.33), (10, 0.85), (1 << 30, 0.95))
-# Garde-corps des balcons saillants : maçonné, à barreaux ou vitré, en parts cumulées. Dix immeubles à balcons vus sur les photos de rue (Sainte-Marie, Saint-Cyprien, Perpignan, 1965 à 2018) :
-# six maçonnés, clairs, quatre à barreaux, aucun vitré ; le verre reste une exception du neuf.
-GARDE_CORPS = dict(moderne=(("plein", 0.55), ("barreaux", 1.0)), recent=(("plein", 0.55), ("barreaux", 1.0)), contemporain=(("plein", 0.45), ("verre", 0.57), ("barreaux", 1.0)))
+# Garde-corps des balcons d'immeubles : (construit avant, parts cumulées). 148 immeubles d'après 1948 regardés un par un sur les photos de rue des neuf territoires : sur 100 qui ont un balcon ou une
+# porte-fenêtre à garde-corps, 79 à barreaux, 15 maçonnés, 6 vitrés. Le garde-corps plein est surtout celui des années 1990 et celui du bord de mer (dix immeubles vus par un contrôle précédent).
+GARDE_CORPS = ((1975, dict(barreaux=0.90, plein=1.0)), (1990, dict(barreaux=0.82, plein=0.90, verre=1.0)), (2012, dict(barreaux=0.52, plein=0.90, verre=1.0)), (9999, dict(barreaux=0.68, plein=0.76, verre=1.0)))
+GARDE_CORPS_MER = dict(barreaux=0.50, plein=0.85, verre=1.0)
+# Mêmes photos. Loggias : (construit avant, part des immeubles à balcons). DEUX : part des balcons larges de deux travées (6 à 7 m), les autres n'en tiennent qu'une. FENETRE_GARDEE : part des immeubles
+# sans balcon qui ont des portes-fenêtres à garde-corps.
+LOGGIAS = ((1975, 0.08), (1990, 0.13), (2012, 0.30), (9999, 0.45))
+DEUX, FENETRE_GARDEE = 0.62, 0.30
+# Vieilles maisons vues de la rue : part avec une porte de garage, avec une porte cochère, avec un garde-corps ou un petit balcon de fer à l'étage. Compté à l'oeil sur 116 façades photographiées ;
+# les petits effectifs d'un territoire sont ramenés vers la moyenne du département (0,22, 0,12 et 0,45, pour un poids de six façades).
+RUES = dict(aspres_alberes=(0.24, 0.12, 0.45), balneaire=(0.19, 0.10, 0.27), cerdagne_capcir=(0.36, 0.06, 0.44), conflent=(0.15, 0.12, 0.33), cote_vermeille=(0.23, 0.07, 0.47),
+            fenouilledes_agly=(0.23, 0.25, 0.62), perpignan=(0.23, 0.07, 0.52), plaine=(0.29, 0.10, 0.59), vallespir=(0.11, 0.08, 0.40))
+TERRITOIRE = {c: t for t, L in json.load(open(os.path.join(RACINE, "v2", "departement", "territoires_communes.json"), encoding="utf-8")).items() if t[0] != "_" for c in L}
 LITTORAL = ("66008", "66016", "66017", "66037", "66048", "66053", "66148", "66171", "66180", "66182", "66212")
 ROULANTS = dict(village=[(9999, 0.28)], maison=[(1915, 0.34), (1949, 0.46), (1968, 0.57), (1982, 0.50), (1995, 0.44), (2006, 0.61), (2013, 0.77), (9999, 0.86)])
 
 
-FENETRES = {"FVB", "FVR", "PIERRE", "PFV", "BAIE", "VITRINE", "IMM"}
+FENETRES = {"FVB", "FVR", "PIERRE", "PFV", "PFB", "BAIE", "VITRINE", "IMM"}        # PFB : porte-fenêtre qui donne sur un petit balcon saillant (batiments_facades.balcons)
 
 
 def habitude(table, annee):
@@ -56,7 +69,7 @@ def part(vus, usuelle):
 def balcon_immeuble(b, R, u, haut):
     """Immeuble à balcons ou non. Un diagnostic qui en voit un suffit. Un diagnostic qui n'en voit pas ne parle que de son logement : il fait baisser la chance, il ne décide pas (reels.muets).
     Sans aucun logement (bureaux, administrations, salles) : jamais de balcon."""
-    if R and R.balcon_groupe or b.p.get("cleabs") in S["balcons_vus"]:
+    if R and R.balcon_groupe or b.p.get("cleabs") in S["balcons_vus"] or b.p.get("cleabs") in S["balcons_filants"]:
         return True
     lg = max(b.logts, R.logements_groupe if R and R.collectif else 0)
     if not lg:
@@ -72,7 +85,7 @@ def reglages(b):
     R = b.reel
     b.logts = max(int(b.p.get("nombre_de_logements") or 0), R.logements if R else 0)
     b.gf = g = genre_facade(b)
-    haut = b.alt > 800
+    haut, rue = b.alt > 800, RUES.get(TERRITOIRE.get(b.insee), (0.22, 0.12, 0.45))
     # volets
     v = R.volets if R else None
     roulants = v == "roulants" if v in ("battants", "roulants") else x[0] < part(b.v_roulants, habitude(ROULANTS["village" if g in ("village", "ville") else "maison"], b.annee) * (0.5 if haut else 1))
@@ -87,22 +100,29 @@ def reglages(b):
     if d is None and R and g in ("maison", "immeuble") and b.g.area > 60 and b.niv > 1:      # résidence de plusieurs bâtiments : le diagnostic vaut pour tous
         d = R.balcon_groupe
     if g in ("village", "ville"):                                # le diagnostic ne voit que ce qui fait de l'ombre : une porte-fenêtre à garde-corps lui échappe
-        b.balcon = bool(d) or x[1] < BALCONS[g][0][1]
+        b.balcon = bool(d) or x[1] < rue[2]
     elif g == "maison":
-        b.balcon = d if d is not None else x[1] < part(b.v_balcon, habitude(BALCONS["montagne" if haut else "maison"], b.annee))
+        b.balcon = bool(d) or x[1] < part(b.v_balcon, habitude(BALCONS["montagne" if haut else "maison"], b.annee)) * (1 if d is None else 0.5)      # un « non » déclaré ne parle pas des garde-corps
     else:
         if R and R.groupe and R.collectif:                       # les bâtiments d'une même résidence ont les mêmes balcons
             x[1:6] = np.random.default_rng([R.groupe, 79]).random(5)
         b.balcon = g == "immeuble" and balcon_immeuble(b, R, x[1], haut)
     b.sur = bool(d)                                              # balcon déclaré : il sera posé quoi qu'il arrive (place)
-    b.loggias = x[2] < (0.5 if b.insee in LITTORAL else 0.67) and b.type != "chalet"
-    b.colonnes = 1 if x[3] < (0.45 if b.insee in LITTORAL else 0.15) and not b.loggias else 2 + int(x[3] * 3), int(x[4] * 4)      # balcon filant, ou une colonne toutes les 2 à 4 travées
+    b.saillant = bool(d) or x[8] < (0.55 if g != "maison" else 0.75 if b.annee < 1990 else 0.4)        # vrai petit balcon plutôt qu'un garde-corps contre la fenêtre : ce que voit un diagnostic fait de l'ombre, donc dépasse
+    b.partout = x[9] < 0.55, x[10] < 0.5                         # au village : garde-corps à toutes les fenêtres de l'étage ; à tous les étages
+    filant = S["balcons_filants"].get(b.p.get("cleabs"))
+    b.loggias = not filant and x[2] < habitude(LOGGIAS, b.annee) and b.type != "chalet"
+    larg = 2 if x[3] < DEUX else 1
+    b.colonnes = (1, 0, 1) if filant else (larg + 1 + int(x[4] * 2), int(x[4] * 997) % 4, larg)      # un balcon d'une ou deux travées toutes les 2 à 4 : (pas, décalage, largeur). Filant seulement si une photo le montre
+    b.gardes = g == "immeuble" and not b.balcon and x[1] > 1 - FENETRE_GARDEE        # pas de balcon, mais des portes-fenêtres à garde-corps
     y = np.random.default_rng([R.groupe if R and R.groupe and R.collectif else b.graine & 0xFFFFFF, 83]).random()
-    b.garde_corps = next(k for k, p in GARDE_CORPS.get(b.epoque, GARDE_CORPS["moderne"]) if y < p)
-    b.face_balcon = "rue" if x[5] < (0.8 if g in ("village", "ville") else 0.55) else "jardin"
-    # garage au rez-de-chaussée
+    b.garde_corps = filant or next(k for k, p in (GARDE_CORPS_MER if b.insee in LITTORAL else habitude(GARDE_CORPS, b.annee)).items() if y < p)
+    b.face_balcon = "rue" if x[5] < (0.95 if g in ("village", "ville") else 0.7) else "jardin"
+    # garage au rez-de-chaussée. Chances tirées avant de savoir si la façade a la place : réglées pour retrouver, sur les mêmes murs, ce que montrent les photos (vieilles rues 22 % et 12 % de portes cochères,
+    # maisons depuis 1949 54 %, immeubles 33 % ; le jeu en avait 16, 2, 25 et 6)
     ailleurs = b.garage_a_part
-    b.garage = x[6] < {"maison": 0.12 if ailleurs else 0.58, "village": 0.2 if ailleurs else 0.38, "ville": 0.15, "immeuble": 0.3}.get(g, 0)
+    b.garage = x[6] < {"maison": 0.3 if ailleurs else 0.8, "village": rue[0] * (1.2 if ailleurs else 2.0), "ville": rue[0] * 1.5, "immeuble": 0.8}.get(g, 0)
+    b.cochere = g in ("village", "ville") and x[11] < 2.2 * rue[1]
     b.bardage_bois = b.type == "chalet" and (R.mur == "bois" or R.mur2 == "bois" if R and R.mur not in (None, "autre") else x[7] < 0.35)
 
 
@@ -161,6 +181,17 @@ def rangee(b, w, n, k, K):
         nus = [i for i, v in enumerate(t) if v in ("AVEUGLE", "PETITE")]     # maison de plain-pied : jamais une porte seule au milieu d'un mur nu, il y a au moins une fenêtre sur la rue
         if nus:
             t[nus[len(nus) // 2]] = b.fenetre
+    return peuple(b, w, t) if b.gf in HABITE and (w.face == "rue" or w.vu) and (k or w.face != "rue") else t
+
+
+def peuple(b, w, t):
+    """Étage d'un mur d'habitation qui longe une rue : au moins une ouverture pour 4,6 m et une vraie fenêtre. Sur 281 étages vus en photo, une ouverture pour 4,4 m en moyenne, 7 sans aucune."""
+    t = list(t)
+    while sum(v != "AVEUGLE" for v in t) < min(len(t), max(1, int((w.s1 - w.s0) / 4.6 + 0.5))):
+        pleins = [i for i, v in enumerate(t) if v != "AVEUGLE"] or [-1.5]
+        t[max((i for i, v in enumerate(t) if v == "AVEUGLE"), key=lambda i: min(abs(i - j) for j in pleins))] = b.fenetre        # la travée nue la plus loin des autres ouvertures
+    if all(v in ("AVEUGLE", "PETITE") for v in t):
+        t[t.index("PETITE")] = b.fenetre
     return t
 
 
@@ -184,9 +215,15 @@ def rez_village(b, w, n, r):
     if w.seconde:
         return t
     p = int(r.integers(n)) if n > 3 else int(r.integers(2)) * (n - 1)
-    t[p] = "COCHERE" if n > 2 and r.random() < 0.10 else "PORTE_A"
-    if n > 1 and b.garage and t[p] != "COCHERE":
-        t[p + 1 if p + 1 < n else p - 1] = "GARAGE"
+    a, t[p] = p + 1 if p + 1 < n else p - 1, "PORTE_A"
+    if b.cochere and n > 1:                                      # porte cochère à côté de la porte (deux fois sur trois) ou à sa place
+        t[p] = "COCHERE"
+        if r.random() < 0.67:
+            t[a] = "PORTE_A"
+    elif b.garage:                                               # une façade d'une seule travée n'a souvent que la porte du garage
+        t[a if n > 1 else 0] = "GARAGE"
+        if n > 3 and r.random() < 0.3:
+            t[(a + 1) % n if (a + 1) % n != p else (a - 1) % n] = "GARAGE"
     if n > 4 and (b.logts > 1 or r.random() < 0.35):             # deux maisons derrière une même façade
         t[(p + n // 2) % n] = "PORTE_A"
     return t
@@ -196,10 +233,15 @@ def etage_village(b, w, n, r, k, K):
     if w.face == "cote":
         return seme(r, n, b.fenetre, 0.18, 0.30)
     t = [b.fenetre] * n if w.face == "rue" else seme(r, n, b.fenetre, 0.08, 0.06)
+    garde = "PFB" if b.saillant and w.face == "rue" else "PFV"
     if b.balcon and b.face_balcon == w.face and not w.seconde and not w.decale:
         if b.gf == "ville" and w.face == "rue":                  # immeuble de ville ancien : le même garde-corps à toutes les travées, sauf sous le toit
             if k < K - 1 or K < 4:
-                return ["PFV"] * n
+                return [garde] * n
+        elif w.face == "rue":                                    # au premier, une fois sur deux aux étages au-dessus ; toutes les fenêtres de l'étage ou une seule
+            i = n // 2 if n % 2 else int(r.integers(n))
+            if k == 1 or b.partout[1]:
+                t = [garde if b.partout[0] and n < 6 or j == i else v for j, v in enumerate(t)]
         elif k == 1:
             t[n // 2 if n % 2 else int(r.integers(n))] = "PFV"
     return t
@@ -236,7 +278,7 @@ def etage_maison(b, w, n, r, k, K):
         return seme(r, n, b.fenetre, 0.22, 0.33)
     t = seme(r, n, b.fenetre, 0.08, 0.10)
     if b.balcon and b.face_balcon == w.face and not w.seconde and not w.decale:
-        t[int(r.integers(n))] = "BAIE" if b.type == "chalet" else "PFV"
+        t[int(r.integers(n))] = "BAIE" if b.type == "chalet" else "PFB" if b.saillant else "PFV"
     return t
 
 
@@ -249,16 +291,19 @@ def rez_immeuble(b, w, n, r):
     if w.face == "rue" and not w.seconde:
         for i in range(n // 2 if n < 8 else 3, n, 7):
             t[i] = "HALL"
-        if b.garage and n > 3:
-            t[0] = "GARAGE"
+        if b.garage and n > 2:
+            m = 2 if n > 4 and r.random() < 0.5 else 1
+            t[:m] = ["GARAGE"] * m
     return t
 
 
 def etage_immeuble(b, w, n, r, k, K):
+    pas, d, larg = b.colonnes
+    B = [i for i in range(n) if (i + d) % pas < larg] or [n // 2]
     if not (b.balcon and w.balcons) or w.decale and k == 1:     # juste au-dessus du toit du voisin : une fenêtre
-        return seme(r, n, b.fenetre, 0.3, 0.5) if w.face == "cote" and n <= 4 else [b.fenetre] * n
-    pas, d = b.colonnes
-    B = [i for i in range(n) if (i + d) % pas == 0] or [n // 2]
+        if w.face == "cote" and n <= 4:
+            return seme(r, n, b.fenetre, 0.3, 0.5)
+        return ["PFV" if b.gardes and i in B else b.fenetre for i in range(n)]
     return [("LOGGIA" if b.loggias else "BAIE") if i in B else b.fenetre for i in range(n)]
 
 

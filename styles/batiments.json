@@ -64,6 +64,18 @@
   "_lisez_moi": "immeubles dont une photo de rue montre les balcons alors qu'aucun diagnostic ne les déclare",
   "BATIMENT0000000341520264": "Saint-Cyprien, barre du bord de mer (Panoramax, 30/06/2022)"
  },
+ "balcons_filants": {
+  "_lisez_moi": "immeubles dont une photo de rue montre un balcon sur toute la façade, et le genre de son garde-corps (plein, barreaux ou verre). Partout ailleurs, un balcon tient une ou deux travées : le laser à 50 cm ne sait pas distinguer un balcon filant de plusieurs petits (essayé sur 46 immeubles de Perpignan)",
+  "BATIMENT0000000341519791": "plein",
+  "BATIMENT0000000358089742": "verre",
+  "BATIMENT0000002275386934": "plein",
+  "BATIMENT0000000341528206": "barreaux",
+  "BATIMENT0000000341095090": "barreaux",
+  "BATIMENT0000000341550379": "verre",
+  "BATIMENT0000000342763789": "barreaux",
+  "BATIMENT0000000340641467": "barreaux",
+  "BATIMENT0000000340635536": "plein"
+ },
  "particuliers": {
   "_lisez_moi": "bâtiments connus que les données décrivent mal : type, matière, teinte et, si besoin, hauteur imposée (m) à la place du laser",
   "BATIMENT0000000341106451": { "nom": "école de Canohès, bardée de terre cuite", "type": "ecole", "matiere": "brique", "teinte": "#b07e64" },

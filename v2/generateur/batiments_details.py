@@ -30,9 +30,9 @@ def fait_seuil(M, b, site, ctx, w, s, z0, larg):
             M.boite("details", (c[0], c[1], (z1 + zb) / 2), (larg, prof, z1 - zb), cap, gris, T["UNI"] + 32 * MUR["beton"])
 
 
-def fait_balcon(M, b, site, ctx, w, s0, s1, z):
-    """Dalle et garde-corps d'un balcon saillant."""
-    prof = 1.25 if b.type != "chalet" else 1.4
+def fait_balcon(M, b, site, ctx, w, s0, s1, z, petit=0):
+    """Dalle et garde-corps d'un balcon saillant. petit : profondeur d'un petit balcon devant une seule porte-fenêtre, toujours à barreaux (fer noir ou blanc)."""
+    prof = petit or (1.25 if b.type != "chalet" else 1.4)
     o = lambda s, d, z: np.array([*w.p(s, z)]) + np.array([w.n[0], w.n[1], 0]) * d
     bois = b.type == "chalet"
     col = np.clip(b.col * 0.6 + 0.36, 0, 1) if not bois else np.array([0.50, 0.33, 0.20])
@@ -45,15 +45,15 @@ def fait_balcon(M, b, site, ctx, w, s0, s1, z):
     M.quad("details", e, d, d + h, e + h, (0, 0), (L, 0), (L, .18), (0, .18), col, uni)
     M.quad("details", a, e, e + h, a + h, (0, 0), (prof, 0), (prof, .18), (0, .18), col, uni)
     M.quad("details", d, c, c + h, d + h, (0, 0), (prof, 0), (prof, .18), (0, .18), col, uni)
-    if b.garde_corps == "plein" and not bois:                    # garde-corps maçonné : le balcon courant des immeubles des années 1960 à 1990
+    if b.garde_corps == "plein" and not bois and not petit:                    # garde-corps maçonné : le balcon courant des immeubles des années 1960 à 1990
         t, H, mat, col = o(0, prof - 0.12, 0) - o(0, prof, 0), np.array([0, 0, 1.0]), T["UNI"] + 32 * MUR["enduit"], np.clip(b.col * 0.7 + 0.27, 0, 1)
         e, d, a, c = e + h, d + h, a + h, c + h
         for p, q, l in ((e, d, L), (a, e, prof), (d, c, prof), (d + t, e + t, L)):
             M.quad("details", p, q, q + H, p + H, (0, 0), (l, 0), (l, 1), (0, 1), col, mat)
         M.quad("details", e + H, d + H, d + t + H, e + t + H, (0, 0), (L, 0), (L, 0.12), (0, 0.12), col, mat)
         return
-    g = T["GARDE_VERRE"] if b.garde_corps == "verre" and not bois else T["GARDE"]
-    cg = [0.42, 0.28, 0.17] if bois else [[0.85, 0.85, 0.83], [0.25, 0.27, 0.29], [0.55, 0.57, 0.58]][b.graine % 3]
+    g = T["GARDE_VERRE"] if b.garde_corps == "verre" and not bois and not petit else T["GARDE"]
+    cg = [0.42, 0.28, 0.17] if bois else [[0.85, 0.85, 0.83], [0.25, 0.27, 0.29], [0.55, 0.57, 0.58]][b.graine % 3] if not petit else [[0.09, 0.09, 0.10], [0.09, 0.09, 0.10], [0.85, 0.85, 0.83], [0.20, 0.13, 0.09]][b.graine % 4]
     H = np.array([0, 0, 1.0])
     for p, q, l in ((e, d, L), (a, e, prof), (d, c, prof)):
         p, q = p + h, q + h

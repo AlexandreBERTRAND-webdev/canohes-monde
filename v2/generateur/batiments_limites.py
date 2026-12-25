@@ -133,6 +133,8 @@ def ferme(b, w, site):
     u, v = np.random.default_rng([b.graine & 0xFFFFFF, 41, *(int(x * 40) & 0xFFFF for x in w.p((w.s0 + w.s1) / 2, 0)[:2])]).random(2)
     dessus = w.zb > w.sol[1] + 0.3                               # au-dessus du toit d'un voisin
     vitres = b.reel.vitres if b.reel and b.reel.vitres is not None and b.reel.logements == 1 and len(b.reel.vitres) and ecart < 0.6 else None
+    if 0.6 > bouche and lim >= 0.6 and site.limites.rue_en_face(b, w, site):
+        lim = 0.0                                                # la rue est là, rien entre les deux : la bande cadastrée devant ce mur est son jardin ou un délaissé (12 murs percés sur 14 vus en photo)
     if bouche >= 0.6 or w.face != "rue" and lim >= 0.6:
         jour = JOURS[fam][w.face == "jardin"] * (0.4 if dessus else 1) * (1.8 if vitres and c in vitres else 1)
         if bouche < 0.6 and b.type not in ("annexe", "abri") and u < jour and w.s1 - w.s0 > 2.4:
@@ -153,6 +155,8 @@ def ferme(b, w, site):
     rue = sur_voie(b, w, site)                                   # mur de derrière ou de côté, mais visible d'une rue : maison de coin, il garde ses ouvertures
     if vitres is not None:                                       # le diagnostic est bruité : il pèse, il ne décide pas seul
         nu = min(0.9, nu * 4) if c not in vitres else nu * 0.4
+    if not rue and u < nu and site.limites.rue_en_face(b, w, site, 25.0):      # en retrait mais visible de la rue : 17 percés sur 27 vus en photo parmi ceux que le hasard fermait
+        nu *= 0.4
     if u < nu * (0.12 if rue else 1):
         w.face, w.libre = "aveugle", True
     elif not rue and w.face == "cote" and fam == "village" and v < 0.4:      # pignon de village percé de petites ouvertures seulement
