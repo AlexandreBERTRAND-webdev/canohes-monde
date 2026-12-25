@@ -597,15 +597,16 @@ def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
     pose = f["pose"] if b.plat or f["pose"] != "toit" else "haut"
     d, support, fond = 0.0, None, f["fond"]
     mat_fond = "#%02x%02x%02x" % tuple(int(v * 255) for v in np.clip(col, 0, 1))
-    if vol in ("portique", "tour") and haut - z0 > 3.4 and L > 7:
+    hyper = vol == "portique" and m["aire"] > 6000 and m["W"] > 25      # hypermarché derrière une galerie basse : son porche la dépasse et porte de grandes lettres (Auchan, Porte d'Espagne : à 2,9 m du sol avant)
+    if vol in ("portique", "tour") and (hyper or haut - z0 > 3.4) and L > 7:
         e = min(max(0.24 * m["W"], 6), 13) if vol == "portique" else min(max(0.2 * m["W"], 5), 9)
         e = min(0.85 * L, max(e, min(0.5 * m["W"], un * H * 1.08)))
         if un * H > 0.94 * e:
             H = max(0.35, 0.94 * e / un)
         c = min(max(c, w.s0 + e / 2), w.s1 - e / 2)
         top = haut + (1.2 if vol == "portique" else 1.9)
-        if vol == "portique" and m["aire"] > 6000 and m["W"] > 25:
-            top = max(top, z0 + 7.0)                             # hypermarché derrière une galerie basse : son porche la dépasse et porte de grandes lettres (Auchan, Porte d'Espagne : 1,2 m de haut à 2,9 m du sol avant)
+        if hyper:
+            top = max(top, z0 + 7.0)
         bas = min(za + 0.1, z0 + 3.5)
         pil = 0.7 if vol == "portique" else min(2.2, max(0.6, (e - 3.8) / 2))
         teinte = teinte or mat_fond
