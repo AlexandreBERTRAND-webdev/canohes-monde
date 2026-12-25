@@ -20,7 +20,7 @@ RACINE = os.path.dirname(os.path.dirname(ICI))
 D66 = os.path.join(RACINE, "v2", "generateur", "donnees66")
 DEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 DONNE = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
-VERSION = 12                                                       # à augmenter quand la règle change : un fichier plus ancien est refait
+VERSION = 13                                                       # à augmenter quand la règle change : un fichier plus ancien est refait
 VERSION_OSM = 1
 
 ENSEIGNES = json.load(open(os.path.join(D66, "enseignes.json"), encoding="utf-8"))
@@ -196,7 +196,7 @@ def carburants():
 
 def parkings():
     f = DONNE.get("parkings") or compresse("parkings.geojson")
-    return [(shapely.make_valid(shapely.force_2d(shape(q["geometry"]))), q["properties"]["id"]) for q in lis(f)["features"]] if os.path.exists(f) else []
+    return [(shapely.make_valid(shapely.force_2d(shape(q["geometry"]))), q["properties"]["id"]) for q in lis(f)["features"] if q["properties"]["source"] != "photo"] if os.path.exists(f) else []       # un contour lu sur la photo fait souvent le tour du magasin : il ne dit rien de l'entrée
 
 
 def allees(O):
