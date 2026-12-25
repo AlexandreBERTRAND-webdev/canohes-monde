@@ -215,11 +215,15 @@ vec3 solProche(vec2 p, float d, vec3 floue, vec3 dxp, vec3 dyp) {
 const COULEUR_DETAIL = /* glsl */ `
 {
   float d = length(vViewPosition); vec2 uvb = vLoc.xy / 2000.; vec3 n = normalize(vNorm), dxp = dFdx(vLoc), dyp = dFdy(vLoc);
-  float proche = 1. - smoothstep(uLim.x, uLim.y, d + (texture(tSols, vec3(vLoc.xy / 100., 1.)).a - .5) * 90.);
-  vec3 c = corrige(texture2D(tPhoto, uvb).rgb);
-  // photo de loin : un peu de grain pour ne pas voir ses pixels à mi-distance
-  c *= mix(1., texture(tSols, vec3(vLoc.xy / 10., 9.)).g * 4. * .27 + .73, .8 * (1. - smoothstep(uLim.y, uLim.y * 3., d)));
-  if (d < 2200. && nature(ivec2(vLoc.x / 2., (2000. - vLoc.y) / 2.)) == 3) rangs(c, 3, vLoc.xy, vLoc.xy, dxp.xy, dyp.xy, d);   // les vignes gardent leur vert de loin
+  float proche = 1.; vec3 c = vec3(0.);
+  // autour de la voiture, le sol dessiné cache entièrement la photo : on ne la lit qu'à partir du fondu. Lectures sous condition, donc dérivées données à la main.
+  if (d > uLim.x - 45.) {
+    proche -= smoothstep(uLim.x, uLim.y, d + (textureGrad(tSols, vec3(vLoc.xy / 100., 1.), dxp.xy / 100., dyp.xy / 100.).a - .5) * 90.);
+    c = corrige(textureGrad(tPhoto, uvb, dxp.xy / 2000., dyp.xy / 2000.).rgb);
+    // photo de loin : un peu de grain pour ne pas voir ses pixels à mi-distance
+    c *= mix(1., textureGrad(tSols, vec3(vLoc.xy / 10., 9.), dxp.xy / 10., dyp.xy / 10.).g * 4. * .27 + .73, .8 * (1. - smoothstep(uLim.y, uLim.y * 3., d)));
+    if (d < 2200. && nature(ivec2(vLoc.x / 2., (2000. - vLoc.y) / 2.)) == 3) rangs(c, 3, vLoc.xy, vLoc.xy, dxp.xy, dyp.xy, d);   // les vignes gardent leur vert de loin
+  }
   if (proche > .004) {
     vec3 floue = corrige(textureLod(tPhoto, uvb, mix(4.6, 2.2, smoothstep(60., uLim.x, d))).rgb);
     vec3 s = solProche(vLoc.xy, d, floue, dxp * 1.5, dyp * 1.5);              // un peu plus doux que la netteté maximale : pas de grain qui scintille
