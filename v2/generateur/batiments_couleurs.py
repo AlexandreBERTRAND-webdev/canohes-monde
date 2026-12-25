@@ -141,9 +141,9 @@ def nu(lab, matiere, b):
 
 
 def table(ctx):
-    if getattr(ctx, "_murs_vus", None) is None:
-        ctx._murs_vus = Table(ctx.COM)
-    return ctx._murs_vus
+    if getattr(ctx, "_teintes_vues", None) is None:
+        ctx._teintes_vues = Table(ctx.COM)
+    return ctx._teintes_vues
 
 
 def part_pierre(b, ctx):

@@ -19,6 +19,7 @@ from batiments_maille import T
 from batiments_styles import MUR
 from contexte import RACINE, hexa
 import batiments_facades as FA
+import batiments_couverture as CV
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 UNI = {k: T["UNI"] + 32 * v for k, v in MUR.items()}
@@ -188,17 +189,16 @@ def habille(b):
         return
     f = b.mag["f"]
     bardages = {g["bardage"] for g in F}
-    vif = np.clip(b.photo, 0.05, 1)
-    if b.cuit > 0.45:                                            # petit supermarché de village : toit de tuiles, plat ou en pente, et murs enduits
-        import batiments_styles as ST
+    if b.cuit > 0.45:                                            # petit supermarché de village : toit de tuiles, plat ou en pente (couverture lue par batiments_couverture.py), et murs enduits
         b.mur = "enduit"
-        if hasattr(ST, "couleur_toit"):                          # sinon la couverture lue par batiments_couverture.py (chantier des toits) est gardée
-            b.toit = "mecanique"; b.coltoit = ST.couleur_toit(b, np.random.default_rng(b.graine))
         b.col = hexa("#e6dcc8" if not f["soubassement"] else f["soubassement"])
         b.sou = np.clip(b.col * 0.86, 0, 1)
     else:
-        if b.rouge > 0.45 and not b.plat:                        # tôle rouge : la photo la montre pâlie par ses lanterneaux
-            b.toit, b.coltoit = "bac", np.clip(vif / vif.mean() * 0.42 * [1.12, 0.92, 0.94], 0.05, 0.9)
+        if b.rouge > 0.45 and not b.plat and b.lu is not None:   # tôle rouge, que batiments_couverture.py prend pour de la terre cuite
+            b.toit, b.coltoit = "bac", CV.teinte(b.lu.coul, np.random.default_rng(b.graine), "bac")
+            for m in b.modeles:
+                if m.genre != "plat":
+                    m.mat, m.col = b.toit, b.coltoit
         b.mur = "bardage"
         b.col = hexa(f["bardage"] if len(bardages) == 1 and f["bardage"] else "#cfd3d5")
         b.sou = hexa(f["soubassement"]) if f["soubassement"] and len(bardages) == 1 else np.clip(b.col * 0.45 + 0.36, 0, 1)
