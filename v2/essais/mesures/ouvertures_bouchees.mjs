@@ -1,10 +1,10 @@
 // Portes et fenêtres du rez-de-chaussée masquées dans des blocs calculés : par une clôture plantée juste devant, ou par le mur d'un autre bâtiment.
-// Usage : node ouvertures_bouchees.mjs <dossier de blocs> <sortie.csv> ix_iy ...
+// Usage : node ouvertures_bouchees.mjs <dossier de blocs> <sortie.csv> ix_iy ...     (ETAGES=1 : tous les étages, pas seulement le rez-de-chaussée ; MUR=3 : mur d'en face cherché jusqu'à 3 m)
 // Une ouverture = une travée d'un mur dont le type n'est pas « aveugle ». Clôture : parallèle à 25° près, de 5 cm à « PRES » mètres devant, haute d'au moins 1,2 m au-dessus du pied de l'ouverture. Mur : un mur qui regarde l'ouverture, à moins de 1,5 m. Seule la version proche des bâtiments compte.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { couche, decompresse, ouvre } from '../../jeu/src/noyau/decode.js';
-const [source, sortie, ...choix] = process.argv.slice(2), PRES = +(process.env.PRES || 1.0), L = [], S = {};
+const [source, sortie, ...choix] = process.argv.slice(2), PRES = +(process.env.PRES || 1.0), MUR = +(process.env.MUR || 1.5), ETAGES = process.env.ETAGES ? [-1, 0, 1, 2, 3, 4, 5, 6, 7] : [0], L = [], S = {};
 const NOMS = 'AVEUGLE FVB PFV FVR BAIE PETITE PORTE_A PORTE_M GARAGE COCHERE VITRINE IMM LOGGIA HALL ECOLE VITRAIL PORTAIL GRANGE PIERRE INDUS RUE MEURTRIERE SERRE COUR OCULUS'.split(' '), PORTES = new Set([6, 7, 8, 9, 10, 13, 16, 17, 19]), HORS = new Set([0, 20, 22, 23]);
 for (const c of choix) {
   const f = join(source, c, 'd.bin'); if (!existsSync(f)) { console.error('absent', c); continue; }
@@ -24,8 +24,10 @@ for (const c of choix) {
       if (HORS.has(type)) continue;
       const D = e1[3] * e2[4] - e1[4] * e2[3]; if (Math.abs(D) < 1e-6) continue;       // ouvertures du rez-de-chaussée (v entre 0 et 1) : milieu de travée
       for (let u = Math.floor(Math.min(...v.map(a => a[3]))); u < Math.max(...v.map(a => a[3])); u++) {
-        const a = u + 0.5 - v[0][3], b = 0.45 - v[0][4], i = (a * e2[4] - b * e2[3]) / D, j = (e1[3] * b - e1[4] * a) / D; if (i < -1e-6 || j < 0 || i + j > 1) continue;
+        for (const e of ETAGES) {
+        const a = u + 0.5 - v[0][3], b = e + 0.45 - v[0][4], i = (a * e2[4] - b * e2[3]) / D, j = (e1[3] * b - e1[4] * a) / D; if (i < -1e-6 || j < 0 || i + j > 1) continue;
         O.push({ x: v[0][0] + i * e1[0] + j * e2[0], y: v[0][1] + i * e1[1] + j * e2[1], z: v[0][2] + i * e1[2] + j * e2[2], n, type });
+        }
       }
     }
   }
@@ -34,7 +36,7 @@ for (const c of choix) {
     const porte = PORTES.has(o.type); T.portes += porte; let pc = null, pm = null;
     const vus = new Set(); for (const dx of [-4, 0, 4]) for (const dy of [-4, 0, 4]) { const k = case_(o.x + dx, o.y + dy); if (vus.has(k)) continue; vus.add(k);
       for (const g of G.get(k) || []) { if (g.h < 1.2 || Math.abs(g.t[0] * o.n[0] + g.t[1] * o.n[1]) > 0.42) continue; const r = [o.x - g.x0, o.y - g.y0], s = r[0] * g.t[0] + r[1] * g.t[1]; if (s < 0 || s > g.l) continue; const e = -(r[0] - s * g.t[0]) * o.n[0] - (r[1] - s * g.t[1]) * o.n[1]; if (e > 0.05 && e < PRES && (!pc || e < pc[0])) pc = [e, g.genre, g.h]; }
-      for (const w of W.get(k) || []) { const p = w.n[0] * o.n[0] + w.n[1] * o.n[1]; if (p > -0.7 || o.z < w.zb || o.z > w.zh - 0.3) continue; const e = ((w.x - o.x) * w.n[0] + (w.y - o.y) * w.n[1]) / p; if (e < 0.05 || e > 1.5) continue;
+      for (const w of W.get(k) || []) { const p = w.n[0] * o.n[0] + w.n[1] * o.n[1]; if (p > -0.7 || o.z < w.zb || o.z > w.zh - 0.3) continue; const e = ((w.x - o.x) * w.n[0] + (w.y - o.y) * w.n[1]) / p; if (e < 0.05 || e > MUR) continue;
         const X = [o.x + o.n[0] * e, o.y + o.n[1] * e], q = w.v.map(a => (a[0] - w.x) * -w.n[1] + (a[1] - w.y) * w.n[0]), s = (X[0] - w.x) * -w.n[1] + (X[1] - w.y) * w.n[0]; if (s > Math.min(...q) && s < Math.max(...q) && (pm === null || e < pm)) pm = e; } }
     if (pc) { T.cloture++; T.cloture_porte += porte; } if (pm !== null) T.mur++;
     if (pc || pm !== null) L.push([c, (ix * 2000 + o.x).toFixed(1), (iy * 2000 + o.y).toFixed(1), Math.round((Math.atan2(o.n[1], o.n[0]) * 180) / Math.PI), NOMS[o.type], pc ? pc[0].toFixed(2) : '', pc ? pc[1] : '', pc ? pc[2].toFixed(2) : '', pm !== null ? pm.toFixed(2) : ''].join(';'));

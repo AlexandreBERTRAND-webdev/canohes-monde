@@ -4,7 +4,7 @@ Usage : python v2/essais/mesures/defauts_facades.py <communs> <dossier des couch
   publics  bâtiments dans une zone publique de la BD TOPO (mairie, gendarmerie, école, poste...) dessinés en hangar, commerce ou bardage
   rue      maisons qui touchent une vraie rue (axe à moins de 12 m, rien entre les deux) : murs sans rien, maisons sans aucune ouverture sur la rue
   balcons  part des immeubles d'habitation depuis 1949 qui ont un balcon ou une loggia, par nombre de logements ; diagnostics « oui » sans balcon, « non » avec ; balcons sans logement
-  bouche   fenêtres dont le devant est bouché par un autre bâtiment de la BD TOPO à moins de 1,9 m, au moins aussi haut"""
+  bouche   fenêtres dont le devant est bouché par un autre bâtiment de la BD TOPO à moins de 1,9 m, au moins aussi haut que le mur (un mur posé sur un toit plus bas se compte depuis le sol)"""
 import collections, csv, json, os, sys
 import numpy as np
 import shapely
@@ -117,7 +117,7 @@ def main():
                 T, k = np.array((-N[1], N[0])), 0
                 for u in (-0.3, 0, 0.3):
                     a = P + T * F(r, "long") * u
-                    k += any(G[i].get("cleabs") != r["cleabs"] and float(G[i].get("hauteur") or 0) >= F(r, "haut") - 1 for i in TB.query(shapely.LineString([a + N * 0.35, a + N * 1.9]), predicate="intersects"))
+                    k += any(G[i].get("cleabs") != r["cleabs"] and float(G[i].get("hauteur") or 0) >= F(r, "haut") + (F(r, "bas") if r["dessus"] == "1" else 0) - 1 for i in TB.query(shapely.LineString([a + N * 0.35, a + N * 1.9]), predicate="intersects"))
                 C["fenetres"] += n
                 C["fenetres_bouchees"] += n * (k >= 2)
     P = lambda a, b: round(100 * C[a] / max(1, C[b]), 2)
