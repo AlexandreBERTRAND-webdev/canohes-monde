@@ -186,7 +186,7 @@ def ajuste(ctx, b, sl, lab, i, net):
             b.modeles = sans_mesure(ctx, b)
         else:
             z = np.maximum(z, b.sol + 1.2)
-            b.modeles = F.decoupe(P, z, b.g, int(min(24, 1 + b.g.area / 35)))
+            b.modeles = F.decoupe(P, z, b.g, int(min(max(24, b.g.area / 150), 1 + b.g.area / 35)))
             e = erreur_moyenne(b.modeles)
             if b.monument or (e > 0.3 and b.g.area > 200):       # monument ou bâtiment biscornu : volumes de forme libre s'ils collent mieux
                 libres = M.volumes(ctx, b, sl, m, np.maximum(net["z"][sl], b.sol + 1.2))
@@ -339,7 +339,15 @@ def _travail(a):
         try:
             if obj[i] is None:
                 raise ValueError("emprise vide")
-            ajuste(ctx, b, obj[i], lab, i + 1, net)
+            for pas in (0, 0.05, 0.2, 0.4):                       # deux arêtes presque confondues : la même emprise, sur une grille de plus en plus large
+                try:
+                    if pas:
+                        b.g = max(F.polygones(shapely.set_precision(b.g, pas), 1), key=lambda q: q.area)
+                    ajuste(ctx, b, obj[i], lab, i + 1, net)
+                    break
+                except shapely.errors.GEOSException:
+                    if pas == 0.4:
+                        raise
         except Exception as e:                                   # un cas tordu ne doit pas priver le bloc de ses bâtiments
             b.sol = float(np.median(ctx.zsol(np.asarray(b.g.exterior.coords)[:, :2])))
             b.modeles = sans_mesure(ctx, b)

@@ -141,6 +141,7 @@ def bilan(d):
     part = lambda b: sum(a for a, p in b["loin"] if not p) / sum(a for a, _ in b["loin"]) - sum(v["aire"] for v in b["volumes"] if v["genre"] == "plat") / (sum(v["aire"] for v in b["volumes"]) or 1)
     r["loin_plat_a_tort"] = sum(part(b) > 0.25 for b in petits)
     r["trop_hauts"] = N(lambda b: b["mesure"] and b["hbd"] and b["h"] > b["hbd"] + 4 and b["h"] > 1.7 * b["hbd"])
+    r["cabanes_hautes"] = N(lambda b: b["mesure"] and not b["hbd"] and b["aire"] < 40 and b["h"] > 6 and b["laser"][0] < 0.6 * b["aire"])          # cabane sans hauteur connue, haute comme l'arbre qui la couvre
     r["pointes"] = N(lambda b: b["mesure"] and b["hbd"] and b.get("haut", 0) > b["hbd"] + 6 and b["haut"] > 2 * b["hbd"])          # un bout de toit perché sur un arbre ou sur le voisin
     r["terrasses_en_pente"] = sum(v["genre"] != "plat" and v["laser"][0] >= 12 and v["laser"][3] > 0.6 and v["npx"] >= 60 and v["mat"] in TUILES and not terre_cuite(v["coul"] + [0, *d["blancs"]]) for b, v in V)
     r["soucis"] = sum(bool(b["souci"]) for b in B)               # toits retombés sur un seul volume plat après une erreur : doit être nul

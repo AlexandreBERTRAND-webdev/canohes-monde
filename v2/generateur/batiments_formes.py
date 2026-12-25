@@ -413,12 +413,15 @@ def decoupe(P, z, poly, reste, larg_min=1.8, aire_min=9.0, seuil=SEUIL, ang=None
     x0, y0, x1, y1 = Q.bounds
     formes = [box(x0 - 1, y0 - 1, p, y1 + 1) if axe == 0 else box(x0 - 1, y0 - 1, x1 + 1, p) for axe, p in candidats(Us, zs, Q, larg_min)]
     c = coin(m, U, z, Q, aire_min)
+    grand = Q.area > 500 and m.err > 0.09
     if c:
         formes.append(box(*c))
     essais = [e for e in (essaie_coupe(Us, zs, Q, f, aire_min) for f in formes) if e]
     mieux = min(essais, key=lambda e: e[0]) if essais else None
     if mieux is None or mieux[0] > (0.97 if m.err > 0.05 else 0.8) * m.err:
         parts = naves(U, z, Q) if Q.area > 250 else []
+        if not parts and mieux is not None and grand and reste > 3:          # usine, résidence courbe : aucune coupe seule n'y gagne, mais les morceaux se laissent lire
+            parts = mieux[1] + mieux[2]
         if not parts:
             return [m]
     else:
@@ -437,7 +440,7 @@ def decoupe(P, z, poly, reste, larg_min=1.8, aire_min=9.0, seuil=SEUIL, ang=None
     e = sum(r.err * r.n for r in res) / max(1, sum(r.n for r in res))
     # élagage : chaque volume de plus doit gagner assez
     k = len(res) - 1
-    if e > m.err * 0.93 ** min(k, 6) * 0.88 or math.sqrt(m.err) - math.sqrt(e) < 0.03 + 0.004 * k:
+    if e > m.err * 0.93 ** min(k, 6) * 0.88 and not grand or math.sqrt(m.err) - math.sqrt(e) < 0.03 + 0.004 * min(k, 20):
         return [m]
     return res
 
