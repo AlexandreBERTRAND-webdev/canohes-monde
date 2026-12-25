@@ -99,8 +99,10 @@ def couronnes(ctx):
     T = np.column_stack([X(mx), Y(my), np.where(loin > 0, X(c1), X(mx)), np.where(loin > 0, Y(r1), Y(my)), h, l, moy(nd[rr, cc]), moy(pir[rr, cc]), rond, loin])
     ok = (aire * R * R > 3.0) & (h > BAS) & ((moy(ndi.maximum_filter(vif, 3)[rr, cc] > 0) > 0.5) | (h > 4) & (moy(nd[rr, cc]) > 0.04)) & (loin < l / 2 + 1.5)
     ok &= (np.abs(T[:, 2:4] - COTE / 2) < COTE / 2 + 12).all(1)
-    ok &= ~((l < 3.4) & (h > 2.6 * l) & (lis(ctx, ctx._nature_dbat, T[:, 0], T[:, 1], 2.0) < 3.0))      # une lame haute et mince contre un mur : la rive du toit, une cheminée
-    ok &= ~((T[:, 6] < 0.04) & (h > 5)) & ~((T[:, 6] < 0.10) & ((rond < 0.7) | (lis(ctx, ctx._nature_dbat, T[:, 0], T[:, 1], 2.0) < 3.0)))      # haut sans être vert, ou pâle et en lame : ombre d'un mur, cheminée, grue
+    mur = lis(ctx, ctx._nature_dbat, T[:, 0], T[:, 1], 2.0); ok &= ~((l < 3.4) & (h > 2.6 * l) & (mur < 3.0))      # une lame haute et mince contre un mur : la rive du toit, une cheminée
+    dur = lis(ctx, (d.dur > 0).astype(np.uint8), T[:, 0], T[:, 1], 2.0, 0) > 0; pk = lis(ctx, ndi.maximum_filter(d.ids, 3), T[:, 0], T[:, 1], 2.0, 0) > 0
+    pose = (l < 8) & (rond > 0.6) & (moy(ndi.maximum_filter(vif, 3)[rr, cc]) > 0.05) & ((pk & (mur > 4)) | (dur & (mur > 8)))      # petit arbre sur du bitume : son vert est dilué, on le juge par rapport au sol voisin
+    ok &= pose | ~((T[:, 6] < 0.04) & (h > 5)) & ~((T[:, 6] < 0.10) & ((rond < 0.7) | (mur < 3.0)))      # haut sans être vert, ou pâle et en lame : ombre d'un mur, cheminée, grue
     T = decrits(ctx, np.concatenate([T[ok], jeunes(ctx, nd, pir, jeune, M, F, d)]), nd, pir, vif, F)
     return T, ndi.binary_dilation(M, iterations=2), zo
 

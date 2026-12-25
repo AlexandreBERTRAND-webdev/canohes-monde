@@ -166,11 +166,12 @@ def rues(ctx, x, y):
 
 def en_ville(ctx, x, y, h, l, K, d, e, u):
     """Essence des arbres de rue, de place, de parking et de jardin : la forme et l'infrarouge d'abord, puis une même essence par rue ou par parking."""
-    X = x + ctx.XO; elance = h / np.maximum(l, 0.5); f = nature_couronnes.resineux(K)
+    X = x + ctx.XO; elance = h / np.maximum(l, 0.5); f = nature_couronnes.resineux(K); mince = (elance > 2.7) & (h > 4.5)
     pk = nature_sol_dur.lecture(ctx).ids; rang = lis(ctx, ndi.maximum_filter(pk, 5), x, y, 2.0, 0).astype(int)
     public = (rang > 0) | (lis(ctx, plaque([g for g, _ in ctx.couche("cadastre")]).astype(np.uint8), x, y, 2.0, 0) == 0)      # hors parcelle : rue, place, boulevard
     t = rues(ctx, x, y); ids = np.array([0.0] + [ctx.alea(*g.centroid.coords[0], 31).random() for g, _ in nature_sol_dur.parkings(ctx)]); t = np.where(rang > 0, ids[rang.clip(0, len(ids) - 1)], t)
-    _, k = np.unique(np.where(rang > 0, 2.0 + rang, t), return_inverse=True); n = np.bincount(k, public); v = np.bincount(k, public & f) / np.maximum(n, 1)
+    _, k = np.unique(np.where(rang > 0, 2.0 + rang, t), return_inverse=True); lu = K[:, 6] >= 0.10; f &= lu                      # sous 0,10 le bitume domine : l'infrarouge ne dit plus rien de l'essence, l'arbre ne vote pas
+    n = np.bincount(k, public & lu); v = np.bincount(k, public & f) / np.maximum(n, 1)
     f = np.where(public & (n[k] >= 4) & (v[k] > 0.65), True, np.where(public & (n[k] >= 4) & (v[k] < 0.35), False, f))      # une plantation est d'une seule essence : la majorité de la rue ou du parking l'emporte sur une couronne mal lue
     cote = (X > 688000) & (d["z"] < 60); bas = d["z"] < 700
     # rue, place, parking
@@ -185,7 +186,12 @@ def en_ville(ctx, x, y, h, l, K, d, e, u):
     feuille = np.isin(e, (FEUILLU, PLATANE, FRUITIER, EUCALYPTUS, PEUPLIER, MIMOSA)); aiguille = np.isin(e, (PIN, PARASOL, CROCHETS, SAPIN))
     e = np.where(bas & ~public & f & feuille & (h > 4), np.where((l > 0.8 * h) & (h > 6), PARASOL, PIN), e)
     e = np.where(bas & ~public & ~f & aiguille, np.where(h > 9, FEUILLU, np.where(u < 0.5, CHENE_VERT, FEUILLU)), e)
-    e = np.where(bas & (elance > 2.7) & (h > 4.5) & (e != PALMIER), np.where(f | (u < 0.8), CYPRES, PEUPLIER), e)
+    # haut et mince : un cyprès s'il est sombre dans l'infrarouge, s'il est seul ou si ses voisins sont minces aussi ; serré entre des couronnes larges, c'est l'un des arbres de l'alignement
+    from scipy.spatial import cKDTree
+    t = cKDTree(np.column_stack([x, y])); g, j = t.query(np.column_stack([x, y]), k=min(5, len(x))); g, j = g.reshape(len(x), -1)[:, 1:], j.reshape(len(x), -1)[:, 1:]
+    pres = g < (l[:, None] + l[j]) / 2 + 2; part = (pres & mince[j]).sum(1) / np.maximum(pres.sum(1), 1); isole = pres.sum(1) == 0
+    cyp = np.where(public, f | (isole & (u < 0.5)), f | isole | (part >= 0.6))
+    e = np.where(bas & mince & (e != PALMIER) & cyp, np.where(f | (u < 0.8), CYPRES, PEUPLIER), e)
     return np.where(K[:, 10] >= 0, K[:, 10], e).astype(np.uint8)
 
 
