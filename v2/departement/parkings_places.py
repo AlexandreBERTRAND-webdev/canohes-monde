@@ -137,8 +137,8 @@ def _note(V, M, Mt, o, C, a):
     return np.array([(P[i] + P[2 * i] + P[3 * i] + P[4 * i]).max(), 4 * np.median(P[(f > 0.2) & (f < 1.8)]) + 1e-6])
 
 
-def directions(V, M, g):
-    """Directions des traits, cherchées par carreaux de 36 m : dans un grand parking, plusieurs quartiers ont chacun la leur. Rend [(angle, netteté)], la plus présente d'abord."""
+def directions(V, M, g, W=()):
+    """Directions des traits, cherchées par carreaux de 36 m : dans un grand parking, plusieurs quartiers ont chacun la leur. Rend [(angle, netteté, carreaux)], la plus présente d'abord, et les carreaux [(lignes, colonnes)] où elle l'emporte sur les autres."""
     T, px, dem = 36.0, int(36 / R), int(18 / R); H = np.zeros(len(ANGLES)); vus = []; h, w = M.shape; Mt = V.t * M
     K = [(r, c) for r in (range(0, max(1, h - dem), dem) if h > px * 1.3 else [None]) for c in (range(0, max(1, w - dem), dem) if w > px * 1.3 else [None])]
     for r, c in K:
@@ -146,14 +146,17 @@ def directions(V, M, g):
         if aire < 120:
             continue
         yy, xx = np.nonzero(q[::5, ::5]); C = np.column_stack([V.x0 + (c0 + xx * 5) * R, V.y1 - (r0 + yy * 5) * R]); o = C.mean(0); E = np.array([_note(V, M, Mt, o, C, a) for a in ANGLES]); N_ = E[:, 0] / np.median(E[:, 1])
+        au = [(q[2], 1.0 if q[4] else 0.5) for q in W if C[:, 0].min() < q[0] < C[:, 0].max() and C[:, 1].min() < q[1] < C[:, 1].max()]; tot = sum(q for _, q in au)
+        if tot >= 2.5:                                             # les voitures garées disent le sens des places, là où des passages piétons ou des murets répétés trompent le peigne
+            N_ = N_ * np.array([0.45 + 1.3 * sum(q for b, q in au if _ecart(b, a) < 0.2) / tot for a in ANGLES])
         for j in np.argsort(-N_)[:3]:
             if N_[j] < NET or N_[j] < 0.5 * N_.max() or N_[j] < N_[(j + 1) % 60] or N_[j] < N_[j - 1]:
                 continue
-            H[j] += min(N_[j], 25) * aire; vus.append((j, N_[j], o, C))
+            H[j] += min(N_[j], 25) * aire; vus.append((j, N_[j], o, C, (slice(r0, r1), slice(c0, c1)), N_[j] > 0.7 * N_.max()))
     out = []; G = H + 0.6 * (np.roll(H, 1) + np.roll(H, -1))
     while len(out) < 6 and G.max() > 480:
         j = int(G.argmax()); pres = [v for v in vus if min((v[0] - j) % 60, (j - v[0]) % 60) <= 1]; m = max(pres, key=lambda v: v[1] * len(v[3])); fin = ANGLES[m[0]] + np.radians(np.arange(-3, 3.5, 0.75))
-        Q = [_note(V, M, Mt, m[2], m[3], a)[0] for a in fin]; out.append((float(fin[int(np.argmax(Q))]) % math.pi, float(m[1])))
+        Q = [_note(V, M, Mt, m[2], m[3], a)[0] for a in fin]; out.append((float(fin[int(np.argmax(Q))]) % math.pi, float(m[1]), [v[4] for v in vus if v[5] and min((v[0] - j) % 60, (j - v[0]) % 60) <= 2]))
         for d in range(-4, 5):
             G[(j + d) % 60] = 0
     return out
@@ -274,21 +277,77 @@ def lis_parking(g, p, allees, batis, routes):
     shapely.prepare(large)
     dur = p.get("surface") not in MOU
     voies = shapely.union_all(routes) if routes else Polygon()
-    if dur and D < 420:
-        reste = M & ~voie
-        for a, net in directions(V, reste, g):
-            if reste.sum() * R * R < 60:
-                break
-            rep = Repere(o, a, c); nets.append((round(math.degrees(a), 1), round(net, 1)))
-            pose = _pose(V, rep, rangees(V, reste, rep), large, voies, prises, fond)
+    W = autos(V, M); reste = M & ~voie
+
+    def passe(sens, ou):
+        nonlocal prises, reste, R_
+        for a, _, carreaux in sens:
+            if ou == "carreaux":                                  # d'abord chaque sens là où il l'emporte
+                z = np.zeros(M.shape, bool)
+                for q in carreaux:
+                    z[q] = True
+            elif ou == "voisines":                                # autour des rangées sûres de même sens
+                pres = [_axe(r).buffer(45) for r in R_ if _ecart(r[3], a, math.pi / 2) < math.radians(7)]; z = V.masque(shapely.union_all(pres)) if pres else True
+            else:
+                z = True
+            ici = reste & z
+            if ici.sum() * R * R < 60:
+                continue
+            rep = Repere(o, a, c); pose = _pose(V, rep, rangees(V, ici, rep), large, voies, prises, fond)
             if pose:
                 R_ += pose[0]; prises = shapely.union_all([prises, pose[1]]); reste &= ~V.masque(pose[1].buffer(3.0, cap_style="flat", join_style="mitre"))
+
+    if dur and D < 420:
+        S = directions(V, reste, g, W); nets = [(round(math.degrees(a), 1), round(n, 1), len(z)) for a, n, z in S]; tout = reste; passe(S, "carreaux"); passe(S, "partout")
+        for _ in range(2):                                         # les bouts de rangées de travers bloquaient les vraies : on les retire et on relit dans les sens confirmés
+            sures = accorde_sens(R_, W); H = {}
+            if len(sures) == len(R_):
+                break
+            for r in sures:
+                k = next((k for k in H if _ecart(k, r[3]) < math.radians(5)), r[3]); H[k] = H.get(k, 0) + _nombre(r[6])
+            R_ = sures; pris = [_emprise(r) for r in R_]; prises = shapely.union_all(pris) if pris else Polygon(); reste = tout & ~V.masque(prises.buffer(3.0, cap_style="flat", join_style="mitre")) if pris else tout
+            passe([(k % math.pi, 0, []) for k, v in sorted(H.items(), key=lambda q: -q[1]) if v >= max(5, 0.08 * sum(H.values()))][:4], "voisines")
+        R_ = accorde_sens(R_, W); prises = shapely.union_all([_emprise(r) for r in R_]) if R_ else Polygon()
     if dur:
-        for q in (_allees(V, g, allees, large, voies, prises, fond, R_), ):
-            R_ += q[0]; prises = shapely.union_all([prises, q[1]])
+        q = _allees(V, g, allees, large, voies, prises, fond, R_); R_ = accorde_sens(R_ + q[0], W) if R_ else q[0]
         if not R_:
-            q = _forme(V, libre, large, voies, fond); R_ += q
-    R_, seules = accorde(R_, autos(V, M)); return dict(r=R_, v=[list(w) for w in seules], d=nets)
+            R_ += _forme(V, libre, large, voies, fond)
+    R_, seules = accorde(R_, W); return dict(r=R_, v=[list(w) for w in seules], d=nets)
+
+
+_ecart = lambda a, b, mod=math.pi: abs((a - b + mod / 2) % mod - mod / 2)
+_nombre = lambda s: sum(c in ".obB" for c in s)
+
+
+def _emprise(r):
+    """Surface d'une rangée codée."""
+    x, y, cr, cp, l, L, s, _ = r; n = sum(not c.isdigit() for c in s); u, v = np.array([math.cos(cr), math.sin(cr)]) * l, np.array([math.cos(cp), math.sin(cp)]) * L; o = np.array([x, y]) - u / 2
+    return Polygon([o, o + u * n, o + u * n + v, o + v])
+
+
+def _axe(r):
+    """Ligne du milieu d'une rangée codée."""
+    C = shapely.get_coordinates(_emprise(r)); return LineString([(C[0] + C[3]) / 2, (C[1] + C[2]) / 2])
+
+
+def accorde_sens(R_, W=()):
+    """Écarte les bouts de rangées qui contredisent leurs voisines ou les voitures : dans un vrai parking, les places d'un même quartier ont un ou deux sens, en rangées suivies."""
+    if not R_:
+        return R_
+    n = np.array([_nombre(r[6]) for r in R_], float); occ = np.array([sum(c in "oB" for c in r[6]) for r in R_]) / np.maximum(n, 1); a = np.array([r[3] for r in R_]); poids = n * np.where([r[7] == "a" for r in R_], 0.5, 1.0)
+    L = np.array([_axe(r) for r in R_], dtype=object); d = shapely.distance(L[:, None], L[None, :]); da, dq = _ecart(a[:, None], a[None, :]), _ecart(a[:, None], a[None, :], math.pi / 2); w = np.clip(1.25 - d / 32, 0, 1); np.fill_diagonal(w, 1.0)      # tout près : 1 ; au-delà de 40 m : rien
+    pareil = np.where(da < math.radians(7), 1.0, np.where(dq < math.radians(7), 0.3, 0.0)); presque = (dq >= math.radians(7)) & (dq < math.radians(24)); vif = n > 0; auto = np.zeros(len(R_))
+    if len(W):                                                    # voitures reconnues une par une : dans le sens des places, ou en travers
+        P = shapely.points([w_[:2] for w_ in W]); ca = np.array([w_[2] for w_ in W]); su = np.array([1.0 if w_[4] else 0.5 for w_ in W])
+        for i, r in enumerate(R_):
+            m = shapely.contains(_emprise(r).buffer(-0.4), P); e = _ecart(ca[m], a[i]); auto[i] = np.clip(((e < 0.26) * su[m] - (e > 0.4) * su[m]).sum() / max(2.0, 0.35 * n[i]), -1, 1)
+    while vif.any():
+        P = w * (poids * vif)[None]; O = np.maximum(P.sum(1), 1e-6); note = (P * pareil).sum(1) / O - 0.5 * (P * presque * (poids[None] >= poids[:, None])).sum(1) / O
+        note += 0.45 * np.minimum(1, n / 14) + np.where((occ > 0.6) & (n >= 4), 0.2, 0.0) + 0.3 * auto; note[~vif] = 9; j = int(note.argmin())      # une longue rangée, ou une rangée pleine de voitures bien garées, se défend seule
+        if note[j] >= 0.66:
+            break
+        vif[j] = False
+    return [r for r, v in zip(R_, vif) if v]
 
 
 def _pose(V, rep, L, large, voies, prises, fond):
