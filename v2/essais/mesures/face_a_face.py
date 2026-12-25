@@ -9,7 +9,8 @@
 4. python face_a_face.py note <lieux.json> <dossier> <sortie.json>      (torch et transformers : sur GitHub, voir note_face_a_face dans ce fichier)
    segmente les deux images avec le même modèle et note l'écart : parts de bâtiment, ciel, végétation, route, trottoir, mur et clôture, couleur des façades ;
 5. python face_a_face.py voisins <lieux.json> <dossier> <sortie.json> <catalogue.parquet>      (duckdb)
-   même liste avec, pour chaque lieu, la photo réelle d'à côté : notée contre la première, elle dit quelle note un jeu parfait obtiendrait (note_lot.sh fait tout).
+   même liste avec, pour chaque lieu, la photo réelle d'à côté : notée contre la première, elle dit quelle note un jeu parfait obtiendrait (note_lot.sh fait tout) ;
+6. python face_a_face.py poses <lieux.json> <dossier> <dossier du relevé>      après un nouveau relevé des façades : poses recalées sur toute la suite de photos.
 
 lieux.json : liste de { "nom", "titre", "x", "y" (Lambert-93), "cap" (degrés, 0 = nord), et la source réelle :
   "panoramax": identifiant de la photo (x, y et cap lus dans le catalogue s'ils manquent), avec "appareil", "angle", "auteur", "sd" remplis par « choisit » ;
@@ -95,6 +96,24 @@ def vue(e):
         z = 130; h = e["ciel"] * H / L; return f"{e['nom']}:{e['x']}:{e['y']}:1.5708:oeil{z}_-89.9,champ{2 * math.degrees(math.atan(h / 2 / z)):.2f},ec{L}_{H},q3"
     v = 2 * math.degrees(math.atan(math.tan(math.radians(e.get("champ", 80)) / 2) * H / L)); a = math.radians(90 - e["cap"])
     return f"{e['nom']}:{e['x']}:{e['y']}:{math.atan2(math.sin(a), math.cos(a)):.4f}:oeil{e.get('oeil', 1.6)}_0,champ{v:.2f},ec{L}_{H},q3"
+
+
+def poses(E, dossiers, dos):
+    """Remplace la pose de chaque lieu par celle que donne toute la suite de photos (facades_*.jsonl de couleurs_photos_b.py). Rend les lieux dont la pose est encore incertaine de plus de deux mètres."""
+    import glob
+    from photo_recalage import murs
+    D = {}
+    for f in glob.glob(os.path.join(dossiers, "**", "facades_*.jsonl"), recursive=True):
+        for l in open(f, encoding="utf-8"):
+            r = json.loads(l); D[r["photo"]] = r
+    for e in E:
+        r = D.get(e.get("panoramax"))
+        if not r or "pose" not in r or r.get("recouvre", 0) < 0.33:
+            print(e["nom"], "pose gardée", r and r.get("echec")); continue
+        p = r["pose"]; x, y = r["x"] + p[0], r["y"] + p[1]; B, _ = murs("wfs", x, y, 70); sol = min(B, key=lambda b: math.hypot(b["x"] - x, b["y"] - y))["z"] if B else r["zc"] - 1.6
+        print(e["nom"], "déplacée de", round(math.hypot(x - e["x"], y - e["y"]), 1), "m, flou", r["flou"], "m, recouvrement", r["recouvre"]); e.update(x=round(x, 1), y=round(y, 1), cap_image=round((r["cap0"] + p[2]) % 360, 1), tangage=p[3], roulis=p[5], oeil=round(min(3.2, max(1.2, r["zc"] + p[4] - sol)), 1), flou=r["flou"], recouvre=r["recouvre"])
+        if r["genre"] != "tour":
+            e["cap"] = round(e["cap_image"])
 
 
 def police(t):
@@ -217,5 +236,7 @@ if __name__ == "__main__":
         planche(E, dos, sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else None)
     elif quoi == "voisins":
         voisins(E, sys.argv[5], sys.argv[4])
+    elif quoi == "poses":
+        poses(E, sys.argv[4], dos); json.dump(E, open(fl, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     elif quoi == "note":
         note(E, dos, sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "jeu")

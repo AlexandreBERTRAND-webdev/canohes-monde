@@ -208,7 +208,7 @@ class Releve:
 
     def __init__(self, communs=None):
         P, F = _lit("teintes_photos"), _lit("teintes_facades"); self.P = P; n = len(F); c = lambda k: np.array([_f(f[k]) for f in F])
-        self.photo = np.array([int(f["photo"]) for f in F]); self.cle = np.array([int(f["cle"]) for f in F], np.uint64); self.x, self.y, self.cap, self.dist, self.inc, self.part, self.brule, self.grain, self.h, self.aire, self.z = (c(k) for k in ("x", "y", "cap", "dist", "incidence", "part", "brule", "grain", "h", "aire", "z"))
+        self.photo = np.array([int(f["photo"]) for f in F]); self.cle = np.array([int(f["cle"]) for f in F], np.uint64); self.x, self.y, self.cap, self.dist, self.inc, self.part, self.brule, self.grain, self.h, self.aire, self.z, self.clot = (c(k) for k in ("x", "y", "cap", "dist", "incidence", "part", "brule", "grain", "h", "aire", "z", "clot"))
         self.t1, self.t2, self.pied = (np.array([_v(f[k]) for f in F]) for k in ("t1", "t2", "pied")); self.annee = np.array([int(_f(f["annee"], 0)) for f in F]); self.murs = np.array([f["murs"] for f in F])
         self.usage, self.nature, self.logements = [f["usage"] for f in F], [f["nature"] for f in F], np.array([_f(f["logements"], 0) for f in F]); self.pierre = np.array([_f(f.get("pierre")) for f in F]); self.point = np.array([f.get("point") == "1" for f in F])      # x, y : point de la façade, sinon centre du bâtiment
         self.mitoyen, self.longueur, self.flou = np.array([_f(f.get("mitoyen"), 0) for f in F]), np.array([_f(f.get("longueur"), 10) for f in F]), np.array([_f(p.get("flou"), 2.5) for p in P]); self.peinture = np.array([_v(p.get("peinture") or "") for p in P]); self.juge = np.array([p.get("juge") == "1" for p in P])[self.photo]
@@ -287,7 +287,7 @@ class Releve:
                 q = self.bleu[j]; m = np.array([_mediane(self.uv[j, v][q], p[q]) for v in range(2)])
             ab = vraisemblable(teinte(m), bleu)[1:]; f = np.isfinite(self.ecart[j]); n = p[f].sum() / max(p.max(), 1e-6) if f.any() else 0.0; s2 = (1.5 * self.sB) ** 2 if np.hypot(*ab) < 9 else self.sB ** 2      # un mur sans couleur peut être blanc ou gris
             L = 3 * math.log((float(clarte(ab)) + 16) / 116) + (n * s2 / (n * s2 + self.sE ** 2) * float((p[f] * self.ecart[j][f]).sum() / p[f].sum()) if f.any() else 0); L = min(93.0, max(35.0, 116 * math.exp(L / 3) - 16))
-            pied = [chroma(self.pied[q, :3]) - chroma(self.t1[q, :3]) for q in j if np.isfinite(self.pied[q, 0]) and self.pied[q, 3] > 0.3]
+            pied = [chroma(self.pied[q, :3]) - chroma(self.t1[q, :3]) for q in j if np.isfinite(self.pied[q, 0]) and self.pied[q, 3] > 0.3 and not self.clot[q] > 0.25]      # derrière une clôture, le pied du mur ne se voit pas
             R.append((int(self.cle[i]), self.x[i], self.y[i], self.ter[i], self.classe[i], _matiere(self.pierre[j], p, g), m[0], m[1], L, float(p.sum()), len(j), float(np.hypot(*np.median(pied, 0))) if pied else np.nan, _pierre(self.pierre[j], p), bleu))
         return R
 
@@ -461,6 +461,9 @@ def verifie(sortie=None, communs=None):
         k = f"jamais vus : serre {serre}, voisins {part}"; S["mis_de_cote"][k] = essai(A, P, B, serre=serre, part_voisins=part); print(k, "| maison par maison", S["mis_de_cote"][k][0], "| éventail", S["mis_de_cote"][k][1])
     # bâtiments vus deux jours différents (ou par deux appareils) : la table ne connaît qu'un des deux jours, l'autre juge
     j = np.array([zlib.crc32(f"{X.P[p]['date'][:10]}{X.app_p[p]}".encode()) % 2 for p in X.photo]); RA, RB = X.batiments(j == 0), X.batiments(j == 1); c = {r[0] for r in RA if r[9] > 0.3}; RB = [r for r in RB if r[0] in c and r[9] > 0.3 and r[4]]; S["vus_un_autre_jour"] = {}
+    # clarté : celle que donne un jour contre celle que donne l'autre ; à côté, ce que vaudrait une clarté unique pour tous
+    LA = {r[0]: r[8] for r in RA}; a, b = np.array([LA[r[0]] for r in RB]), np.array([r[8] for r in RB])
+    S["clarte_un_autre_jour"] = dict(batiments=len(b), ecart=_m(abs(a - b)), correlation=round(float(np.corrcoef(a, b)[0, 1]), 2), clarte_unique=_m(abs(np.median(b) - b))); print("clarté, un jour contre l'autre", S["clarte_un_autre_jour"])
     for q in ((1.0, 0.0), (0.8, 0.0), tuple(P0["confiance"]), (0.6, 0.0), (0.4, 0.0), (0.2, 0.0), (0.0, 0.0)):
         k = f"vus un autre jour : confiance {q}"; S["vus_un_autre_jour"][k] = essai(RA, P, RB, confiance=q); print(k, "| maison par maison", S["vus_un_autre_jour"][k][0], "| éventail", S["vus_un_autre_jour"][k][1])
     if sortie:
