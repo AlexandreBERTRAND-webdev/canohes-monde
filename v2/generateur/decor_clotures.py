@@ -266,7 +266,7 @@ def tiens(D, M, P, enceintes):
 
 
 def marque(D, M):
-    """Quatrième octet de chaque morceau : côté du jardin, et pierre du pays. En montagne, un muret est de pierre ; reste enduit celui qui sépare deux jardins derrière une maison récente dont la façade est enduite."""
+    """Quatrième octet de chaque morceau : côté du jardin, et pierre du pays. En montagne, un mur est de pierre : l'enduit de la maison ne dit rien de celui du jardin, et aucun relevé ne lit la matière d'un mur de clôture."""
     if not M:
         return M
     import batiments_styles
@@ -287,13 +287,12 @@ def marque(D, M):
     for k, m in enumerate(M):
         b = H[pres[k]] if pres[k] >= 0 else types.SimpleNamespace(x=mid[k, 0], y=mid[k, 1], insee="")
         if not hasattr(b, "alt"):
-            b = types.SimpleNamespace(x=b.x, y=b.y, insee=getattr(b, "insee", ""), alt=alt[k], mur=getattr(b, "mur", ""), annee=getattr(b, "annee", 0))
+            b = types.SimpleNamespace(x=b.x, y=b.y, insee=getattr(b, "insee", ""), alt=alt[k])
         g = m[2]; q = REMPLI + int(cote[k]) + 16 * PAYS.index(batiments_styles.pays(ctx, b))
         haut = alt[k] >= ALTITUDE or alt[k] >= 230 and m[4] % 3 > 0
-        enduit = not m[6] and (getattr(b, "annee", 0) or 0) >= 1950 and str(getattr(b, "mur", "")) in ("enduit", "rustique")
         if alt[k] >= 230:
             q |= MONTAGNE
-        if haut and not enduit:
+        if haut:
             q |= SOUS_PIERRE; g = PIERRE if g == MUR else g
         out.append([m[0], m[1], g, *m[3:8], q])
     return out

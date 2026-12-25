@@ -195,8 +195,8 @@ function mur(T, s, h, ep, col, grain, tete) {
     }
   }
   for (const [bout, libre, k] of [
-    [0, s.libre0, -1],
-    [1, s.libre1, 1],
+    [0, s.libre0 || s.coin0, -1], // un angle aussi se ferme : les deux murs n'ont pas toujours la même hauteur
+    [1, s.libre1 || s.coin1, 1],
   ])
     if (libre) {
       const n = [s.ux * k, s.uy * k, 0],
