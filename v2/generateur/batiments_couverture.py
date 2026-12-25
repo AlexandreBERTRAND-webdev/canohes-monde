@@ -14,6 +14,8 @@ ARDOISES = 850                                                 # m : au-dessus, 
 VALLEES = 450                                                  # m : au-dessus, le toit gris d'une maison aussi (Olette, Vernet, haut Vallespir) ; plus bas, c'est du fibrociment ou de la tuile grise
 MAISONS = ("ville_ancien", "montagne_ancien", "montagne_enduit", "chalet", "mas", "villa", "pavillon", "immeuble", "eglise", "ecole", "public", "grange")
 CLAIR = 82                                                     # clarté la plus haute d'une tôle blanche (la photo la brûle)
+NOBLES = ("Eglise", "Chapelle", "Château", "Fort, blockhaus, casemate", "Tour, donjon", "Tour, donjon, moulin", "Monument")
+REMPARTS = ("Fort, blockhaus, casemate", "Château", "Tour, donjon", "Tour, donjon, moulin", "Moulin à vent", "Arène ou théâtre antique")
 TERRASSE = 0.10                                                # pente sous laquelle un toit sans tuiles est une étanchéité, pas une couverture
 
 
@@ -27,6 +29,38 @@ def croyable(l):
     if l is None or l.npx < 60 or l.part < 0.5:
         return False
     return not (l.coul[0] < 58 and l.coul[1] > 2 and l.coul[2] < 5) or l.coul[1] > 9 and l.part > 0.7          # mais un toit rouge sombre uni existe
+
+
+def pentes(b):
+    """Pente de chaque volume."""
+    return [m.aretes[1] if m.genre == "squelette" else float(np.hypot(m.plans[:, 0], m.plans[:, 1]).max()) for m in b.modeles]
+
+
+def fichiers(b):
+    """Couverture d'après les fichiers fonciers : « tuiles », « ardoises », « zinc », « beton » ou None."""
+    return {"1": "tuiles", "2": "ardoises", "3": "zinc", "4": "beton"}.get(str(b.p.get("materiaux_de_la_toiture") or "")[:1]) or (b.reel.toit if getattr(b, "reel", None) else None)
+
+
+def pierre_fendue(b, l, pente, toit, accole=False):
+    """Église, château ou mairie couverts d'ardoise ou de lauze à toute altitude (Villefranche, Serrabone, châteaux des vignobles) : un toit pentu, sans une tuile sur la photo, gris bleu ou sombre des deux côtés.
+    Une chapelle romane a aussi des lauzes grises ou verdies de lichen. L'ombre, violette, une tôle claire et unie et des tuiles vernies vertes n'en sont pas. Règle réglée sur le relevé des 1 113
+    monuments et mairies du département, photo contre jeu (essais/mesures/monuments_toits.py) : elle en change 28. accole : corps de bâtiment sans nom dans les fichiers, collé à une église ou
+    à un château déjà reconnu (la nef et l'enceinte de Villefranche) ; ses bords mordent souvent sur les tuiles d'à côté."""
+    sacre = b.p.get("nature") in ("Eglise", "Chapelle")
+    if not (sacre or b.p.get("nature") in NOBLES or b.mairie or b.public or accole) or getattr(b, "mags", None) or l is None or l.n < 60 or pente < 0.25 or b.g.area < 30 or l.pcuit > (0.2 if sacre else 0.3 if accole else 0.15) or l.vert > (0.45 if sacre else 0.2):
+        return False
+    L, a, c = l.uni
+    if not 26 < L < (86 if sacre else 82) or a > 4.6 or a > 3 and c < -4 or l.coul[1] > 3.9 or L > 75 and l.puni > 0.9 or a < (-8 if sacre else -4.5):
+        return False
+    if not sacre and b.p.get("nature") not in NOBLES and (pente < 0.3 and not accole or L > 62 and not b.mairie):          # bâtiment public : les toits gris peu pentus ou clairs y sont de la tôle
+        return False
+    return c < (1 if toit == "tuiles" else 4) or sacre and toit != "tuiles" and a < 1.5 and math.hypot(a, c) < 9.6
+
+
+def nue(b):
+    """Fort, château, tour ou arènes sans une tuile sur la photo : chemins de ronde, terrasses, gradins et ruines. Leurs volumes penchés sont de la pierre, pas un toit que les tuiles des maisons voisines peuvent couvrir. Sauf un château que les fichiers disent d'ardoise, ou blanc sur la photo (zinc et ardoise au soleil, Valmy)."""
+    l, n = b.lu, b.p.get("nature")
+    return not b.plat and not b.fendue and n in REMPARTS and l is not None and l.n >= 25 and l.pcuit < 0.12 and fichiers(b) != "ardoises" and not (n == "Château" and l.coul[0] > 85)
 
 
 def tuile(b):
@@ -61,7 +95,15 @@ def couverture(b, l, plat, sur, pente, toit, expo, morceau):
     if plat:
         if m[0] < 58 and m[1] > 2 and m[2] < 5 or m[0] < 50 and not sur and (morceau or l.part < 0.7 or b.g.area < 100):          # à l'ombre d'un mur ou d'un arbre : on n'en garde que le gris
             m = np.array([60.0, 0.0, 5.0])
+        elif m[2] < -5 and m[1] > -6 and b.type not in TOLES:    # gravier ou étanchéité grise bleuis par le ciel (immeuble de Cerbère) ; une piscine couverte, plus verte, garde sa couleur
+            m = np.array([m[0], 0.3 * m[1], -2.0])
         return "dalle" if cuite or not sur or b.type in ("ville_ancien", "fort", "eglise") or b.g.area < 45 else "gravier", m
+    if getattr(b, "fendue", False) and not (cuite and l.pcuit > 0.5):
+        return grise(b, l, pente, toit)
+    if getattr(b, "nue", False) and not cuite and l.pcuit < 0.12:
+        if pierre_fendue(b, l, pente, toit):                     # le seul corps de logis couvert d'un fort (Libéria, à Villefranche)
+            return grise(b, l, pente, toit)
+        return "dalle", np.array([60.0, 0.0, 5.0]) if m[0] < 58 and m[2] < 5 else m
     if cuite:
         if b.alt > 1000 and b.type in ("grange", "hangar", "agricole", "abri", "annexe") and toit != "tuiles":
             return "bac", m                                      # tôle rouillée des granges
@@ -118,12 +160,22 @@ def de_loin(m):
 
 # ---------- tout le bloc ----------
 def sans_photo(L):
-    """Toit caché par un arbre, à l'ombre, ou dont la photo ne dit rien de sûr : couleur médiane des plus proches toits de même forme."""
+    """Toit caché par un arbre, à l'ombre, ou dont la photo ne dit rien de sûr : couleur médiane des plus proches toits de même forme. Pose aussi b.fendue (église ou château d'ardoise) et b.nue (terrasses d'un fort), que les voisins n'ont pas à corriger."""
     from scipy.spatial import cKDTree
-    sur = [b.lu is not None and b.lu.npx >= 40 and (b.plat or terre_cuite(b.lu.coul) or b.lu.pcuit > 0.35 or croyable(b.lu) or b.alt > ARDOISES) for b in L]
+    from shapely.strtree import STRtree
+    juge = lambda b, accole=False: not b.plat and pierre_fendue(b, b.lu, float(np.average(pentes(b), weights=[m.Q.area + 1e-6 for m in b.modeles])), fichiers(b), accole)
+    for b in L:
+        b.fendue = juge(b)
+    N = [b.g.buffer(0.6) for b in L if b.fendue and b.p.get("nature") in NOBLES]
+    for b in [L[i] for i in np.unique(STRtree([b.g for b in L]).query(N, predicate="intersects")[1])] if N else ():
+        b.fendue = b.fendue or b.p.get("nature") not in NOBLES and juge(b, True)
+    for b in L:
+        b.nue = nue(b)
+    franc = lambda b: b.p.get("nature") in NOBLES and b.lu.n >= 60 and b.lu.puni > 0.7 and b.lu.pcuit < 0.05 and b.lu.vert < 0.2 and b.lu.uni[0] > 58          # toit d'église clair et uni, sans une tuile : la photo suffit
+    sur = [b.fendue or b.nue or b.lu is not None and b.lu.npx >= 40 and (b.plat or franc(b) or terre_cuite(b.lu.coul) or b.lu.pcuit > 0.35 or croyable(b.lu) or b.alt > ARDOISES) for b in L]
     vus = [b for b, k in zip(L, sur) if k]
     for plat in (False, True):
-        V = [b for b in vus if b.plat == plat] or vus
+        V = [b for b in vus if b.plat == plat and not b.fendue] or vus
         T = cKDTree([[b.x, b.y] for b in V]) if V else None
         for b, k in zip(L, sur):
             if k or b.plat != plat:
@@ -136,8 +188,7 @@ def sans_photo(L):
 
 def habille(ctx, b):
     """Pose b.toit, b.coltoit, et la matière et la couleur de chaque volume."""
-    r, reel = ctx.alea(b.x, b.y, 7), ctx.reel(b.p)
-    toit = {"1": "tuiles", "2": "ardoises", "3": "zinc", "4": "beton"}.get(str(b.p.get("materiaux_de_la_toiture") or "")[:1]) or (reel.toit if reel else None)
+    r, toit = ctx.alea(b.x, b.y, 7), fichiers(b)
     pierre = b.type in ("fort", "eglise")
 
     def pose(l, plat, sur, pente, morceau=False):
@@ -148,10 +199,10 @@ def habille(ctx, b):
         if pierre and mat == "dalle":                            # terrasse de château ou de tour : la pierre de ses murs
             col = 0.5 * col + 0.5 * b.col
         return mat, col
-    pentes = [m.aretes[1] if m.genre == "squelette" else float(np.hypot(m.plans[:, 0], m.plans[:, 1]).max()) for m in b.modeles]
+    P = pentes(b)
     aire = sum(m.Q.area for m in b.modeles) or 1
-    b.toit, b.coltoit = pose(b.lu, b.plat, any(m.sur for m in b.modeles), sum(p * m.Q.area for p, m in zip(pentes, b.modeles)) / aire)
-    for m, p in zip(b.modeles, pentes):
+    b.toit, b.coltoit = pose(b.lu, b.plat, any(m.sur for m in b.modeles), sum(p * m.Q.area for p, m in zip(P, b.modeles)) / aire)
+    for m, p in zip(b.modeles, P):
         plat = m.genre == "plat"
         seul = len(b.modeles) > 1 and m.Q.area > 6 and a_part(b, m, plat)
         m.mat, m.col = pose(m.lu if seul else b.lu, plat, m.sur, p, seul) if seul or plat != b.plat else (b.toit, b.coltoit)

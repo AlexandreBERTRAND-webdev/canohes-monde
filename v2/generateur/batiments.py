@@ -223,6 +223,7 @@ def murs(M, b, site, ctx, details):
         b.rue = (entree.A + entree.t * (entree.s0 + entree.s1) / 2, entree.n)
     for w in W:
         w.vu = LI.sur_voie(b, w, site)
+    MAG.devantures(b, W, site)
     b.poses = [((w.A + w.t * (w.s0 + w.s1) / 2).tolist(), w.n.tolist(), w.s1 - w.s0, w.face, w.jour, b.mur if w.vu else b.mur2, b.col if w.vu else b.col2) for w in W if w.s1 - w.s0 > 0.8]
     for w in W:
         FA.facade(M, b, w, site, details)
@@ -480,7 +481,7 @@ def construire(ctx):
             for c in b.passages:
                 q = q.difference(c["poly"])
             occ.append(q)
-        vitrines += [v + [b.commerces[k % len(b.commerces)][2] if b.commerces else -1] for k, v in enumerate(vit)]
+        vitrines += [v + [k] for v, k in zip(vit, MAG.attribue(vit, b.commerces))]
         ctx._enseignes += suite["enseignes"]
         occ += suite["saillies"]
         k = 0 if b.mairie else 1 if b.ecole and b.type == "ecole" else 2 if b.type == "eglise" else None

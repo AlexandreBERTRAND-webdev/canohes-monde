@@ -184,6 +184,12 @@ def dependances(L):
         b.dependance = b.p.get("nature") == "Indifférenciée" and not int(b.p.get("nombre_de_logements") or 0) and u.intersects(b.g)
 
 
+def rempart(b):
+    """Dans une place forte (Villefranche, Mont-Louis) : grand ouvrage sans usage, sans date et sans logement ; une courtine est longue et étroite, même basse. Il passe avant « public » : ce ne sont pas des bureaux à volets."""
+    p, a = b.p, b.g.area
+    return p.get("usage_1") == "Indifférencié" and a > 200 and annee(p) is None and not b.mairie and bool(S["monuments"].get(b.insee or "", {}).get("remparts")) and (b.h > 7 or b.g.length ** 2 / a > 60)
+
+
 def genre(b, alt):
     """Type de bâtiment : clé de « types » dans styles/batiments.json."""
     p = b.p
@@ -196,9 +202,8 @@ def genre(b, alt):
         return "fort"
     if n in FORTS + ("Tour, donjon", "Tour, donjon, moulin", "Moulin à vent", "Monument", "Arc de triomphe", "Arène ou théâtre antique"):
         return "fort"
-    if u == "Indifférencié" and a > 200 and annee(p) is None and S["monuments"].get(b.insee or "", {}).get("remparts"):
-        if b.h > 7 or b.g.length ** 2 / a > 60:                  # courtine : longue et étroite, même basse
-            return "fort"
+    if rempart(b):
+        return "fort"
     if n == "Serre":
         return "serre"
     if getattr(b, "mags", None) and not (b.annexe and not b.hotes and u == "Résidentiel" and n != "Industriel, agricole ou commercial"):
@@ -310,7 +315,7 @@ def matiere_mur(b, t, com, r, vue=None):
             f = sum(p for n, p in com if n in ("pierre", "cayrou")) / sum(poids)
             c = max(c, f)
         if vue is not None:                                      # part comptée sur les photos de rue du quartier (batiments_couleurs.part_pierre), à la place des parts estimées
-            f, c = vue / 1.15, max(c, vue)
+            f, c = vue / 1.15, c * (0.25 if b.haut < 9 else 0.17)                  # pignons et arrières d'une maison enduite sur rue : nus une fois sur sept, une sur dix au-dessus de 9 m (307 maisons photographiées des deux côtés)
         elif b.type in ("mas", "grange", "grange_plaine", "montagne_ancien"):
             f, c = max(f, 0.75 if b.type in ("grange", "grange_plaine") else 0.5), max(c, 0.8)
         elif b.type in ("immeuble", "public", "ecole") or b.insee == "66136":
@@ -448,8 +453,9 @@ def prepare(ctx, L, lab):
     for i, b in enumerate(L):
         b.densite = sum(L[k].g.area > 40 for k in voisins[i])
         b.pays = pays(ctx, b)
-        b.epoque = epoque(b, ans.get(i), [ans[k] for k in voisins[i] if k in ans and L[k].g.area > 40])
-        b.type = "public" if b.public and not getattr(b, "dependance", False) and not getattr(b, "mags", None) else vrai_type(b, genre(b, b.alt))
+        b.epoque = epoque(b, ans.get(i), [ans[k] for k in voisins[i] if k in ans and L[k].g.area > 40])          # pose aussi b.annee
+        b.epoque = S["particuliers"].get(b.p.get("cleabs"), {}).get("epoque") or b.epoque
+        b.type = "public" if b.public and not rempart(b) and not getattr(b, "dependance", False) and not getattr(b, "mags", None) else vrai_type(b, genre(b, b.alt))
         habille(ctx, b)
     batiments_couleurs.annexes(ctx, L)
     voisinage(L, P)

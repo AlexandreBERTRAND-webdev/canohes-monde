@@ -92,7 +92,7 @@ def reglages(b):
     if g in ("maison", "village", "ville", "annexe"):
         b.fenetre = "FVR" if roulants or b.type == "contemporain" else "PIERRE" if b.type == "montagne_ancien" else "FVB"
     else:
-        b.fenetre = {"immeuble": "IMM", "public": "FVB" if b.epoque == "ancien" else "IMM", "ecole": "ECOLE"}.get(g, "PIERRE")
+        b.fenetre = {"immeuble": "IMM", "public": "FVB" if b.epoque == "ancien" else "IMM", "ecole": "IMM" if b.epoque == "ancien" else "ECOLE"}.get(g, "PIERRE")
     if b.fenetre != "FVB":                                       # pas de volets battants : portes, cadres et coffres prennent la couleur des menuiseries
         b.volets = getattr(b, "menuiserie", b.volets)
     # balcon ou garde-corps
@@ -307,14 +307,27 @@ def etage_immeuble(b, w, n, r, k, K):
     return [("LOGGIA" if b.loggias else "BAIE") if i in B else b.fenetre for i in range(n)]
 
 
+def classes(b, w, n, r):
+    """Baies d'une école, d'après son âge : bandeaux de verre sur les longs côtés de 1949 à 1989 ; ensuite, des groupes de deux ou trois baies séparés par du mur plein. Un pignon est presque nu.
+    Une école d'avant 1949 a des fenêtres séparées, comme une mairie (voir « vieux »). Toutes les écoles recevaient une verrière continue sur leurs quatre faces."""
+    if b.epoque == "moderne":
+        return ["ECOLE"] * n if w.face != "cote" else seme(r, n, "ECOLE", 0, 0.6 if n <= 4 else 0.35)
+    if w.face == "cote" or n < 4:
+        return seme(r, n, "ECOLE", 0, 0.6 if w.face == "cote" else 0.4)
+    t, i = [], int(r.integers(2))
+    while len(t) < n + 1:
+        t += ["ECOLE"] * int(r.integers(2, 4)) + ["AVEUGLE"] * int(r.integers(1, 4))
+    return t[i:i + n]
+
+
 def rez_public(b, w, n, r):
     genre, vieux, rue = b.public or "bureau", b.epoque == "ancien", w.face == "rue"
     if rue and b.commerces and not b.public and b.type == "public":      # restaurant, agence : la vitrine relevée par OpenStreetMap
         m = min(n, 4 * len(b.commerces))
         d = (n - m) // 2
         return [b.fenetre] * d + vitrines(b, w, m, r, "HALL") + [b.fenetre] * (n - m - d)
-    if b.type == "ecole":
-        t = ["ECOLE"] * n if w.face != "cote" or n > 4 else seme(r, n, "ECOLE", 0, 0.4)
+    if b.type == "ecole" and not vieux:
+        t = classes(b, w, n, r)
     elif vieux:                                                  # mairie ou école d'autrefois : façade symétrique, porte au milieu
         t = [b.fenetre] * n if w.face != "cote" else seme(r, n, b.fenetre, 0.1, 0.4)
     elif genre == "salle":
@@ -336,8 +349,8 @@ def rez_public(b, w, n, r):
 
 def etage_public(b, w, n, r, k, K):
     genre, vieux = b.public or "bureau", b.epoque == "ancien"
-    if b.type == "ecole":
-        return ["ECOLE"] * n if w.face != "cote" or n > 4 else seme(r, n, "ECOLE", 0, 0.4)
+    if b.type == "ecole" and not vieux:
+        return classes(b, w, n, r)
     if vieux:
         t = [b.fenetre] * n if w.face != "cote" else seme(r, n, b.fenetre, 0.1, 0.4)
         if genre == "mairie" and w.face == "rue" and k == 1 and n > 2 and not w.seconde:

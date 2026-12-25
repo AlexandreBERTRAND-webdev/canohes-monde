@@ -1,8 +1,11 @@
 {
-"regles": "Relevé à l'oeil sur la photo aérienne IGN (places pour handicapés, passages piétons, abris à chariots, auvents). cap : direction vers laquelle s'ouvre la façade d'entrée, en degrés, 0 = est, 90 = nord. entree : [ax, ay, bx, by] en Lambert-93, dehors à droite. retire : magasin fermé ou mal placé. Clé : identifiant OpenStreetMap (n point, w contour, r relation). canopee : auvent d'une station relevé à l'oeil quand aucune source ne l'a, [x, y, cap en radians, longueur, largeur, hauteur], hauteur 0 = pompes sans auvent. stations : stations officielles absentes d'OpenStreetMap, auvent relevé à l'oeil. murs : couleurs d'un magasin lues sur une photo de rue quand elles ne sont pas celles de la marque (bardage, soubassement, entree), lues par le générateur.",
+"regles": "Relevé à l'oeil sur la photo aérienne IGN (places pour handicapés, passages piétons, abris à chariots, auvents). cap : direction vers laquelle s'ouvre la façade d'entrée, en degrés, 0 = est, 90 = nord. entree : [ax, ay, bx, by] en Lambert-93, dehors à droite. retire : magasin fermé ou mal placé. Clé : identifiant OpenStreetMap (n point, w contour, r relation). canopee : auvent d'une station relevé à l'oeil quand aucune source ne l'a, [x, y, cap en radians, longueur, largeur, hauteur], hauteur 0 = pompes sans auvent. stations : stations officielles absentes d'OpenStreetMap, auvent relevé à l'oeil. murs : couleurs d'un magasin lues sur une photo de rue quand elles ne sont pas celles de la marque (bardage, soubassement, entree), et son habit quand il est particulier : volume, vitrage, pose, fond, lettres, accent, rive (bandeau en tête du bloc vitré), tour (verre de la tour d'entrée), hl. Lues par le générateur.",
 "corrections": {
 "w919870082": {"cap": 303, "note": "McDonald's, Cerdagne : passage piéton vers le parking du sud"},
-"w182997609": {"cap": 110, "note": "Super U, 334_3087 : places bleues et sas au nord"},
+"w182997609": {"entree": [669944.3, 6175280.2, 669936.0, 6175276.9], "note": "Super U, 334_3087 : tour vitrée à l'angle nord-est, devant les places bleues (photo de rue)"},
+"w96016116": {"entree": [693236.5, 6186204.5, 693224.8, 6186178.2], "note": "Brico Dépôt, 346_3093 : porche devant les places bleues et le passage piéton, à l'ouest (photo aérienne)"},
+"w190052317": {"entree": [668321.0, 6174314.4, 668335.3, 6174320.4], "note": "Netto, 334_3087 : bloc vitré au bout est de la façade sud (photo de rue)"},
+"w35959401": {"entree": [679562.9, 6154509.6, 679574.1, 6154508.1], "note": "Carrefour Market, 339_3077 : entrée à l'angle, sous le toit en pente du sud (photo de rue)"},
 "w32611602": {"cap": 293, "note": "Centrakor : places et place bleue au sud"},
 "w132971197": {"cap": 270, "note": "Intermarché : places bleues et abri à chariots au sud"},
 "w317449116": {"cap": 2, "note": "Lidl, 338_3077 : passage piéton et rangée de places à l'est"},
@@ -68,7 +71,11 @@
 },
 "murs": {
 "n2407706022": {"bardage": "#bf6a58", "entree": "#e9eaea", "note": "Carrefour de Claira : murs terre cuite, grande verrière sous un auvent blanc (photo de rue Panoramax du 28/07/2025, à 21 m)"},
-"n8112812660": {"bardage": "#2f343d", "note": "Aqua Piscine : boîte bleu nuit (photo de rue Panoramax de décembre 2025)"}
+"n8112812660": {"bardage": "#2f343d", "note": "Aqua Piscine : boîte bleu nuit (photo de rue Panoramax de décembre 2025)"},
+"w96016116": {"bardage": "#b8202c", "soubassement": "#a51e29", "accent": "#b8202c", "fond": null, "pose": "haut", "hl": 1.6, "note": "Brico Dépôt : toute la façade rouge, lettres blanches (photo de rue)"},
+"w190052317": {"bardage": "#b3a48e", "soubassement": "#a89b88", "volume": "vitree", "vitrage": 0.95, "rive": "#d3142b", "fond": null, "pose": "toit", "note": "Netto : murs beiges, bloc d'entrée vitré sous une rive rouge, lettres rouges debout sur le toit (photo de rue)"},
+"w35959401": {"bardage": "#a08d84", "soubassement": "#94827a", "vitrage": 0.6, "note": "Carrefour Market : murs taupe du sol au toit, lettres rouges (photo de rue)"},
+"w182997609": {"bardage": "#8f9599", "soubassement": "#c4c6c6", "volume": "vitree", "vitrage": 1.0, "tour": "#46545e", "fond": null, "pose": "haut", "lettres": "#ffffff", "note": "Super U : base gris clair, bardage gris, tour d'entrée toute vitrée (photo de rue)"}
 },
 "stations": [
 {"id": "s674297_6177065", "enseigne": "intermarche", "nom": "Intermarché", "x": 674296.6, "y": 6177064.5, "canopee": [674296.6, 6177064.5, 1.571, 12.3, 6.3, 4.8], "note": "Millas : station officielle absente d'OpenStreetMap, auvent sur le parking de l'Intermarché"},

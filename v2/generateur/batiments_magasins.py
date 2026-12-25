@@ -43,10 +43,10 @@ def table():
 
 @functools.lru_cache(None)
 def murs_vus():
-    """Couleurs propres à un magasin, lues sur une photo de rue : le Carrefour de Claira est couleur terre cuite, pas gris."""
+    """Habit propre à un magasin, lu sur une photo de rue : le Carrefour de Claira est couleur terre cuite, pas gris ; l'entrée du Netto d'Ille est un bloc vitré sous une rive rouge. « vu » : fiche relevée à la main."""
     f = os.path.join(ICI, "donnees66", "magasins_corrections.json")
     J = json.load(open(f, encoding="utf-8")).get("murs", {}) if os.path.exists(f) else {}
-    return {i: {k: v for k, v in q.items() if k in ("bardage", "soubassement", "entree")} for i, q in J.items()}
+    return {i: {k: v for k, v in q.items() if k in ("bardage", "soubassement", "entree", "volume", "vitrage", "pose", "fond", "lettres", "accent", "rive", "hl", "tour")} | {"vu": True} for i, q in J.items()}
 
 
 def _lum(h):
@@ -272,6 +272,8 @@ def habille(b):
         if vue is not None:
             b.col = vue
         b.sou = hexa(f["soubassement"]) if f["soubassement"] and len(bardages) == 1 else np.clip(b.col * 0.45 + 0.36, 0, 1)
+    if b.annexe and f.get("tour") and b.g.area < 200:             # tour d'entrée, bâtiment à part dans les fichiers : son verre sombre, pas le bardage du magasin
+        b.col = hexa(f["tour"])
     b.mur2, b.col2 = b.mur, b.col                                 # les quatre côtés du même habit : la matière des pignons a été tirée pour un commerce ordinaire
     b.volets = b.menuiserie = 1                                   # menuiseries anthracite : batiments_ouvertures.py reprend b.menuiserie, tirée pour une maison (vitrines vertes ou rouges sinon)
     b.socle, b.cadres, b.niv = False, False, 1
@@ -371,22 +373,66 @@ def tranches(b, w):
     return [morceau(w, a, e) for a, e, _, _ in S if e - a > 0.02] or [w]
 
 
+def devantures(b, W, site):
+    """w.boutiques : abscisse, le long de chaque mur, des commerces d'OpenStreetMap qui donnent dessus. Un commerce s'ouvre sur la rue la plus proche de son point, par le mur que l'on traverse en y allant."""
+    for w in W:
+        w.boutiques = []
+    if not b.commerces or b.type in ("commerce", "hangar", "agricole", "serre", "eglise", "fort", "abri"):
+        return
+    for x, y, *_ in b.commerces:
+        p = np.array([x, y])
+        d, v = site.vers_rue(p)
+        mieux = None
+        for w in W:
+            c = float(v @ w.n)
+            if d > 45 or c < 0.3 or w.s1 - w.s0 < 2.4 or w.zb > w.sol[0]:
+                continue
+            k = float((w.A - p) @ w.n) / c                       # chemin jusqu'au mur, en allant vers la rue
+            s = float((p + v * k - w.A) @ w.t)
+            if -9 < k < d and w.s0 - 1 < s < w.s1 + 1 and (mieux is None or k > mieux[0]):
+                mieux = k, w, min(max(s, w.s0 + 1), w.s1 - 1)
+        if mieux:
+            mieux[1].boutiques.append(mieux[2])
+
+
+def attribue(V, C):
+    """Numéro OpenStreetMap du commerce de chaque vitrine d'un bâtiment : le plus proche d'abord, un seul par vitrine ; -1 pour une vitrine de trop. L'ordre des listes mettait l'enseigne d'une rue sur l'autre."""
+    R = [-1] * len(V)
+    for d, i, k in sorted((math.hypot(v[0] - c[0], v[1] - c[1]), i, k) for i, v in enumerate(V) for k, c in enumerate(C)):
+        if R[i] < 0 and C[k][2] not in R:
+            R[i] = C[k][2]
+    return R
+
+
+def en_pente(b, w):
+    """Mur à boutiques dont le trottoir n'est pas à la hauteur du plancher du bâtiment, ou qui n'est pas du côté de l'entrée : son rez-de-chaussée se cale sur ce trottoir (au_pied)."""
+    return bool(getattr(w, "boutiques", None)) and (w.face != "rue" or max(abs(z + 0.12 - b.z0) for z in w.sol) > 0.6)
+
+
 def au_pied(M, b, w, site, details):
-    """Grand immeuble à boutiques (Le Perthus) : le mur est coupé aux marches du toit et tous les 14 m le long d'une rue en pente ; chaque morceau a ses vitrines au ras de son trottoir et ses étages de là jusqu'à son toit."""
-    z0, b.pied = b.z0, 0                                         # b.pied à zéro : facade() traite chaque morceau comme un mur ordinaire
+    """Rez-de-chaussée commercial d'un immeuble (Le Perthus) ou d'un chalet de station (Les Angles) : le mur est coupé aux marches du toit, entre deux boutiques et tous les 14 m le long d'une rue en pente ;
+    chaque morceau a ses vitrines au ras de son trottoir et ses étages de là jusqu'à son toit."""
+    z0, pied, b.pied = b.z0, b.pied, 0                           # b.pied à zéro et boutiques retirées : facade() traite chaque morceau comme un mur ordinaire
     terre = w.sol != (z0, z0) and w.zb < w.sol[0]                # le mur part du sol, ni d'un toit voisin ni d'un volume plus bas
     pente = w.sol[1] - w.sol[0] if terre else abs(w.pente[1] - w.pente[0]) if w.pente else 0
+    S = sorted(getattr(w, "boutiques", None) or [])
     for v in tranches(b, w):
         n = max(1, math.ceil((v.s1 - v.s0) / 14)) if pente > 0.6 else 1
-        for k in range(n):
-            c = morceau(v, v.s0 + (v.s1 - v.s0) * k / n, v.s0 + (v.s1 - v.s0) * (k + 1) / n) if n > 1 else v
+        K = [v.s0 + (v.s1 - v.s0) * k / n for k in range(n + 1)]
+        for s in ((p + q) / 2 for p, q in zip(S[:-1], S[1:]) if q - p > 4):
+            j = int(np.argmin([abs(s - k) for k in K]))          # une coupe déjà proche se déplace entre les deux boutiques, sinon on en ajoute une
+            if v.s0 + 4 < s < v.s1 - 4:
+                K = sorted((*(K[:j] + K[j + 1:] if 0 < j < len(K) - 1 and abs(K[j] - s) < 4 else K), s))
+        for sa, sb in zip(K[:-1], K[1:]):
+            c = morceau(v, sa, sb) if len(K) > 2 else v
+            c.boutiques = []
             if terre:                                            # étages comptés depuis ce trottoir, même loin sous le plancher du bâtiment
                 z = site.ctx.z(c.A + c.t * np.linspace(c.s0, c.s1, 5)[:, None] + c.n * 0.15)
                 c.sol, c.pente = (float(z.min()), float(z.max())), (float(z[0]), float(z[-1]))
                 if c.face != "aveugle":
                     b.z0 = c.sol[1] + 0.08
                     q = np.array([(np.array(q[:2]) - c.A) @ np.stack([c.t, c.n], 1) for q in b.commerces]).reshape(-1, 2)
-                    if ((q[:, 0] > c.s0 - 2) & (q[:, 0] < c.s1 + 2) & (np.abs(q[:, 1]) < 9)).any():
+                    if pied and ((q[:, 0] > c.s0 - 2) & (q[:, 0] < c.s1 + 2) & (np.abs(q[:, 1]) < 9)).any() or any(c.s0 - 0.01 <= s <= c.s1 + 0.01 for s in S):
                         c.face = "rue"                           # boutiques relevées derrière ce mur : des vitrines, même sur un côté
             elif c.pente:
                 c.sol = (min(c.pente), max(c.pente))
@@ -394,7 +440,7 @@ def au_pied(M, b, w, site, details):
                     b.z0 = max(z0, c.sol[1] + 0.08)
             FA.facade(M, b, c, site, details)
             b.z0 = z0
-    b.pied = 1
+    b.pied = pied
 
 
 def fronton(M, b, w, z0):
@@ -491,7 +537,7 @@ def quai(M, b, w, zt, z0, h):
 def entree(M, b, w, o, m, zt, z0, h):
     """La part de façade d'un magasin portée par le mur w ; o : abscisse du bout gauche de sa façade."""
     f, W = m["f"], m["W"]
-    col = b.col if b.mur != "bardage" or not f["bardage"] else hexa(f["bardage"])
+    col = b.col if b.mur != "bardage" or not f["bardage"] or b.annexe and f.get("tour") else hexa(f["bardage"])
     sou = b.sou if not f["soubassement"] or b.mur != "bardage" else hexa(f["soubassement"])
     vol = f["volume"] if W > 7 else "boite"
     if f["atelier"]:                                             # une vitrine pour le bureau, puis des portes d'atelier
@@ -594,7 +640,7 @@ def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
         H = max(0.3, 0.8 * place / un)
     prof = next((d for d in ((1.3, 0.6) if vol == "portique" else (0.9, 0.5)) if all(site.libre(np.array(w.p(c + s, 0)[:2]) + w.n * (d + 0.5)) for s in (-2.5, 0, 2.5))), 0.25)
     teinte = f["entree"] or f["accent"]
-    pose = f["pose"] if b.plat or f["pose"] != "toit" else "haut"
+    pose = f["pose"] if b.plat or f["pose"] != "toit" or f.get("vu") else "haut"
     d, support, fond = 0.0, None, f["fond"]
     mat_fond = "#%02x%02x%02x" % tuple(int(v * 255) for v in np.clip(col, 0, 1))
     hyper = vol == "portique" and m["aire"] > 6000 and m["W"] > 25      # hypermarché derrière une galerie basse : son porche la dépasse et porte de grandes lettres (Auchan, Porte d'Espagne : à 2,9 m du sol avant)
@@ -628,7 +674,7 @@ def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
     else:
         z1, z2 = za + 0.15, haut - 0.2
         if vol == "vitree":                                      # rive métallique tout le long, panneau au bout de la façade
-            _boite(M, w, (w.s0 + w.s1) / 2, 0.0, 0.32, haut - 0.42, haut + 0.05, L, "#9aa1a8", "bardage", 12)
+            _boite(M, w, (w.s0 + w.s1) / 2, 0.0, 0.32, haut - (0.95 if f.get("rive") else 0.42), haut + 0.05, L, f.get("rive") or "#9aa1a8", "bardage", 12)
             if pose == "panneau":                                # devant la rive, un peu plus haut qu'elle
                 c, d, z1, z2 = w.s1 - 0.8 - min(0.4 * L, (un + 1.2) * H / 2), 0.3, za + 0.1, haut + 0.35
         elif vol in ("boite", "tuiles", "auvent") and pose != "bandeau" and not f["atelier"] and g1 - g0 > 4 and haut - za > 0.9 and m["aire"] > 350:
@@ -658,8 +704,9 @@ def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
         z, dd = zb + (lh - H) / 2, d + 0.12
         lettres = lisible(lettres, fond)
     elif pose == "toit":
-        z, dd = haut + 0.12, d - 0.25 if support else -0.2
         fond, c = None, centre(un * H)
+        pignon = max(w.haut(min(max(c + s * un * H, w.s0), w.s1)) for s in (-0.5, -0.25, 0, 0.25, 0.5)) > haut + 0.15       # lettres debout sur une rive, devant un mur qui monte plus haut : posées derrière, il les coupait (Netto d'Ille)
+        z, dd = haut + 0.12, d - 0.25 if support else 0.2 if pignon else -0.2
         _boite(M, w, c, dd - 0.10, dd - 0.02, haut - 0.02, haut + 0.14, un * H, SOMBRE, "enduit", 10, "details")
         if _lum(lettres) > 0.93:
             lettres = f.get("dominante") or lettres
