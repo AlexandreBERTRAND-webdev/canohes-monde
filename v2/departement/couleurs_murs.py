@@ -29,7 +29,7 @@ MATIERES = ("enduit", "pierre")
 GROUPES = dict(plaine="g_plaine", perpignan="g_plaine", balneaire="g_cote", cote_vermeille="g_cote", fenouilledes_agly="g_collines", aspres_alberes="g_collines", vallespir="g_montagne", conflent="g_montagne", cerdagne_capcir="g_montagne")
 TERRITOIRES = tuple(GROUPES)
 PASSAGE = ((0.045, 0.5, 0.2, 0.35, 1.8), (0.10, 0.4, 0.2, 0.15, 1.0))      # ln(R/G), ln(B/G) : écart-type d'une lecture, puis variances (en parts de la sienne) de la promenade, de la photo, du quartier et du bâtiment
-TROUVE, FAUX = 0.87, 0.13                                      # empreintes : pierres trouvées (façades étiquetées mises de côté), et enduits pris pour de la pierre (recompte à l’oeil de 80 vieilles façades de la plaine : une sur cinq en pierre, contre trois sur dix)
+TROUVE, FAUX = 0.83, 0.05                                      # empreintes : pierres trouvées, et enduits pris pour de la pierre (recompte à l'oeil de 120 vieilles façades tirées au hasard dans le relevé du 25/12/2026, 60 dites de pierre et 60 dites enduites)
 GRAIN_PIERRE = 3.2                                             # rugosité vue au-delà de laquelle le mur est de pierre, de galets ou de brique apparente
 
 
@@ -307,10 +307,13 @@ class Releve:
         for _ in range(8):
             W = sp.diags(rob / 0.28 ** 2); th = sl.spsolve((A.T @ W @ A + R).tocsc(), A.T @ W @ y); e = y - A @ th; rob = 1 / (1 + (e / 0.42) ** 2)
         k = max(1.0, float(th[0])); self.ecart[j] = np.clip((e + th[nf + na + np_:][b]) / k, -1.2, 1.2)
-        # part vraie d'un écart : ce que deux photos différentes du même mur ont en commun
-        o = np.argsort(b, kind="stable"); m = (b[o][1:] == b[o][:-1]) & (ph[o][1:] != ph[o][:-1]); x = np.clip(self.ecart[j][o], -0.8, 0.8); c = float(np.mean(x[1:][m] * x[:-1][m])) if m.sum() > 50 else 0.04; v = float(np.mean(x ** 2)); self.sB, self.sE = math.sqrt(max(c, 0.01)), math.sqrt(max(v - c, 0.02))
+        # part vraie d'un écart : ce que deux jours différents ont en commun (le même jour, le soleil éclaire le mur de la même façon : la ressemblance ne prouve rien)
+        o = np.argsort(b, kind="stable"); jo = np.array([p["date"][:10] for p in self.P])[ph[o]]; x = np.clip(self.ecart[j][o], -0.8, 0.8); L = []
+        for q in range(1, 6):
+            m = (b[o][q:] == b[o][:-q]) & (jo[q:] != jo[:-q]); L.append(x[q:][m] * x[:-q][m])
+        L = np.concatenate(L); c = float(L.mean()) if len(L) > 50 else 0.03; v = float(np.mean(x ** 2)); self.sB, self.sE = math.sqrt(max(c, 0.01)), math.sqrt(max(v - c, 0.02))
         if dit:
-            dit(f"clarté : {N} façades, contraste {th[0]:.2f}, soleil {th[1]:+.2f} {th[2]:+.2f}, chaussée {th[3]:.2f}, écart propre {self.sB:.2f}, bruit d'une lecture {self.sE:.2f} ({int(m.sum())} paires)")
+            dit(f"clarté : {N} façades, contraste {th[0]:.2f}, soleil {th[1]:+.2f} {th[2]:+.2f}, chaussée {th[3]:.2f}, écart propre {self.sB:.2f}, bruit d'une lecture {self.sE:.2f} ({len(L)} paires de jours différents)")
 
     def batiments(self, garde=None):
         """Un enregistrement par bâtiment : clé, x, y, territoire, classe, matière, uv (2), clarté, sûreté, nombre de vues, écart du soubassement, part de chance que le mur soit de pierre (nan si on ne sait pas), vrai bleu."""
@@ -319,7 +322,7 @@ class Releve:
             p = self.poids[j] * np.where(self.ombre[j] > 0, 0.6, 1.0); m = np.array([_mediane(self.uv[j, v], p) for v in range(2)]); g = self.grain[j][np.isfinite(self.grain[j])]; i = j[np.argmax(p)]; bleu = bool(p[self.bleu[j]].sum() > 0.5 * p.sum())
             if bleu:
                 q = self.bleu[j]; m = np.array([_mediane(self.uv[j, v][q], p[q]) for v in range(2)])
-            ab = vraisemblable(teinte(m), bleu)[1:]; f = np.isfinite(self.ecart[j]); n = p[f].sum() / max(p.max(), 1e-6) if f.any() else 0.0; s2 = (1.5 * self.sB) ** 2 if np.hypot(*ab) < 9 else self.sB ** 2      # un mur sans couleur peut être blanc ou gris
+            ab = vraisemblable(teinte(m), bleu)[1:]; f = np.isfinite(self.ecart[j]); n = len({self.P[self.photo[q]]["date"][:10] for q in j[f]}); s2 = (1.5 * self.sB) ** 2 if np.hypot(*ab) < 9 else self.sB ** 2      # un mur sans couleur peut être blanc ou gris
             L = 3 * math.log((float(clarte(ab)) + 16) / 116) + (n * s2 / (n * s2 + self.sE ** 2) * float((p[f] * self.ecart[j][f]).sum() / p[f].sum()) if f.any() else 0); L = min(93.0 - 0.3 * max(0.0, float(np.hypot(*ab)) - 12), max(35.0, 116 * math.exp(L / 3) - 16))      # un enduit de couleur n'est jamais aussi clair qu'un blanc
             pied = [chroma(self.pied[q, :3]) - chroma(self.t1[q, :3]) for q in j if np.isfinite(self.pied[q, 0]) and self.pied[q, 3] > 0.3 and not self.clot[q] > 0.25]      # derrière une clôture, le pied du mur ne se voit pas
             R.append((int(self.cle[i]), self.x[i], self.y[i], self.ter[i], self.classe[i], _matiere(self.pierre[j], p, g), m[0], m[1], L, float(p.sum()), len(j), float(np.hypot(*np.median(pied, 0))) if pied else np.nan, _pierre(self.pierre[j], p), bleu))
