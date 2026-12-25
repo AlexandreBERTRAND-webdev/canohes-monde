@@ -159,22 +159,36 @@ def _parvis(D):
     if B.arbre_c is None:
         return R
     rues = lambda g, d: [B.chaussees[i] for i in B.arbre_c.query(g, predicate="dwithin", distance=d) if (r := B.R[i])["niv"] == 0 and r["n"] in (0, 1, 4) and (r.get("nom") or r["imp"] <= 4)]      # ni allée de parking, ni chemin
+    batis = lambda g: [B.bati[i] for i in (B.arbre_b.query(g, predicate="intersects") if B.arbre_b else [])]
     for m in getattr(D.ctx, "_magasins", []):
         if m["nature"] == "station" and m.get("canopee"):
             x, y, cap, l, larg, _ = m["canopee"]
             g = _emprise(np.array([x, y]), cap, l + 2, larg + 2)
-            c = min(rues(g, 25), key=g.distance, default=None)
-            R.append(g if c is None else shapely.convex_hull(shapely.union_all([g, c.intersection(g.buffer(g.distance(c) + 3))])))
+            R.append(g)
+            for k, c in enumerate(sorted(rues(g, 25), key=g.distance)):                   # la rue la plus proche, et celle du coin si rien ne l'en sépare
+                h = shapely.convex_hull(shapely.union_all([g, c.intersection(g.buffer(g.distance(c) + 3))]))
+                if k == 0 or not any(b.intersection(h.difference(g)).area > 4 for b in batis(h)):
+                    R.append(h)
         elif m["W"] and m["forme"] in ("boite", "cellule") and m["aire"] >= 350:
             c, l = m["A"] + m["T"] * m["W"] / 2, min(m["W"], 60) / 2
-            bande = lambda e: shapely.Polygon([c + m["T"] * s * l + m["N"] * d for s, d in ((-1, 0.8), (1, 0.8), (1, e), (-1, e))])
-            q = bande(45)
-            P = shapely.get_coordinates([k.intersection(q) for k in rues(q, 0)])
-            d = float(((P - c) @ m["N"]).min()) if len(P) else 0
-            if d > 2:
-                q = bande(d)
-                if not any(B.bati[i].intersection(q).area > 4 for i in (B.arbre_b.query(q, predicate="intersects") if B.arbre_b else [])):
-                    R.append(q)
+            boite = lambda a, b, e: shapely.Polygon([c + m["T"] * s + m["N"] * d for s, d in ((a, 0.8), (b, 0.8), (b, e), (a, e))])
+            q = boite(-l, l, 45)
+            C = shapely.union_all([k.intersection(q) for k in rues(q, 0)] or [shapely.Polygon()])
+            if C.is_empty:
+                continue
+            pres = batis(q); shapely.prepare(C); T = np.linspace(-l, l, max(3, 2 * int(l / 2) + 1)); e = (T[1] - T[0]) / 2          # par tranches de 2 m : la rue passe souvent de biais
+            rayon = shapely.linestrings([[c + m["T"] * t + m["N"] * d for d in (0.8, 45)] for t in T])
+            d = 0.8 + shapely.distance(shapely.points([c + m["T"] * t + m["N"] * 0.8 for t in T]), shapely.intersection(rayon, C))
+            if np.isnan(d).all():
+                continue
+            d = np.where(np.isnan(d), np.nanmin(d), d); milieu = len(T) // 2
+            bouche = [any(b.intersection(boite(t - e, t + e, max(k, 1.0))).area > 0.5 for b in pres) for t, k in zip(T, d)]
+            for sens in (range(milieu, len(T)), range(milieu - 1, -1, -1)):              # du milieu de la façade vers les bords, jusqu'au premier bâtiment
+                for k in sens:
+                    if bouche[k] or bouche[milieu]:
+                        break
+                    if d[k] > 2:
+                        R.append(boite(T[k] - e, T[k] + e, d[k]))
     return R
 
 
