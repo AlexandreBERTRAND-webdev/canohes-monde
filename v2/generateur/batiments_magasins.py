@@ -40,6 +40,14 @@ def table():
     return {f["id"]: f for f in d["enseignes"]}, [(re.compile(f["motif"], re.I), f) for f in d["enseignes"]], [(re.compile(a["motif"], re.I), a) for a in d["autres"]]
 
 
+@functools.lru_cache(None)
+def murs_vus():
+    """Couleurs propres à un magasin, lues sur une photo de rue : le Carrefour de Claira est couleur terre cuite, pas gris."""
+    f = os.path.join(ICI, "donnees66", "magasins_corrections.json")
+    J = json.load(open(f, encoding="utf-8")).get("murs", {}) if os.path.exists(f) else {}
+    return {i: {k: v for k, v in q.items() if k in ("bardage", "soubassement", "entree")} for i, q in J.items()}
+
+
 def _lum(h):
     c = hexa(h)
     return float(c @ [0.3, 0.59, 0.11])
@@ -67,7 +75,7 @@ def fiche(nom, genre="", ident=None):
         return f
     a = next((a for r, a in autres if nom and r.search(nom)), None)
     if a:
-        f |= dict(marque=True, fond=a["fond"], lettres=a["lettres"], accent=a["fond"], dominante=a["fond"])
+        f |= dict(marque=True, fond=a["fond"], lettres=a["lettres"], accent=a["fond"], dominante=a["fond"], **{k: a[k] for k in ("bardage", "entree", "volume", "vitrage") if k in a})
     return f
 
 
@@ -121,12 +129,12 @@ def charge(ctx, L, lab):
     ctx._inventaire, par = True, {}
     for b in L:
         par.setdefault(b.p.get("cleabs"), []).append(b)
-    o, k = np.array([ctx.XO, ctx.YO]), 0
+    o, k, vus = np.array([ctx.XO, ctx.YO]), 0, murs_vus()
     for q in json.load(open(f, encoding="utf-8"))["magasins"]:
         x, y = q["x"] - ctx.XO, q["y"] - ctx.YO
         if not (-400 < x < ctx.COTE + 400 and -400 < y < ctx.COTE + 400):
             continue
-        m = dict(q, x=x, y=y, f=fiche(q["nom"], q["genre"], q["enseigne"]), rang=len(M), W=None)
+        m = dict(q, x=x, y=y, f=fiche(q["nom"], q["genre"], q["enseigne"]) | vus.get(q["id"], {}), rang=len(M), W=None)
         if q.get("entree"):
             a, e = np.array(q["entree"][:2]) - o, np.array(q["entree"][2:]) - o
             w = float(np.hypot(*(e - a)))
