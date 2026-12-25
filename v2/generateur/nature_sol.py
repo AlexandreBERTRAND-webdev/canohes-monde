@@ -125,21 +125,24 @@ def construire(ctx, eau):
     a[eau["galets"]] = FOND
     a = F.sous_les_murs(a, e.bati, ~np.isin(a, (SABLE, FOND, SPORT, BALLAST)))
     ctx._nature_sol = a
-    pose(ctx, e, coeur(a, 2.0).astype(np.uint8))
+    pose(ctx, e, a)
     return a
 
 
-DURS, TENDRES = (GRAVIER, BITUME, BETON, DALLAGE), (HERBE, GARRIGUE, TERRE, PRAIRIE, JARDIN, BATTUE)
+DURS, TENDRES = (GRAVIER, BITUME, BETON, DALLAGE), (HERBE, GARRIGUE, TERRE, PRAIRIE, JARDIN, BATTUE, SB_FEUILLU, SB_RESINEUX)
 
 
 def pose(ctx, e, a):
     """Réunit la carte des natures et la voirie déjà peinte par Routes, puis efface ce que leur rencontre laisse : franges d'accotement entre deux goudrons, îlots de terre ou d'herbe."""
-    libre = ctx.sol == 0; s = np.where(libre, a, ctx.sol); mur = coeur(e.bati, 2.0) & libre; vert = coeur((e.k == nature_sol_dur.VEG) & (e.nd > 0.2) & (e.cl > 0.3 * e.ref), 2.0)
-    vo = getattr(ctx, "voirie", None)
+    libre = ctx.sol == 0; s = np.where(libre, coeur(a, 2.0).astype(np.uint8), ctx.sol); mur = coeur(e.bati, 2.0) & libre; vert = coeur((e.k == nature_sol_dur.VEG) & (e.nd > 0.2) & (e.cl > 0.3 * e.ref), 2.0)
+    vo, cote = getattr(ctx, "voirie", None), np.zeros(s.shape, bool); garde = lambda s: np.isin(s, TENDRES) & vert
     if vo is not None and libre.any() and not vo.accotements.is_empty:                 # l'accotement prend le sol d'à côté quand celui-ci est dur
-        q = coeur(plaque(getattr(vo.accotements, "geoms", [vo.accotements])), 2.0) & (s == BATTUE); i = ndi.distance_transform_edt(~libre | mur, return_distances=False, return_indices=True); v = s[i[0], i[1]]; q &= np.isin(v, DURS); s[q] = v[q]
-    s[mur] = F.MUR; change = np.isin(s, DURS + TENDRES) & libre
-    s = F.sans_ilots(s, lambda s: np.isin(s, TENDRES) & vert, change, durs=DURS)
+        cote = coeur(plaque(getattr(vo.accotements, "geoms", [vo.accotements])), 2.0) & (s == BATTUE)
+    s[mur] = F.MUR; s = F.sans_ilots(s, garde, np.isin(s, DURS + TENDRES) & (libre | cote), durs=DURS)
+    if cote.any():
+        i = ndi.distance_transform_edt(~libre | mur, return_distances=False, return_indices=True); v = s[i[0], i[1]]; q = cote & (s == BATTUE) & np.isin(v, DURS); s[q] = v[q]
+        s = F.sans_ilots(s, garde, np.isin(s, DURS + TENDRES) & (libre | cote), durs=DURS)
+    n = libre & ~mur & (s != coeur(a, 2.0)); k = int(round(MARGE / 2.0)); a[k:-k, k:-k][n] = s[n]                 # les herbes et les buissons semés lisent cette carte
     ctx.sol = F.sous_les_murs(s, s == F.MUR, ~np.isin(s, (SABLE, FOND, SPORT, BALLAST))).astype(np.uint8)
 
 
