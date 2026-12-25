@@ -23,8 +23,9 @@ async function ouvre(ctx, [, x, y, cap]) {
   const p = await ctx.newPage();
   p.on('pageerror', e => erreurs.push(e.message.slice(0, 200)));
   await p.goto(`${adresse}?x=${x}&y=${y}&cap=${cap}&essai=1&q=${Q}`, { waitUntil: 'load', timeout: 120000 });
-  await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000, polling: 300 });
-  await p.evaluate(() => window.__J.renderer.setPixelRatio(0.3));
+  await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 900000, polling: 300 });
+  // rien à regarder : une scène vide, pour que les boutons répondent même sans carte graphique
+  await p.evaluate(() => { const J = window.__J; J.renderer.setPixelRatio(0.3); J.scene.visible = J.sceneLoin.visible = false; }); // prettier-ignore
   return p;
 }
 /** Avance de n secondes de jeu sans dessiner. Relève toutes les cinq secondes : voitures en tout, à moins de 100 m, et stationnées par le trafic. */
@@ -86,13 +87,13 @@ try {
     await p.evaluate(() => (window.__J.perdu = window.__J.pause = false));
     await p.evaluate(() => window.__J.ui.silence?.());
     await p.click('#b-pause', { force: true });
-    await p.locator('#f-pause .gros', { hasText: 'Réglages' }).first().click({ timeout: 30000 });
-    await p.locator('#f-reglages [aria-label="Autres voitures"] [role=radio]', { hasText: mot }).click({ timeout: 30000 });
+    await p.locator('#f-pause .gros', { hasText: 'Réglages' }).first().click({ timeout: 90000 });
+    await p.locator('#f-reglages [aria-label="Autres voitures"] [role=radio]', { hasText: mot }).click({ timeout: 90000 });
     const coche = await p.locator('#f-reglages [aria-label="Autres voitures"] [role=radio][aria-checked=true]').innerText();
     if (mot === 'Aucune') await p.screenshot({ path: join(dossier, 'trafic_menu.png'), timeout: 120000 });
     for (const id of ['reglages', 'pause']) {
       await p.keyboard.press('Escape');
-      await p.waitForFunction(i => !document.getElementById('f-' + i), id, { timeout: 30000 });
+      await p.waitForFunction(i => !document.getElementById('f-' + i), id, { timeout: 90000 });
     }
     return coche.trim();
   };
