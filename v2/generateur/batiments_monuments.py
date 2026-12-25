@@ -72,6 +72,46 @@ def morceaux(l, x0, y1, g, tol=0.65):
     return [q for p in P for q in F.polygones(shapely.make_valid(p).intersection(g), 0.6)]
 
 
+def dans_l_axe(l, x0, y1, g, ang):
+    """Les mêmes étiquettes sur une grille tournée dans l'axe du bâtiment : (étiquettes, x0, y1). Sur la grille nord-sud du laser, un mur en biais monte en escalier d'un pixel."""
+    a, b, c, d = F.tourne_poly(g, ang).bounds
+    x, y = a - 1.5, d + 1.5
+    X, Y = np.meshgrid(np.arange(x + 0.25, c + 1.5, 0.5), np.arange(y - 0.25, b - 1.5, -0.5))
+    P = F.tourne(np.column_stack([X.ravel(), Y.ravel()]), -ang)
+    plein = l[tuple(ndi.distance_transform_edt(l == 0, return_distances=False, return_indices=True))]
+    i, j = np.clip(((y1 - P[:, 1]) / 0.5).astype(int), 0, l.shape[0] - 1), np.clip(((P[:, 0] - x0) / 0.5).astype(int), 0, l.shape[1] - 1)
+    return plein[i, j].reshape(X.shape), x, y
+
+
+def aligne(l, long=9):
+    """Vote majoritaire le long de chaque axe, sur 4,5 m : le bord d'un volume devient une ligne droite, ses coins restent des coins."""
+    n = l.max() + 1
+    if n > 60:
+        return l
+    for ax in (1, 0):
+        v = np.stack([ndi.uniform_filter1d((l == k).astype(np.float32), long, axis=ax, mode="nearest") for k in range(1, n)])
+        l = v.argmax(0) + 1
+    return l
+
+
+def droits(l, x0, y1, g, ang, tol=0.8):
+    """Polygones des étiquettes d'un grand bâtiment ordinaire, aux bords droits : redressés dans son axe, puis chaque frontière entre deux volumes est tendue d'un nœud à l'autre. None si le découpage se croise."""
+    from rasterio import features
+    from rasterio.transform import from_origin
+    l, x, y = dans_l_axe(l, x0, y1, g, ang)
+    l = aligne(l)
+    F_ = [shapely.geometry.shape(s) for s, _ in features.shapes(l.astype("int32"), transform=from_origin(x, y, 0.5, 0.5))]
+    q = F.tourne_poly(g, ang)
+    if len(F_) < 2:
+        return [g]
+    arcs = shapely.line_merge(shapely.unary_union([p.boundary for p in F_]))
+    P = shapely.get_parts(shapely.polygonize([shapely.simplify(a, tol) for a in shapely.get_parts(arcs)]))
+    R = [r for p in P for r in F.polygones(shapely.make_valid(p).intersection(q), 0.6)]
+    if not R or abs(sum(r.area for r in R) - q.area) > 0.01 * q.area:
+        return None
+    return [F.tourne_poly(r, -ang) for r in R]
+
+
 def volumes(ctx, b, sl, m, z, reste=40):
     """Modèles de toit d'un monument. z : laser de la tranche sl ; m : masque de l'emprise."""
     k = 3
@@ -84,7 +124,8 @@ def volumes(ctx, b, sl, m, z, reste=40):
     P = np.column_stack([x0 + (c + 0.5) * 0.5, y1 - (r + 0.5) * 0.5])
     h = Z[r, c].astype(float)
     res = []
-    L = morceaux(l, x0, y1, b.g)
+    L = None if b.monument else droits(l, x0, y1, b.g, b.ang)
+    L = L or morceaux(l, x0, y1, b.g)
     aire = sum(q.area for q in L) or 1
     for q in L:
         d = shapely.contains_xy(q.buffer(-0.45), P[:, 0], P[:, 1])
