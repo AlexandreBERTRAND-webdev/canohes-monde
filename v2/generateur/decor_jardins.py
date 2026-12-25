@@ -1,191 +1,375 @@
-"""Clôtures : limites du cadastre autour des maisons, avec un portail côté rue. Haies lues sur le laser ; murs, murets et grillages tirés au sort par parcelle.
-Genres de clôture (relus par v2/jeu/src/objets/clotures.js) : 0 mur enduit, 1 muret et grille, 2 grillage, 3 haie, 4 mur de pierre, 5 clôture de bois, 6 muret et haie."""
-import math
+"""Clôtures, murs, haies et portails : ceux qui existent vraiment. Le relevé (v2/departement/clotures.py) les lit sur le nuage laser de l'IGN, dans la BD TOPO et dans
+OpenStreetMap ; ici on les pose à leur vraie place, coupés par tout ce qui se roule, par les bâtiments et par les cours goudronnées. Rien n'est tiré au sort, sauf la teinte.
+Une fois tout coupé : un portail a une clôture ou une maison contre chacun de ses piliers, sinon il n'est pas posé ; un bout de clôture qui ne tient plus à rien s'en va ; aucune voiture dedans.
+Genres de clôture (relus par v2/jeu/src/objets/clotures.js) : 0 mur enduit, 1 muret et grille, 2 grillage, 3 haie, 4 mur de pierre, 5 palissade, 6 muret et haie, 7 lisses de bois."""
+import math, os, sys
 import numpy as np
 import shapely
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, Polygon
 import decor_parkings
+import roulable
 
-MUR, GRILLE, GRILLAGE, HAIE, PIERRE, BOIS, MURHAIE = range(7)
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "departement"))
+import clotures  # noqa: E402
+
+MUR, GRILLE, GRILLAGE, HAIE, PIERRE, BOIS, MURHAIE, LISSES = range(8)
+VOISINES, LASER, TOPO, OSM = range(4)
+GOUDRON = (10, 18)                                              # bitume, béton
 
 
 def jardins(D):
-    B, ctx = D.B, D.ctx
-    if B.arbre_b is None:
+    ctx = D.ctx
+    D.devant, D.seuil = _devantures(D, 13), _devantures(D, 5)   # entre la vitrine et la rue : aucune clôture supposée ; aucune du tout sur les cinq premiers mètres
+    R = clotures.lis(ctx.COM, ctx.ix, ctx.iy)
+    if R is None:
+        ctx.journal("clôtures : bloc absent du relevé laser, seulement les murs de la BD TOPO")
+        return _murs_topo(D)
+    S = R["segments"]
+    if not len(S):
         return
-    D.devant = _devantures(D)
-    deja = np.zeros((2 * ctx.COTE, 2 * ctx.COTE), bool)              # 50 cm : limites déjà closes par le voisin
-    n = 0
-    for g, p in ctx.couche("cadastre"):
-        for q in getattr(g, "geoms", [g]):
-            if q.geom_type == "Polygon" and 110 < q.area < 4500 and q.intersects(ctx.cadre):
-                n += _parcelle(D, shapely.force_2d(q), deja)
-    ctx.journal(f"jardins : {n} parcelles closes")
+    G = shapely.linestrings(S.reshape(-1, 2, 2))
+    teinte = _teintes(D, G)
+    genre, preuve = R["genre"], R["preuve"]
+    vue = _vues(S, preuve)
+    enceintes = [q.simplify(0.5).boundary.buffer(2.0) for g, _ in ctx.couche("cimetiere", True) for q in shapely.get_parts(shapely.force_2d(g)) if q.area >= 200]       # murs déjà posés par decor_lieux
+    obstacles = enceintes + ([shapely.union_all([b.buffer(0.2) for b in D.B.bati])] if D.B.bati else [])
+    genes = [shapely.union_all([g for g in [d] + obstacles if not g.is_empty] or [Polygon()]) for d in (D.devant, D.seuil)]
+    for g in genes:
+        shapely.prepare(g)
+    noye = _noyees(G, list(getattr(ctx, "bassins", []))) & ~np.isin(preuve, (TOPO, OSM))
+    M, lu = [], 0.0                                             # morceaux gardés : [bout, bout, genre, hauteur, teinte, preuve]
+    for k, ln in enumerate(G):
+        if noye[k]:
+            continue
+        q, gene = ln, genes[int(vue[k])]
+        if shapely.intersects(gene, q):
+            q = q.difference(gene)
+        for part in shapely.get_parts(q):
+            if preuve[k] == VOISINES and q is not ln and part.length < 2.5:
+                continue                                        # un reste de limite supposée entre deux maisons mitoyennes
+            for ab in _hors_goudron(ctx, part, preuve[k], int(genre[k]) in (HAIE, MURHAIE)):
+                vrai = preuve[k] in (TOPO, OSM) and genre[k] == PIERRE      # mur de soutènement au bord d'une route : la chaussée du jeu, plus large que l'axe de la carte, le recouvre
+                for a, b in roulable.longe(ctx, *ab, maxi=3.6 if vrai else 1.8):
+                    h = _adosse(ctx, a, b, ln, float(R["hauteur"][k])) if vrai else float(R["hauteur"][k])
+                    if h and math.dist(a, b) >= 0.3:
+                        M.append([a, b, int(genre[k]), h, teinte[k], int(preuve[k])])
+        lu += ln.length
+    P = _recules(ctx, R["portails"]); M, seuls = _tenus(D, M, P, enceintes); M, P2 = _seuils(D, M, P); M, encore = _tenus(D, M, P2, enceintes)
+    pose = sum(_pose(D, *m[:5]) for m in M); retirees = _voitures(D, M, P2); n = _portails(D, P2, M)
+    ctx.journal(f"clôtures relevées : {len(S)} ({lu / 1000:.1f} km), posées {pose / 1000:.1f} km, bouts isolés retirés {seuls + encore}, portails {n} sur {len(P)}, voitures retirées {retirees}")
 
 
-def _devantures(D):
+def _noyees(G, bassins):
+    """Limites du cadastre qui coupent une piscine par le milieu : même jardin des deux côtés, pas de clôture. Celle qui n'en rogne qu'un bord est un vrai mur : le bassin, lu sur la photo, a un mètre de jeu."""
+    r = np.zeros(len(G), bool)
+    for i, j in zip(*(shapely.STRtree(bassins).query(G, predicate="intersects") if bassins else ((), ()))):
+        a, b = shapely.get_coordinates(G[i])[[0, -1]]; u = (b - a) / max(math.dist(a, b), 1e-6) * 60; n = np.array([-u[1], u[0]]); q = bassins[j]
+        r[i] |= G[i].intersection(q).length > 1.0 and 0.25 < Polygon([a - u, b + u, b + u + n, a - u + n]).intersection(q).area / q.area < 0.75
+    return r
+
+
+def ecarte_bassin(ctx, x, y, long_, large, cap, margelle=0.65, jeu=1.8):
+    """Place d'un bassin (appelé par nature_eau.piscines) : lue sur une photo à un mètre par pixel, elle cède devant celle d'un mur, lue au laser. S'il en dépasse de moins de `jeu` m, il recule d'autant, sauf dans une maison."""
+    if not hasattr(ctx, "_murs_vus"):
+        R = clotures.lis(ctx.COM, ctx.ix, ctx.iy); S = R["segments"].reshape(-1, 2, 2) if R is not None else np.zeros((0, 2, 2)); B = [shapely.force_2d(g) for g, _ in ctx.couche("batiment")]
+        ctx._murs_vus = S, shapely.STRtree(shapely.linestrings(S)), shapely.STRtree(B)
+    S, murs, bati = ctx._murs_vus; u = np.array([math.cos(cap), math.sin(cap)]); v = np.array([-u[1], u[0]]); p = np.array([x, y], float)
+    coins = np.array([u * a * (long_ / 2 + margelle) + v * b * (large / 2 + margelle) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    for _ in range(4):
+        pousse = (0.0, None)
+        for k in murs.query(Polygon(p + coins), predicate="intersects"):
+            a, b = S[k]; n = np.array([a[1] - b[1], b[0] - a[0]]) / max(math.dist(a, b), 1e-6); n = n if n @ (p - a) >= 0 else -n; d = -float(((p + coins - a) @ n).min())
+            if pousse[0] < d < jeu:
+                pousse = d, n
+        if pousse[1] is None:
+            break
+        p = p + pousse[1] * (pousse[0] + 0.05)
+    bouge = math.dist(p, (x, y)); maison = len(bati.query(Polygon(p + coins), predicate="intersects")) > len(bati.query(Polygon(np.array([x, y]) + coins), predicate="intersects"))
+    return (x, y) if bouge > 2 * jeu or maison else (float(p[0]), float(p[1]))
+
+
+def _vues(S, preuve):
+    """Clôtures vues (laser, bases de données), et les limites supposées qui les prolongent tout droit : c'est la même clôture, le laser n'en a pris qu'une partie."""
+    vue = preuve != VOISINES; L = np.flatnonzero(preuve == LASER)
+    if len(L):
+        u = S[:, 2:] - S[:, :2]; u = u / np.maximum(np.hypot(*u.T), 1e-6)[:, None]
+        i, j = shapely.STRtree(shapely.points(S[L].reshape(-1, 2))).query(shapely.points(S.reshape(-1, 2)), predicate="dwithin", distance=0.35); i, j = i // 2, L[j // 2]
+        vue[i[np.abs((u[i] * u[j]).sum(1)) > 0.96]] = True
+    return vue
+
+
+def _adosse(ctx, a, b, ln, h):
+    """Hauteur d'un vrai mur de pierre rangé au bord de la route : il retient le terrain d'en haut et ne le dépasse guère. 0 s'il soutient la route par en dessous : de la chaussée on ne le voit pas."""
+    m = (np.asarray(a, float) + b) / 2
+    if shapely.distance(ln, shapely.Point(m)) < 0.4:
+        return h                                                # il n'a pas bougé
+    u = (np.asarray(b, float) - a) / max(math.dist(a, b), 1e-6); n = np.array([-u[1], u[0]]); n = -n if roulable.dedans(ctx, m + n, 0.0)[0] else n
+    dz = max(ctx.z1(*(m + n * d)) for d in (2.0, 3.5)) - ctx.z1(*m)
+    return min(h, dz + 0.4) if dz > 0.3 else 0.0
+
+
+def _tenus(D, M, P, enceintes):
+    """Retire les bouts de clôture qui ne tiennent ni à une autre clôture, ni à une maison, ni à un portail, ni au mur du cimetière."""
+    if not M:
+        return M, 0
+    S = np.array([[*m[0], *m[1]] for m in M]); bouts = shapely.points(S.reshape(-1, 2)); t = np.zeros(len(bouts), bool)
+    for G, d in ((D.B.bati, 0.9), (enceintes, 0.4), ([LineString([c - t * 1.7, c + t * 1.7]) for c, _, _, t in P], 1.0)):
+        if len(G):
+            t[shapely.STRtree(G).query(bouts, predicate="dwithin", distance=d)[0]] = True
+    seul = clotures.isoles(S, t.reshape(-1, 2).any(1), np.array([m[5] in (TOPO, OSM) for m in M]))
+    return [m for m, x in zip(M, seul) if not x], int(seul.sum())
+
+
+def _recules(ctx, P):
+    """Portails (place, cap, sorte, tangente) ; la rue du jeu déborde un peu : le portail recule avec son mur. Ceux qui mordraient encore sur la chaussée sont écartés."""
+    out = []
+    for x, y, cap, _, sorte in P:
+        for r in (0, 0.4, 0.8, 1.2, 1.6):
+            q = (x - math.cos(cap) * r, y - math.sin(cap) * r)
+            if not roulable.gene_portail(ctx, *q, cap):
+                out.append((np.array(q, float), float(cap), int(sorte), np.array([-math.sin(cap), math.cos(cap)]))); break
+    return out
+
+
+def _seuils(D, M, P):
+    """Raccorde chaque portail à ce qui l'entoure. De chaque côté, à moins de 6 m : la clôture se prolonge jusqu'au pilier ; à moins de 2,5 m, une maison ferme le passage. Rien d'un des deux côtés : pas de portail
+    (une ouverture libre reste une ouverture). La clôture qui traversait le passage est coupée."""
+    ctx, garde, M = D.ctx, [], list(M)
+    if not len(P) or not M:
+        return M, []
+    vantail = 1.62; bati = shapely.STRtree(D.B.bati) if D.B.bati else None
+    A = shapely.STRtree(shapely.linestrings([[m[0], m[1]] for m in M])); passages, plus = [], []
+    centres = np.array([p[0] for p in P])
+    for p in P:
+        c, _, _, t = p; v = np.array([t[1], -t[0]])
+        if any(math.dist(c, g[0]) < 3.5 for g in garde):
+            continue                                            # deux portails l'un sur l'autre
+        liens = []; proches = A.query(shapely.Point(c), predicate="dwithin", distance=8.0)
+        for s in (-1, 1):
+            best = (6.0, None)
+            for i in proches:
+                for e, o in ((M[i][0], M[i][1]), (M[i][1], M[i][0])):
+                    e, o = (np.asarray(q, float) - c for q in (e, o)); a, b = float(e @ t) * s, float(o @ t) * s
+                    if b <= a or b < vantail + 0.2 or abs(e @ v) > 1.6 and a > vantail:
+                        continue                                # elle s'éloigne du portail de ce côté-là
+                    if a < vantail:                             # elle entre dans le passage : sa partie dehors commence au pilier
+                        w = abs(float((e + (o - e) * (vantail - a) / (b - a)) @ v)); d = 0.0 if w < 1.6 else 9.0
+                    else:
+                        d = math.hypot(a - vantail, float(e @ v))
+                    if d < best[0]:
+                        best = (d, (i, c + e))
+            pilier = c + t * s * vantail
+            if best[1] is not None:
+                if best[0] > 0.25:
+                    i, e = best[1]; liens.append([pilier, e, *M[i][2:5], VOISINES])
+                continue
+            m = bati.query(shapely.Point(pilier), predicate="dwithin", distance=2.5) if bati is not None else []
+            if len(m):
+                q = min((shapely.shortest_line(shapely.Point(pilier), D.B.bati[k]) for k in m), key=lambda l: l.length)
+                if q.length > 0.3:
+                    pr = [i for i in proches if M[i][2] not in (HAIE,)]; i = pr[0] if pr else None
+                    liens.append([pilier, np.array(q.coords[-1]), *(M[i][2:5] if i is not None else (MUR, 1.6, 0)), VOISINES])
+                continue
+            if len(centres) > 1 and np.sort(np.hypot(*(centres - pilier).T))[1] < 2.8:
+                continue                                        # deux portails côte à côte
+            liens = None; break
+        if liens is None or any(roulable.dedans(ctx, [l[0] + (l[1] - l[0]) * f for f in (0.25, 0.5, 0.75, 1.0)], 0.3).any() for l in liens):
+            continue
+        garde.append(p); plus += [l for l in liens if math.dist(l[0], l[1]) > 0.1]
+        passages.append(Polygon([c + t * a + v * b for a, b in ((-vantail, -1.3), (vantail, -1.3), (vantail, 1.3), (-vantail, 1.3))]))
+    out, M = [], M + plus; T = shapely.STRtree(passages)
+    for m in M:
+        ln = LineString([m[0], m[1]]); k = T.query(ln, predicate="intersects")
+        if not len(k):
+            out.append(m); continue
+        q = shapely.difference(ln, shapely.union_all([passages[i] for i in k]))
+        out += [[np.array(g.coords[0]), np.array(g.coords[-1]), *m[2:]] for g in shapely.get_parts(q) if g.geom_type == "LineString" and g.length > 0.2]
+    return out, garde
+
+
+def _gabarits(V, m=0.0):
+    """Emprise au sol des voitures : 3,9 m sur 1,6."""
+    V = np.reshape(V, (-1, 5)); u = np.column_stack([np.cos(V[:, 3]), np.sin(V[:, 3])]); w = np.column_stack([-u[:, 1], u[:, 0]]); a, b = 1.95 + m, 0.8 + m
+    return shapely.polygons(np.stack([V[:, :2] + u * i + w * j for i, j in ((a, b), (-a, b), (-a, -b), (a, -b))], 1)) if len(V) else np.zeros(0, object)
+
+
+def _gene_voiture(D, M, P):
+    """Arbre de ce qu'une voiture garée ne traverse pas : clôtures (une haie a de l'épaisseur), portails, bassins."""
+    G = [LineString([m[0], m[1]]).buffer(0.4 if m[2] in (HAIE, MURHAIE) else 0.12, cap_style="flat") for m in M] + [LineString([c - t * 1.6, c + t * 1.6]) for c, _, _, t in P] + list(getattr(D.ctx, "bassins", []))
+    return shapely.STRtree(G) if G else None
+
+
+def _voitures(D, M, P):
+    """Retire les voitures déjà garées qu'une clôture ou un bassin traverse."""
+    T = _gene_voiture(D, M, P)
+    if T is None or not D.voitures:
+        return 0
+    m = np.zeros(len(D.voitures) // 5, bool); m[T.query(_gabarits(D.voitures, -0.1), predicate="intersects")[0]] = True
+    D.voitures = np.reshape(D.voitures, (-1, 5))[~m].ravel().tolist()
+    return int(m.sum())
+
+
+def _teintes(D, G):
+    """Une teinte par propriété : la parcelle bâtie qui borde la clôture. Seul tirage restant, tiré des coordonnées."""
+    ctx = D.ctx
+    P = [q for g, _ in ctx.couche("cadastre") for q in shapely.get_parts(shapely.force_2d(g)) if q.geom_type == "Polygon" and q.area > 60]
+    t = np.zeros(len(G), int)
+    if P:
+        aire = np.array([p.area for p in P])
+        i, j = shapely.STRtree(P).query(shapely.line_interpolate_point(G, 0.5, normalized=True), predicate="dwithin", distance=1.5)
+        o = np.lexsort((aire[j], i)); i, j = i[o], j[o]
+        if len(i):
+            pr = np.r_[True, np.diff(i) != 0]
+            tire = {}
+            for a, b in zip(i[pr], j[pr]):
+                if b not in tire:
+                    tire[b] = int(ctx.alea(*P[b].centroid.coords[0], 21).integers(6))
+                t[a] = tire[b]
+    return t
+
+
+def _hors_goudron(ctx, ln, preuve, haie=False):
+    """Morceaux d'une clôture qui ne traversent pas du goudron (des deux côtés, sans que ce soit la rue). Supposée : ni cour ni parking. Vue par le laser : seulement l'intérieur d'un parking connu,
+    où une rangée de voitures passe pour un mur (une haie entre deux rangées reste, si le parking dessiné s'arrête à son pied). Tracée par la BD TOPO ou OpenStreetMap : laissée entière."""
+    L = ln.length
+    if ln.geom_type != "LineString" or L < 0.5:
+        return []
+    a, b = (np.array(c) for c in (ln.coords[0], ln.coords[-1])); u = (b - a) / L
+    if preuve in (TOPO, OSM):
+        return [(a, b)]
+    n = max(1, int(L / 0.5)); s = (np.arange(n) + 0.5) / n; P = a + (b - a) * s[:, None]; m = np.array([-u[1], u[0]]) * 2.2
+    dur = np.ones(n, bool) if preuve == VOISINES else shapely.contains_xy(_parkings(ctx), *P.T)
+    pk = getattr(ctx, "parkings_union", None); plein = np.zeros(n, bool)
+    if pk is not None and not pk.is_empty and not haie and shapely.intersects(pk, ln):      # en plein parking dessiné, à plus de 1,2 m du bord
+        plein = np.all([shapely.contains_xy(pk, *(P + k).T) for k in (m * 0.55, -m * 0.55)], axis=0)
+    if preuve != VOISINES and (dur.any() or plein.any()):      # entre la rue et le parking, le long du trottoir : une vraie clôture, pas une rangée de voitures
+        bord = _le_long(ctx, P, u); dur &= ~bord; plein &= ~bord
+    for q in (P + m, P - m):
+        if not dur.any():
+            break
+        dans = ((q >= 0) & (q < ctx.COTE)).all(1)
+        i, j = np.clip(((ctx.COTE - q[:, 1]) / 2).astype(int), 0, ctx.sol.shape[0] - 1), np.clip((q[:, 0] / 2).astype(int), 0, ctx.sol.shape[1] - 1)
+        dur &= dans & np.isin(ctx.sol[i, j], GOUDRON) & ~_rue(ctx, q)
+    dur |= plein
+    if not dur.any():
+        return [(a, b)]
+    f = np.flatnonzero(np.diff(np.r_[0, (~dur).astype(int), 0]))
+    return [(a + (b - a) * i / n, a + (b - a) * j / n) for i, j in zip(f[::2], f[1::2]) if (j - i) * L / n > 0.8]
+
+
+def _le_long(ctx, P, u):
+    """Points à moins de 3 m du bord d'une rue qui a un nom, sur une ligne qui la longe (direction u)."""
+    if not hasattr(ctx, "_nommees"):
+        ctx._nommees = [(LineString(v.P[:, :2]), float(np.median(v.hw))) for v in (ctx.voirie.voies if getattr(ctx, "voirie", None) else []) if v.nom and v.n < 5 and v.niv == 0 and len(v.P) > 1]
+        ctx._nommees_arbre = shapely.STRtree([g for g, _ in ctx._nommees])
+    ok = np.zeros(len(P), bool)
+    if not ctx._nommees:
+        return ok
+    pt = shapely.points(P); i, k = ctx._nommees_arbre.query(pt, predicate="dwithin", distance=9.0)
+    for a, b in zip(i, k):
+        g, w = ctx._nommees[b]; s = g.project(pt[a])
+        if not ok[a] and g.distance(pt[a]) < w + 3.0:
+            p, q = (np.array(g.interpolate(t).coords[0]) for t in (max(0, s - 1.5), min(g.length, s + 1.5))); ok[a] = abs((q - p) @ u) > 0.93 * max(math.dist(p, q), 1e-6)
+    return ok
+
+
+def _parkings(ctx):
+    """Intérieur des parkings connus (leur bord garde ses murs)."""
+    if not hasattr(ctx, "_dans_parking"):
+        G = [g for g, p in ctx.couche("equipement_de_transport", True) if p.get("nature") == "Parking" and "souterrain" not in str(p.get("nature_detaillee"))]
+        if os.path.exists(os.path.join(ctx.COM, "parkings.geojson")):
+            G += [g for g, _ in ctx.couche("parkings", True)]
+        ctx._dans_parking = shapely.union_all([shapely.force_2d(g).buffer(-2.0) for g in G if g.area > 100] or [Polygon()]); shapely.prepare(ctx._dans_parking)
+    return ctx._dans_parking
+
+
+def _rue(ctx, P):
+    """Chaussée, trottoir ou bas-côté dessinés."""
+    if not hasattr(ctx, "_rue"):
+        vo = getattr(ctx, "voirie", None)
+        ctx._rue = shapely.union_all([roulable.surface(ctx)] + ([vo.trottoirs, vo.bords, vo.accotements] if vo is not None and vo.voies else []))
+        shapely.prepare(ctx._rue)
+    return shapely.contains_xy(ctx._rue, *P.T) if not ctx._rue.is_empty else np.zeros(len(P), bool)
+
+
+def _devantures(D, prof):
     """Ce qui s'étend devant les commerces et les mairies : ni mur ni grille entre la vitrine et la rue."""
-    S = []
-    lieux = [(c[0], c[1], c[3], c[4] / 2 + 2.5, 13) for c in D.commerces]
+    S, rue = [], roulable.surface(D.ctx)
+    lieux = [(c[0], c[1], c[3], c[4] / 2 + 2.5) for c in D.commerces]
     mairies = np.reshape(D.o.get("mairie", []), (-1, 5))
-    for x, y, cap, demi, prof in lieux + [(m[0], m[1], m[3], 5, 13) for m in mairies]:
+    for x, y, cap, demi in lieux + [(m[0], m[1], m[3], 5) for m in mairies]:
         n, t = np.array([math.cos(cap), math.sin(cap)]), np.array([-math.sin(cap), math.cos(cap)])
-        S.append(Polygon([np.array([x, y]) + n * a + t * b for a, b in ((-1, -demi), (prof, -demi), (prof, demi), (-1, demi))]))
+        c = np.array([x, y]); q = Polygon([c + n * a + t * b for a, b in ((-1, -demi), (prof, -demi), (prof, demi), (-1, demi))])
+        if shapely.intersects(rue, q):                          # le trottoir d'en face garde son mur
+            q = shapely.union_all([g for g in shapely.get_parts(q.difference(rue)) if g.distance(LineString([c - t * demi, c + t * demi])) < 1.0] or [Polygon()])
+        S.append(q)
     u = shapely.union_all(S) if S else Polygon()
     shapely.prepare(u)
     return u
 
 
-def _parcelle(D, q, deja):
-    B, ctx = D.B, D.ctx
-    bat = [B.bati[i] for i in B.arbre_b.query(q, predicate="intersects")]
-    emprise = sum(b.intersection(q).area for b in bat if b.is_valid) if bat else 0
-    if emprise < 35 or emprise > 0.62 * q.area:
-        return 0
-    C = np.asarray(q.simplify(0.35).exterior.coords)
-    bu = shapely.union_all([b.buffer(0.35) for b in bat])
-    shapely.prepare(bu)
-    h = ctx.alea(*q.centroid.coords[0], 21)
-    villa = q.area > 220
-    style = h.choice([MUR, GRILLE, GRILLAGE, MURHAIE, BOIS], p=[0.44, 0.3, 0.1, 0.13, 0.03]) if villa else h.choice([MUR, PIERRE, GRILLE], p=[0.6, 0.2, 0.2])
-    teinte, haut = int(h.integers(6)), float({MUR: h.uniform(1.4, 1.85), PIERRE: 1.5, BOIS: 1.6}.get(style, 1.45))
-    rue = []                                                        # tronçons côté rue : (longueur, a, b)
-    for a, b in zip(C[:-1], C[1:]):
-        L = math.hypot(*(b - a))
-        if L < 0.8:
-            continue
-        nb = max(1, int(round(L)))
-        T = (np.arange(nb) + 0.5) / nb
-        P = a + (b - a) * T[:, None]
-        libre = ~shapely.contains_xy(bu, P) & _dans(ctx, P) & ~_pris(ctx, deja, P) & ~shapely.contains_xy(D.devant, P)
-        if not libre.any():
-            continue
-        t = (b - a) / L
-        cote = np.array([-t[1], t[0]])
-        ext = P + cote * (1 if not q.contains(Point(*(P[nb // 2] + cote * 0.6))) else -1) * 2.5
-        d = _distance_rue(B, P, 5.5)
-        libre &= d > 0.45                                           # jamais sur la chaussée
-        surrue = np.median(d) < 5.4 and not q.contains(Point(*ext[nb // 2]))
-        _runs(D, P, T, a, b, L, libre, surrue, style, haut, teinte, h, rue)
-        _marque(ctx, deja, P[libre])
-    _portail(D, q, rue, bu, style, haut, teinte, h)
-    return 1
-
-
-def _dans(ctx, P):
-    return ((P > 0) & (P < ctx.COTE)).all(1)
-
-
-def _pris(ctx, deja, P):
-    i = np.clip((P * 2).astype(int), 1, 2 * ctx.COTE - 2)
-    return deja[i[:, 1], i[:, 0]]
-
-
-def _marque(ctx, deja, P):
-    i = np.clip((P * 2).astype(int), 1, 2 * ctx.COTE - 2)
-    for a in (-1, 0, 1):
-        for b in (-1, 0, 1):
-            deja[i[:, 1] + a, i[:, 0] + b] = True
-
-
-def _distance_rue(B, P, maxi):
-    """Distance de chaque point au bord de la chaussée la plus proche (maxi si plus loin)."""
-    d = np.full(len(P), maxi)
-    if B.arbre_c is None:
-        return d
-    G = shapely.points(P)
-    I = B.arbre_c.query(shapely.LineString(P) if len(P) > 1 else G[0], predicate="dwithin", distance=maxi)
-    for i in I:
-        if B.R[i]["niv"] == 0 and B.R[i]["n"] < 3:
-            d = np.minimum(d, shapely.distance(B.chaussees[i], G))
-    return d
-
-
-def _runs(D, P, T, a, b, L, libre, surrue, style, haut, teinte, h, rue):
-    """Suites de points libres : une clôture par suite, d'un genre lu sur le laser (haie) ou propre à la parcelle."""
-    ctx, k, n = D.ctx, 0, len(P)
-    while k < n:
-        if not libre[k]:
-            k += 1
-            continue
-        j = k
-        while j < n and libre[j]:
-            j += 1
-        p0, p1 = a + (b - a) * (k / n), a + (b - a) * (j / n)
-        hv = np.array([ctx.hobj(x, y, 1) for x, y in P[k:j]])
-        vert = np.mean([(lambda c: c[1] - max(c[0], c[2]))(ctx.teinte(x, y, 0)) for x, y in P[k:j:3]])
-        med = float(np.median(hv))
-        if 0.7 < med < 3.0 and vert > -0.02:
-            genre, ha = (MURHAIE if surrue and style != GRILLAGE and h.random() < 0.6 else HAIE), min(2.3, max(1.0, med))
-        elif surrue:
-            genre, ha = style, haut
-        else:
-            genre, ha = (MUR, 1.6) if style in (MUR, PIERRE) and h.random() < 0.55 else (HAIE, 1.8) if h.random() < 0.25 else (GRILLAGE, 1.45)
-        if surrue:
-            rue.append((j - k, p0, p1, genre, ha))
-        else:
-            _pose(D, p0, p1, genre, ha, teinte)
-        k = j
-
-
-def _pose(D, p0, p1, genre, ha, teinte):
-    """Coupe tous les 6 m pour suivre le terrain, et inscrit les murs dans les obstacles."""
-    L = math.hypot(*(p1 - p0))
-    if L < 0.5:
-        return
-    n = max(1, int(math.ceil(L / 6)))
+def _pose(D, a, b, genre, ha, teinte):
+    """Pose une clôture, coupée tous les 6 m pour suivre le terrain, et inscrit les murs dans les obstacles. Renvoie la longueur posée."""
+    C = D.ctx.COTE; a, b = np.asarray(a, float), np.asarray(b, float); L = math.dist(a, b)
+    if L < 0.1:
+        return 0.0
+    loin = roulable.cases(D.ctx, 0.35)                          # une case d'un mètre ne déborde pas sur la rue
+    u = (b - a) / L; n = max(1, int(math.ceil(L / 6)))
     for k in range(n):
-        D.cloture(p0 + (p1 - p0) * k / n, p0 + (p1 - p0) * (k + 1) / n, genre, ha, teinte)
-    u, C = (p1 - p0) / L, D.ctx.COTE
+        D.cloture(a + (b - a) * k / n, a + (b - a) * (k + 1) / n, genre, ha, teinte)
     for s in np.arange(0.4, L, 0.7):
-        x, y = p0 + u * s
-        if 0 <= x < C and 0 <= y < C:
-            D.ctx.occ[int(C - 1 - y // 1), int(x)] = True
+        x, y = a + u * s
+        i, j = int(x // 1), int(y // 1)
+        if 0 <= i < C and 0 <= j < C and not loin[C - 1 - j, i]:
+            D.ctx.occ[C - 1 - j, i] = True
+    return L
 
 
 _pose = decor_parkings.hors_parkings(_pose)                        # rien en plein parking
 
 
-def _portail(D, q, rue, bu, style, haut, teinte, h):
-    """Ouvre un portail de 3,2 m dans la plus longue limite sur rue, ferme le reste, et gare parfois une voiture derrière."""
-    if not rue:
-        return
-    rue.sort(key=lambda r: -r[0])
-    for k, (_, p0, p1, genre, ha) in enumerate(rue):
-        L = math.hypot(*(p1 - p0))
-        if k or L < 5.5:
-            _pose(D, p0, p1, genre, ha, teinte)
+def _portails(D, P, M):
+    """Portails relevés : dans les ouvertures vues par le laser, ou en face de l'allée du garage. Une voiture stationne parfois dans l'allée, jamais dans un mur, une haie ou un bassin."""
+    from decor_rue import _gare
+    ctx, n = D.ctx, 0
+    bu = shapely.STRtree(D.B.bati) if D.B.bati else None; T = _gene_voiture(D, M, P); G = shapely.STRtree(_gabarits(D.voitures)) if D.voitures else None
+    for (x, y), cap, sorte, _ in P:
+        h = ctx.alea(x, y, 23)
+        if not D.pose("piliers" if sorte else "portail", x, y, None, cap, int(h.integers(6))):
             continue
-        u = (p1 - p0) / L
-        c = float(h.uniform(2.6, L - 2.6)) if L > 6 else L / 2
-        m = p0 + u * c
-        n = np.array([-u[1], u[0]])
-        if not q.contains(Point(*(m + n))):
-            n = -n
-        _pose(D, p0, m - u * 1.65, genre, ha, teinte)
-        _pose(D, m + u * 1.65, p1, genre, ha, teinte)
-        D.pose("portail" if h.random() < 0.7 else "piliers", *m, None, math.atan2(-n[1], -n[0]), teinte)
-        from decor_rue import _gare
-        for f in (4.4, 5.6):                                        # allée du garage
-            v = m + n * f
-            r = Polygon([v + u * a + n * b for a, b in ((-1.1, -2.4), (1.1, -2.4), (1.1, 2.4), (-1.1, 2.4))])
-            if h.random() < 0.45 and q.contains(r) and not bu.intersects(r):
-                _gare(D, *v, D.ctx.z1(*v), math.atan2(n[1], n[0]) + (math.pi if h.random() < 0.3 else 0), h)
+        n += 1
+        v = np.array([math.cos(cap), math.sin(cap)])            # regarde la rue
+        for f in (4.4, 5.6):
+            c = np.array([x, y]) - v * f; r = _gabarits([*c, 0.0, cap, 0.0], 0.25)[0]
+            if h.random() < 0.45 and ctx.dedans(*c) and not any(a is not None and len(a.query(r, predicate="intersects")) for a in (bu, T, G)) and not roulable.dedans(ctx, [c, c + v * 2.4], 0.5).any():
+                _gare(D, *c, ctx.z1(*c), cap + (math.pi if h.random() < 0.7 else 0), h)
                 break
+    return n
 
 
-def murs_releves(D):
-    """Murs de pierre sèche et clôtures de la BD TOPO ; ils ne passent jamais sur une chaussée."""
-    B, ctx = D.B, D.ctx
-    route = shapely.union_all([c.buffer(0.6) for c, r in zip(B.chaussees, B.R) if r["niv"] == 0]) if B.chaussees else Polygon()
+def _murs_topo(D):
+    """Secours, pour un bloc que le laser n'a pas couvert : murs et clôtures de la BD TOPO, à hauteur courante."""
+    ctx = D.ctx
+    TYPES = {"Mur de pierres sèches": (PIERRE, 0.9), "Mur": (PIERRE, 1.2), "Mur de soutènement": (PIERRE, 1.2), "Culture en terrasse": (PIERRE, 0.9), "Clôture": (GRILLAGE, 1.5)}
     for g, p in ctx.couche("construction_lineaire", True):
-        if p.get("nature") not in ("Mur", "Clôture") or not g.intersects(ctx.cadre):
+        q = TYPES.get(p.get("nature_detaillee")) or TYPES.get(p.get("nature"))
+        if not q or not g.intersects(ctx.cadre):
             continue
-        genre, h = (GRILLAGE, 1.5) if p["nature"] == "Clôture" else (PIERRE, 1.0)
-        for ln in shapely.get_parts(shapely.force_2d(g).difference(route)):
-            C = np.asarray(ln.simplify(0.3).coords) if ln.geom_type == "LineString" else np.zeros((0, 2))
-            for a, b in zip(C[:-1], C[1:]):
-                _pose(D, a, b, genre, h, 0)
+        for ln in shapely.get_parts(shapely.force_2d(g).simplify(0.3)):
+            C = np.asarray(ln.coords)
+            for p, q_ in zip(C[:-1], C[1:]):
+                for a, b in roulable.longe(ctx, p, q_):
+                    _pose(D, a, b, *q, 0)
 
 
-ETAPES = [jardins, murs_releves]
+def filet(D):
+    """Rien en travers d'une rue parmi les murets, bordures et talus posés par les autres domaines."""
+    n = roulable.filet(D.ctx)
+    if n:
+        D.ctx.journal("triangles en travers d'une chaussée, recoupés :", n)
+    n = roulable.libere_axes(D.ctx)
+    if n:
+        D.ctx.journal("cases d'obstacle dans l'axe d'une rue, libérées :", n)
+
+
+ETAPES = [jardins, filet]

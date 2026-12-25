@@ -17,6 +17,7 @@ from scipy import ndimage as ndi
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString
+import roulable
 
 NAT = {"Route à 1 chaussée": 0, "Route à 2 chaussées": 1, "Type autoroutier": 2, "Bretelle": 3, "Rond-point": 4,
        "Route empierrée": 5, "Chemin": 5}
@@ -335,6 +336,7 @@ class Reseau:
         self.noeuds, self.files = noeuds_et_files(self.voies)
         self._points()
         self._plan()
+        self.permis = roulable.faufile(self)                    # les rues passent entre les maisons, plus étroites s'il le faut
         self._geometrie()
         self._profil()
         self._devers()
@@ -482,6 +484,7 @@ class Reseau:
                 v.pos = (n, n + m, sens)
                 n += m - 1
             hw = ndi.uniform_filter1d(hw, 7, mode="nearest")    # changement de largeur étalé sur une quinzaine de mètres
+            hw = np.minimum(hw, self.permis[idx])
             self.suites[k] = dict(idx=idx, ferme=ferme, T=T, s=s, kap=kap, hw=hw)
         for v in self.voies:
             f = self.suites[v.file]; a, b, sens = v.pos

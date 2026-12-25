@@ -6,11 +6,13 @@ from scipy import ndimage as ndi
 from shapely.geometry import Polygon
 from shapely.strtree import STRtree
 import batiments_formes as F
+import roulable
 import batiments_four
 import batiments_ornements
 import batiments_monuments as M
 from batiments_styles import S
 
+PORCHE = 3.0                                                   # hauteur de bâtiment (m) sous laquelle une rue ne passe pas dessous
 BORD = 60                                                      # on traite aussi les voisins à moins de 60 m du bloc : façades mitoyennes justes au bord
 MONUMENTS = ("Eglise", "Chapelle", "Château", "Fort, blockhaus, casemate", "Tour, donjon", "Tour, donjon, moulin", "Monument", "Arène ou théâtre antique", "Arc de triomphe")
 
@@ -78,27 +80,31 @@ def axes_routes(ctx):
     return ctx._axes
 
 
-def degage(g, axes, arbre):
-    """Retire de l'emprise g ce qui mord sur une chaussée au sol. Une rue qui traverse vraiment le bâtiment devient un passage couvert.
-    Renvoie (emprise, [polygones des passages])."""
-    passages = []
-    for k in arbre.query(g):
-        ln, demi, niv, nat = axes[k]
-        if niv != 0:
-            continue
-        dedans = ln.intersection(g).length
-        z = ln.buffer(demi + 0.12, cap_style="flat", join_style="mitre", mitre_limit=2)
-        c = z.intersection(g)
-        if c.area < 0.15:
-            continue
-        reste = F.polygones(g.difference(z), 4)
-        if dedans > 2.5 and (len(reste) >= 2 or c.area > 0.6 * g.area or dedans > 0.8 * math.sqrt(g.area)):
-            passages += F.polygones(c, 2)
-        elif reste:
-            q = max(reste, key=lambda s: s.area)
-            if q.area > 0.35 * g.area:
-                g = q.simplify(0.05) if q.simplify(0.05).is_valid else q
-    return g, passages
+def degage(ctx, g, axes, arbre):
+    """Aucun mur sur la chaussée. Le domaine Routes a déjà glissé et serré les rues entre les maisons (roulable.faufile) : ce qui se recouvre encore est
+    soit un porche (la rue traverse le bâtiment : passage couvert, ouvert des deux côtés), soit une erreur de fichier (l'emprise est rognée).
+    Renvoie ([emprises], [polygones des passages])."""
+    E = roulable.surface(ctx, 0.2)
+    if E.is_empty or not E.intersects(g):
+        return [g], []
+    c = g.intersection(E)
+    if c.area < 0.1:
+        return [g], []
+    dedans = max((axes[k][0].intersection(g).length for k in arbre.query(g)), default=0.0)
+    reste = [q for q in F.polygones(g.difference(E).buffer(-0.2, join_style="mitre").buffer(0.2, join_style="mitre"), 4)]
+    porche = dedans > 2.5 and (len(reste) >= 2 or c.area > 0.5 * g.area or dedans > 0.7 * math.sqrt(g.area))
+    if porche and c.area < 260:
+        P = F.polygones(c, 1.0)
+        h = [ctx.hobj(*q.representative_point().coords[0], 2) for q in P]
+        if P and max(h) > PORCHE:                               # assez haut pour rouler dessous
+            return [g], P
+    out = []
+    for q in reste:
+        s = q.simplify(0.12)
+        q = s if s.is_valid and s.geom_type == "Polygon" and not s.is_empty else q
+        if q.area > (6 if len(reste) == 1 else 12):
+            out.append(q)
+    return out, []
 
 
 def emprises(ctx):
@@ -116,12 +122,13 @@ def emprises(ctx):
             q = nettoie(q)
             if not q.is_valid or q.area < 6:
                 continue
-            q, pas = degage(q, axes, arbre)
-            if four:
-                q = batiments_four.recule(ctx, q, p)
-            b = Bati(q, p)
-            b.corridors = pas
-            res.append(b)
+            morceaux, pas = degage(ctx, q, axes, arbre)
+            for q in morceaux:
+                if four:
+                    q = batiments_four.recule(ctx, q, p)
+                b = Bati(q, p)
+                b.corridors = pas
+                res.append(b)
     return res
 
 
@@ -194,8 +201,18 @@ def ajuste(ctx, b, sl, lab, i, net):
             for q in b.modeles:                                  # garde-fou : pas de pan sous le terrain ni de pointe absurde
                 if q.genre == "plat":
                     q.plans[0, 2] = max(q.plans[0, 2], b.sol + 2.0)
+    hausse(ctx, b)
     pose_pans(b)
     resume(ctx, b)
+
+
+def hausse(ctx, b):
+    """Au-dessus d'un passage couvert, un volume lu au ras de la rue (le laser a vu la chaussée au bord du porche) barrerait la voie : il monte au plafond."""
+    for c in b.corridors:
+        z = float(ctx.z([c.centroid.coords[0]])[0])
+        for q in b.modeles:
+            if q.genre == "plat" and q.plans[0, 2] < z + 2.4 and F.tourne_poly(q.Q, -q.ang).intersects(c):
+                q.plans[0, 2] = z + 4.8
 
 
 def terrasses(b):
@@ -269,8 +286,9 @@ def resume(ctx, b):
     for q in b.corridors:
         zr = float(ctx.z([q.centroid.coords[0]])[0])
         toit = b.z_toit(np.array([q.representative_point().coords[0]]))[0]
-        z = zr + min(4.4, (toit if np.isfinite(toit) else b.egout) - zr - 1.0)
-        if z - zr > 2.6:                                         # assez haut pour une voiture
+        toit = (toit if np.isfinite(toit) else b.egout) - zr
+        z = zr + max(2.4, min(4.4, toit - 1.0))
+        if toit > 2.7:                                           # assez haut pour une voiture
             b.passages.append(dict(poly=q, z=z))
 
 

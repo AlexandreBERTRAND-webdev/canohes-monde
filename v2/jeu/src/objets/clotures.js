@@ -1,4 +1,4 @@
-// Clôtures des jardins : murs enduits, murets surmontés d'une grille, grillages, haies, murs de pierre, palissades. Segments calculés par generateur/decor_jardins.py.
+// Clôtures des jardins : murs enduits, murets surmontés d'une grille, grillages, haies, murs de pierre, palissades, lisses de bois des prés de montagne. Segments calculés par generateur/decor_jardins.py.
 // Les murs vont dans le maillage de la tuile ; les feuilles des haies sont des objets du lot commun (lots.js), présents seulement de près.
 import { GRAIN, BANDES, PAS } from './matieres.js';
 
@@ -24,6 +24,11 @@ const ENDUITS = [
     [68, 94, 48],
     [98, 118, 62],
     [78, 102, 44],
+  ],
+  BOIS_GRIS = [
+    [150, 134, 112],
+    [136, 118, 96],
+    [162, 148, 128],
   ],
   MONTAGNE = 230, // altitude des villages de pierre
   GRILLES = ['barreaux', 'lames', 'rigide', 'blancs', 'barreaux', 'rigide'];
@@ -93,6 +98,7 @@ export function* clotures(t, sol, lots) {
       M.morceau(xm, ym, () => piquets(M, s, h), () => {});
     } else if (genre === 3) plante(0, h, 0.85);
     else if (genre === 4) pierre(h);
+    else if (genre === 7) M.morceau(xm, ym, () => lisses(M, s, h, BOIS_GRIS[teinte % 3], true), () => lisses(M, s, h, BOIS_GRIS[teinte % 3], false));
     else if (genre === 5) droit(h, 0.05, teinte % 2 ? [176, 132, 84] : [150, 118, 84], 'bois', 'net');
     else {
       droit(0.6, 0.2, enduit, 'gratte', 'dalle');
@@ -257,6 +263,46 @@ function piquets(T, s, h) {
         b = ((k + 1) % 3) * 2;
       T.face(K[a], K[b], K[b + 1]);
       T.face(K[a], K[b + 1], K[a + 1]);
+    }
+  }
+}
+
+/** Clôture de pré : poteaux de bois ronds tous les 2,5 m et lisses horizontales. De loin, les lisses seules. */
+function lisses(T, s, h, col, pres) {
+  const nx = -s.uy,
+    ny = s.ux,
+    M = [235, 0, 0, GRAIN.bois],
+    e = 0.035,
+    rang = (k, z, n, c) => ({ a: [s.x0 + nx * k, s.y0 + ny * k, s.z0 + z], b: [s.x1 + nx * k, s.y1 + ny * k, s.z1 + z], n, c });
+  for (const z of pres ? [0.36, 0.66, 0.94] : [0.45, 0.92]) {
+    const b = h * z - 0.055,
+      t = h * z + 0.055;
+    for (const k of [1, -1]) nappe(T, [rang(e * k, b, [nx * k, ny * k, 0], nuance(col, 0.86)), rang(e * k, t, [nx * k, ny * k, 0], col)], M, k);
+    if (pres) nappe(T, [rang(e, t, [0, 0, 1], col), rang(-e, t, [0, 0, 1], col)], M, 1);
+  }
+  if (!pres) return;
+  const n = Math.max(1, Math.round(s.L / 2.5)),
+    q = 0.065,
+    m = 6;
+  for (let i = s.libre0 ? 0 : 1; i <= n; i++) {
+    const t = i / n,
+      x = s.x0 + (s.x1 - s.x0) * t,
+      y = s.y0 + (s.y1 - s.y0) * t,
+      z = s.z0 + (s.z1 - s.z0) * t,
+      K = [];
+    for (let k = 0; k < m; k++) {
+      const a = (k * 2 * Math.PI) / m,
+        c = Math.cos(a),
+        d = Math.sin(a);
+      for (const w of [-0.2, h + 0.06]) K.push(T.sommet([x + c * q, y + d * q, z + w], [c, d, 0], nuance(col, 0.92), M));
+    }
+    const H = T.sommet([x, y, z + h + 0.09], [0, 0, 1], col, M);
+    for (let k = 0; k < m; k++) {
+      const a = k * 2,
+        b = ((k + 1) % m) * 2;
+      T.face(K[a], K[b], K[b + 1]);
+      T.face(K[a], K[b + 1], K[a + 1]);
+      T.face(K[a + 1], K[b + 1], H);
     }
   }
 }

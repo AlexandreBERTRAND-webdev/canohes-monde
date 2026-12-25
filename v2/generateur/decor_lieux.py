@@ -155,14 +155,14 @@ def _enceinte(D, q):
         r = D.B.route(*((a + b) / 2), r=60)
         if r and (best is None or r[2] < best[0]) and math.hypot(*(b - a)) > 2.5:
             best = (r[2], k)
-    B = D.B
     for k, (a, b) in enumerate(P):
         m = (a + b) / 2
         if best and k == best[1]:
             n = np.array([b[1] - a[1], a[0] - b[0]])
             D.pose("piliers", *m, None, math.atan2(n[1], n[0]), 9)
-        elif B.route(*m, r=30) is None or min((B.chaussees[i].distance(Point(*m)) for i in B.arbre_c.query(Point(*m), predicate="dwithin", distance=1)), default=9) > 0.5:
-            J._pose(D, a, b, J.MUR, 2.0, 0)
+        else:
+            for c, d in J.roulable.longe(D.ctx, a, b):              # ouvert là où une rue ou un chemin entre
+                J._pose(D, c, d, J.MUR, 2.0, 0)
 
 
 # ---------------------------------------------------------------- énergie

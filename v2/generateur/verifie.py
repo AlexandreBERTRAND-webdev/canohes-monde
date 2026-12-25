@@ -4,7 +4,7 @@ verifie.py --reste <journaux> <artefacts.json> <blocs...>    liste les blocs dem
 verifie.py --complet <journaux> <artefacts.json> <sortie.json> <blocs...>
     journaux : <numéro du calcul>/<journaux-X>/<bloc>.json, du plus ancien calcul au plus récent ; artefacts.json : {calcul: {nom: octets}}.
     Dit ce qui manque, où prendre chaque bloc, le poids total et une répartition en 6 sites. Code de sortie 1 s'il manque un bloc."""
-import glob, gzip, json, os, struct, sys
+import collections, glob, gzip, json, os, struct, subprocess, sys, tempfile
 
 OCTETS = dict(i8=1, u8=1, i16=2, u16=2, i32=4, u32=4, f32=4)
 SITES, PLAFOND = 6, 950e6
@@ -36,6 +36,30 @@ def conteneur(f):
     return j
 
 
+MESURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "essais", "mesures", "murs_sur_route.mjs")
+COMPTEURS = ("clôture sur route", "clôture sur chemin", "portail", "ouvrage", "talus ou trottoir", "bâtiment", "clôture en travers du goudron")
+
+
+def sur_la_route(dossier):
+    """Ce qui barre une surface roulable, relu dans les fichiers du bloc (v2/essais/mesures/murs_sur_route.mjs) : {compteur: nombre d'endroits}, et où."""
+    with tempfile.TemporaryDirectory() as t:
+        d, b = os.path.split(os.path.abspath(dossier.rstrip("/")))
+        r = subprocess.run(["node", MESURE, d, t, b], capture_output=True, text=True, timeout=600)
+        f = os.path.join(t, b + ".json")
+        if not os.path.exists(f):
+            raise RuntimeError((r.stdout + r.stderr)[-300:])
+        j = json.load(open(f))
+    n, ou = collections.Counter({k: 0 for k in COMPTEURS}), []
+    for q in j["touches"]:
+        if q["coupe"] and q["quoi"].startswith("maison"):       # vue de loin seulement : comptée, jamais heurtée
+            n["maison simplifiée du lointain"] += 1
+        elif q["coupe"] and q["quoi"] != "case":
+            k = q["quoi"] if q["quoi"] != "clôture" else "clôture sur chemin" if q["route"]["n"] >= 5 else "clôture sur route"
+            n["talus ou trottoir" if k == "muret de bord" else k] += 1; ou.append(f"{k} {q['x']} {q['y']}")
+    n["clôture en travers du goudron"] = round(j["stats"]["bitume_m"])
+    return dict(n), ou
+
+
 def fiche(dossier, sortie, secondes=0):
     f = dict(bloc=os.path.basename(dossier.rstrip("/")), secondes=int(secondes), octets={}, defauts=[])
     for nom in ("d.bin", "n.bin", "l.bin", "p.jpg"):
@@ -55,6 +79,12 @@ def fiche(dossier, sortie, secondes=0):
                     f["defauts"] += [f"module en échec : {r}" for r in j.get("rates", [])]
         except Exception as e:
             f["defauts"].append(f"{nom} : {e}")
+    if not f["defauts"]:                                         # rien sur la route (alex, 24/12/2026) : un bloc où quelque chose coupe une rue est refusé
+        try:
+            f["route"], ou = sur_la_route(dossier)
+            f["defauts"] += [f"en travers d'une chaussée : {q}" for q in ou[:12]] + ([f"{len(ou)} objets en travers en tout"] if len(ou) > 12 else [])
+        except Exception as e:
+            f["defauts"].append(f"comptage des murs sur la route impossible : {e}")
     json.dump(f, open(sortie, "w"), ensure_ascii=False)
     print("contrôle :", "bon" if not f["defauts"] else f["defauts"])
     return not f["defauts"]
@@ -104,6 +134,12 @@ def complet(journaux, artefacts, sortie, blocs):
         L = sorted(F[b][2]["octets"].get(k, 0) / 1e6 for b in bons)
         if L:
             print(f"  {k} : moyenne {sum(L) / len(L):.2f} Mo, médiane {L[len(L) // 2]:.2f}, le plus lourd {L[-1]:.2f}")
+    r = collections.Counter()
+    for b in blocs:
+        if b in F:
+            r.update(F[b][2].get("route", {}))
+    if r:
+        print("  sur la route :", ", ".join(f"{k} {v}" for k, v in r.items()))
     if bons:
         print("  sites :", ", ".join(f"{p / 1e6:.0f} Mo" for p in poids), "" if max(poids) < PLAFOND else "TROP LOURD")
     vides = [b for b in sorted(bons) if sum(F[b][2].get("triangles", {}).values()) < 3000]

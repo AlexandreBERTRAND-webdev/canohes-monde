@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { matieres } from './matieres.js';
 import { Planche } from './planche.js';
 import { finTranche, compte } from '../noyau/tranche.js';
+import { decoupe } from '../rendu/plages.js';
 
 export const COTE = 250;
 const PAR_BLOC = 8,
@@ -192,34 +193,65 @@ export class Tas {
   }
 }
 
-/** Choix du dessin des morceaux d'un maillage : la liste d'indices est recopiée quand un carré passe de loin à près. */
+/**
+ * Choix du dessin des morceaux d'un maillage, carré par carré : la version complète de près, la simple au loin, jamais les deux. Les triangles sont rangés une fois pour toutes
+ * par carré et par version (0 pour tout ce qui n'en a qu'une) ; rendu/plages.js ne dessine que les plages utiles. Avant, `range` reprenait la liste entière et les deux
+ * versions se dessinaient l'une dans l'autre : pans clairs en biais sur les murs. Générateur : une étape = une à deux millisecondes.
+ */
 class Niveaux {
-  constructor(maillage, morceaux) {
-    this.g = maillage.geometry;
-    this.tout = this.g.index.array.slice();
-    this.morceaux = morceaux;
-    this.g.index.setUsage(THREE.DynamicDrawUsage);
-    this.masque = -1;
+  constructor(maillage) {
+    this.cases = maillage.userData.cases;
   }
   choisit(masque) {
-    if (masque === this.masque) return;
-    this.masque = masque;
-    const A = this.g.index.array;
-    let n = 0,
-      fin = 0;
-    const copie = (a, b) => {
-      A.set(this.tout.subarray(a, b), n);
-      n += b - a;
-    };
-    for (const [c, a, b, d] of this.morceaux) {
-      if (a > fin) copie(fin, a);
-      masque & (1 << c) ? copie(a, b) : copie(b, d);
-      fin = d;
-    }
-    copie(fin, this.tout.length);
-    this.g.index.needsUpdate = true;
-    this.g.setDrawRange(0, n);
+    this.cases.masque = masque;
   }
+}
+function* enNiveaux(maillage, morceaux) {
+  const g = maillage.geometry,
+    I = g.index.array,
+    P = g.attributes.position.array,
+    nt = I.length / 3,
+    N = CELLULES * CELLULES * 3,
+    sorte = new Uint8Array(nt).fill(255),
+    nb = new Uint32Array(N + 1),
+    B = new Float32Array(N * 6),
+    carre = v => Math.min(CELLULES - 1, Math.max(0, Math.floor((v / COTE) * CELLULES)));
+  for (const [c, a, b, d] of morceaux) {
+    sorte.fill(c * 3 + 1, a / 3, b / 3);
+    sorte.fill(c * 3 + 2, b / 3, d / 3);
+  }
+  for (let e = 0; e < B.length; e++) B[e] = e % 6 < 3 ? 1e9 : -1e9;
+  for (let t = 0; t < nt; t++) {
+    const a = I[t * 3] * 3;
+    if (sorte[t] === 255) sorte[t] = (carre(-P[a + 2]) * CELLULES + carre(P[a])) * 3;
+    const c = sorte[t];
+    nb[c + 1]++;
+    for (let s = 0; s < 3; s++)
+      for (let k = 0, q = I[t * 3 + s] * 3; k < 3; k++) {
+        const v = P[q + k],
+          e = c * 6 + k;
+        if (v < B[e]) B[e] = v;
+        if (v > B[e + 3]) B[e + 3] = v;
+      }
+    if ((t & 16383) === 16383) yield;
+  }
+  yield;
+  for (let c = 0; c < N; c++) nb[c + 1] += nb[c];
+  const va = nb.slice(0, N),
+    R = new I.constructor(I.length),
+    q = { debuts: [], fins: [], boites: [], version: [], carre: [] };
+  for (let t = 0; t < nt; t++) R.set(I.subarray(t * 3, t * 3 + 3), va[sorte[t]]++ * 3);
+  for (let c = 0; c < N; c++)
+    if (nb[c + 1] > nb[c]) {
+      q.debuts.push(nb[c] * 3);
+      q.fins.push(nb[c + 1] * 3);
+      q.boites.push(...B.subarray(c * 6, c * 6 + 6));
+      q.version.push(c % 3);
+      q.carre.push((c / 3) | 0);
+    }
+  g.setIndex(new THREE.BufferAttribute(R, 1));
+  decoupe(maillage, { ...q, masque: 0 });
+  return new Niveaux(maillage);
 }
 
 export function tuiles(J) {
@@ -314,7 +346,8 @@ export function tuiles(J) {
     t.niveaux = [
       [t.mPlaques, t.plaques],
       [t.mMurs, t.meubles],
-    ].flatMap(([m, tas]) => (m && tas.morceaux.length ? new Niveaux(m, tas.morceaux) : []));
+    ].filter(([m, tas]) => m && tas.morceaux.length);
+    for (let i = 0; i < t.niveaux.length; i++) t.niveaux[i] = yield* enNiveaux(t.niveaux[i][0], t.niveaux[i][1].morceaux);
     yield;
     t.mAjours = t.pose(t.clotures, M.clotures);
     if (t.mAjours) t.mAjours.renderOrder = 2;

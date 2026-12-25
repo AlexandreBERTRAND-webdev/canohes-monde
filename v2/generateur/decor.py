@@ -11,6 +11,7 @@ Export : ctx.meta["decor"] = {
   "totems", "stations" : totems des magasins et auvents des stations (voir decor_commerces.py) }"""
 import json, os
 import numpy as np
+import roulable
 from panneaux import bords
 import decor_commerces, decor_jardins, decor_lieux, decor_monuments, decor_parkings, decor_rue, decor_vie
 
@@ -34,6 +35,8 @@ class Decor:
 
     def pose(self, genre, x, y, z=None, cap=0.0, p=0.0):
         """Ajoute un objet s'il est dans le bloc. z : altitude du pied, celle du relief final par défaut."""
+        if genre in ("portail", "piliers") and roulable.gene_portail(self.ctx, x, y, cap):
+            return False
         if self.ctx.dedans(x, y) and not (genre in PAS_SUR_ROUTE and self.B.sur_enrobe(x, y)):
             self.o.setdefault(genre, []).extend([x, y, decor_parkings.pied(self.ctx, x, y) if z is None else z, cap, p])
             return True

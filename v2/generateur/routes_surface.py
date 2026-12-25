@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString, Point, Polygon, box
+import roulable
 from routes_reseau import PISTE
 
 BORD = 40.0                                                     # débord de calcul autour du bloc, en m
@@ -189,7 +190,7 @@ class Surfaces:
                 else:
                     bandes.append((v, a, b)); polys.append(q)
         S = shapely.union_all(polys) if polys else Polygon()
-        reste += self._carrefours(niv)
+        reste += roulable.hors_maisons(self.ctx, self._carrefours(niv)) if niv == 0 else self._carrefours(niv)
         R = shapely.union_all(reste).difference(S) if reste else Polygon()
         R = shapely.union_all([q for q in getattr(R, "geoms", [R]) if q.geom_type == "Polygon" and q.area > 0.03 and q.buffer(-0.01).area > 0.01])
         self.bandes[niv], self.S[niv], self.R[niv] = bandes, S, R

@@ -10,6 +10,7 @@ import batiments_facades as FA
 import batiments_formes as F
 import batiments_styles as ST
 import batiments_toits as TO
+import roulable
 from batiments_maille import Maille, T
 
 LOT, TUILE = 125.0, 500.0
@@ -105,6 +106,7 @@ def simplifie(b, site):
         if q.area >= 14:
             r = rectangle(q)
             if r:
+                r = roulable.recule(site.ctx, r)                # la boîte ne déborde pas sur la rue que la vraie maison laisse libre
                 boite(M, b, *r, h, site)
     return M.rendu().get("murs")
 

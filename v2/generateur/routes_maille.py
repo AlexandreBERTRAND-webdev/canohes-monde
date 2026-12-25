@@ -11,6 +11,7 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString, Point, Polygon
 from contexte import quads
+import roulable
 import routes_marquage as mq
 
 PERIODE = 416.0                                                 # répétition des traits et des réparations de chaussée, en m
@@ -407,7 +408,9 @@ def _derriere(ctx, B, dessus, fondu):
 
 
 def parapet(ctx, L, z, haut=0.62, ep=0.28):
-    """Muret de pierre au bord du vide (segments L, vide à droite) : il se voit, et il arrête la voiture."""
+    """Muret de pierre au bord du vide (segments L, vide à droite) : il se voit, et il arrête la voiture. Jamais en travers d'une chaussée : au raccord
+    d'une route et d'un pont, le bord de l'une est au milieu de l'autre."""
+    L, z = roulable.segments_libres(ctx, np.asarray(L, float), np.asarray(z, float), -0.1, haut)
     d = L[:, 1] - L[:, 0]; lg = np.hypot(*d.T); k = lg > 0.3; L, z, d, lg = L[k], z[k], d[k], lg[k]
     if not len(L):
         return
@@ -415,7 +418,7 @@ def parapet(ctx, L, z, haut=0.62, ep=0.28):
     p = lambda i, e, h: np.column_stack([L[:, i] + n * e, z[:, i] + h])
     for (e0, h0), (e1, h1) in (((-ep, -0.1), (-ep, haut)), ((-ep, haut), (0.02, haut)), ((0.02, haut), (0.02, -0.4))):
         pose(ctx, "ouvrage", quads(p(0, e0, h0), p(1, e0, h0), p(1, e1, h1), p(0, e1, h1)), np.zeros((2 * len(L), 3, 2)), [0.5, 0.48, 0.44], REV["pierre"])
-    ctx.occ |= ctx.plateau([LineString(q).buffer(0.5, cap_style="flat") for q in L + n[:, None] * 0.2])
+    roulable.obstacle(ctx, [LineString(q).buffer(0.5, cap_style="flat") for q in L + n[:, None] * 0.2])
 
 
 def _coeur_de_ville(ctx):
@@ -607,6 +610,8 @@ def talus(ctx, L, z, mini=0.35, plus_loin=7.0, pas=(1.6, 3.2, 5.0)):
     uv = np.zeros((len(tri), 3, 2)); uv[:, :, 0] = np.where(np.abs(tri[:, :, 2] - np.concatenate([haut[s[:, 0], 2]] * 2)[:, None]) < 0.02, 1.3, 3.5)
     petit = bout[s].max(1) < 1.0; petit = np.r_[petit, petit]    # simple raccord d'herbe : disparaît au loin avec les bordures
     sty = np.where(np.r_[pente, pente] > 1.35, REV["pierre"], REV["accotement"])
+    tri, k, b = roulable.ajoure(ctx, tri)                       # un tunnel ou un passage sous la voie : le talus s'ouvre à la largeur de la chaussée
+    petit, sty, c, uv = petit[k], sty[k], c[k], np.einsum("nij,njk->nik", b, uv[k])
     for couche, k in (("bordure", petit), ("trottoir", ~petit)):
         if k.any():
             pose(ctx, couche, tri[k], uv[k], c[k], sty[k])
