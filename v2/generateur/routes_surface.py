@@ -4,18 +4,25 @@
 - raccord : reste de la chaussée (débouchés, congés d'angle, coeur des carrefours) ; maillé par triangulation de Delaunay contrainte.
 - tout est calculé sur le bloc et 40 m autour, puis coupé exactement au bord du bloc au moment du maillage."""
 import math
+import os
+import sys
 import numpy as np
 import shapely
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString, Point, Polygon, box
 import roulable
+from nature_outils import lis
 from routes_reseau import PISTE
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "departement"))      # relevé des clôtures (clotures.py)
 
 BORD = 40.0                                                     # débord de calcul autour du bloc, en m
 R_CONGE = {1: 12.0, 2: 10.0, 3: 8.0, 4: 7.0, 5: 4.5, 6: 3.0}    # rayon des congés d'angle selon l'importance
 L_TROTTOIR = {1: 2.2, 2: 2.2, 3: 2.1, 4: 1.9, 5: 1.6, 6: 1.5}   # largeur d'un trottoir selon l'importance de la rue
 RUELLE = 3.7                                                    # chaussée en dessous de laquelle une petite rue n'a pas de trottoir : sol continu de mur à mur
 FIN = 1.3                                                       # longueur de la pente qui termine un trottoir
+DEVANT, DEVANT_RUELLE, POCHE = 4.2, 3.0, 25.0                    # espace entre le trottoir (ou une ruelle sans trottoir) et un mur qui appartient encore à la rue
+PORTEE = 6.3                                                    # un trottoir ne s'éloigne pas plus de la chaussée : au-delà, sa hauteur n'est plus connue
 
 
 # ---------------------------------------------------------------- stations
@@ -384,6 +391,63 @@ class Surfaces:
         self._fins(prises)
         B = libre.intersection(self.contour0.buffer(1.5 if 0.0 in lots else 1.2, quad_segs=2)).difference(self.trottoirs.buffer(0.01, join_style="mitre"))
         self.bords = self._propre(self._allege(B, 0.18, self.trottoirs), 0.4)       # ruelles et restes étroits : la rue va jusqu'au mur
+        self._jusqu_aux_murs(U, shapely.union_all([rentre, ilots, chemins, self.plateforme, self._bouches()]))
+
+    def _jusqu_aux_murs(self, U, pris):
+        """Le trottoir, ou le sol d'une ruelle, va jusqu'à la façade ou à la clôture quand l'espace est étroit : en ville, cette bande n'est ni de la terre ni de l'herbe.
+        Partout où un mur regarde la rue de près, sans rien entre les deux ; sauf une plate-bande que l'infrarouge montre, un parking, ou un sol trop haut ou trop bas."""
+        import clotures
+        import nature_sol_dur as N
+        from routes_maille import Contour, segments
+        if not hasattr(self, "_bord0"):
+            self._bord0 = Contour(self.contour0)
+        ctx = self.ctx; e = N.lecture(ctx); bati = [shapely.force_2d(g) for g, _ in ctx.couche("batiment")]
+        R = clotures.lis(ctx.COM, ctx.ix, ctx.iy); C = shapely.linestrings(R["segments"].reshape(-1, 2, 2)) if R is not None and len(R["segments"]) else np.zeros(0, object)
+        autour = U.buffer(DEVANT); shapely.prepare(autour); B = [g for g in bati if autour.intersects(g)]; C = C[shapely.intersects(autour, C)] if len(C) else C
+        if not B and not len(C):
+            return
+        # points le long des murs, tous les 1,2 m, et direction du dehors ; une clôture a deux côtés
+        A, D = [], []
+        for q in shapely.orient_polygons(shapely.get_parts(B)) if B else ():
+            c = shapely.get_coordinates(q.exterior); A.append(c[:-1]); D.append(c[1:])
+        for c in shapely.get_coordinates(C).reshape(-1, 2, 2):
+            A += [c[:1], c[1:]]; D += [c[1:], c[:1]]
+        A, D = np.concatenate(A), np.concatenate(D); lg = np.hypot(*(D - A).T); ok = lg > 0.8; A, D, lg = A[ok], D[ok], lg[ok]
+        n = np.maximum(1, np.ceil(lg / 1.2).astype(int)); i = np.repeat(np.arange(len(A)), n + 1); f = np.concatenate([np.linspace(0, 1, m + 1) for m in n]) if len(n) else np.zeros(0)
+        P = A[i] + (D[i] - A[i]) * f[:, None]; u = ((D - A) / lg[:, None])[i]; nn = np.column_stack([u[:, 1], -u[:, 0]])
+        murs = shapely.STRtree(B + list(C)); dans = np.flatnonzero((self._bord0(P) < PORTEE) & shapely.contains_xy(autour, *P.T)); ajout = {}
+        for nom, base, portee in (("trottoirs", self.trottoirs, DEVANT), ("bords", shapely.union_all([self.contour0.intersection(U.buffer(1.0)), self.bords]), DEVANT_RUELLE)):
+            if base.is_empty:
+                continue
+            L = segments(base); (a, b), d = shapely.STRtree(shapely.linestrings(L)).query_nearest(shapely.points(P[dans]), max_distance=portee, return_distance=True, all_matches=False)
+            k = dans[a]; L0, w = L[b, 0], L[b, 1] - L[b, 0]; q = L0 + w * np.clip(((P[k] - L0) * w).sum(1) / np.maximum((w * w).sum(1), 1e-9), 0, 1)[:, None]
+            v = q - P[k]; droit = (v * nn[k]).sum(1); bon = (droit > 0.35 * d) & (d > 0.12) & (self._bord0(q) < PORTEE - 0.6)
+            k, q, v, d = k[bon], q[bon], v[bon], d[bon]
+            if not len(k):
+                continue
+            m = P[k] + v * 0.5; g = lambda a, w: lis(ctx, a, w[:, 0], w[:, 1], 2.0, 0); vert = (g(e.nd, m) > 0.2) & (d > 1.2) | (g(e.nd, m) > 0.12) & (g(e.k, m) == N.VEG) & (d > 1.2)
+            zr = self.haut[0].z(q, 7.0, np.nan); plat = np.abs(ctx.zsol(m) - zr) < 0.25 + 0.06 * d; ras = P[k] + v / d[:, None] * 0.25                # le trait part du pied du mur : tout autre mur le coupe
+            s, _ = murs.query(shapely.linestrings(np.stack([ras, q + v / d[:, None] * -0.05], 1)), predicate="intersects"); coupe = np.zeros(len(k), bool); coupe[s] = True
+            bon = ~vert & np.nan_to_num(plat, nan=False).astype(bool) & ~coupe & (g(e.ids, m) == 0)
+            t = np.full(len(P), -1); t[k[bon]] = np.flatnonzero(bon); j = np.flatnonzero((t[:-1] >= 0) & (t[1:] >= 0) & (i[:-1] == i[1:])); x, y = t[j], t[j + 1]
+            serre = np.hypot(*(q[x] - q[y]).T) < 2.5; j, x, y = j[serre], x[serre], y[serre]
+            if len(j):                                          # 15 cm sous le mur et sous le bord du trottoir : aucun jour
+                e_ = lambda w: v[w] / d[w][:, None] * 0.15
+                Z = shapely.polygons(np.stack([P[j] - e_(x), P[j + 1] - e_(y), q[y] + e_(y), q[x] + e_(x)], 1)); ajout[nom] = shapely.union_all(Z[shapely.is_valid(Z)])
+        avant = self.trottoirs.area, self.bords.area; T = ajout.get("trottoirs", Polygon())
+        if not T.is_empty:
+            T = T.buffer(0.2, join_style="mitre").buffer(-0.5, join_style="mitre").buffer(0.3, join_style="mitre", mitre_limit=2).simplify(0.06).difference(shapely.union_all([pris, self.bords])); T = shapely.union_all([self.trottoirs, T])      # `pris` laisse 5 cm sous l'enrobé
+            # poches fermées entre le trottoir et les murs : angles de rue, décrochements de façade
+            reste = autour.difference(shapely.union_all([T, self.bords, pris, self.contour0] + B + list(shapely.buffer(C, 0.1, quad_segs=1, cap_style="square")))); bord = autour.boundary; shapely.prepare(bord); shapely.prepare(T)
+            reste = [q for q in shapely.get_parts(reste) if 0.02 < q.area < POCHE and T.dwithin(q, 0.02) and not bord.dwithin(q, 0.05)]
+            if reste:
+                m = shapely.get_coordinates(shapely.point_on_surface(reste)); vert = lis(ctx, e.nd, m[:, 0], m[:, 1], 2.0, 0) > 0.2; T = shapely.union_all([T] + [q.buffer(0.03, join_style="mitre") for q, v in zip(reste, vert) if not v])
+            self.trottoirs = self._propre(self._allege(T.difference(shapely.union_all([pris, self.bords])), 0.12), 3.5)
+        b = ajout.get("bords", Polygon())
+        if not b.is_empty:
+            hors = shapely.union_all([pris, self.trottoirs.buffer(0.01, join_style="mitre")]); b = b.buffer(0.1, join_style="mitre").buffer(-0.1, join_style="mitre").simplify(0.06)
+            self.bords = self._propre(shapely.union_all([self.bords, b.difference(hors)]), 0.4)
+        ctx.journal(f"trottoirs prolongés jusqu'aux murs : {self.trottoirs.area - avant[0]:.0f} m2, sols de ruelle : {self.bords.area - avant[1]:.0f} m2")
 
     def _fins(self, prises):
         """Bouts de trottoir en travers (ni contre la chaussée, ni contre une propriété) : le trottoir y descend en pente jusqu'à la rue."""

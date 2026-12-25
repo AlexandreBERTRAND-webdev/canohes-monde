@@ -13,6 +13,7 @@ from shapely.geometry import LineString, Point, Polygon
 from contexte import quads
 import roulable
 import routes_marquage as mq
+from nature_outils import lis
 
 PERIODE = 416.0                                                 # répétition des traits et des réparations de chaussée, en m
 REV = dict(bordure=0, trottoir=1, paves=2, herbe=3, gravier=4, terre=5, beton=6, bord=7, accotement=8, pierre=9, dalles=18)
@@ -535,6 +536,12 @@ def _jupes(ctx):
             parapet(ctx, L[k][:, ::-1], z[k][:, ::-1], ep=0.05)
 
 
+def cour(ctx, M):
+    """Vrai aux points M (n, 2) où le sol est du goudron ou du béton : une cour, une aire, un parking. La terre et l'herbe d'un bas-côté n'y ont pas leur place."""
+    import nature_sol_dur as N
+    return np.isin(lis(ctx, N.lecture(ctx).k, M[:, 0], M[:, 1], 2.0, 0), (N.BIT, N.CLA))
+
+
 def accotements(ctx):
     """Accotement de grave et d'herbe entre l'enrobé et le terrain ; mur de soutènement là où le terrain tombe."""
     vo = ctx.voirie
@@ -552,7 +559,9 @@ def accotements(ctx):
     T = delaunay(A)
     d = dist(T.reshape(-1, 2)).reshape(-1, 3)
     c = np.array([ctx.teinte(min(max(x, 0), ctx.COTE), min(max(y, 0), ctx.COTE), 3) for x, y in T.mean(1)]); c = _terre(c)
-    pose(ctx, "trottoir", leve(T, fz), np.dstack([d, np.zeros_like(d)]), np.repeat(c[:, None], 3, 1), REV["accotement"])
+    m = T.mean(1); o, t, _ = dist.repere(m); w = m - o; w -= (w * t).sum(1)[:, None] * t; w /= np.hypot(*w.T)[:, None] + 1e-6
+    dur = cour(ctx, m + w * 2.6)                                # devant une cour goudronnée, la rue et la cour se touchent
+    pose(ctx, "trottoir", leve(T, fz), np.dstack([d, np.zeros_like(d)]), np.repeat(c[:, None], 3, 1), np.where(dur, REV["bord"], REV["accotement"]))
     L = segments(A); L = L[~_sur(L, vo.contour)]
     q = L.reshape(-1, 2); z = fz(q).reshape(-1, 2); sol = _sol_bas(ctx, q, 0.0).reshape(-1, 2)
     vide = (z - sol).max(1)
@@ -609,7 +618,8 @@ def talus(ctx, L, z, mini=0.35, plus_loin=7.0, pas=(1.6, 3.2, 5.0)):
     c = _teintes(ctx, np.clip((bas[s[:, 0], :2] + bas[s[:, 1], :2]) / 2, 0, ctx.COTE - 1))
     uv = np.zeros((len(tri), 3, 2)); uv[:, :, 0] = np.where(np.abs(tri[:, :, 2] - np.concatenate([haut[s[:, 0], 2]] * 2)[:, None]) < 0.02, 1.3, 3.5)
     petit = bout[s].max(1) < 1.0; petit = np.r_[petit, petit]    # simple raccord d'herbe : disparaît au loin avec les bordures
-    sty = np.where(np.r_[pente, pente] > 1.35, REV["pierre"], REV["accotement"])
+    dur = np.tile(cour(ctx, (pied[s[:, 0]] + pied[s[:, 1]]) / 2 + (nu[s[:, 0]] + nu[s[:, 1]]) / 2), 2)
+    sty = np.where(np.r_[pente, pente] > 1.35, REV["pierre"], np.where(dur, REV["bord"], REV["accotement"]))
     tri, k, b = roulable.ajoure(ctx, tri)                       # un tunnel ou un passage sous la voie : le talus s'ouvre à la largeur de la chaussée
     petit, sty, c, uv = petit[k], sty[k], c[k], np.einsum("nij,njk->nik", b, uv[k])
     for couche, k in (("bordure", petit), ("trottoir", ~petit)):
