@@ -1,6 +1,7 @@
 """Banc d'essai des règles du sol : les refaire en quelques secondes par bloc, sans recalculer le bloc.
 releve : sols_banc.py releve <communs> <données> <sortie> ix_iy ...      (sur GitHub, champ commande de blocs.yml) range ce que nature_sol lit : <sortie>/<bloc>.pkl.gz, 15 Mo
 essaie : sols_banc.py essaie <communs> <relevés> <sortie> ix_iy ...      refait la nature du sol avec les règles du moment : <sortie>/<bloc>.sol, comme sols_livres.mjs
+regle  : REGLAGES="ACCORD=0.6 ALLEE=6,VUE=0.5" sols_banc.py regle <communs> <données> <sortie> ix_iy ...      (sur GitHub) relève, essaie chaque jeu de réglages de nature_sol_surfaces : <sortie>/<réglage>/<bloc>.sol
 Les relevés contiennent des objets Python : n'ouvrir que ceux qu'on a faits."""
 import gzip, os, pickle, subprocess, sys, time
 import numpy as np
@@ -63,8 +64,15 @@ def charge(b):
 if __name__ == "__main__":
     for b in BLOCS:
         t = time.time()
-        if quoi == "releve":
+        if quoi in ("releve", "regle"):
             releve(b)
+            if quoi == "regle" and os.path.exists(f"{SOR}/{b}.pkl.gz"):
+                import nature_sol_surfaces as F
+                DON = SOR
+                for v in ["base", *os.environ.get("REGLAGES", "").split()]:
+                    avant = {k: getattr(F, k) for k in F.__dict__ if k.isupper()}; [setattr(F, q.split("=")[0], float(q.split("=")[1])) for q in v.split(",") if "=" in q]
+                    c = charge(b); nature_sol.construire(c, c.eau); os.makedirs(f"{SOR}/{v}", exist_ok=True); c.sol.astype(np.uint8).tofile(f"{SOR}/{v}/{b}.sol"); [setattr(F, k, x) for k, x in avant.items()]
+                os.remove(f"{SOR}/{b}.pkl.gz"); DON = sys.argv[3]; N.mesures, N.probabilites = MESURES, RESEAU
         else:
             c = charge(b); t = time.time(); nature_sol.construire(c, c.eau); c.sol.astype(np.uint8).tofile(f"{SOR}/{b}.sol")
         print(b, f"{time.time() - t:.1f} s", flush=True)

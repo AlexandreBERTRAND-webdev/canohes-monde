@@ -11,7 +11,7 @@ from scipy import ndimage as ndi
 from nature_outils import valeurs
 
 ILOT = 25                                                        # plus petite surface gardée, en pixels de 4 m2
-ALLEE = 10                                                       # plus petite allée, terrasse ou cour gardée au milieu d'un jardin
+ALLEE, VUE = 10, 0.6                                             # plus petite allée, terrasse ou cour gardée au milieu d'un jardin, et ce que la photo doit en dire
 MASSIF = 5                                                       # plus petit massif planté gardé quand l'infrarouge le prouve
 PAS = ((0, 1, 1.0), (1, 0, 1.0), (1, 1, 0.7), (1, -1, 0.7), (0, 3, 0.5), (3, 0, 0.5), (2, 2, 0.5), (2, -2, 0.5))      # voisins qui se mettent d'accord, et leur poids
 ACCORD, PARCELLE = 0.85, 0.9                                     # force de l'accord entre voisins, poids de la matière dominante de la parcelle
@@ -87,7 +87,7 @@ def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4, durs=(), sur=No
         m = petit & (V.sum(1) > 0); nv = V.argmax(1)
         if len(durs):
             v = np.zeros(n + 1, int); v[lab.ravel()] = k.ravel(); p = 1.0 if sur is None else np.bincount(lab.ravel(), sur.ravel(), n + 1) / np.maximum(aire, 1)
-            m &= ~(np.isin(v, durs) & (aire >= ALLEE) & (p > 0.6) & (V[:, [d for d in durs if d < V.shape[1]]].sum(1) < 0.4 * V.sum(1)))
+            m &= ~(np.isin(v, durs) & (aire >= ALLEE) & (p > VUE) & (V[:, [d for d in durs if d < V.shape[1]]].sum(1) < 0.4 * V.sum(1)))
         q = m[lab]; k[q] = nv[lab[q]]
     return k
 
