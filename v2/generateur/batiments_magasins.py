@@ -46,7 +46,7 @@ def murs_vus():
     """Habit propre à un magasin, lu sur une photo de rue : le Carrefour de Claira est couleur terre cuite, pas gris ; l'entrée du Netto d'Ille est un bloc vitré sous une rive rouge. « vu » : fiche relevée à la main."""
     f = os.path.join(ICI, "donnees66", "magasins_corrections.json")
     J = json.load(open(f, encoding="utf-8")).get("murs", {}) if os.path.exists(f) else {}
-    return {i: {k: v for k, v in q.items() if k in ("bardage", "soubassement", "entree", "volume", "vitrage", "pose", "fond", "lettres", "accent", "rive", "hl")} | {"vu": True} for i, q in J.items()}
+    return {i: {k: v for k, v in q.items() if k in ("bardage", "soubassement", "entree", "volume", "vitrage", "pose", "fond", "lettres", "accent", "rive", "hl", "tour")} | {"vu": True} for i, q in J.items()}
 
 
 def _lum(h):
@@ -272,6 +272,8 @@ def habille(b):
         if vue is not None:
             b.col = vue
         b.sou = hexa(f["soubassement"]) if f["soubassement"] and len(bardages) == 1 else np.clip(b.col * 0.45 + 0.36, 0, 1)
+    if b.annexe and f.get("tour") and b.g.area < 200:             # tour d'entrée, bâtiment à part dans les fichiers : son verre sombre, pas le bardage du magasin
+        b.col = hexa(f["tour"])
     b.mur2, b.col2 = b.mur, b.col                                 # les quatre côtés du même habit : la matière des pignons a été tirée pour un commerce ordinaire
     b.volets = b.menuiserie = 1                                   # menuiseries anthracite : batiments_ouvertures.py reprend b.menuiserie, tirée pour une maison (vitrines vertes ou rouges sinon)
     b.socle, b.cadres, b.niv = False, False, 1
@@ -535,7 +537,7 @@ def quai(M, b, w, zt, z0, h):
 def entree(M, b, w, o, m, zt, z0, h):
     """La part de façade d'un magasin portée par le mur w ; o : abscisse du bout gauche de sa façade."""
     f, W = m["f"], m["W"]
-    col = b.col if b.mur != "bardage" or not f["bardage"] else hexa(f["bardage"])
+    col = b.col if b.mur != "bardage" or not f["bardage"] or b.annexe and f.get("tour") else hexa(f["bardage"])
     sou = b.sou if not f["soubassement"] or b.mur != "bardage" else hexa(f["soubassement"])
     vol = f["volume"] if W > 7 else "boite"
     if f["atelier"]:                                             # une vitrine pour le bureau, puis des portes d'atelier
@@ -702,8 +704,9 @@ def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
         z, dd = zb + (lh - H) / 2, d + 0.12
         lettres = lisible(lettres, fond)
     elif pose == "toit":
-        z, dd = haut + 0.12, d - 0.25 if support else -0.2
         fond, c = None, centre(un * H)
+        pignon = max(w.haut(min(max(c + s * un * H, w.s0), w.s1)) for s in (-0.5, -0.25, 0, 0.25, 0.5)) > haut + 0.15       # lettres debout sur une rive, devant un mur qui monte plus haut : posées derrière, il les coupait (Netto d'Ille)
+        z, dd = haut + 0.12, d - 0.25 if support else 0.2 if pignon else -0.2
         _boite(M, w, c, dd - 0.10, dd - 0.02, haut - 0.02, haut + 0.14, un * H, SOMBRE, "enduit", 10, "details")
         if _lum(lettres) > 0.93:
             lettres = f.get("dominante") or lettres
