@@ -144,15 +144,17 @@ def commerces(D):
             station(D, m["x"], m["y"], m["nom"], m)
 
 
-def devant_entree(D, a, b):
-    """Vrai si le segment a, b passe dans les 9 m devant les portes d'un magasin de l'inventaire, 15 m pour plus de 350 m2 sans jamais traverser la rue, ou sur un parvis (voir _parvis)."""
+def devant_entree(D, a, b, vu=False):
+    """Vrai si le segment a, b passe dans les 9 m devant les portes d'un magasin de l'inventaire, 15 m pour plus de 350 m2 sans jamais traverser la rue, ou sur un parvis (voir _parvis).
+    vu : un muret bas relevé au laser au bord de la rue (decor_clotures.degage) : permis au bout du parvis, jamais devant les portes."""
     if D.seuils is None:
         Q = [(m["A"] + m["T"] * m["W"] / 2, m) for m in getattr(D.ctx, "_magasins", []) if m["W"] and m["forme"] in ("boite", "cellule")]
         bande = lambda c, m, e: shapely.Polygon([c + m["T"] * s * min(m["W"], 16) / 2 + m["N"] * d for s, d in ((-1, 0.8), (1, 0.8), (1, e), (-1, e))])
         rue = getattr(getattr(D.ctx, "voirie", None), "trottoirs", None) or shapely.Polygon()                       # une allée de parking n'a pas de trottoir, une rue si
-        D.seuils = shapely.STRtree([bande(c, m, 15 if m["aire"] >= 350 and not bande(c, m, 15).intersects(rue) else 9) for c, m in Q] + _parvis(D))
+        D.nb_portes = len(Q); D.seuils = shapely.STRtree([bande(c, m, 15 if m["aire"] >= 350 and not bande(c, m, 15).intersects(rue) else 9) for c, m in Q] + _parvis(D))
     g = shapely.LineString([a[:2], b[:2]])
-    return len(D.seuils.query(g, predicate="intersects")) > 0 or any(g.distance(Point(t[0], t[1])) < t[5] / 2 + 0.3 for t in D.totems)      # ni au travers d'un totem
+    k = D.seuils.query(g, predicate="intersects")
+    return bool(len(k[k < D.nb_portes] if vu else k)) or any(g.distance(Point(t[0], t[1])) < t[5] / 2 + 0.3 for t in D.totems)      # ni au travers d'un totem
 
 
 def _parvis(D):

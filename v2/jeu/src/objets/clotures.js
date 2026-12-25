@@ -14,10 +14,14 @@ const ENDUITS = [
   TETES = ['dalle', 'rond', 'dalle', 'tuile', 'rond', 'dalle'],
   DALLE = [206, 199, 185],
   TUILE = [214, 142, 108],
+  // pierre du pays, dans l'ordre de PAYS (generateur/decor_clotures.py) : plaine, côte, Cerdagne et Capcir, Conflent, Vallespir, Fenouillèdes
   PIERRES = [
-    [205, 188, 160],
-    [188, 176, 156],
-    [196, 170, 138],
+    [200, 176, 146],
+    [168, 152, 132],
+    [184, 175, 160],
+    [190, 172, 150],
+    [174, 158, 136],
+    [208, 193, 166],
   ],
   VERTS = [
     [84, 108, 52],
@@ -30,7 +34,7 @@ const ENDUITS = [
     [136, 118, 96],
     [162, 148, 128],
   ],
-  MONTAGNE = 230, // altitude des villages de pierre
+  MONTAGNE = 230, // altitude des villages de pierre, pour un bloc calculé avant l'octet « marque »
   GRILLES = ['barreaux', 'lames', 'rigide', 'blancs', 'barreaux', 'rigide'];
 const hasard = (x, y) => {
   const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
@@ -49,7 +53,7 @@ export function rangeClotures(b, T) {
       y0 = p[i + 1] / 30 - 20,
       x1 = p[i + 2] / 30 - 20,
       y1 = p[i + 3] / 30 - 20;
-    T.ranger(b, 'clot', (x0 + x1) / 2, (y0 + y1) / 2, [x0, y0, x1, y1, g[i], g[i + 1] / 20, g[i + 2]]);
+    T.ranger(b, 'clot', (x0 + x1) / 2, (y0 + y1) / 2, [x0, y0, x1, y1, g[i], g[i + 1] / 20, g[i + 2], g[i + 3]]);
   }
 }
 
@@ -57,9 +61,13 @@ export function* clotures(t, sol, lots) {
   const bouts = new Map(),
     cle = (x, y) => Math.round(x * 10) + '_' + Math.round(y * 10),
     L_ = t.elements('clot');
-  for (const [x0, y0, x1, y1] of L_) for (const k of [cle(x0, y0), cle(x1, y1)]) bouts.set(k, (bouts.get(k) || 0) + 1);
+  for (const [x0, y0, x1, y1] of L_) {
+    const d = Math.atan2(y1 - y0, x1 - x0);
+    for (const k of [cle(x0, y0), cle(x1, y1)]) bouts.has(k) ? bouts.get(k).push(d) : bouts.set(k, [d]);
+  }
+  const coin = (k, d) => bouts.get(k).some(e => Math.abs(Math.sin(e - d)) > 0.35); // une autre clôture part de là de biais
   let n = 0;
-  for (const [x0, y0, x1, y1, genre, h, teinte] of L_) {
+  for (const [x0, y0, x1, y1, genre, h, teinte, marque] of L_) {
     const L = Math.hypot(x1 - x0, y1 - y0);
     if (L < 0.2) continue;
     const s = {
@@ -72,26 +80,36 @@ export function* clotures(t, sol, lots) {
       L,
       ux: (x1 - x0) / L,
       uy: (y1 - y0) / L,
-      libre0: bouts.get(cle(x0, y0)) < 2,
-      libre1: bouts.get(cle(x1, y1)) < 2,
+      libre0: bouts.get(cle(x0, y0)).length < 2,
+      libre1: bouts.get(cle(x1, y1)).length < 2,
+      coin0: coin(cle(x0, y0), Math.atan2(y1 - y0, x1 - x0)),
+      coin1: coin(cle(x1, y1), Math.atan2(y1 - y0, x1 - x0)),
     };
     const enduit = ENDUITS[teinte % 6],
       vert = VERTS[teinte % 4],
       xm = (s.x0 + s.x1) / 2,
       ym = (s.y0 + s.y1) / 2,
       M = t.meubles,
+      // octet « marque » (generateur/decor_clotures.py) : côté du jardin (1 à gauche, 2 à droite), 4 soubassement de pierre, 8 montagne, pierre du pays x 16, 128 octet rempli
+      su = marque & 128,
+      cote = su ? [0, 1, -1, 0][marque & 3] : 0,
+      deMontagne = su ? marque & 8 : s.z0 > MONTAGNE,
+      dePierre = su ? marque & 4 : s.z0 > 300 || (s.z0 > MONTAGNE && teinte % 3 > 0),
+      moellon = nuance(PIERRES[su ? ((marque >> 4) & 7) % 6 : teinte % 3], 0.95 + 0.05 * (teinte % 3)),
+      tete = deMontagne ? 'dalle' : TETES[teinte % 6], // un mur de montagne n'a pas de tuiles sur la tête
       // une face nette de loin, tout le détail de près
       droit = (h, ep, col, grain, tete) => M.morceau(xm, ym, () => mur(M, s, h, ep, col, grain, tete), () => murSimple(M, s, h, ep, col, grain, tete)),
-      pierre = h => M.morceau(xm, ym, () => murPierre(M, s, h, 0.42, PIERRES[teinte % 3]), () => murSimple(M, s, h, 0.4, PIERRES[teinte % 3], 'moellon', 'net')),
-      plante = (bas, h, large) => {
-        M.morceau(xm, ym, () => haie(M, s, bas, h, large, vert, PROFIL, 2), () => haie(M, s, bas, h, large, vert, PROFIL_LOIN, 4));
-        if (lots) feuillage(t, s, bas, h, large, vert, lots);
-      },
-      village = s.z0 > MONTAGNE && teinte % 3 > 0; // dans les villages de montagne, les murs sont de pierre deux fois sur trois
-    if (genre === 0) village ? pierre(h) : droit(h, 0.2, enduit, teinte % 2 ? 'gratte' : 'enduit', TETES[teinte % 6]);
+      pierre = h => M.morceau(xm, ym, () => murPierre(M, s, h, 0.42, moellon), () => murSimple(M, s, h, 0.4, moellon, 'moellon', 'net')),
+      plante = (bas, h, large, d = 0) => {
+        // d : écart de la haie au trait, vers le jardin
+        const S = d ? { ...s, x0: s.x0 - s.uy * d, y0: s.y0 + s.ux * d, x1: s.x1 - s.uy * d, y1: s.y1 + s.ux * d } : s;
+        M.morceau(xm, ym, () => haie(M, S, bas, h, large, vert, PROFIL, 0.9), () => haie(M, S, bas, h, large, vert, PROFIL_LOIN, 4));
+        if (lots) feuillage(t, S, bas, h, large, vert, lots);
+      };
+    if (genre === 0) dePierre ? pierre(h) : droit(h, 0.2, enduit, teinte % 2 ? 'gratte' : 'enduit', tete);
     else if (genre === 1) {
       const bas = Math.min(0.75, h * 0.5);
-      village ? pierre(bas) : droit(bas, 0.2, enduit, 'gratte', teinte % 3 ? 'dalle' : 'rond');
+      dePierre ? pierre(bas) : droit(bas, 0.2, enduit, 'gratte', teinte % 3 ? 'dalle' : 'rond');
       bande(t.clotures, s, bas + 0.04, h, GRILLES[teinte % 6]);
     } else if (genre === 2) {
       bande(t.clotures, s, 0.02, h, teinte % 3 ? 'rigide' : 'grillage');
@@ -101,16 +119,26 @@ export function* clotures(t, sol, lots) {
     else if (genre === 7) M.morceau(xm, ym, () => lisses(M, s, h, BOIS_GRIS[teinte % 3], true), () => lisses(M, s, h, BOIS_GRIS[teinte % 3], false));
     else if (genre === 5) droit(h, 0.05, teinte % 2 ? [176, 132, 84] : [150, 118, 84], 'bois', 'net');
     else {
-      droit(0.6, 0.2, enduit, 'gratte', 'dalle');
-      plante(0.5, Math.max(h, 1.1), 0.5); // les feuilles restent au-dessus du muret
+      // la haie pousse dans le jardin, derrière le muret ; si l'on ne sait pas de quel côté il est, elle tient dans l'épaisseur du muret
+      dePierre ? pierre(0.6) : droit(0.6, 0.2, enduit, 'gratte', 'dalle');
+      cote ? plante(0, Math.max(h, 1.2), 0.6, cote * (dePierre ? 0.5 : 0.38)) : plante(0.64, Math.max(h, 1.2), dePierre ? 0.38 : 0.22);
     }
     if (++n % 50 === 0) yield;
   }
 }
 
-/** Bande de surface entre deux lignes de points (même nombre), avec une couleur et une normale par rangée. R : [{ a, b, n, c }] du bas vers le haut ; sens : côté visible. */
+/** Sommet d'une section de mur ou de haie et son écart e à l'axe, compté vers sa normale (ou, sur la face d'un bout, en travers d'elle), rangé par pas de 5 mm dans le quatrième octet de la couleur : quand un mur passe entre
+ *  la caméra et la voiture, matieres.js l'abaisse. Il lui faut la distance de l'axe, la même pour toute la section : prise sommet par sommet, le faîte d'un chaperon restait en l'air quand son bord descendait, en grande pointe. */
+function sommetAxe(T, p, n, c, mat, e, bout) {
+  const k = T.sommet(p, n, c, mat);
+  T.col.a[k * 4 + 3] = (bout ? 192 : 64) + Math.max(-63, Math.min(63, Math.round(e * 200)));
+  return k;
+}
+
+/** Bande de surface entre deux lignes de points (même nombre), avec une couleur et une normale par rangée. R : [{ a, b, n, c, e }] du bas vers le haut, e : écart à l'axe du mur s'il y a lieu ; sens : côté visible. */
 function nappe(T, R, mat, sens) {
-  const k = R.map(r => [T.sommet(r.a, r.n, r.c, mat), T.sommet(r.b, r.n, r.c, mat)]);
+  const pose = r => p => (r.e === undefined ? T.sommet(p, r.n, r.c, mat) : sommetAxe(T, p, r.n, r.c, mat, r.e * sens)),
+    k = R.map(r => [r.a, r.b].map(pose(r)));
   for (let i = 0; i < k.length - 1; i++) {
     const [a, b] = k[i],
       [d, c] = k[i + 1];
@@ -137,7 +165,9 @@ function mur(T, s, h, ep, col, grain, tete) {
     d1 = s.libre1 ? 0 : ep / 2,
     P = (bout, e, z) => (bout ? [s.x1 + s.ux * d1 + nx * e, s.y1 + s.uy * d1 + ny * e, s.z1 + z] : [s.x0 - s.ux * d0 + nx * e, s.y0 - s.uy * d0 + ny * e, s.z0 + z]),
     M = [235, 0, 0, GRAIN[grain]],
-    rang = (e, z, n, c) => ({ a: P(0, e, z), b: P(1, e, z), n, c }),
+    rang = (e, z, n, c) => ({ a: P(0, e, z), b: P(1, e, z), n, c, e }),
+    plat = k => [nx * k * 0.12, ny * k * 0.12, 0.99], // presque droit : la normale dit encore de quel côté du mur on est
+    dessous = k => [nx * k * 0.12, ny * k * 0.12, -0.99],
     pied = [col[0] * 0.66, col[1] * 0.62, col[2] * 0.56];
   for (const k of [1, -1]) {
     const e = (ep / 2) * k,
@@ -149,38 +179,38 @@ function mur(T, s, h, ep, col, grain, tete) {
       continue;
     }
     nappe(T, R, M, k);
-    if (tete === 'net') nappe(T, [rang(e, h, [0, 0, 1], col), rang(0, h, [0, 0, 1], col)], M, k);
+    if (tete === 'net') nappe(T, [rang(e, h, plat(k), col), rang(0, h, plat(k), col)], M, k);
     else if (tete === 'dalle') {
       const E = (ep / 2 + 0.04) * k,
         MD = [215, 0, 0, GRAIN.beton];
-      nappe(T, [rang(e, h - 0.005, [0, 0, -1], nuance(DALLE, 0.6)), rang(E, h - 0.005, [0, 0, -1], nuance(DALLE, 0.6))], MD, k);
+      nappe(T, [rang(e, h - 0.005, dessous(k), nuance(DALLE, 0.6)), rang(E, h - 0.005, dessous(k), nuance(DALLE, 0.6))], MD, k);
       nappe(T, [rang(E, h - 0.005, n, nuance(DALLE, 0.92)), rang(E, h + 0.045, n, DALLE)], MD, k);
-      nappe(T, [rang(E, h + 0.045, [nx * k * 0.12, ny * k * 0.12, 0.99], DALLE), rang(0, h + 0.06, [nx * k * 0.12, ny * k * 0.12, 0.99], DALLE)], MD, k);
+      nappe(T, [rang(E, h + 0.045, plat(k), DALLE), rang(0, h + 0.06, plat(k), DALLE)], MD, k);
     } else if (tete === 'tuile') {
       const E = (ep / 2 + 0.07) * k,
         MT = [225, 0, 0, GRAIN.tuile];
       nappe(T, [rang(E, h - 0.02, n, nuance(TUILE, 0.8)), rang(E, h + 0.015, n, TUILE)], MT, k);
-      nappe(T, [rang(e, h - 0.02, [0, 0, -1], nuance(TUILE, 0.5)), rang(E, h - 0.02, [0, 0, -1], nuance(TUILE, 0.5))], MT, k);
+      nappe(T, [rang(e, h - 0.02, dessous(k), nuance(TUILE, 0.5)), rang(E, h - 0.02, dessous(k), nuance(TUILE, 0.5))], MT, k);
       nappe(T, [rang(E, h + 0.015, [nx * k * 0.45, ny * k * 0.45, 0.89], TUILE), rang(0, h + 0.13, [nx * k * 0.45, ny * k * 0.45, 0.89], TUILE)], MT, k);
     }
   }
   for (const [bout, libre, k] of [
-    [0, s.libre0, -1],
-    [1, s.libre1, 1],
+    [0, s.libre0 || s.coin0, -1], // un angle aussi se ferme : les deux murs n'ont pas toujours la même hauteur
+    [1, s.libre1 || s.coin1, 1],
   ])
     if (libre) {
       const n = [s.ux * k, s.uy * k, 0],
-        a = [P(bout, -ep / 2, -0.3), P(bout, ep / 2, -0.3), P(bout, ep / 2, h), P(bout, -ep / 2, h)].map((p, i) => T.sommet(p, n, i < 2 ? pied : col, M));
+        a = [P(bout, -ep / 2, -0.3), P(bout, ep / 2, -0.3), P(bout, ep / 2, h), P(bout, -ep / 2, h)].map((p, i) => sommetAxe(T, p, n, i < 2 ? pied : col, M, (i % 3 ? -1 : 1) * k * (ep / 2), true));
       k > 0 ? (T.face(a[0], a[1], a[2]), T.face(a[0], a[2], a[3])) : (T.face(a[1], a[0], a[3]), T.face(a[1], a[3], a[2]));
       if (tete === 'dalle') {
         const E = ep / 2 + 0.04,
-          b = [P(bout, -E, h - 0.005), P(bout, E, h - 0.005), P(bout, E, h + 0.045), P(bout, -E, h + 0.045)].map(p => T.sommet(p, n, DALLE, M));
+          b = [P(bout, -E, h - 0.005), P(bout, E, h - 0.005), P(bout, E, h + 0.045), P(bout, -E, h + 0.045)].map((p, i) => sommetAxe(T, p, n, DALLE, M, (i % 3 ? -1 : 1) * k * E, true));
         k > 0 ? (T.face(b[0], b[1], b[2]), T.face(b[0], b[2], b[3])) : (T.face(b[1], b[0], b[3]), T.face(b[1], b[3], b[2]));
       }
     }
 }
 
-/** Muret de pierre sèche : faces légèrement bombées, crête irrégulière. */
+/** Muret de pierre sèche : faces légèrement bombées, crête irrégulière. Dans un angle, il croise l'autre mur de la moitié de son épaisseur : sans cela, le coin restait ouvert. */
 function murPierre(T, s, h, ep, col) {
   const n = Math.max(1, Math.round(s.L / 1.4)),
     nx = -s.uy,
@@ -197,17 +227,20 @@ function murPierre(T, s, h, ep, col) {
       [-0.5, -0.3, 0, 0.62],
     ],
     m = PROFIL.length,
-    K = [];
+    K = [],
+    ecart = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n,
-      x = s.x0 + (s.x1 - s.x0) * t,
-      y = s.y0 + (s.y1 - s.y0) * t,
+      d = i === 0 && s.coin0 ? -ep / 2 : i === n && s.coin1 ? ep / 2 : 0,
+      x = s.x0 + (s.x1 - s.x0) * t + s.ux * d,
+      y = s.y0 + (s.y1 - s.y0) * t + s.uy * d,
       z = s.z0 + (s.z1 - s.z0) * t;
     PROFIL.forEach(([a, b, nz, f], j) => {
       const w = hasard(Math.round((x + j) * 4), Math.round((y - j) * 4)) - 0.5,
         e = a * ep * (1 + w * 0.14),
         q = Math.sqrt(1 - nz * nz) * Math.sign(a);
-      K.push(T.sommet([x + nx * e, y + ny * e, z + (b < 0 ? b : b * h + (b > 0.9 ? w * 0.13 : 0))], [nx * q, ny * q, nz], nuance(col, f * (0.94 + w * 0.14)), M));
+      K.push(sommetAxe(T, [x + nx * e, y + ny * e, z + (b < 0 ? b : b * h + (b > 0.9 ? w * 0.13 : 0))], [nx * q, ny * q, nz], nuance(col, f * (0.94 + w * 0.14)), M, Math.abs(e)));
+      ecart.push(e);
     });
   }
   for (let i = 0; i < n; i++)
@@ -220,15 +253,15 @@ function murPierre(T, s, h, ep, col) {
       T.face(c, b, d);
     }
   for (const [o, libre, k] of [
-    [0, s.libre0, 1],
-    [n * m, s.libre1, -1],
+    [0, s.libre0 || s.coin0, 1],
+    [n * m, s.libre1 || s.coin1, -1],
   ])
     if (libre) {
       // bout du mur : sommets repris avec leur propre normale, sinon les pierres s'étirent
       const B = PROFIL.map((_, j) => {
         const p = K[o + j] * 3,
           P = T.pos.a;
-        return T.sommet([P[p], -P[p + 2], P[p + 1]], [-s.ux * k, -s.uy * k, 0], nuance(col, PROFIL[j][3]), M);
+        return sommetAxe(T, [P[p], -P[p + 2], P[p + 1]], [-s.ux * k, -s.uy * k, 0], nuance(col, PROFIL[j][3]), M, k * ecart[o + j], true);
       });
       for (let j = 1; j < m - 1; j++) k > 0 ? T.face(B[0], B[j + 1], B[j]) : T.face(B[0], B[j], B[j + 1]);
     }
@@ -307,26 +340,28 @@ function lisses(T, s, h, col, pres) {
   }
 }
 
-/** Section d'une haie, en largeurs et en hauteurs : complète, puis allégée pour le lointain. */
+/** Section d'une haie taillée, en largeurs et en hauteurs : flancs droits, épaules rondes ; puis allégée pour le lointain. */
 const PROFIL = [
-    [-0.44, 0],
-    [-0.5, 0.42],
-    [-0.4, 0.82],
-    [-0.14, 0.98],
-    [0.14, 0.98],
-    [0.4, 0.82],
-    [0.5, 0.42],
-    [0.44, 0],
+    [-0.4, 0],
+    [-0.5, 0.26],
+    [-0.5, 0.6],
+    [-0.42, 0.85],
+    [-0.18, 0.99],
+    [0.18, 0.99],
+    [0.42, 0.85],
+    [0.5, 0.6],
+    [0.5, 0.26],
+    [0.4, 0],
   ],
   PROFIL_LOIN = [
-    [-0.44, 0],
-    [-0.5, 0.5],
-    [-0.26, 0.95],
-    [0.26, 0.95],
-    [0.5, 0.5],
-    [0.44, 0],
+    [-0.42, 0],
+    [-0.5, 0.55],
+    [-0.28, 0.97],
+    [0.28, 0.97],
+    [0.5, 0.55],
+    [0.42, 0],
   ];
-/** Coeur d'une haie : boudin arrondi et irrégulier, refermé en pointe aux bouts libres ; une section tous les `pas` mètres. */
+/** Coeur d'une haie : flancs bosselés, dessus inégal, creux d'ombre et pousses claires, refermé en pointe aux bouts libres ; une section tous les `pas` mètres. */
 function haie(T, s, bas, h, large, col, profil, pas) {
   const n = Math.max(1, Math.round(s.L / pas)),
     m = profil.length,
@@ -341,14 +376,16 @@ function haie(T, s, bas, h, large, col, profil, pas) {
   for (const [t_, k] of rangs) {
     const x = s.x0 + (s.x1 - s.x0) * t_,
       y = s.y0 + (s.y1 - s.y0) * t_,
-      z = s.z0 + (s.z1 - s.z0) * t_;
+      z = s.z0 + (s.z1 - s.z0) * t_,
+      buisson = hasard(Math.round(x * 2), Math.round(y * 2)) - 0.5; // chaque plant a sa hauteur et son vert
     profil.forEach(([a, b], j) => {
       const w = hasard(Math.round(x * 5) + j, Math.round(y * 5) - j) - 0.5,
-        e = a * large * k * (1 + w * 0.2),
-        H = bas + (h - bas) * b * (0.55 + 0.45 * k) * (1 + w * 0.08) - (b ? 0 : 0.1),
+        e = a * large * k * (1 + w * 0.4 + buisson * 0.22),
+        H = bas + (h - bas) * b * (0.55 + 0.45 * k) * (1 + w * 0.09 + buisson * 0.16) - (b ? 0 : 0.1),
         l = Math.hypot(a * 1.6, Math.max(0, b - 0.35)) || 1,
-        g = 0.5 + 0.42 * b + 0.2 * (w + 0.5);
-      K.push(T.sommet([x + nx * e, y + ny * e, z + H], [(nx * a * 1.6) / l, (ny * a * 1.6) / l, Math.max(0.05, b - 0.35) / l], nuance(col, g), M));
+        g = 0.54 + 0.36 * b + 0.45 * w + 0.2 * buisson,
+        c = [Math.min(255, col[0] * g * (1 + 0.3 * buisson)), Math.min(255, col[1] * g), Math.min(255, col[2] * g * (1 - 0.2 * buisson))];
+      K.push(sommetAxe(T, [x + nx * e, y + ny * e, z + H], [(nx * a * 1.6) / l, (ny * a * 1.6) / l, Math.max(0.05, b - 0.35) / l], c, M, Math.abs(e)));
     });
   }
   const R = rangs.length;
@@ -366,7 +403,7 @@ function haie(T, s, bas, h, large, col, profil, pas) {
 }
 /** Feuilles qui dépassent tout autour de la haie, objets du lot commun visibles de près seulement : plus loin, clairsemées, elles feraient des taches. */
 function feuillage(t, s, bas, h, large, col, lots) {
-  const q = Math.max(1, Math.round(s.L / 1.5)),
+  const q = Math.max(1, Math.round(s.L / 1.1)), // des feuilles plus serrées que le modèle (1,5 m), donc plus petites
     cap = Math.atan2(s.uy, s.ux);
   for (let i = 0; i < q; i++) {
     const u = (i + 0.5) / q,
