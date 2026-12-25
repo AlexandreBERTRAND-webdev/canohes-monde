@@ -67,6 +67,26 @@ def _noyees(G, bassins):
     return r
 
 
+def ecarte_bassin(ctx, x, y, long_, large, cap, margelle=0.65, jeu=1.8):
+    """Place d'un bassin (appelé par nature_eau.piscines) : lue sur une photo à un mètre par pixel, elle cède devant celle d'un mur, lue au laser. S'il en dépasse de moins de `jeu` m, il recule d'autant, sauf dans une maison."""
+    if not hasattr(ctx, "_murs_vus"):
+        R = clotures.lis(ctx.COM, ctx.ix, ctx.iy); S = R["segments"].reshape(-1, 2, 2) if R is not None else np.zeros((0, 2, 2)); B = [shapely.force_2d(g) for g, _ in ctx.couche("batiment")]
+        ctx._murs_vus = S, shapely.STRtree(shapely.linestrings(S)), shapely.STRtree(B)
+    S, murs, bati = ctx._murs_vus; u = np.array([math.cos(cap), math.sin(cap)]); v = np.array([-u[1], u[0]]); p = np.array([x, y], float)
+    coins = np.array([u * a * (long_ / 2 + margelle) + v * b * (large / 2 + margelle) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    for _ in range(4):
+        pousse = (0.0, None)
+        for k in murs.query(Polygon(p + coins), predicate="intersects"):
+            a, b = S[k]; n = np.array([a[1] - b[1], b[0] - a[0]]) / max(math.dist(a, b), 1e-6); n = n if n @ (p - a) >= 0 else -n; d = -float(((p + coins - a) @ n).min())
+            if pousse[0] < d < jeu:
+                pousse = d, n
+        if pousse[1] is None:
+            break
+        p = p + pousse[1] * (pousse[0] + 0.05)
+    bouge = math.dist(p, (x, y)); maison = len(bati.query(Polygon(p + coins), predicate="intersects")) > len(bati.query(Polygon(np.array([x, y]) + coins), predicate="intersects"))
+    return (x, y) if bouge > 2 * jeu or maison else (float(p[0]), float(p[1]))
+
+
 def _vues(S, preuve):
     """Clôtures vues (laser, bases de données), et les limites supposées qui les prolongent tout droit : c'est la même clôture, le laser n'en a pris qu'une partie."""
     vue = preuve != VOISINES; L = np.flatnonzero(preuve == LASER)

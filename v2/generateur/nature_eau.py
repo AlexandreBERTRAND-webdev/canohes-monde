@@ -274,7 +274,8 @@ def piscines(ctx):
             continue
         # la photo a 1 m par pixel : on rend au bassin la largeur mangée par le flou
         pts.append((x, y, min(L_ + 0.6, 30), max(2.6, l_ + 0.4), np.pi / 2 + q.orientation))
-    dalles = [bassin(ctx, x, y, a, b_, cap) for x, y, a, b_, cap in pts]
+    from decor_jardins import ecarte_bassin
+    dalles = [bassin(ctx, *ecarte_bassin(ctx, x, y, a, b_, cap), a, b_, cap) for x, y, a, b_, cap in pts]
     ctx.bassins = dalles                                        # aucune voiture garée dedans (decor_jardins)
     if dalles:
         ctx.sol[coeur(plaque([m.buffer(1.2) for m in dalles]), 2.0)] = GRAVIER            # ni herbe ni buisson dans le bassin
