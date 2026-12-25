@@ -205,8 +205,10 @@ async function mesure(cle) {
     if (x < 0 || y < 0 || x >= 2000 || y >= 2000) return;
     const r = route(x, y, z);
     // une allée de parking est dessinée avec le parking : là, seul compte ce qui est dans son axe
-    if (dedans(x, y, z) === null && !((quoi === 'clôture' || quoi === 'portail') && r && r.t > 0 && r.t < 1 && r.e < Math.min(1, R[r.i].l * 0.25) && auParking(x, y))) return;
-    pts.push({ quoi, genre, x, y, w, coupe: !!r && r.e < Math.min(1, R[r.i].l * 0.25) && !impasse(r.i, x, y), r });
+    const h = dedans(x, y, z);
+    if (h === null && !((quoi === 'clôture' || quoi === 'portail') && r && r.t > 0 && r.t < 1 && r.e < Math.min(1, R[r.i].l * 0.25) && auParking(x, y))) return;
+    const q = h === null ? r : route(x, y, h); // la rue du même niveau : la culée d'un pont ne barre pas la route qui passe dessus, ni un joint d'enrobé entre deux niveaux
+    pts.push({ quoi, genre, x, y, w, coupe: !!q && (h === null || Math.abs(q.z - h) < 0.7) && q.e < Math.min(1, R[q.i].l * 0.25) && !impasse(q.i, x, y), r: q });
   };
   // 1. clôtures
   const D = M.decor || {},

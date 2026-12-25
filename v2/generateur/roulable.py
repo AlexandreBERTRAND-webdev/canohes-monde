@@ -198,7 +198,7 @@ def filet(ctx, couches=("ouvrage", "bordure", "trottoir")):
             if not t["pos"]:
                 continue
             tri = np.concatenate(t["pos"]); q = shapely.box(tri[:, :, 0].min(1), tri[:, :, 1].min(1), tri[:, :, 0].max(1), tri[:, :, 1].max(1)); i = np.unique(T.query(q, predicate="dwithin", distance=1.0)[0])
-            i = i[np.ptp(tri[i, :, 2], axis=1) > (0.3 if c == "trottoir" else 0.02)]; mal = [k for k in i if _en_travers(vo, T, demi, niv, tri[k])]
+            i = i[np.ptp(tri[i, :, 2], axis=1) > {"trottoir": 0.3, "bordure": 0.02}.get(c, -1.0)]; mal = [k for k in i if _en_travers(vo, T, demi, niv, tri[k])]
             if not mal:
                 continue
             n += len(mal); garde = np.ones(len(tri), bool); garde[mal] = False; O, B = _recoupe(ctx, tri[mal]); O = np.asarray(mal)[O] if len(O) else np.zeros(0, int)
@@ -231,7 +231,7 @@ def _recoupe(ctx, tri, fin=0.8):
             break
         t = np.einsum("nij,njk->nik", b, tri[o]); c = shapely.polygons(t[:, :, :2]); mince = shapely.area(c) < 1e-6; c[mince] = shapely.linestrings(np.concatenate([t[mince, :, :2], t[mince, :1, :2]], 1))
         touche = np.any([shapely.intersects(g, c) for g in C], axis=0) if C else np.zeros(len(t), bool); petit = np.linalg.norm(t - t[:, [1, 2, 0]], axis=2).max(1) <= fin
-        ok = ~touche | petit & retire(ctx, t, retrait=0.05); O.append(o[ok]); B.append(b[ok]); k = touche & ~petit; o, b = np.repeat(o[k], 4), b[k]
+        ok = ~touche | petit & retire(ctx, t, retrait=0.05, saillie=0.15); O.append(o[ok]); B.append(b[ok]); k = touche & ~petit; o, b = np.repeat(o[k], 4), b[k]
         b = np.concatenate([b, (b + b[:, [1, 2, 0]]) / 2], 1)[:, D].reshape(-1, 3, 3)
     return np.concatenate(O), np.concatenate(B)
 
