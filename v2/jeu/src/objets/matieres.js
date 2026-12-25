@@ -190,7 +190,13 @@ function habille(m, tex, nuit, J, relief, lot) {
       float dessus = dot(mvPosition.xyz - versV, hautV), long2 = dot(aPlat, aPlat);
       bool haie = (mat.a > .82 && mat.a < .90) || (mat.a > .01 && mat.a < .03); // coeur de la haie, feuilles posées dessus
       if (long2 > .25 && ${lot ? 'haie' : '(haie || dessus > -.4)'}) {
-        float loinV = distance(ici, aPlat * clamp(dot(ici, aPlat) / long2, 0., 1.)), tasse = 1. - (haie ? smoothstep(1.1, 2.6, loinV) : smoothstep(.7, 1., loinV));
+        ${
+          lot
+            ? ''
+            : `float aV = floor(color.a * 255. + .5), nV = length(normal.xz);                // mur, haie : toute la section descend ensemble, d'après la distance de l'axe (clotures.js, sommetAxe)
+        if (aV > .5 && nV > .01) { vec2 nH = normal.xz / nV; if (aV > 127.5) nH = vec2(-nH.y, nH.x); ici -= (modelViewMatrix * vec4(vec3(nH.x, 0., nH.y) * (aV > 127.5 ? aV - 192. : aV - 64.) * .005, 0.)).xyz; }`
+        }
+        float loinV = distance(ici, aPlat * clamp(dot(ici, aPlat) / long2, 0., 1.)), tasse = 1. - (haie ? smoothstep(1.1, 2.6, loinV) : smoothstep(.7, 1.3, loinV));
         if (tasse > 0.) { mvPosition.xyz -= hautV * max(dessus + 1.2, 0.) * tasse; gl_Position = projectionMatrix * mvPosition; }
       }
       ${

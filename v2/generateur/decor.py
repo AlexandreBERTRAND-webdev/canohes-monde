@@ -3,7 +3,7 @@ Tout est exporté sous forme de positions ; les objets eux-mêmes sont fabriqué
 
 Export : ctx.meta["decor"] = {
   "o": {type: [x, y, z, cap, paramètre, ...]}      objets posés (repère du bloc) ;
-  "clot": {"p": [x0, y0, x1, y1, ...] en 1/30 m, "g": [genre, hauteur en 1/20 m, teinte, ...]}   murs, haies et grillages par segments ;
+  "clot": {"p": [x0, y0, x1, y1, ...] en 1/30 m, "g": [genre, hauteur en 1/20 m, teinte, marque, ...]}   murs, haies et grillages par segments (marque : decor_clotures.py) ;
   "fils": [x0, y0, z0, x1, y1, z1, flèche, rayon en mm, ...]   câbles tendus ;
   "terrains": [[genre, x, y, cap, longueur, largeur], ...] ;
   "voitures": [x, y, z, cap, tirage, ...]   voitures garées ;
@@ -58,13 +58,13 @@ class Decor:
         self.voitures = [w for r, v in zip(retirees, V) if not r for w in v]; self.cases_voitures = [C for r, C in zip(retirees, self.cases_voitures) if not r]
         return len(V) - len(self.cases_voitures)
 
-    def cloture(self, a, b, genre, h, teinte=0):
-        """Pose un morceau de clôture. Faux s'il est refusé : jamais devant les portes d'un magasin."""
-        if decor_commerces.devant_entree(self, a, b):
+    def cloture(self, a, b, genre, h, teinte=0, marque=0, vu=False):
+        """Pose un morceau de clôture. Faux s'il est refusé : jamais devant les portes d'un magasin. marque : côté du jardin et pierre du pays (decor_clotures.marque) ; vu : muret relevé au laser au bord de la rue, permis sur le parvis."""
+        if decor_commerces.devant_entree(self, a, b, vu):
             return False
         if self.ctx.dedans((a[0] + b[0]) / 2, (a[1] + b[1]) / 2):
             self.clot += [a[0], a[1], b[0], b[1]]
-            self.clot_g += [genre, min(255, int(h * 20)), teinte, 0]
+            self.clot_g += [genre, min(255, int(h * 20)), teinte, marque]
         return True
 
     def sortie(self):

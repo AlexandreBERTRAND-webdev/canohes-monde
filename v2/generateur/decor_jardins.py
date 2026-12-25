@@ -1,12 +1,14 @@
 """Clôtures, murs, haies et portails : ceux qui existent vraiment. Le relevé (v2/departement/clotures.py) les lit sur le nuage laser de l'IGN, dans la BD TOPO et dans
 OpenStreetMap ; ici on les pose à leur vraie place, coupés par tout ce qui se roule, par les bâtiments et par les cours goudronnées. Rien n'est tiré au sort, sauf la teinte.
-Une fois tout coupé : un portail a une clôture ou une maison contre chacun de ses piliers, sinon il n'est pas posé ; un bout de clôture qui ne tient plus à rien s'en va ; aucune voiture dedans.
+Une fois tout coupé (decor_clotures.py) : un portail a une clôture ou une maison contre chacun de ses piliers, sinon il n'est pas posé ; un mur vu va jusqu'à la maison, à la clôture ou au coin qui le suit ; un bout
+de clôture qui ne tient plus à rien s'en va ; aucune voiture dedans.
 Genres de clôture (relus par v2/jeu/src/objets/clotures.js) : 0 mur enduit, 1 muret et grille, 2 grillage, 3 haie, 4 mur de pierre, 5 palissade, 6 muret et haie, 7 lisses de bois."""
 import math, os, sys
 import numpy as np
 import shapely
 from shapely.geometry import LineString, Polygon
 from scipy.spatial import cKDTree
+import decor_clotures
 import decor_parkings
 import roulable
 from batiments_limites import devant_ouvertures
@@ -39,7 +41,7 @@ def jardins(D):
     for g in genes:
         shapely.prepare(g)
     noye = _noyees(G, list(getattr(ctx, "bassins", []))) & ~np.isin(preuve, (TOPO, OSM))
-    M, lu = [], 0.0                                             # morceaux gardés : [bout, bout, genre, hauteur, teinte, preuve]
+    M, lu = [], 0.0                                             # morceaux gardés : [bout, bout, genre, hauteur, teinte, preuve, côté rue]
     for k, ln in enumerate(G):
         if noye[k]:
             continue
@@ -54,14 +56,17 @@ def jardins(D):
                 for a, b in roulable.longe(ctx, *ab, maxi=3.6 if vrai else 1.8):
                     h = _adosse(ctx, a, b, ln, float(R["hauteur"][k])) if vrai else float(R["hauteur"][k])
                     if h and math.dist(a, b) >= 0.3:
-                        M.append([a, b, int(genre[k]), h, teinte[k], int(preuve[k])])
+                        M.append([a, b, int(genre[k]), h, int(teinte[k]), int(preuve[k]), bool(R["rue"][k])])
         lu += ln.length
     M, contre = devant_ouvertures(ctx, M, (TOPO, OSM))
     if contre:
         ctx.journal(f"clôtures retirées contre des portes et des fenêtres : {contre:.0f} m")
-    P = _recules(ctx, R["portails"]); M, seuls = _tenus(D, M, P, enceintes); M, P2 = _seuils(D, M, P); M, encore = _tenus(D, M, P2, enceintes)
-    retirees = _voitures(D, M, P2); pose = sum(_pose(D, *m[:5]) for m in M); n = _portails(D, P2, M)      # les voitures d'abord : leurs cases rendues, les murs posés à leur place les reprennent
-    ctx.journal(f"clôtures relevées : {len(S)} ({lu / 1000:.1f} km), posées {pose / 1000:.1f} km, bouts isolés retirés {seuls + encore}, portails {n} sur {len(P)}, voitures retirées {retirees}")
+    M = decor_clotures.degage(D, M, _le_long); P = _recules(ctx, R["portails"]); libre = decor_clotures.Libre(D, P, genes[1], decor_clotures.parcelles(ctx)[0])
+    M, seuls = _tenus(D, M, P, enceintes); M, P2 = _seuils(D, M, P, libre); M, suite = decor_clotures.prolonge(D, M, P2, libre, enceintes); M, double = decor_clotures.doubles(M); M, _ = decor_clotures.lisse(M)
+    M, P2, encore = decor_clotures.tiens(D, M, P2, enceintes); M = decor_clotures.marque(D, M)
+    retirees = _voitures(D, M, P2); pose = sum(_pose(D, *m[:5], *m[7:]) for m in M); n = _portails(D, P2, M)      # les voitures d'abord : leurs cases rendues, les murs posés à leur place les reprennent
+    ctx.journal(f"clôtures relevées : {len(S)} ({lu / 1000:.1f} km), posées {pose / 1000:.1f} km, dont prolongées {suite / 1000:.2f} km, doubles retirés {double / 1000:.2f} km, bouts isolés retirés {seuls + encore}, "
+                f"portails {n} sur {len(P)}, voitures retirées {retirees}")
 
 
 def _noyees(G, bassins):
@@ -136,8 +141,8 @@ def _recules(ctx, P):
     return out
 
 
-def _seuils(D, M, P):
-    """Raccorde chaque portail à ce qui l'entoure. De chaque côté, à moins de 6 m : la clôture se prolonge jusqu'au pilier ; à moins de 2,5 m, une maison ferme le passage. Rien d'un des deux côtés : pas de portail
+def _seuils(D, M, P, libre):
+    """Raccorde chaque portail à ce qui l'entoure. De chaque côté, à moins de 6 m : la clôture se prolonge jusqu'au pilier, ou un mur va tout droit du pilier à la maison (à moins de 2,5 m, dans n'importe quel sens). Rien d'un des deux côtés : pas de portail
     (une ouverture libre reste une ouverture). La clôture qui traversait le passage est coupée."""
     ctx, garde, M = D.ctx, [], list(M)
     if not len(P) or not M:
@@ -166,14 +171,19 @@ def _seuils(D, M, P):
             pilier = c + t * s * vantail
             if best[1] is not None:
                 if best[0] > 0.25:
-                    i, e = best[1]; liens.append([pilier, e, *M[i][2:5], VOISINES])
+                    i, e = best[1]; liens.append([pilier, e, *M[i][2:5], VOISINES, True, False])
                 continue
             m = bati.query(shapely.Point(pilier), predicate="dwithin", distance=2.5) if bati is not None else []
-            if len(m):
-                q = min((shapely.shortest_line(shapely.Point(pilier), D.B.bati[k]) for k in m), key=lambda l: l.length)
+            q = min((shapely.shortest_line(shapely.Point(pilier), D.B.bati[k]) for k in m), key=lambda l: l.length) if len(m) else None
+            if q is None and bati is not None:                  # tout droit jusqu'à la maison
+                ray = LineString([pilier, pilier + t * s * 6.0]); z = [shapely.shortest_line(shapely.Point(pilier), shapely.intersection(ray, D.B.bati[k])) for k in bati.query(ray, predicate="intersects")]
+                q = min(z, key=lambda l: l.length) if z else None
+                if q is not None and not libre(pilier, np.array(q.coords[-1]), MUR):
+                    q = None
+            if q is not None:
                 if q.length > 0.3:
                     pr = [i for i in proches if M[i][2] not in (HAIE,)]; i = pr[0] if pr else None
-                    liens.append([pilier, np.array(q.coords[-1]), *(M[i][2:5] if i is not None else (MUR, 1.6, 0)), VOISINES])
+                    liens.append([pilier, np.array(q.coords[-1]), *(M[i][2:5] if i is not None else (MUR, 1.6, 0)), VOISINES, True, False])
                 continue
             if len(centres) > 1 and np.sort(np.hypot(*(centres - pilier).T))[1] < 2.8:
                 continue                                        # deux portails côte à côte
@@ -312,14 +322,14 @@ def _devantures(D, prof):
     return u
 
 
-def _pose(D, a, b, genre, ha, teinte):
+def _pose(D, a, b, genre, ha, teinte, vu=False, marque=0):
     """Pose une clôture, coupée tous les 6 m pour suivre le terrain, et inscrit les murs dans les obstacles. Renvoie la longueur posée."""
     C = D.ctx.COTE; a, b = np.asarray(a, float), np.asarray(b, float); L = math.dist(a, b)
     if L < 0.1:
         return 0.0
     loin = roulable.cases(D.ctx, 0.35)                          # une case d'un mètre ne déborde pas sur la rue
     u = (b - a) / L; n = max(1, int(math.ceil(L / 6)))
-    pose = [D.cloture(a + (b - a) * k / n, a + (b - a) * (k + 1) / n, genre, ha, teinte) for k in range(n)]
+    pose = [D.cloture(a + (b - a) * k / n, a + (b - a) * (k + 1) / n, genre, ha, teinte, marque, vu) for k in range(n)]
     for s in np.arange(0.4, L, 0.7):
         if not pose[min(n - 1, int(s / L * n))]:                 # morceau refusé devant un magasin : pas d'obstacle invisible
             continue
