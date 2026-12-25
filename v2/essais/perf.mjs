@@ -185,8 +185,9 @@ function tableau(C) {
   trie(C).slice(0, nb).forEach(ligne);
 }
 
-const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info'];
-const b = await chromium.launch({ args: [...args, '--autoplay-policy=no-user-gesture-required'] });
+// les machines Mac de GitHub ont une vraie carte graphique (essai.yml, machine = macos-15) ; les autres peignent au processeur, qui calcule les deux côtés de chaque « if » d'un shader
+const mac = process.platform === 'darwin', args = mac ? ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-precise-memory-info'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info'];
+const b = await chromium.launch({ ...(mac && { channel: 'chromium' }), args: [...args, '--autoplay-policy=no-user-gesture-required'] });
 const ctx = await b.newContext({ viewport: { width: ec[0], height: ec[1] }, hasTouch: tactile, isMobile: tactile }), p = await ctx.newPage(), err = [], recus = {};
 p.on('pageerror', e => err.push(e.message));
 p.on('console', m => { if (m.type() === 'error') err.push(m.text().slice(0, 200)); });
@@ -212,7 +213,7 @@ await p.addInitScript(espion, { cpu: A.includes('cpu'), glisse });
 const t0 = Date.now();
 await p.goto(`${url}?x=${lieu[0]}&y=${lieu[1]}&cap=${lieu[2] || 0}${A.includes('vrai') ? '' : '&essai=1'}${q ? '&q=' + q : ''}${A.includes('lent') || A.includes('cpu') ? '&dyn=1' : ''}`, { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 });
-console.log(`démarrage : ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+console.log(`démarrage : ${((Date.now() - t0) / 1000).toFixed(1)} s, carte graphique : ${await p.evaluate(() => { const g = window.__J.renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER); })}`);
 await profil('démarrage', true);
 await p.waitForTimeout(3000);
 const rendu = +option(/^rendu=\d/, '0').replace('rendu=', '');

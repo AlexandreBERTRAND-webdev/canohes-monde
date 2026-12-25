@@ -19,10 +19,13 @@ on:
       compare:
         description: "Avant et après : version de départ (branche ou commit), assemblée avec les mêmes blocs. Les vues et les mesures sont faites sur les deux, à tour de rôle, dans la même machine"
         default: ""
+      machine:
+        description: "Machine : ubuntu-latest (sans carte graphique) ou macos-15 (vraie carte graphique, pour perf seulement)"
+        default: "ubuntu-latest"
 permissions: { contents: read, actions: read }
 jobs:
   captures:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.machine || 'ubuntu-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
