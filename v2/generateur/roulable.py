@@ -8,6 +8,7 @@ Règle d'alex (24/12/2026) : aucun objet haut (mur, muret, parapet, clôture, ha
 - `cases(ctx)` : masque de 1 m (comme ctx.occ) des cases entièrement roulables ;
 - `barre(ctx, P, bas, haut)` : vrai pour un objet qui dépasse de la chaussée, tous niveaux compris (parapets, barrières, talus) ;
 - `retire(ctx, tri)`, `segments_libres(ctx, L, z, ...)` : triangles et segments de mur qui ne barrent rien ;
+- `libere_axes(ctx)` : rend à la voiture les cases d'obstacle restées dans l'axe d'une rue ;
 - `filet(ctx)` : dernier passage sur les murets, bordures et talus déjà posés (appelé par decor_jardins) ;
 - `obstacle(ctx, geoms)` : inscrit des obstacles dans ctx.occ, jamais en pleine chaussée.
 Avant le relief, pour le domaine Routes : `faufile(reseau)` fait passer les rues entre les maisons, en les rétrécissant s'il le faut."""
@@ -420,6 +421,18 @@ def sur_axe(ctx, P, marge=0.0):
     i, j = ctx._roulable_axes.query(pt, predicate="dwithin", distance=1.0 + marge); r = np.zeros(len(pt), bool)
     r[i[shapely.distance(pt[i], ctx._roulable_axes.geometries[j]) < ctx._roulable_demi[j] + marge]] = True
     return r
+
+
+def libere_axes(ctx):
+    """Aucune case d'obstacle là où passe forcément une voiture (pilier d'ombrière, reste d'un mur retiré, culée). Les îlots des péages restent. Renvoie le nombre de cases libérées."""
+    l, c = np.nonzero(ctx.occ & cases(ctx, 0.0)); P = np.column_stack([c + 0.5, ctx.COTE - l - 0.5])
+    if not len(P):
+        return 0
+    m = sur_axe(ctx, P); e = getattr(getattr(ctx, "voirie", None), "esplanade", None)
+    if e is not None and not e.is_empty:
+        m &= ~shapely.contains_xy(e, *P.T)
+    ctx.occ[l[m], c[m]] = False
+    return int(m.sum())
 
 
 def gene_portail(ctx, x, y, cap):

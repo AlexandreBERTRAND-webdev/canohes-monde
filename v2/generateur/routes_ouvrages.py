@@ -457,6 +457,11 @@ def _peage(ctx, zone, toit):
     if L < 8:
         return 0
     nb = max(2, int(L // 5.6)); pas = L / nb                    # une voie de 3,6 m et un îlot de 2 m
+    # les îlots glissent d'un demi-pas au plus pour que l'axe de chaque voie passe entre deux cabines
+    x = [LineString(v.P[:, :2]).intersection(LineString([a - N * 3, b + N * 3])) for v in v_]; x = np.array([(np.array(q.coords[0]) - a) @ N for q in x if q.geom_type == "Point"])
+    if len(x):
+        loin = lambda g: np.abs((x - g + pas / 2) % pas - pas / 2).min()
+        g = max(np.linspace(-pas / 2, pas / 2, 23), key=lambda g: (round(min(loin(g), 1.6), 2), -abs(g))); a, b = a + N * g, a + N * (g + L)
     ang = math.atan2(T[1], T[0])
     z0 = float(vo.haut[0].z([c], 12.0, ctx.z1(*c))[0])
     # plateforme d'enrobé d'un seul tenant

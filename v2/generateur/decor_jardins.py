@@ -301,6 +301,9 @@ def filet(D):
     n = roulable.filet(D.ctx)
     if n:
         D.ctx.journal("triangles en travers d'une chaussée, recoupés :", n)
+    n = roulable.libere_axes(D.ctx)
+    if n:
+        D.ctx.journal("cases d'obstacle dans l'axe d'une rue, libérées :", n)
 
 
 ETAPES = [jardins, filet]
