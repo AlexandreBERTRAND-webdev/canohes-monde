@@ -11,9 +11,11 @@ from scipy import ndimage as ndi
 from nature_outils import valeurs
 
 ILOT = 25                                                        # plus petite surface gardée, en pixels de 4 m2
+ALLEE = 10                                                       # plus petite allée, terrasse ou cour gardée au milieu d'un jardin
 MASSIF = 5                                                       # plus petit massif planté gardé quand l'infrarouge le prouve
 PAS = ((0, 1, 1.0), (1, 0, 1.0), (1, 1, 0.7), (1, -1, 0.7), (0, 3, 0.5), (3, 0, 0.5), (2, 2, 0.5), (2, -2, 0.5))      # voisins qui se mettent d'accord, et leur poids
 ACCORD, PARCELLE = 0.85, 0.9                                     # force de l'accord entre voisins, poids de la matière dominante de la parcelle
+VOIE = 0.15                                                      # accord avec une voie ou un parking déjà décidés : la rue ne décide pas du jardin qui la borde
 HUIT = np.ones((3, 3), bool)
 MUR = 40                                                         # pixel sous un bâtiment, le temps d'effacer les îlots : ni matière, ni voisin
 
@@ -22,7 +24,9 @@ def confiance(e):
     """Ce que vaut la photo en chaque pixel, de 0 (sol caché) à 1."""
     haut = e.hm > 1.5; feuille = haut & (e.nd > 0.15); pied = ndi.binary_dilation(e.bati, HUIT)
     w = np.clip((e.cl / e.ref - 0.42) / 0.2, 0.05, 1.0).astype(np.float32)      # à l'ombre, le bitume, la terre et l'herbe se ressemblent
-    w[pied] *= 0.25; w[feuille] *= 0.3; w[haut & ~feuille] = 0; w[e.bati] = 0
+    w[pied] *= 0.25; w[haut & ~feuille] = 0; w[e.bati] = 0
+    bois = ndi.uniform_filter(feuille.astype(np.float32), 9)      # un arbre seul se pose sur le sol d'à côté ; un bosquet, un parc, un jardin planté ont leur propre sol
+    w[feuille] = (np.maximum(w, 0.5) * np.clip(0.25 + 1.2 * (bois - 0.25), 0.25, 0.9))[feuille]
     return w
 
 
@@ -47,7 +51,7 @@ def accorde(ctx, e, P, fixe):
     for r, s, poids in PAS:                                       # lien avec un voisin : fort dans la même surface, faible quand la photo montre une limite
         a, b = (slice(0, H - r), slice(max(0, -s), W - max(0, s))), (slice(r, H), slice(max(0, s), W - max(0, -s)))
         vu = np.exp(-((c[a] - c[b]) / 0.09) ** 2 - ((d[a] - d[b]) / 0.10) ** 2); vu = np.maximum(vu, 1 - np.minimum(w[a], w[b]))
-        L.append((a, b, (poids * ACCORD * vu * np.where(u[a] == u[b], 1.0, 0.35)).astype(np.float32)))
+        L.append((a, b, (poids * ACCORD * vu * np.where(u[a] == u[b], 1.0, np.where(fixe[a] | fixe[b], VOIE, 0.35))).astype(np.float32)))
     e.w = w; Q = _part(U)
     for _ in range(10):
         S = U.copy()
@@ -61,8 +65,9 @@ def _part(U):
     Q = np.exp(U - U.max(0)); return Q / Q.sum(0)
 
 
-def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4):
-    """Rend chaque îlot de moins de `taille` pixels à la matière qui le borde le plus. `garde(k)` : pixels d'îlots prouvés ; `change` : là où on a le droit de toucher."""
+def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4, durs=(), sur=None):
+    """Rend chaque îlot de moins de `taille` pixels à la matière qui le borde le plus. `garde(k)` : pixels d'îlots prouvés ; `change` : là où on a le droit de toucher.
+    Une terrasse ou une allée de maison (matière de `durs`, au moins ALLEE pixels, sol tendre autour) reste quand la photo la montre bien (`sur`, de 0 à 1)."""
     k = k.copy(); H, W = k.shape
     for _ in range(tours):
         lab, n = _regions(k); aire = np.bincount(lab.ravel(), minlength=n + 1); petit = aire < taille; petit[np.unique(lab[k == MUR])] = False
@@ -77,7 +82,11 @@ def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4):
         for a, b in (((slice(0, H - 1), slice(None)), (slice(1, H), slice(None))), ((slice(None), slice(0, W - 1)), (slice(None), slice(1, W)))):
             for p, q in ((a, b), (b, a)):
                 m = petit[lab[p]] & (lab[p] != lab[q]) & (k[q] != MUR); np.add.at(V, (lab[p][m], k[q][m]), np.where(petit[lab[q][m]], 0.1, 1.0))
-        m = petit & (V.sum(1) > 0); nv = V.argmax(1); q = m[lab]; k[q] = nv[lab[q]]
+        m = petit & (V.sum(1) > 0); nv = V.argmax(1)
+        if len(durs):
+            v = np.zeros(n + 1, int); v[lab.ravel()] = k.ravel(); p = 1.0 if sur is None else np.bincount(lab.ravel(), sur.ravel(), n + 1) / np.maximum(aire, 1)
+            m &= ~(np.isin(v, durs) & (aire >= ALLEE) & (p > 0.6) & (V[:, [d for d in durs if d < V.shape[1]]].sum(1) < 0.4 * V.sum(1)))
+        q = m[lab]; k[q] = nv[lab[q]]
     return k
 
 

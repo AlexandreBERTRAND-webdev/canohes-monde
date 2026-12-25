@@ -139,7 +139,7 @@ def pose(ctx, e, a):
     if vo is not None and libre.any() and not vo.accotements.is_empty:                 # l'accotement prend le sol d'à côté quand celui-ci est dur
         q = coeur(plaque(getattr(vo.accotements, "geoms", [vo.accotements])), 2.0) & (s == BATTUE); i = ndi.distance_transform_edt(~libre | mur, return_distances=False, return_indices=True); v = s[i[0], i[1]]; q &= np.isin(v, DURS); s[q] = v[q]
     s[mur] = F.MUR; change = np.isin(s, DURS + TENDRES) & libre
-    s = F.sans_ilots(s, lambda s: np.isin(s, TENDRES) & vert, change)
+    s = F.sans_ilots(s, lambda s: np.isin(s, TENDRES) & vert, change, durs=DURS)
     ctx.sol = F.sous_les_murs(s, s == F.MUR, ~np.isin(s, (SABLE, FOND, SPORT, BALLAST))).astype(np.uint8)
 
 
