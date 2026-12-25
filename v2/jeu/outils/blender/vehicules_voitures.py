@@ -87,7 +87,7 @@ class Voiture:
         k = self.rayon / R
         objets = {"caisse": M, "roue": roue(self.rayon, 0.205 * k, 0.228 * k, self.branches)}
         joints = [[[round(float(v), 5) for v in (*p, *n)] for p, n in zip(P, N)] for P, N in M.joints]
-        fiche = {"plaques": self.plaques, "decors": self.decors, "joints": joints}
+        fiche = {"plaques": self.plaques, "decors": self.decors, "joints": joints, "roue": {"r": self.rayon, "rj": 0.228 * k, "a": 0.1025 * k, "branches": self.branches}}
         pose_roues(objets, fiche, [(self.essieux[0], self.voies[0] * self.large, self.rayon, "roue", True), (self.essieux[1], self.voies[1] * self.large, self.rayon, "roue", False)])
         return objets, fiche
 

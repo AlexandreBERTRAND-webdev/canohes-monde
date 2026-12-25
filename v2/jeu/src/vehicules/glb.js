@@ -20,6 +20,7 @@ export async function litGlb(tampon) {
   });
   return { fiche, parts };
 }
+const SORTES = { peinture: 1, toit: 2, peau: 3, habit: 3, cheveux: 3, casquette: 3, optique: 4 };
 // roue : la roue tourne, la poussière du bas de caisse ne la concerne pas (repère 9 à la place du numéro de feu).
 function deplie(o, palette, roue) {
   const s = o.geometry.attributes,
@@ -30,6 +31,7 @@ function deplie(o, palette, roue) {
     coul = new Uint16Array(n * 4),
     asp = new Uint8Array(n * 4),
     peint = new Uint8Array(n),
+    sorte = new Uint8Array(n), // 1 peinture, 2 toit contrasté, 3 conducteur : ce que les voitures garées changent (objets/garees_formes.js)
     v = new THREE.Vector3(),
     teintes = palette.map(m => new THREE.Color(PALETTE[m].c));
   for (let i = 0; i < n; i++) {
@@ -41,6 +43,7 @@ function deplie(o, palette, roue) {
     coul.set([t.r * 65535, t.g * 65535, t.b * 65535, (m.a ?? 1) * 65535], i * 4);
     asp.set([m.r * 255, m.m * 255, roue ? 9 : m.f ?? 0, mat.getY(i)], i * 4);
     peint[i] = palette[k] === 'peinture' ? 1 : 0;
+    sorte[i] = SORTES[palette[k]] || 0;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -52,6 +55,7 @@ function deplie(o, palette, roue) {
   g.computeBoundingBox();
   g.userData.partage = true;
   g.userData.peint = peint;
+  g.userData.sorte = sorte;
   return g;
 }
 
