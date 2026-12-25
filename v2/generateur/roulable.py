@@ -155,15 +155,18 @@ def barre(ctx, P, bas, haut, retrait=0.12, saillie=0.25, gabarit=2.2):
     return r
 
 
-def _croisements(ctx):
-    """Là où deux voies du sol se croisent à plus de 1,5 m l'une de l'autre (un pont commence pile au-dessus d'un chemin) : [(chaussée du bas, voie du bas)]. La surface commune n'y connaît que celle du haut."""
+def _croisements(ctx, portee=6.0, ecart=1.5):
+    """Bouts de voie au sol qui passent à moins de `portee` m (celle de la lecture de hauteur) d'une autre voie du sol plus haute de `ecart` m : chemin qui touche une route, plonge, puis passe sous son pont.
+    [(chaussée du bas, voie du bas)] ; la surface commune n'y connaît que la voie du haut."""
     if not hasattr(ctx, "_roulable_etages"):
         V = [v for v in ctx.voirie.voies if v.niv <= 0 and len(v.P) > 1]; G = [LineString(v.P[:, :2]) for v in V]; R = []
-        for i, j in zip(*(shapely.STRtree(G).query(G, predicate="dwithin", distance=2.0) if G else ((), ()))):
-            if i != j:
-                p = shapely.Point(shapely.shortest_line(G[i], G[j]).coords[0]); z, h = (float(np.interp(G[k].project(p), V[k].S, V[k].Z)) for k in (i, j))
-                if z < h - 1.5:
-                    R.append((G[i].buffer(float(np.mean(V[i].hw)) - 0.12, cap_style="flat").intersection(p.buffer(12.0)), V[i]))
+        for i, j in zip(*(shapely.STRtree(G).query(G, predicate="dwithin", distance=portee) if G else ((), ()))):
+            if i == j or V[i].Z.min() > V[j].Z.max() - ecart:
+                continue
+            s = np.arange(0, G[i].length + 1, 1.5); Q = shapely.line_interpolate_point(G[i], s)
+            m = (shapely.distance(Q, G[j]) < portee) & (np.interp(s, V[i].S, V[i].Z) < np.interp(shapely.line_locate_point(G[j], Q), V[j].S, V[j].Z) - ecart)
+            if m.any():
+                w = float(np.mean(V[i].hw)); g = G[i].buffer(w - 0.12, cap_style="flat").intersection(shapely.union_all(Q[m]).buffer(w + 1)); shapely.prepare(g); R.append((g, V[i]))
         ctx._roulable_etages = R
     return ctx._roulable_etages
 
