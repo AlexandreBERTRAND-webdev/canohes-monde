@@ -478,8 +478,7 @@ def rabaisse(ctx, L, lab, zones, net, plan):
                 continue
             for k in faux:
                 b.modeles[k] = modele("plat", [[0.0, 0.0, b.sol + h]], b.modeles[k])
-        R.pose_pans(b)
-        R.resume(ctx, b)
+        R.forme(ctx, b)
         n += 1
     return n
 
@@ -511,6 +510,7 @@ def prouve(ctx, L, lab):
             continue
         b, avant = L[i], L[i].modeles
         b.modeles, b.notes = r
+        R.hausse(ctx, b)                                         # une hauteur relue ne redescend pas dans un passage couvert
         try:
             R.pose_pans(b)
         except (ValueError, shapely.errors.GEOSException) as e:  # un cas tordu garde sa forme d'avant

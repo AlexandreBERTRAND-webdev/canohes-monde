@@ -13,6 +13,7 @@ import batiments_monuments as M
 from batiments_styles import S
 
 PORCHE = 3.0                                                   # hauteur de bâtiment (m) sous laquelle une rue ne passe pas dessous
+LIBRE = 2.75                                                   # hauteur laissée sous un toit qui passe au-dessus d'une rue (m)
 BORD = 60                                                      # on traite aussi les voisins à moins de 60 m du bloc : façades mitoyennes justes au bord
 MONUMENTS = ("Eglise", "Chapelle", "Château", "Fort, blockhaus, casemate", "Tour, donjon", "Tour, donjon, moulin", "Monument", "Arène ou théâtre antique", "Arc de triomphe")
 
@@ -207,18 +208,30 @@ def ajuste(ctx, b, sl, lab, i, net):
             for q in b.modeles:                                  # garde-fou : pas de pan sous le terrain ni de pointe absurde
                 if q.genre == "plat":
                     q.plans[0, 2] = max(q.plans[0, 2], b.sol + 2.0)
+    forme(ctx, b)
+
+
+def forme(ctx, b):
+    """À appeler dès qu'un volume a changé de hauteur ou de forme : passages couverts dégagés, pans du toit posés, mesures refaites."""
     hausse(ctx, b)
     pose_pans(b)
     resume(ctx, b)
 
 
 def hausse(ctx, b):
-    """Au-dessus d'un passage couvert, un volume lu au ras de la rue (le laser a vu la chaussée au bord du porche) barrerait la voie : il monte au plafond."""
+    """Au-dessus d'un passage couvert, un volume lu au ras de la rue (le laser a vu la chaussée au bord du porche, ou la BD TOPO ne donne que la hauteur d'une annexe) barrerait la voie : il monte au plafond."""
     for c in b.corridors:
-        z = float(ctx.z([c.centroid.coords[0]])[0])
         for q in b.modeles:
-            if q.genre == "plat" and q.plans[0, 2] < z + 2.4 and F.tourne_poly(q.Q, -q.ang).intersects(c):
-                q.plans[0, 2] = z + 4.8
+            v = [p for p in shapely.get_parts(F.tourne_poly(q.Q, -q.ang).intersection(c)) if p.geom_type == "Polygon" and p.area > 0.05]
+            if not v:
+                continue
+            P = np.concatenate([np.asarray(p.exterior.coords)[:, :2] for p in v]); rue = ctx.z(P)
+            toit = np.full(len(P), float(q.aretes[0])) if q.genre == "squelette" else q.z(F.tourne(P, q.ang))
+            if (toit - rue).min() < LIBRE:
+                monte = float((rue + 4.8 - toit).max())
+                q.plans = q.plans + np.array([0.0, 0.0, monte])
+                if q.genre == "squelette":
+                    q.aretes = (q.aretes[0] + monte, *q.aretes[1:])
 
 
 def terrasses(b):
@@ -289,13 +302,11 @@ def resume(ctx, b):
         b.egout = float(np.percentile(z, 30))
     b.h = b.egout - b.sol
     b.passages = []
-    for q in b.corridors:
-        zr = float(ctx.z([q.centroid.coords[0]])[0])
+    for q in b.corridors:                                        # assez haut pour une voiture : hausse() y a veillé ; en pente, le plafond se compte sur le haut de la rue
+        zr = float(ctx.z(np.asarray(q.exterior.coords)[:, :2]).max())
         toit = b.z_toit(np.array([q.representative_point().coords[0]]))[0]
         toit = (toit if np.isfinite(toit) else b.egout) - zr
-        z = zr + max(2.4, min(4.4, toit - 1.0))
-        if toit > 2.7:                                           # assez haut pour une voiture
-            b.passages.append(dict(poly=q, z=z))
+        b.passages.append(dict(poly=q, z=zr + max(2.4, min(4.4, toit - 1.0))))
 
 
 def mitoyennete(ctx, L, lab):
@@ -369,8 +380,7 @@ def _travail(a):
         except Exception as e:                                   # un cas tordu ne doit pas priver le bloc de ses bâtiments
             b.sol = float(np.median(ctx.zsol(np.asarray(b.g.exterior.coords)[:, :2])))
             b.modeles = sans_mesure(ctx, b)
-            pose_pans(b)
-            resume(ctx, b)
+            forme(ctx, b)
             b.souci = repr(e)
         res.append(b)
     return res
