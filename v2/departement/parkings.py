@@ -12,7 +12,7 @@ from shapely.strtree import STRtree
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.dirname(os.path.dirname(ICI))
 DEST = os.path.abspath(sys.argv[1])
-VERSION = 3                                                        # à augmenter quand le contenu change : un fichier plus ancien est refait
+VERSION = 4                                                        # à augmenter quand le contenu change : un fichier plus ancien est refait
 COUVERT = ("underground", "multi-storey", "rooftop", "garage_boxes", "carports", "sheds")
 
 

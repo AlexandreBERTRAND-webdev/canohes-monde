@@ -4,7 +4,7 @@ Usage : python v2/departement/parkings_magasins.py <communs> <sortie.geojson> [i
 Livré, une fois relu à l'oeil, en departement/parkings_magasins.geojson (propriétés d'un parking, plus « places » : même format que parkings_places.json) ; parkings.py le réunit aux autres.
         python v2/departement/parkings_magasins.py <communs> <sortie.geojson> --complete <existant.geojson>   seulement les magasins dont les places connues sont de l'autre côté d'une rue ; l'existant est gardé tel quel, les nouveaux suivent
         python v2/departement/parkings_magasins.py <communs> <sortie.geojson> --epure <entree.geojson>   refait la seule épuration (rail, eau, jardins, refus) d'un tracé déjà calculé
-FAUX : contours refusés à l'oeil. LIMITE : distance à la ligne d'entrée (m) au-delà de laquelle le contour n'est plus le parking."""
+FAUX : contours refusés à l'oeil. LIMITE : distance à la ligne d'entrée (m) au-delà de laquelle le contour n'est plus le parking. BORNE : polygone tracé à la main (Lambert-93) hors duquel c'est le terrain du voisin."""
 import json, math, os, re, sys, time
 import numpy as np
 import shapely
@@ -16,8 +16,12 @@ import magasins as MA
 import parkings_places as PP
 
 FAUX = set("""n7274007834 w62514637 n8919757404 n7784225585 n6513607685 n8203170795 n1620222640 w1040002373 n14365214586 n13149247301 n3073334436 n14119496999 n13794583577 n8186416173 n7711664992 n10699400100
-              n6387891749 n5001013100 n13081629112 n8094754135 n14041728001 w132967709 n5038684422 n12994923180 w78430925 n13295438409 w81548783 n3373436555 n13520400202""".split())        # relus un par un sur la photo du 23/12 : chantier, cimetière, champ, jardins, aire de jeux, pépinière, dépôt de ferraille
+              n6387891749 n5001013100 n13081629112 n8094754135 n14041728001 w132967709 n5038684422 n12994923180 w78430925 n13295438409 w81548783 n3373436555 n13520400202
+              w81694098 w550416894 w120237875 n13522795060 n8890907221 n9519463575 w64656425 w424863837 n8839219308 n13625809573 n6427610086 n9700684506""".split())        # relus un par un sur la photo : chantier, cimetière, champ, jardins, aire de jeux, pépinière, dépôt de ferraille ; seconde ligne, relue le 25/12 : terrasses, arbres, cour d'une autre entreprise, rue
 LIMITE = {"n13733281077": 30, "w764534307": 38, "w81672148": 30, "n6522230539": 45, "n13352089571": 25, "w78430526": 40, "w63342608": 34, "n3024929235": 16, "n5200242021": 28, "w64068475": 22, "w81555679": 16, "n9093489021": 30, "w62975564": 36, "w62427309": 48}
+BORNE = {"w62871847": [(700561, 6162188), (700611, 6162188), (700611, 6162121), (700561, 6162121)], "n2825137664": [(691607, 6174425), (691636, 6174450), (691671, 6174403), (691629, 6174361), (691604, 6174365), (691582, 6174403)],
+         "w625079209": [(701428, 6178494), (701463, 6178515), (701483, 6178501), (701430, 6178411), (701340, 6178431), (701340, 6178447), (701409, 6178429)], "w52132358": [(653559, 6169200), (653602, 6169219), (653608, 6169205), (653593, 6169162), (653576, 6169154)],
+         "w81556663": [(691382, 6175820), (691475, 6175820), (691475, 6175747), (691382, 6175747)], "n11772484299": [(701870, 6177920), (701907, 6177920), (701907, 6177817), (701870, 6177817)]}
 LOGES = set()
 PORTEE, PAS = 85.0, 0.4                                            # distance au magasin, et taille d'un pixel de travail (m)
 LARGE = {"trunk": 10, "primary": 9, "secondary": 8, "tertiary": 7, "unclassified": 6, "residential": 6, "living_street": 5}
@@ -119,6 +123,8 @@ def epure(F, com, B):
         g = shapely.difference(g, shapely.union_all([t.geometries[i] for t in (rail, eau) for i in t.query(g)] + [b.buffer(8).difference(sien.buffer(12)) for b, i, u in V if u == "Résidentiel" and b.area < 260 and i not in m["batiments"]] or [Polygon()]))
         if m["id"] in LIMITE and m["entree"]:
             g = g.intersection(LineString([m["entree"][:2], m["entree"][2:]]).buffer(LIMITE[m["id"]]))
+        if m["id"] in BORNE:
+            g = g.intersection(Polygon(BORNE[m["id"]]))
         P = p["places"]; g = g.buffer(-1.2, join_style="mitre").buffer(1.2, join_style="mitre").simplify(0.4); nb = lambda q, h: sum(shapely.contains_xy(h, *places({"x": {"r": [q]}}).T)); R = [q for q in P.get("r", []) if nb(q, g) >= 0.9 * PP.compte([q])[0]]
         G = [h for h in getattr(g, "geoms", [g]) if h.geom_type == "Polygon" and h.area > 90 and (h.distance(sien) < 12 or sum(nb(q, h) for q in R) > 5)]; g = shapely.union_all(G) if G else Polygon(); shapely.prepare(g)
         R = [q for q in R if nb(q, g) >= 0.9 * PP.compte([q])[0]]; v = [q for q in P.get("v", []) if g.contains(Point(q[:2]))]
