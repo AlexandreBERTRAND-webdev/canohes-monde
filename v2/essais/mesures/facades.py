@@ -86,7 +86,7 @@ def main():
                            aire=round(b.g.area, 1), h=round(b.h, 1), haut_bati=round(b.haut, 1), niv=b.niv, plat=int(b.plat), mitoyen=round(b.mitoyen, 2), densite=b.densite, commerces=len(b.commerces),
                            x=round(float(P[0]) + ctx.XO, 1), y=round(float(P[1]) + ctx.YO, 1), nx=round(float(w.n[0]), 3), ny=round(float(w.n[1]), 3), mur=max(m["mat"], key=m["mat"].get), fenetre=b.fenetre,
                            long=round(w.s1 - w.s0, 2), haut=round(w.haut((w.s0 + w.s1) / 2) - w.zb, 2), face=w.face, jour=int(w.jour), dessus=int(w.zb > w.sol[0] + 0.5), limite=round(part, 2), limite_jeu=round(sien.mesure(b, w)[0], 2), d_limite=dist, voisin_bati=int(bati), bouche=round(bouche, 2),
-                           vraies=sum(v for k, v in o.items() if k[1:] in VRAIES), petites=o["rPETITE"] + o["ePETITE"], garage=o["rGARAGE"], porte=o["rPORTE_A"] + o["rPORTE_M"] + o["rHALL"] + o["rCOCHERE"], pfv_etage=o["ePFV"], pfv_rez=o["rPFV"], baie_etage=o["eBAIE"], baie_rez=o["rBAIE"], loggia=o["eLOGGIA"] + o["rLOGGIA"], balcon=m["bal"]))
+                           vraies=sum(v for k, v in o.items() if k[1:] in VRAIES), petites=o["rPETITE"] + o["ePETITE"], garage=o["rGARAGE"], grande=o["rINDUS"] + o["rGRANGE"] + o["rPORTAIL"], porte=o["rPORTE_A"] + o["rPORTE_M"] + o["rHALL"] + o["rCOCHERE"], pfv_etage=o["ePFV"], pfv_rez=o["rPFV"], baie_etage=o["eBAIE"], baie_rez=o["rBAIE"], loggia=o["eLOGGIA"] + o["rLOGGIA"], balcon=m["bal"]))
     os.makedirs(SORTIE, exist_ok=True)
     with open(os.path.join(SORTIE, f"murs_{bloc}.csv"), "w", newline="") as f:
         e = csv.DictWriter(f, lignes[0].keys())

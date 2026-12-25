@@ -33,6 +33,8 @@ for (const v of vues) {
       const v = J.monde.versScene(x, y, J.monde.hauteurEn(x, y) + h); c.position.copy(v); c.up.set(0, 1, 0);
       c.lookAt(v.x + Math.cos(cap) * Math.cos(a), v.y + Math.sin(a), v.z - Math.sin(cap) * Math.cos(a)); if (f) { c.fov = f; c.updateProjectionMatrix(); } c.updateMatrixWorld(true);
     }, [+x, +y, +cap, +oeil[1], +(oeil[2] || 0), champ ? +champ[1] : 0]);
+    // le fondu qui couvre l'écran au passage en avion ou à un changement de lieu : sans carte graphique il reste plein plusieurs secondes, et la photo sortait toute bleu pâle
+    await p.waitForFunction(() => { const v = document.getElementById('voile'); return !v || +getComputedStyle(v).opacity < 0.02; }, null, { timeout: 90000, polling: 500 }).catch(() => console.log(nom, 'ATTENTION : le voile du changement de lieu couvre encore la vue'));
     const i = await p.evaluate(async () => { const J = window.__J; if (!J) return { erreur: window.__erreur }; const n0 = J.images, t0 = performance.now(); await new Promise(r => setTimeout(r, 3000)); const S = J.joueur, R = J.renderer.info;
       return { blocs: [...J.monde.blocs.values()].filter(b => b.pret).length, legers: [...J.monde.legers.values()].filter(b => b.pret).length, triangles: J.mesure ? J.mesure.triangles : R.render.triangles, appels: J.mesure ? J.mesure.appels : R.render.calls, geometries: R.memory.geometries, textures: R.memory.textures, ips: +((J.images - n0) / (performance.now() - t0) * 1000).toFixed(1),
         x: Math.round(S.x), y: Math.round(S.y), z: +(+S.z).toFixed(1), kmh: Math.round(S.v * 3.6), mode: S.mode, tas: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null }; });

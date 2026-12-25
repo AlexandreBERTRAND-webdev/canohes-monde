@@ -15,14 +15,14 @@ SANS_FENETRE = ("hangar", "agricole", "commerce", "annexe", "abri", "grange", "g
 
 class Mur:
     """Morceau de mur extérieur vertical entre A et B (l'intérieur est à gauche). s0..s1 : abscisses utiles ; profil : [(s, z)] du sommet."""
-    __slots__ = ("A", "t", "L", "n", "profil", "s0", "s1", "zb", "sol", "face", "abri", "coins", "pente", "jour", "libre", "seconde", "decale", "repli", "vu", "balcons")
+    __slots__ = ("A", "t", "L", "n", "profil", "s0", "s1", "zb", "sol", "face", "abri", "coins", "pente", "jour", "libre", "seconde", "decale", "repli", "vu", "balcons", "acces")
 
     def __init__(self, A, t, n, L, profil, s0, s1):
         self.A, self.t, self.n, self.L, self.profil, self.s0, self.s1 = A, t, n, L, profil, s0, s1
         self.abri = math.inf                                     # altitude du débord de toit qui abrite le mur, si le mur est droit
         self.coins = ""                                          # « g », « d » ou « gd » : bouts du mur qui touchent un angle rentrant
         self.pente = None                                        # altitude du sol au pied du mur en s0 et en s1
-        self.jour = self.libre = self.seconde = self.decale = self.repli = self.vu = self.balcons = False       # petits jours seulement ; nu par choix ; pas l'entrée ; étages comptés depuis le toit d'un voisin ; caché de la rue ; visible d'une rue ; reçoit les balcons d'un immeuble
+        self.jour = self.libre = self.seconde = self.decale = self.repli = self.vu = self.balcons = self.acces = False       # petits jours seulement ; nu par choix ; pas l'entrée ; étages comptés depuis le toit d'un voisin ; caché de la rue ; visible d'une rue ; reçoit les balcons d'un immeuble ; porte l'entrée d'un hangar
 
     def p(self, s, z):
         return (self.A[0] + self.t[0] * s, self.A[1] + self.t[1] * s, z)
@@ -251,6 +251,8 @@ def rez(b, n, w, face):
                 t[(t.index("INDUS") + 1) % n] = "PORTE_M"
             if n == 1:
                 t = ["INDUS"]
+        if w.acces and not {"INDUS", "GRANGE"} & set(t):         # un hangar a toujours une porte par où entrer (un sur deux n'en avait pas quand sa façade ne tenait que deux travées)
+            t[n // 2] = "INDUS" if ty == "hangar" or b.graine % 3 else "GRANGE"
     elif ty == "eglise" and face == "rue":
         t[n // 2] = "PORTAIL"
     return t
@@ -414,8 +416,17 @@ def grand_volume(M, b, w, zt, n, cw, marge):
     if w.zb > z0 + 0.3:
         aveugle(M, b, w, w.s0, w.s1, w.zb, zt)
         return
+    types = rez(b, n, w, w.face)
+    if b.type in ("hangar", "agricole") and set(types) != {"AVEUGLE"}:       # les portes s'ouvrent au ras du sol de ce mur-là, pas à la hauteur du plancher : terrain en pente
+        if w.sol[1] - w.sol[0] <= 0.5 and abs(z0 - 0.12 - np.mean(w.sol)) > 0.4:
+            w.pente = (float(np.mean(w.sol)),) * 2               # pied de mur réel, comme dans seuil()
+        pied = [w.hsol(w.s0 + marge + (k + 0.5) * cw, z0) for k in range(n)]
+        bas = z0 + 0.12 - float(np.median([p for p, t in zip(pied, types) if t != "AVEUGLE"]))
+        if abs(bas - z0) > 0.4 and zt - bas > 2.6 and bas > w.zb:
+            pied, z0, h = [p + bas - z0 for p in pied], bas, zt - bas
+        types = ["AVEUGLE" if t != "AVEUGLE" and not -0.6 < p < 1.0 else t for p, t in zip(pied, types)]
     hb = min(h, dict(hangar=4.4, agricole=4.2, eglise=4.8, fort=4.0)[b.type])
-    bande(M, b, w, z0, hb, 1, rez(b, n, w, w.face), cw, marge, w.zb)
+    bande(M, b, w, z0, hb, 1, types, cw, marge, w.zb)
     z = z0 + hb
     if b.type == "eglise" and h > 6.5 and w.s1 - w.s0 > 4:
         hv = min(5.0, h - hb - 0.4)

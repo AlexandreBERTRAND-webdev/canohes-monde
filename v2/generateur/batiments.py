@@ -216,6 +216,8 @@ def murs(M, b, site, ctx, details):
             LI.ferme(b, w, site)
             W.append(w)
     entree = LI.principale(W) if b.type not in LI.SANS_VUE else None
+    if b.type in ("hangar", "agricole"):
+        LI.acces(b, W, site)
     FA.OU.place(b, W)
     if entree is not None:
         b.rue = (entree.A + entree.t * (entree.s0 + entree.s1) / 2, entree.n)

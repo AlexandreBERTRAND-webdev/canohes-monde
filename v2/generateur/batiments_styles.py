@@ -393,6 +393,7 @@ def habille(ctx, b):
     if getattr(b, "mags", None) and b.type == "commerce":
         from batiments_magasins import habille as magasin
         magasin(b)
+        b.mur2, b.col2 = b.mur, b.col                            # un magasin est du même bardage sur ses quatre côtés : sans cela, pignons et arrière gardaient la matière tirée pour un commerce ordinaire
 
 
 def voisinage(L, P):

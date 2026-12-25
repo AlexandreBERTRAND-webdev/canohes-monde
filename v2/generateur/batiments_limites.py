@@ -171,6 +171,17 @@ def sur_voie(b, w, site):
     return bool(d < 14 and float(v @ w.n) > 0.5 and site.limites.devant(b, w, min(14.0, d + 1)))
 
 
+def acces(b, W, site):
+    """Mur par lequel on entre dans un hangar ou un bâtiment agricole : au ras du sol, assez haut et assez large pour une porte, dégagé devant ; du côté de la rue s'il peut."""
+    L = []
+    for w in W:
+        l, h = w.s1 - w.s0, min(w.haut(w.s0), w.haut(w.s1)) - w.sol[1]
+        if w.face != "aveugle" and w.zb <= w.sol[1] + 0.3 and l > 3.4 and h > 2.5 and h + w.sol[1] - max(w.zb, b.z0) > 1.95:
+            L.append((site.limites.mesure(b, w)[3] < 0.4, w.face == "rue", w.face == "jardin", l, w))
+    if L:
+        max(L, key=lambda q: q[:4])[4].acces = True
+
+
 def principale(W):
     """Désigne la façade d'entrée parmi les murs sur rue encore percés ; s'il n'en reste pas, le meilleur mur libre en tient lieu."""
     larg = lambda w: w.s1 - w.s0
