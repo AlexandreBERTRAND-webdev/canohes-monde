@@ -142,7 +142,7 @@ def devant(ctx, e):
     if not T:
         return np.zeros(e.k.shape, bool)
     t = plaque(T); d, i = ndi.distance_transform_edt(~t, return_indices=True)
-    m = ~t & ~e.bati & (d * 2 + ctx._nature_dbat < DEVANT) & (ctx._nature_dense > 0.25) & ~((e.k == nature_sol_dur.VEG) & nature_sol_dur.plante(e)); r, c = np.nonzero(m); R = clotures.lis(ctx.COM, ctx.ix, ctx.iy)
+    m = ~t & ~e.bati & (d * 2 + ctx._nature_dbat < DEVANT) & (ctx._nature_dense > nature_sol_dur.SERRE) & ~((e.k == nature_sol_dur.VEG) & nature_sol_dur.plante(e)); r, c = np.nonzero(m); R = clotures.lis(ctx.COM, ctx.ix, ctx.iy)
     if len(r) and R is not None and len(R["segments"]):
         xy = lambda r, c: np.column_stack([c * 2 + 1 - MARGE, ctx.COTE + MARGE - r * 2 - 1]); L = shapely.linestrings(np.stack([xy(r, c), xy(i[0][r, c], i[1][r, c])], 1))
         k, _ = shapely.STRtree(shapely.linestrings(R["segments"].reshape(-1, 2, 2))).query(L, predicate="intersects"); m[r[k], c[k]] = False
@@ -155,7 +155,7 @@ DURS, TENDRES = (GRAVIER, BITUME, BETON, DALLAGE), (HERBE, GARRIGUE, TERRE, PRAI
 
 def pose(ctx, e, a):
     """Réunit la carte des natures et la voirie déjà peinte par Routes, puis efface ce que leur rencontre laisse : franges d'accotement entre deux goudrons, îlots de terre ou d'herbe."""
-    libre = ctx.sol == 0; s = np.where(libre, coeur(a, 2.0).astype(np.uint8), ctx.sol); mur = coeur(e.bati, 2.0) & libre; vert = coeur((e.k == nature_sol_dur.VEG) & nature_sol_dur.plante(e), 2.0); o = dict(garde=lambda s: np.isin(s, TENDRES) & vert, durs=DURS)
+    libre = ctx.sol == 0; s = np.where(libre, coeur(a, 2.0).astype(np.uint8), ctx.sol); mur = coeur(e.bati & (e.ids == 0), 2.0) & libre; vert = coeur((e.k == nature_sol_dur.VEG) & nature_sol_dur.plante(e), 2.0); o = dict(garde=lambda s: np.isin(s, TENDRES) & vert, durs=DURS)
     vo, cote = getattr(ctx, "voirie", None), np.zeros(s.shape, bool)
     if vo is not None and libre.any() and not vo.accotements.is_empty:                 # l'accotement prend le sol d'à côté quand celui-ci est dur
         cote = coeur(plaque(getattr(vo.accotements, "geoms", [vo.accotements])), 2.0) & (s == BATTUE)

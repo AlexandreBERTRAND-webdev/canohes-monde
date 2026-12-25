@@ -186,6 +186,7 @@ def probabilites(X):
 AVANT = {"CS1.1.1.1": (.28, .22, .18, .06, .26), "CS1.1.1.2": (.62, .15, .12, .04, .07), "CS1.1.2.1": (.12, .12, .34, .27, .15), "CS1.1.2.2": (.09, .08, .18, .35, .30), "CS1.2.1": (.03, .05, .15, .57, .20),
          "CS2.1.1.1": (.03, .03, .04, .07, .83), "CS2.1.1.2": (.03, .03, .04, .07, .83), "CS2.1.1.3": (.03, .03, .04, .07, .83), "CS2.1.2": (.02, .02, .05, .13, .78), "CS2.1.3": (.015, .015, .03, .69, .25),
          "CS2.2.1": (.05, .05, .10, .28, .52), "CS2.2.2": (.02, .02, .04, .10, .82)}
+SERRE = 0.25                                                     # part de bâti, à 40 m à la ronde, d'un centre-ville ou d'un coeur de village
 SANS_AVIS = (.10, .10, .14, .26, .40)
 PARKING = np.array([[5, .8, .8, .5, .55], [.5, 5, .8, .4, .5], [.35, .5, 4, 1.4, .5], [.3, .4, 1.5, 4, .6], [.4, .4, .8, 1, 4]], np.float32)      # une fois la matière du parking connue
 
@@ -201,13 +202,15 @@ def lecture(ctx):
     from nature_outils import valeurs
     ombrieres(ctx); e = Lecture(); X, e.hm, e.nd, e.cl = mesures(ctx); e.pk = parkings(ctx); e.ids = valeurs([(g, i + 1) for i, (g, _) in enumerate(e.pk)]); P = probabilites(X); del X
     e.o, e.cles = ocsge(ctx); couv = [c.split("|")[0] for c in e.cles]
-    P = P * np.array([AVANT.get(c, SANS_AVIS) for c in couv], np.float32)[e.o]; P /= P.sum(-1, keepdims=True)
-    e.dur = np.isin(e.o, [i for i, c in enumerate(couv) if c == "CS1.1.1.2"]); e.art = np.isin(e.o, [i for i, c in enumerate(couv) if c.startswith("CS1.1")])
+    e.bati = plaque([g for g, _ in ctx.couche("batiment")]); rue = (valeurs([(g, 1) for g, _ in ctx.couche("cadastre")]) == 0) & (ndi.uniform_filter(e.bati.astype(np.float32), 41) > SERRE)
+    A = np.array([AVANT.get(c, SANS_AVIS) for c in couv], np.float32)[e.o]; A[rue] = AVANT["CS1.1.1.2"]; P = P * A; P /= P.sum(-1, keepdims=True); del A
+    # rue ou place d'un centre serré (domaine public, sans parcelle) : les platanes y poussent dans un sol revêtu, l'OCS GE ne voit que leur feuillage
+    e.dur = rue | np.isin(e.o, [i for i, c in enumerate(couv) if c == "CS1.1.1.2"]); e.art = rue | np.isin(e.o, [i for i, c in enumerate(couv) if c.startswith("CS1.1")])
     for g, p in osm(ctx):                                         # revêtement noté dans OpenStreetMap, hors parkings : il l'emporte
         s = SURFACES.get(p.get("surface"))
         if s is not None and p.get("genre") == "surface" and p.get("amenity") not in ("parking", "parking_space") and p.get("building") in (None, "no") and p.get("leisure") != "swimming_pool" and p.get("natural") is None:
             q = plaque([g]); P[q] *= np.where(np.arange(NB) == s, 12.0, 0.6)
-    e.bati = plaque([g for g, _ in ctx.couche("batiment")]); rou = plaque([g.buffer(max(float(p.get("largeur_de_chaussee") or 0), 3.5) / 2) for g, p in ctx.couche("troncon_de_route") if p.get("nature") in GOUDRON and niveau(p) == 0])
+    rou = plaque([g.buffer(max(float(p.get("largeur_de_chaussee") or 0), 3.5) / 2) for g, p in ctx.couche("troncon_de_route") if p.get("nature") in GOUDRON and niveau(p) == 0])
     ref = e.cl[rou & (e.hm < 0.6) & (e.cl > 0.24)]; ref = float(np.median(ref)) if len(ref) > 300 else 0.56; e.ref = ref
     e.matiere, e.age, e.sur = np.zeros(len(e.pk), np.int8), np.full(len(e.pk), 0.5), np.zeros(len(e.pk))
     (connus, zones), e.zones = matieres_connues(), {}; f = os.path.join(ctx.COM, "parkings_places.json"); lu = json.load(open(f)) if e.pk and os.path.exists(f) else {}

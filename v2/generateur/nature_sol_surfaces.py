@@ -15,6 +15,7 @@ ALLEE, VUE = 10, 0.6                                             # plus petite a
 MASSIF = 5                                                       # plus petit massif planté gardé quand l'infrarouge le prouve
 PAS = ((0, 1, 1.0), (1, 0, 1.0), (1, 1, 0.7), (1, -1, 0.7), (0, 3, 0.5), (3, 0, 0.5), (2, 2, 0.5), (2, -2, 0.5))      # voisins qui se mettent d'accord, et leur poids
 ACCORD, PARCELLE = 0.85, 0.9                                     # force de l'accord entre voisins, poids de la matière dominante de la parcelle
+DURS, PARENTS = 3, 0.8                                           # les trois premières matières sont dures ; soutien qu'un sol dur donne à un autre sol dur, un tendre à un autre tendre
 TOURS = 6                                                        # passages de l'accord ; au-delà, plus rien ne bouge
 VOIE = 0.15                                                      # accord avec une voie ou un parking déjà décidés : la rue ne décide pas du jardin qui la borde
 HUIT = np.ones((3, 3), bool)
@@ -43,7 +44,16 @@ def accorde(ctx, e, P, fixe):
     nb = P.shape[-1]; w = confiance(e); w[fixe] = 0; u = parcelles(ctx, fixe)
     n = np.bincount(u.ravel(), w.ravel()) + 1e-3; aire = np.bincount(u.ravel())
     M = np.stack([np.bincount(u.ravel(), (w * P[..., k]).ravel()) for k in range(nb)]) / n                        # part de chaque matière dans la parcelle, là où elle se voit
-    M = np.log(M * np.minimum(n / 12, 1) + (1 - np.minimum(n / 12, 1)) / nb + 0.04) * (PARCELLE * np.minimum(1.0, 700 / np.maximum(aire, 1)))      # une grande parcelle a droit à plusieurs sols
+    # les sols durs se soutiennent entre eux, les tendres aussi : une cour claire hésite entre béton et gravier, pas avec le gazon ; seulement là où le sol se voit
+    vu = np.where((e.hm < 1.5) & ~ndi.binary_dilation(e.bati, HUIT), PARENTS * np.clip((w - 0.4) / 0.4, 0, 1), 0).astype(np.float32)
+
+    def parents(Q, p):
+        for g in (slice(0, DURS), slice(DURS, nb)):
+            t = Q[g].sum(0)
+            for q in Q[g]:
+                q += p * (t - q)
+        return Q
+    M = np.log(parents(M, PARENTS) * np.minimum(n / 12, 1) + (1 - np.minimum(n / 12, 1)) / nb + 0.04) * (PARCELLE * np.minimum(1.0, 700 / np.maximum(aire, 1)))      # une grande parcelle a droit à plusieurs sols
     U = np.log(P.transpose(2, 0, 1) + 0.03) * w + M.astype(np.float32)[:, u]
     if fixe.any():
         U[:, fixe] = np.where(np.arange(nb)[:, None] == e.k[fixe][None], 0.0, -30.0)
@@ -51,11 +61,11 @@ def accorde(ctx, e, P, fixe):
     H, W = w.shape
     for r, s, poids in PAS:                                       # lien avec un voisin : fort dans la même surface, faible quand la photo montre une limite
         a, b = (slice(0, H - r), slice(max(0, -s), W - max(0, s))), (slice(r, H), slice(max(0, s), W - max(0, -s)))
-        vu = np.exp(-((c[a] - c[b]) / 0.09) ** 2 - ((d[a] - d[b]) / 0.10) ** 2); vu = np.maximum(vu, 1 - np.minimum(w[a], w[b]))
-        L.append((a, b, (poids * ACCORD * vu * np.where(u[a] == u[b], 1.0, np.where(fixe[a] | fixe[b], VOIE, 0.35))).astype(np.float32)))
+        lien = np.exp(-((c[a] - c[b]) / 0.09) ** 2 - ((d[a] - d[b]) / 0.10) ** 2); lien = np.maximum(lien, 1 - np.minimum(w[a], w[b]))
+        L.append((a, b, (poids * ACCORD * lien * np.where(u[a] == u[b], 1.0, np.where(fixe[a] | fixe[b], VOIE, 0.35))).astype(np.float32)))
     e.w = w; Q = _part(U)
     for _ in range(int(TOURS)):
-        S = U.copy()
+        S = U.copy(); parents(Q, vu)
         for a, b, f in L:
             S[(slice(None), *a)] += f * Q[(slice(None), *b)]; S[(slice(None), *b)] += f * Q[(slice(None), *a)]
         Q = _part(S)
@@ -80,10 +90,10 @@ def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4, durs=(), sur=No
         bord = np.unique(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]]); petit[bord] = False      # coupé par le bord du calcul : on ne sait pas sa taille
         if not petit.any():
             break
-        V = np.zeros((n + 1, int(k.max()) + 1), np.float32)       # longueur de frontière de chaque îlot avec chaque matière ; celle d'un autre îlot compte peu
+        nk = int(k.max()) + 1; V = np.zeros((n + 1, nk))       # longueur de frontière de chaque îlot avec chaque matière ; celle d'un autre îlot compte peu
         for a, b in (((slice(0, H - 1), slice(None)), (slice(1, H), slice(None))), ((slice(None), slice(0, W - 1)), (slice(None), slice(1, W)))):
             for p, q in ((a, b), (b, a)):
-                m = petit[lab[p]] & (lab[p] != lab[q]) & (k[q] != MUR); np.add.at(V, (lab[p][m], k[q][m]), np.where(petit[lab[q][m]], 0.1, 1.0) if voie is None else np.where(petit[lab[q][m]], 0.1, np.where(voie[q][m], 0.25, 1.0)))
+                m = (lab[p] != lab[q]) & petit[lab[p]] & (k[q] != MUR); g, w = lab[q][m], k[q][m].astype(int); f = np.where(petit[g], 0.1, 1.0 if voie is None else np.where(voie[q][m], 0.25, 1.0)); V += np.bincount(lab[p][m] * nk + w, f, (n + 1) * nk).reshape(n + 1, nk)
         m = petit & (V.sum(1) > 0); nv = V.argmax(1)
         if len(durs):
             v = np.zeros(n + 1, int); v[lab.ravel()] = k.ravel(); p = 1.0 if sur is None else np.bincount(lab.ravel(), sur.ravel(), n + 1) / np.maximum(aire, 1)
@@ -94,10 +104,8 @@ def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4, durs=(), sur=No
 
 def _regions(k):
     """Numérote les surfaces d'un seul tenant et d'une seule matière."""
-    lab = np.zeros(k.shape, np.int32); n = 0
-    for v in np.unique(k):
-        l, m = ndi.label(k == v); lab = np.where(l > 0, l + n, lab); n += m
-    return lab, n
+    from skimage.measure import label
+    return label(k.astype(np.int16) + 1, connectivity=1, background=-1, return_num=True)
 
 
 def droit(k, tol=3.4, change=None):
