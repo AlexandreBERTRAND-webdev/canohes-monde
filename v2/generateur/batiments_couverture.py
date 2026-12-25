@@ -42,8 +42,8 @@ def fichiers(b):
 
 def pierre_fendue(b, l, pente, toit):
     """Église, château ou mairie couverts d'ardoise ou de lauze à toute altitude (Villefranche, Serrabone, châteaux des vignobles) : un toit pentu, sans une tuile sur la photo, gris bleu ou sombre des deux côtés.
-    Une chapelle romane a aussi des lauzes grises ou verdies de lichen. L'ombre, violette, une tôle claire et unie et des tuiles vernies vertes n'en sont pas. Règle tirée des 1 113 monuments et mairies du
-    département regardés un par un (essais/mesures/monuments_toits.py)."""
+    Une chapelle romane a aussi des lauzes grises ou verdies de lichen. L'ombre, violette, une tôle claire et unie et des tuiles vernies vertes n'en sont pas. Règle réglée sur le relevé des 1 113
+    monuments et mairies du département, photo contre jeu (essais/mesures/monuments_toits.py) : elle en change 28."""
     sacre = b.p.get("nature") in ("Eglise", "Chapelle")
     if not (sacre or b.p.get("nature") in NOBLES or b.mairie or b.public) or getattr(b, "mags", None) or l is None or l.n < 60 or pente < 0.25 or b.g.area < 30 or l.pcuit > (0.2 if sacre else 0.15) or l.vert > (0.45 if sacre else 0.2):
         return False
