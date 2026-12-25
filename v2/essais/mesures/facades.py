@@ -11,7 +11,7 @@ sys.path[:0] = [os.path.join(ICI, "..", "..", "generateur"), ICI]
 import numpy as np
 import shapely
 from contexte import Ctx, journal
-import relief, routes, batiments, batiments_facades as FA, batiments_limites as LI, batiments_styles as ST
+import relief, roulable, routes, batiments, batiments_facades as FA, batiments_limites as LI, batiments_styles as ST
 
 COM, D, SORTIE, IX, IY = sys.argv[1:6]
 VRAIES = ("FVB", "PFV", "FVR", "BAIE", "IMM", "LOGGIA", "ECOLE", "VITRINE", "PIERRE")       # fenêtres ou baies par lesquelles on voit chez le voisin
@@ -43,6 +43,16 @@ def facade(M, b, w, site, details):
 
 
 FA.rect, FA.facade = rect, facade
+BOITES, _recule = [], roulable.recule
+
+
+def recule(ctx, r, *a, **k):
+    q = _recule(ctx, r, *a, **k)
+    BOITES.append((r[1] * r[2], q[1] * q[2]))
+    return q
+
+
+roulable.recule = recule                                        # boîtes lointaines rognées par la chaussée : combien, et de combien
 
 
 def severe(ctx, site):
@@ -102,6 +112,9 @@ def main():
         for g, q in G.items():
             random.shuffle(q)
             elevations.planche(ctx, q[:24 if g in ("village", "ville", "maison", "public") else 12], os.path.join(SORTIE, f"facades_{bloc}_{g}.jpg"))
+    if BOITES:
+        k = [e / max(a, 1e-6) for a, e in BOITES]
+        journal(bloc, f"boîtes lointaines : {len(k)}, raccourcies {sum(v < 0.99 for v in k)}, de plus d'un quart {sum(v < 0.75 for v in k)}, de plus de la moitié {sum(v < 0.5 for v in k)}")
     journal(bloc, len(lignes), "morceaux de murs,", len({l["cleabs"] for l in lignes}), "bâtiments")
 
 
