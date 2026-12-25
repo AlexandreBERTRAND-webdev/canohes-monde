@@ -147,3 +147,16 @@ export function* couche(d, lis) {
     yield { nom: d.nom, i, j, o: [ox * p * h, oy * p * w, oz * p * h], e: [65535 * p * h, 65535 * p * w, 65535 * p * h], tab: { pos, col, ...(uv && { uv }), ...(sty && { sty }) }, cases, parLots: !!parLots };
   }
 }
+
+const POSE = Uint8Array.from({ length: 256 }, (_, k) => +(k === 9 || k === 10 || k > 17)); // sols posés par l'homme : gravier, bitume, béton, dallage
+/**
+ * Copie de la carte des natures (n x n) pour la carte graphique : + 128 aux points dont le voisinage (3 x 3) contient un sol posé ET autre chose.
+ * Le dessin du sol (rendu/terrain.js) ne relit ses neuf voisins que là : 8 % des points en montagne, 45 % au centre de Perpignan.
+ */
+export function naturesBords(N, n) {
+  const T = N.slice(), marque = (c0, c1, r0, r1) => { for (let r = Math.max(0, r0); r <= Math.min(n - 1, r1); r++) for (let c = Math.max(0, c0); c <= Math.min(n - 1, c1); c++) T[r * n + c] |= 128; };
+  for (let r = 0, i = 0; r < n; r++) for (let c = 0; c < n; c++, i++) { const k = N[i], d = c < n - 1 ? N[i + 1] : k, b = r < n - 1 ? N[i + n] : k;
+    if (k !== d && (POSE[k] || POSE[d])) marque(c, c + 1, r - 1, r + 1);
+    if (k !== b && (POSE[k] || POSE[b])) marque(c - 1, c + 1, r, r + 1); }
+  return T;
+}

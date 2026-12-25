@@ -61,7 +61,7 @@ export async function init(J) {
     const mat = b.matRelief; if (rep.relief.length) b.hauteurs = [Math.min(...rep.relief.map(m => m.zmin)) - 30, Math.max(...rep.relief.map(m => m.zmax)) + 150];   // 150 m : clochers, pylônes, éoliennes
     for (const m of rep.relief) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3).onUpload(oublie)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 4, true).onUpload(oublie)); g.setIndex(indexRelief(b.cel, b.leger ? 1 : 10));             // le détail voulu est posé juste avant l'apparition (detailBloc) : un bloc neuf ne montre jamais ses 320 000 triangles d'un coup
       const r = b.cel * ent.ter.pas / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(r, (m.zmin + m.zmax) / 2, -r), Math.hypot(r, r, (m.zmax - m.zmin) / 2 + 3));
-      const o = new THREE.Mesh(g, mat); o.name = 'relief'; o.position.set(m.x, 0, -m.y); o.receiveShadow = J.qualite.ombres && !b.leger; o.updateMatrix(); o.matrixAutoUpdate = false; o.userData.centre = [b.x0 + m.x + r, b.y0 + m.y + r]; o.userData.demi = r;
+      const o = new THREE.Mesh(g, mat); o.name = 'relief'; o.renderOrder = .5; o.position.set(m.x, 0, -m.y); o.receiveShadow = J.qualite.ombres && !b.leger; o.updateMatrix(); o.matrixAutoUpdate = false; o.userData.centre = [b.x0 + m.x + r, b.y0 + m.y + r]; o.userData.demi = r;
       if (!b.leger && ent.trous) { const i0 = Math.round(m.x / ent.ter.pas), j0 = Math.round(m.y / ent.ter.pas), T = new Set(); for (const [i, j] of ent.trous) if (i >= i0 && i < i0 + b.cel && j >= j0 && j < j0 + b.cel) T.add((j - j0) * (b.cel + 1) + i - i0); if (T.size) o.userData.trous = T; }
       b.morceaux.push(o); G.add(o); yield; }
     for (const c of rep.couches) { G.add(mailleCouche(c, b)); yield; }
@@ -105,7 +105,7 @@ export async function init(J) {
     try { let photo; if (leger) photo = peint(b); else if (typeof document !== 'undefined') fetch(b.url + 'p.jpg').then(r => r.blob()).catch(() => {});   // de près, la matière a besoin du contenu du bloc : la photo attend dans le cache du navigateur
       const rep = await lit(b.url + (leger ? 'l.bin' : 'd.bin'), b.cel, b.demande); if (table.get(c) !== b) return;
       manque.delete(c + leger); b.meta = rep.entete; b.tampon = rep.tampon; b.tab = r => new TAB[r[2]](b.tampon, r[0], r[1]);
-      const h = b.meta.ter.h; b.H = b.tab(h).slice(); if (b.meta.occ) b.occ = b.tab(b.meta.occ.d).slice(); if (b.meta.sol) b.natures = b.tab(b.meta.sol.d).slice(); if (b.meta.pkz) b.parking = surfaces(b.meta.pkz, b.tab, b.meta.ter.n);
+      const h = b.meta.ter.h; b.H = b.tab(h).slice(); if (b.meta.occ) b.occ = b.tab(b.meta.occ.d).slice(); if (b.meta.sol) { b.natures = b.tab(b.meta.sol.d).slice(); b.naturesBords = rep.bords; } if (b.meta.pkz) b.parking = surfaces(b.meta.pkz, b.tab, b.meta.ter.n);
       if (!leger) { await indexeRoutes(b); if (table.get(c) !== b) return; } b.donnees = true; b.temps = rep.temps; place(b); await attendPhoto(b, ...(await (photo || peint(b)))); if (table.get(c) !== b) return; b.enFile = true; attente.push({ b, it: construit(b, rep) });
     } catch (e) { if (b.mort) return; console.warn('bloc', c, leger ? 'léger' : '', e.message); table.delete(c); b.mort = true; const m = manque.get(c + leger) || { n: 0 }; m.n++; m.t = performance.now() + 2000 * 2 ** Math.min(4, m.n); // 4, 8, 16 puis 32 s : ni boucle folle, ni longue absence une fois la connexion revenue
       manque.set(c + leger, m); }

@@ -126,7 +126,8 @@ const DETAIL = /* glsl */ `
 precision highp sampler2DArray;
 uniform sampler2D tNat, tSens; uniform sampler2DArray tSols; uniform vec4 uMat[20]; uniform vec3 uTeinte[20]; uniform vec4 uLim;
 float gHaut = .5, gRelief = 0.;
-int nature(ivec2 p) { return int(texelFetch(tNat, clamp(p, ivec2(0), ivec2(999)), 0).r * 255. + .5); }
+int brute(ivec2 p) { return int(texelFetch(tNat, clamp(p, ivec2(0), ivec2(999)), 0).r * 255. + .5); }
+int nature(ivec2 p) { return brute(p) & 127; }                // + 128 : le bord d'un sol posé passe par là (naturesBords, noyau/decode.js)
 // un sol : grain fin, grain large tourné pour casser la répétition, teinte tirée de la photo floue
 vec4 sol(int k, vec2 p, vec2 dx, vec2 dy, vec3 floue) {
   vec4 m = uMat[k]; vec3 dir = uTeinte[k];
@@ -177,8 +178,9 @@ vec3 solProche(vec2 p, float d, vec3 floue, vec3 dxp, vec3 dyp) {
   vec4 bruit = texture(tSols, vec3(p / 25., 9.)), gros = texture(tSols, vec3(p.yx / 100., 1.));
   // 1. part de sols posés autour du point, lissée sur trois pixels de la carte (courbes sans escalier)
   vec2 c = vec2(p.x, 2000. - p.y) / 2., i = floor(c), f = c - i - .5; ivec2 o = ivec2(i); vec3 wx = vec3(.5 * (.5 - f.x) * (.5 - f.x), .75 - f.x * f.x, .5 * (.5 + f.x) * (.5 + f.x)), wy = vec3(.5 * (.5 - f.y) * (.5 - f.y), .75 - f.y * f.y, .5 * (.5 + f.y) * (.5 + f.y));
-  float dur = 0.; vec4 D = vec4(0.); int doux = -1; float wd = 0.;
-  for (int j = 0; j < 9; j++) { ivec2 q = ivec2(j % 3, j / 3); int k = nature(o + q - 1); float w = wx[q.x] * wy[q.y];
+  float dur = 0.; vec4 D = vec4(0.); int doux = -1; float wd = 0.; int ici = brute(o);
+  if (ici < 128) { if (pose(ici)) { dur = 1.; D[ici < 11 ? ici - 9 : ici - 16] = 1.; } else doux = ici; }      // loin d'un bord (presque partout) : une lecture suffit, au lieu de neuf
+  else for (int j = 0; j < 9; j++) { ivec2 q = ivec2(j % 3, j / 3); int k = nature(o + q - 1); float w = wx[q.x] * wy[q.y];
     if (pose(k)) { dur += w; D[k < 11 ? k - 9 : k - 16] += w; } else if (w > wd) { wd = w; doux = k; } }
   float a = clamp((length(dx) + length(dy)) * .25, .035, .5); dur = doux < 0 ? 1. : smoothstep(.5 - a, .5 + a, dur + (bruit.a - .5) * .06);
   vec3 C = vec3(0.); float S = 0., H = 0., R = 0., P = 0.;
@@ -433,7 +435,8 @@ export async function init(J) {
       u = { uOrg: { value: b.groupe.position }, tPhoto: { value: beige }, uNeige, uLim };
     m.userData.textures = [];
     if (!b.leger) {
-      const n = new THREE.DataTexture(b.natures, b.meta.sol.n, b.meta.sol.n, THREE.RedFormat);
+      const n = new THREE.DataTexture(b.naturesBords, b.meta.sol.n, b.meta.sol.n, THREE.RedFormat);
+      n.onUpdate = () => { n.image.data = b.naturesBords = null; };   // une fois sur la carte graphique, cette copie ne sert plus
       n.minFilter = n.magFilter = THREE.NearestFilter;
       n.unpackAlignment = 1;
       n.needsUpdate = true;

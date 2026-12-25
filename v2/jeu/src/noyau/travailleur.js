@@ -1,5 +1,5 @@
 // Travailleur : télécharge un conteneur (d.bin, n.bin ou l.bin), le décompresse, remonte les maillages et prépare le relief hors du fil principal.
-import { TAB, couche, decompresse, estRef, ouvre, routes } from './decode.js';
+import { TAB, couche, decompresse, estRef, naturesBords, ouvre, routes } from './decode.js';
 
 // Relief par morceaux de `cel` cellules : positions, normales et jupe (pour masquer les fentes entre niveaux de détail).
 function relief(ter, H, cel) {
@@ -105,7 +105,8 @@ self.onmessage = async ({ data: { id, url, cel, annule, encore } }) => {
     routes(entete, tab);
     const mor = ter ? relief(ter, tab(ter.h), cel) : []; for (const m of mor) transfert.push(m.pos.buffer, m.nor.buffer);
     const couches = maillages(entete, tab); for (const c of couches) { for (const a of Object.values(c.tab)) transfert.push(a.buffer); for (const a of Object.values(c.cases)) if (a.buffer) transfert.push(a.buffer); }
+    const bords = entete.sol ? naturesBords(tab(entete.sol.d), entete.sol.n) : null; if (bords) transfert.push(bords.buffer);
     const reste = tasse(entete, tab); transfert.push(reste);
-    self.postMessage({ id, entete, tampon: reste, relief: mor, couches, poids: brut.byteLength, temps: [t1 - t0, performance.now() - t1] }, transfert);
+    self.postMessage({ id, entete, tampon: reste, relief: mor, couches, bords, poids: brut.byteLength, temps: [t1 - t0, performance.now() - t1] }, transfert);
   } catch (e) { clearTimeout(garde); encours.delete(id); self.postMessage({ id, erreur: muet ? 'connexion muette' : arret.signal.aborted ? 'annulé' : String(e && e.message || e) }); }
 };

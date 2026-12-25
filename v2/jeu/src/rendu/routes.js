@@ -333,12 +333,13 @@ export async function init(J) {
   const tex = await chargeMatieres(J), couche = (nom, o) => J.monde.couche(nom, o);
   const decale = n => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -2 * n });
   const tous = J.materiauxRoutes = [], fait = (...a) => { const m = materiau(...a); tous.push(m); return m; };
-  couche('chaussee', { materiau: fait(J, 'chaussee', tex, { corps: CORPS_CHAUSSEE, fonctions: LIGNES, plat: true, options: decale(1) }), ombre: false, recoit: true, ordre: 1 });
+  // ordre .25 : après les murs (0), avant le relief (.5, noyau/monde.js). Le sol caché sous une rue ou un parking n'est ainsi jamais peint pour rien.
+  couche('chaussee', { materiau: fait(J, 'chaussee', tex, { corps: CORPS_CHAUSSEE, fonctions: LIGNES, plat: true, options: decale(1) }), ombre: false, recoit: true, ordre: .25 });
   couche('marquage', { materiau: fait(J, 'marquage', tex, { corps: CORPS_MARQUAGE, fonctions: LIGNES, plat: true, options: { ...decale(3), depthWrite: false } }), ombre: false, recoit: true, ordre: 2 });
   const matieres = fait(J, 'matieres', tex, { corps: CORPS_MATIERES, fonctions: LIGNES + SOLS_PIETONS, options: { side: THREE.DoubleSide } });
   const lisse = fait(J, 'lisse', tex, { corps: CORPS_MATIERES, fonctions: LIGNES + SOLS_PIETONS, options: { flatShading: false } });       // modèles arrondis (péage)
-  couche('trottoir', { materiau: matieres, ombre: false, recoit: true, ordre: 1 });
-  couche('bordure', { materiau: matieres, ombre: false, recoit: true, ordre: 1 });       // petites faces : bordures, raccords, cachées au loin
+  couche('trottoir', { materiau: matieres, ombre: false, recoit: true, ordre: .25 });
+  couche('bordure', { materiau: matieres, ombre: false, recoit: true, ordre: .25 });       // petites faces : bordures, raccords, cachées au loin
   couche('ouvrage', { materiau: matieres, ombre: true, recoit: true, ordre: 0 });
   J.monde.surBloc(accordeBasCotes);
   passages(J);

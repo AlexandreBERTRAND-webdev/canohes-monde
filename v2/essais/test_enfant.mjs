@@ -33,6 +33,7 @@ for (const lieu of choix.length ? choix : LIEUX) {
     ctx = await nav.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }),
     p = await ctx.newPage(),
     erreurs = [];
+  graine = 7; // chaque lieu se rejoue seul à l'identique
   p.on('pageerror', e => erreurs.push(e.message.slice(0, 200)));
   // sans carte graphique une image prend plusieurs secondes : le dessin attend pendant que le jeu avance, et ne reprend que pour les captures
   await p.addInitScript(() => {
@@ -141,6 +142,7 @@ for (const lieu of choix.length ? choix : LIEUX) {
       };
     await image('00');
     const B = { place: 0, prise: 0, longue: 0, chocs: 0, d: 0, routes: 0, recule: 0, alertes: [], cl: [] };
+    B.cl.push(await clignote(0));
     let volant = 0,
       fin = 0,
       recule = 0,
