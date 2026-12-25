@@ -272,7 +272,8 @@ def habille(b):
             b.col = vue
         b.sou = hexa(f["soubassement"]) if f["soubassement"] and len(bardages) == 1 else np.clip(b.col * 0.45 + 0.36, 0, 1)
     b.mur2, b.col2 = b.mur, b.col                                 # les quatre côtés du même habit : la matière des pignons a été tirée pour un commerce ordinaire
-    b.volets, b.socle, b.cadres, b.niv = 1, False, False, 1       # menuiseries anthracite
+    b.volets = b.menuiserie = 1                                   # menuiseries anthracite : batiments_ouvertures.py reprend b.menuiserie, tirée pour une maison (vitrines vertes ou rouges sinon)
+    b.socle, b.cadres, b.niv = False, False, 1
 
 
 # ---------- façade d'entrée ----------
@@ -602,6 +603,8 @@ def facade(M, b, site, m, w, c, g0, g1, hb, vol, col, pris):
             H = max(0.35, 0.94 * e / un)
         c = min(max(c, w.s0 + e / 2), w.s1 - e / 2)
         top = haut + (1.2 if vol == "portique" else 1.9)
+        if vol == "portique" and m["aire"] > 6000 and m["W"] > 25:
+            top = max(top, z0 + 7.0)                             # hypermarché derrière une galerie basse : son porche la dépasse et porte de grandes lettres (Auchan, Porte d'Espagne : 1,2 m de haut à 2,9 m du sol avant)
         bas = min(za + 0.1, z0 + 3.5)
         pil = 0.7 if vol == "portique" else min(2.2, max(0.6, (e - 3.8) / 2))
         teinte = teinte or mat_fond
