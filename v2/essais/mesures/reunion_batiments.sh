@@ -9,6 +9,6 @@ for b in $PAQUET; do ix=${b%_*}; iy=${b#*_}; D=$T/d_$b
   mkdir -p "$S/geo_$b"; for f in batiment cadastre troncon_de_route; do cp "$D/$f.geojson" "$S/geo_$b/"; done; done
 mesure() { (cd "$1" && bash v2/essais/mesures/facades.sh "$C" "$S/$2" $PAQUET; TOITS_DONNEES=$T python v2/essais/mesures/toits_releve.py "$C" "$S/$2" $PAQUET); }
 mesure . apres
-if [ -n "$AVANT" ]; then git worktree add -f --detach "$T/avant" "$AVANT" > /dev/null 2>&1; mesure "$T/avant" avant; fi
+if [ -n "$AVANT" ]; then git worktree add -f --detach "$T/avant" "$AVANT" > /dev/null 2>&1; cp v2/essais/mesures/facades.py "$T/avant/v2/essais/mesures/"; mesure "$T/avant" avant; fi       # le même relevé des deux côtés
 case " $PAQUET " in *" 343_3086 "*) mkdir -p "$S/communs"; cp communs/batiments_reels.npz communs/couleurs_murs.npz communs/magasins.json communs/zone_d_activite_ou_d_interet.geojson "$S/communs/";; esac
 ls -R "$S" | head -80

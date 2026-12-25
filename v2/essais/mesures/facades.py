@@ -31,15 +31,19 @@ def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pi
 
 
 def facade(M, b, w, site, details):
+    """Un relevé par mur. Un mur à boutiques est découpé par batiments_magasins.au_pied, qui rappelle facade() pour chaque morceau : on garde les morceaux, pas le mur entier une seconde fois."""
     global COUR
-    COUR = dict(b=b, w=w, o=collections.Counter(), mat=collections.Counter(), bal=0)
-    n0 = len(details)
-    _facade(M, b, w, site, details)
-    if not COUR["mat"]:
-        COUR["mat"][b.mur if w.vu else getattr(b, "mur2", b.mur)] = 1
-    COUR["bal"] = sum(d[0] == "balcon" for d in details[n0:])
-    MURS.append(COUR)
-    COUR = None
+    dehors, COUR = COUR, dict(b=b, w=w, o=collections.Counter(), mat=collections.Counter(), bal=0)
+    n0, m0 = len(details), len(MURS)
+    try:
+        _facade(M, b, w, site, details)
+        if len(MURS) == m0:
+            if not COUR["mat"]:
+                COUR["mat"][b.mur if w.vu else getattr(b, "mur2", b.mur)] = 1
+            COUR["bal"] = sum(d[0] == "balcon" for d in details[n0:])
+            MURS.append(COUR)
+    finally:
+        COUR = dehors
 
 
 FA.rect, FA.facade = rect, facade
