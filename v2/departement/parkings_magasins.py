@@ -2,6 +2,7 @@
 Usage : python v2/departement/parkings_magasins.py <communs> <sortie.geojson> [identifiants de magasins...]     cherche les magasins sans place devant eux, trace leur parking, lit ses places
         python v2/departement/parkings_magasins.py <communs> <sortie.geojson> --planche <image.jpg> [début [nombre]]   photo, contour et places lues, pour contrôle à l'oeil
 Livré, une fois relu à l'oeil, en departement/parkings_magasins.geojson (propriétés d'un parking, plus « places » : même format que parkings_places.json) ; parkings.py le réunit aux autres.
+        python v2/departement/parkings_magasins.py <communs> <sortie.geojson> --complete <existant.geojson>   seulement les magasins dont les places connues sont de l'autre côté d'une rue ; l'existant est gardé tel quel, les nouveaux suivent
         python v2/departement/parkings_magasins.py <communs> <sortie.geojson> --epure <entree.geojson>   refait la seule épuration (rail, eau, jardins, refus) d'un tracé déjà calculé
 FAUX : contours refusés à l'oeil. LIMITE : distance à la ligne d'entrée (m) au-delà de laquelle le contour n'est plus le parking."""
 import json, math, os, re, sys, time
@@ -27,19 +28,20 @@ def lis(com, f):
     return json.load(open(p)) if os.path.exists(p) else {}
 
 
-def places(P):
+def places(P, livrees=False):
     """Milieu de chaque place et de chaque voiture lue : [(x, y)]."""
     V = []
-    for q in (q for k, q in P.items() if k[0] != "m"):             # sans celles que ce programme a déjà livrées
+    for q in (q for k, q in P.items() if livrees or k[0] != "m"):  # sans celles que ce programme a déjà livrées
         for x, y, cr, cp, l, L, s, _ in q.get("r", []):
             k = np.arange(sum(not c.isdigit() for c in s)); V.append(np.column_stack([x + math.cos(cr) * l * k + math.cos(cp) * L / 2, y + math.sin(cr) * l * k + math.sin(cp) * L / 2]))
         V += [np.array([w[:2]]) for w in q.get("v", [])]
     return np.concatenate(V) if V else np.zeros((0, 2))
 
 
-def a_chercher(com):
-    """Grandes enseignes de plus de 350 m2 et autres magasins de plus de 500 m2, dans un bâtiment à eux, qui n'ont pas quatre places connues à moins de 70 m devant l'entrée (ou autour, si l'entrée n'est pas sûre)."""
-    V = places(lis(com, "parkings_places.json")); out = []
+def a_chercher(com, rues=None):
+    """Grandes enseignes de plus de 350 m2 et autres magasins de plus de 500 m2, dans un bâtiment à eux, qui n'ont pas quatre places connues à moins de 70 m devant l'entrée (ou autour, si l'entrée n'est pas sûre).
+    rues : on ne compte que les places à moins de 60 m qu'aucune rue ne sépare de l'entrée, parkings déjà livrés compris."""
+    V = places(lis(com, "parkings_places.json"), rues is not None); out = []
     vus = set()
     for m in sorted(lis(com, "magasins.json")["magasins"], key=lambda m: (not m["enseigne"], -m["aire"])):
         if m["nature"] != "magasin" or m["aire"] < (350 if m["enseigne"] else 500) or m["forme"] not in ("boite", "cellule") or not m["batiments"]:
@@ -51,6 +53,10 @@ def a_chercher(com):
         d = V - c; k = np.hypot(*d.T) < 70
         if n is not None:
             k &= d @ n > 0
+        if rues is not None:
+            i = np.flatnonzero(k & (np.hypot(*d.T) < 60)); k = np.zeros(len(V), bool)
+            if len(i):
+                k[i] = ~np.isin(np.arange(len(i)), rues.query([LineString([c, v]) for v in V[i]], predicate="intersects")[0])
         cle = (m["batiments"][0], None if n is None else round(math.atan2(n[1], n[0]) * 2))
         if k.sum() < 4 and cle not in vus:                         # les boutiques d'un même bâtiment, tournées du même côté, ont le même parking
             out.append((m, c, n)); vus.add(cle)
@@ -134,20 +140,26 @@ def main():
     f = os.path.join(com, "bat.json.gz"); B = MA.lis(f if os.path.exists(f) else os.path.join(com, "bdtopo_magasins.json.gz")); B = B["batiments"] if isinstance(B, dict) else B
     if ids[:1] == ["--epure"]:
         return ecrit(epure(json.load(open(ids[1]))["features"], com, B), sortie)
-    L = [q for q in a_chercher(com) if not ids or q[0]["id"] in ids]; print(len(L), "magasins sans place devant eux", flush=True)
+    deja = []
+    if ids[:1] == ["--complete"]:
+        deja, ids = json.load(open(ids[1]))["features"], ids[2:]; vus = {f["properties"]["magasin"] for f in deja}
+        L = [q for q in a_chercher(com, STRtree([LineString(l) for h, l in MA.routes_l93(tuple(LARGE))])) if q[0]["id"] not in vus | FAUX and (not ids or q[0]["id"] in ids)]
+    else:
+        L = [q for q in a_chercher(com) if not ids or q[0]["id"] in ids]
+    print(len(L), "magasins sans place devant eux", flush=True)
     A = STRtree([Point(q[1]) for q in L]); LOGES.update(b["id"] for b in B if b.get("usage_1") == "Résidentiel"); brut = B; B = [(shape(b["g"]).buffer(0), b["id"]) for b in B if len(A.query(Point(shapely.get_coordinates(shape(b["g"]))[0]).buffer(180)))]
     MA.RANG.update({h + "_link": 1 for h in ("trunk", "primary", "secondary", "tertiary")}); LARGE.update({h: 6 for h in MA.RANG if h.endswith("_link")})
     RU = [LineString(l).buffer(LARGE[h] / 2, cap_style="flat") for h, l in MA.routes_l93(tuple(LARGE)) if len(A.query(LineString(l).buffer(120)))]
     pk = [shape(f["geometry"]).buffer(0.3) for f in lis(com, "parkings.geojson")["features"] if f["properties"]["source"] != "photo"]
     al = [LineString(l) for l in (q["geometry"]["coordinates"] for q in lis(com, "osm_sols.geojson").get("features", []) if q["properties"].get("service") == "parking_aisle" and q["geometry"]["type"] == "LineString")]; TA = STRtree(al)
-    F, faits, t0 = [], [], time.time()
+    F, faits, t0 = [], [shape(f["geometry"]) for f in deja], time.time()
     for j, (m, c, n) in enumerate(L):
         if m["id"] in FAUX:
             continue
         try:
             g = contour(com, m, c, n, [q for q in B if q[0].distance(Point(c)) < 130], [r for r in RU if r.distance(Point(c)) < 130], [q for q in pk if q.distance(Point(c)) < 130])
             if g is not None and faits:                            # deux magasins sur le même parking : un seul contour
-                g = g.difference(shapely.union_all(faits).buffer(0.3)); g = shapely.union_all([q for q in getattr(g, "geoms", [g]) if q.geom_type == "Polygon" and q.area > 90 and q.buffer(-1.5).area > 20] or [Polygon()])
+                g = g.difference(shapely.union_all([q for q in faits if q.distance(g) < 5]).buffer(0.3)); g = shapely.union_all([q for q in getattr(g, "geoms", [g]) if q.geom_type == "Polygon" and q.area > 90 and q.buffer(-1.5).area > 20] or [Polygon()])
             if g is None or g.is_empty:
                 print("  rien :", m["id"], m["nom"], m["aire"], round(m["x"]), round(m["y"]), flush=True); continue
             f = feature(g, m, {}); f = feature(g, m, nettes(PP.traite(g, f["properties"], al, TA))); faits.append(g); F.append(f)
@@ -155,7 +167,7 @@ def main():
             print("  raté :", m["id"], m["nom"], repr(e), flush=True)
         if j % 25 == 24:
             print(j + 1, f"{time.time() - t0:.0f} s", flush=True)
-    ecrit(epure(F, com, brut), sortie)
+    ecrit(deja + epure(F, com, brut), sortie)
 
 
 def ecrit(F, sortie):
