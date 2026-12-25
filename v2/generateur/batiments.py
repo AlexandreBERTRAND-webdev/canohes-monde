@@ -253,6 +253,7 @@ def mur_interne(M, b, site, details, a, t, n, s0, s1, za, ze, va, ve):
     w.zb, w.sol, w.pente = min(va, ve) - 0.05, (b.z0, b.z0), (va, ve)
     haut = min(za, ze) - max(va, ve)
     w.face = "cote" if b.type in HABITES and haut >= 1.9 and (not b.monument or b.type == "eglise") else "aveugle"
+    w.vu = w.face == "cote" and site.limites.rue_en_face(b, w, site)      # se voit de la rue par-dessus le volume bas : percé comme la façade
     w.balcons = b.gf == "immeuble" and s1 - s0 > 8               # immeuble en gradins ou posé sur un socle : ses grandes façades sont là
     if w.face == "cote" or za < va - 0.02 or ze < ve - 0.02:
         FA.facade(M, b, w, site, details)

@@ -348,6 +348,9 @@ def _facade(M, b, w, site, details, entiere=True):
         h = (zt - z0) / k1
         if abs(h - hf) > 0.22 * hf and not bas_seul:
             h = hf
+        if k0 == 0 and (w.face in ("rue", "jardin") or w.vu) and b.gf in OU.HABITE and zt - z0 - k1 * h > 1.1 and (zt - z0) / (k1 + 1) >= 2.4:
+            k1 += 1                                              # aile moins haute que le corps principal : elle a ses propres étages, pas une bande nue de 2 m sous le toit
+            h = (zt - z0) / k1
     zfin = z0 + k1 * h
     bas = w.zb if k0 == 0 else None
     if k0 > 0 and z0 + k0 * h - w.zb > 0.03:
@@ -407,6 +410,8 @@ def _facade(M, b, w, site, details, entiere=True):
     batiments_vie.mur(b, w, zt, h, site)
     if zt - zfin > 0.04:
         aveugle(M, b, w, w.s0, w.s1, zfin, zt, boisage, teinte)
+    if combles(M, b, w, max(zt, zfin), h, k1, site, boisage, teinte):
+        return
     pignon(M, b, w, max(zt, zfin), boisage, teinte)
     if b.gf in ("village", "maison") and max(hts) - zt > 2.0 and larg > 5:
         s = w.profil[int(np.argmax([q[1] for q in w.profil]))][0]
@@ -415,6 +420,25 @@ def _facade(M, b, w, site, details, entiere=True):
             o = np.array([w.n[0], w.n[1], 0]) * 0.02
             q = [np.array(w.p(s + a, zt + c)) + o for a, c in ((-0.75, -0.1), (0.75, -0.1), (0.75, 1.45), (-0.75, 1.45))]
             M.quad("details", *q, f(0.2, 1.2), f(0.8, 1.2), f(0.8, 1.9), f(0.2, 1.9), b.boisage if boisage else b.col, T["PETITE"] + 32 * MUR[boisage or b.mur])
+
+
+def combles(M, b, w, z, h, k, site, boisage, teinte):
+    """Mur visible d'une rue qui monte encore d'un étage entier au-dessus de son égout le plus bas z (grand pignon, toit d'un seul pan) : cet étage a ses fenêtres là où il tient. Rend faux s'il n'y en a pas."""
+    q = hautes(w, z + 0.8 * h) if b.gf in OU.HABITE and (w.face == "rue" or w.vu) and not w.jour else None
+    if not q or q[1] - q[0] < 2.4:
+        return False
+    m = morceau(w, *q)
+    n, cw, marge = travees(b, q[1] - q[0])
+    e = min(h, min([m.haut(m.s0), m.haut(m.s1)] + [v for s, v in m.profil if m.s0 < s < m.s1]) - z)
+    if n < 1 or e < 2.0:
+        return False
+    t = LI.degage([b.fenetre if v in PORTES or v == "LOGGIA" else v for v in OU.rangee(b, m, n, k, k + 1)], LI.bouchees(b, m, cw, marge, n, site), z + 0.5 * e, ENTREES)
+    bande(M, b, m, z, e, 1, t, cw, marge, None, 1, boisage, teinte)
+    pignon(M, b, m, z + e, boisage, teinte)
+    for s0, s1 in ((w.s0, q[0]), (q[1], w.s1)):
+        if s1 - s0 > 0.02:
+            pignon(M, b, morceau(w, s0, s1), z, boisage, teinte)
+    return True
 
 
 def grand_volume(M, b, w, zt, n, cw, marge):

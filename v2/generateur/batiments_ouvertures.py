@@ -13,7 +13,7 @@ VILLAGE, MAISONS, IMMEUBLES = ("ville_ancien", "mas", "montagne_ancien"), ("vill
 HABITE = ("village", "ville", "maison", "immeuble")
 # Part des bâtiments à étage qui ont un balcon ou une porte-fenêtre à garde-corps, et part des volets roulants : (construit avant, part). Relevé sur les 72 800 bâtiments
 # diagnostiqués du département, plus quelques points pour les garde-corps que le diagnostic ne voit pas (18 maisons de 1949 à 1989 sur 34 vues de la rue en ont un, contre un quart de déclarés) ; au village, ils viennent des photos de rue (RUES).
-BALCONS = dict(maison=[(1949, 0.25), (1968, 0.38), (1990, 0.40), (2006, 0.29), (2013, 0.26), (9999, 0.21)],
+BALCONS = dict(maison=[(1949, 0.30), (1968, 0.52), (1990, 0.55), (2006, 0.40), (2013, 0.34), (9999, 0.28)],
                montagne=[(9999, 0.45)])
 # Part des immeubles qui ont des balcons, selon leur nombre de logements : (moins de, part). Relevé sur les immeubles d'au moins huit diagnostics (v2/essais/mesures/balcons_diagnostics.py) ;
 # au bord de la mer, un balcon est déclaré dans 82 à 92 % des 302 immeubles connus, et les quatre vus en photo en ont.
@@ -100,7 +100,7 @@ def reglages(b):
     if d is None and R and g in ("maison", "immeuble") and b.g.area > 60 and b.niv > 1:      # résidence de plusieurs bâtiments : le diagnostic vaut pour tous
         d = R.balcon_groupe
     if g in ("village", "ville"):                                # le diagnostic ne voit que ce qui fait de l'ombre : une porte-fenêtre à garde-corps lui échappe
-        b.balcon = bool(d) or x[1] < rue[2]
+        b.balcon = bool(d) or x[1] < 1.2 * rue[2]
     elif g == "maison":
         b.balcon = bool(d) or x[1] < part(b.v_balcon, habitude(BALCONS["montagne" if haut else "maison"], b.annee)) * (1 if d is None else 0.5)      # un « non » déclaré ne parle pas des garde-corps
     else:
@@ -108,7 +108,7 @@ def reglages(b):
             x[1:6] = np.random.default_rng([R.groupe, 79]).random(5)
         b.balcon = g == "immeuble" and balcon_immeuble(b, R, x[1], haut)
     b.sur = bool(d)                                              # balcon déclaré : il sera posé quoi qu'il arrive (place)
-    b.saillant = bool(d) or x[8] < (0.55 if g != "maison" else 0.75 if b.annee < 1990 else 0.4)        # vrai petit balcon plutôt qu'un garde-corps contre la fenêtre : ce que voit un diagnostic fait de l'ombre, donc dépasse
+    b.saillant = bool(d) or x[8] < (0.65 if g != "maison" else 0.75 if b.annee < 1990 else 0.5)        # vrai petit balcon plutôt qu'un garde-corps contre la fenêtre : ce que voit un diagnostic fait de l'ombre, donc dépasse
     b.partout = x[9] < 0.55, x[10] < 0.5                         # au village : garde-corps à toutes les fenêtres de l'étage ; à tous les étages
     filant = S["balcons_filants"].get(b.p.get("cleabs"))
     b.loggias = not filant and x[2] < habitude(LOGGIAS, b.annee) and b.type != "chalet"
@@ -117,11 +117,11 @@ def reglages(b):
     b.gardes = g == "immeuble" and not b.balcon and x[1] > 1 - FENETRE_GARDEE        # pas de balcon, mais des portes-fenêtres à garde-corps
     y = np.random.default_rng([R.groupe if R and R.groupe and R.collectif else b.graine & 0xFFFFFF, 83]).random()
     b.garde_corps = filant or next(k for k, p in (GARDE_CORPS_MER if b.insee in LITTORAL else habitude(GARDE_CORPS, b.annee)).items() if y < p)
-    b.face_balcon = "rue" if x[5] < (0.95 if g in ("village", "ville") else 0.7) else "jardin"
+    b.face_balcon = "rue" if x[5] < (0.95 if g in ("village", "ville") else 0.9) else "jardin"
     # garage au rez-de-chaussée. Chances tirées avant de savoir si la façade a la place : réglées pour retrouver, sur les mêmes murs, ce que montrent les photos (vieilles rues 22 % et 12 % de portes cochères,
     # maisons depuis 1949 54 %, immeubles 33 % ; le jeu en avait 16, 2, 25 et 6)
     ailleurs = b.garage_a_part
-    b.garage = x[6] < {"maison": 0.3 if ailleurs else 0.8, "village": rue[0] * (1.2 if ailleurs else 2.0), "ville": rue[0] * 1.5, "immeuble": 0.8}.get(g, 0)
+    b.garage = x[6] < {"maison": 0.5 if ailleurs else 0.95, "village": rue[0] * (1.4 if ailleurs else 2.3), "ville": rue[0] * 1.8, "immeuble": 0.95}.get(g, 0)
     b.cochere = g in ("village", "ville") and x[11] < 2.2 * rue[1]
     b.bardage_bois = b.type == "chalet" and (R.mur == "bois" or R.mur2 == "bois" if R and R.mur not in (None, "autre") else x[7] < 0.35)
 
