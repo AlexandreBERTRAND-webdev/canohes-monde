@@ -188,7 +188,7 @@ def bouchees(b, w, cw, marge, n, site, pres=1.1):
     haut = np.full(n, -999.0)
     for d in np.arange(0.35, pres + 0.01, 0.25):
         q, z = site.voisin(w.A + w.t * s[:, None] + w.n * d)
-        haut = np.where((q > 0) & (q != b.num), np.maximum(haut, z), haut)
+        haut = np.where((q > 0) & (q != b.num), np.fmax(haut, z), haut)      # fmax : une case de toit sans altitude ne compte pas
     return haut
 
 

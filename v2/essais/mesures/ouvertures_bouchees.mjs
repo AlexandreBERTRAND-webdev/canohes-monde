@@ -1,6 +1,6 @@
 // Portes et fenêtres du rez-de-chaussée masquées dans des blocs calculés : par une clôture plantée juste devant, ou par le mur d'un autre bâtiment.
 // Usage : node ouvertures_bouchees.mjs <dossier de blocs> <sortie.csv> ix_iy ...
-// Une ouverture = une travée d'un mur dont le type n'est pas « aveugle ». Clôture : parallèle à 25° près, de 5 cm à « PRES » mètres devant, haute d'au moins 1,2 m au-dessus du pied de l'ouverture. Mur : un mur qui regarde l'ouverture, à moins de 1,5 m.
+// Une ouverture = une travée d'un mur dont le type n'est pas « aveugle ». Clôture : parallèle à 25° près, de 5 cm à « PRES » mètres devant, haute d'au moins 1,2 m au-dessus du pied de l'ouverture. Mur : un mur qui regarde l'ouverture, à moins de 1,5 m. Seule la version proche des bâtiments compte.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { couche, decompresse, ouvre } from '../../jeu/src/noyau/decode.js';
@@ -13,7 +13,9 @@ for (const c of choix) {
     for (let i = 0; i < p.length / 4; i++) { const [x0, y0, x1, y1] = [0, 1, 2, 3].map(k => p[i * 4 + k] / 30 - 20), l = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(l)), q = { x0, y0, t: [(x1 - x0) / (l || 1), (y1 - y0) / (l || 1)], l, genre: g[i * 4], h: g[i * 4 + 1] / 20 }; for (let k = 0; k <= n; k++) range(G, x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n, q); } }
   for (const q of d.entete.couches.filter(q => q.nom === 'murs')) for (const k of couche(q, d.tab)) {
     const { pos: P, uv: U, sty: Y } = k.tab;
+    const loin = new Uint8Array(P.length / 9); if (k.parLots) { let f = 0; for (const [c, l] of k.cases) { if (c % 3 === 2) loin.fill(1, f, f + l); f += l; } }       // boîtes lointaines : jamais montrées de près
     for (let t = 0; t < P.length / 9; t++) {
+      if (loin[t]) continue;
       const type = Y[t * 3] % 32; if (type > 24) continue;
       const v = [0, 1, 2].map(i => { const o = (t * 3 + i) * 3, a = [0, 1, 2].map(j => k.o[j] + (k.e[j] * P[o + j]) / 65535); return [a[0], -a[2], a[1], (((U[(t * 3 + i) * 2] / 64 + 512) % 32) + 32) % 32 - 2, (((U[(t * 3 + i) * 2 + 1] / 64 + 512) % 8) + 8) % 8 - 2]; });
       const e1 = v[1].map((a, i) => a - v[0][i]), e2 = v[2].map((a, i) => a - v[0][i]), n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2]], l = Math.hypot(...n); if (l < 0.02) continue;
