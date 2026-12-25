@@ -12,6 +12,7 @@ from nature_outils import valeurs
 
 ILOT = 25                                                        # plus petite surface gardée, en pixels de 4 m2
 ALLEE, VUE = 10, 0.6                                             # plus petite allée, terrasse ou cour gardée au milieu d'un jardin, et ce que la photo doit en dire
+COUR, ABORDS, COEUR = 0.6, 0.4, 5                                # allée ou cour d'une maison : part de sol dur que la photo montre en son coeur (COEUR pixels au moins), et sur ses bords
 MASSIF = 5                                                       # plus petit massif planté gardé quand l'infrarouge le prouve
 PAS = ((0, 1, 1.0), (1, 0, 1.0), (1, 1, 0.7), (1, -1, 0.7), (0, 3, 0.5), (3, 0, 0.5), (2, 2, 0.5), (2, -2, 0.5))      # voisins qui se mettent d'accord, et leur poids
 ACCORD, PARCELLE = 0.85, 0.9                                     # force de l'accord entre voisins, poids de la matière dominante de la parcelle
@@ -74,6 +75,14 @@ def accorde(ctx, e, P, fixe):
 
 def _part(U):
     Q = np.exp(U - U.max(0)); return Q / Q.sum(0)
+
+
+def cours(e, P, q):
+    """L'allée, la terrasse ou la cour d'une maison, que la photo montre nettement : elle ne se fond pas dans le jardin de sa parcelle."""
+    d = ndi.uniform_filter(P[..., :DURS].sum(-1), 3); m = (d > ABORDS) & (e.hm < 1.5) & ~e.bati & (q >= DURS) & (ndi.distance_transform_edt(~e.bati) * 2 < 16)
+    lab, n = ndi.label(ndi.binary_opening(m, np.ones((2, 2)))); N = lambda v: np.bincount(lab.ravel(), v.ravel(), n + 1)
+    bon = (N((d > COUR) & (e.w > 0.4)) >= COEUR) & (N(m) >= ALLEE); bon[0] = False; V = np.stack([N(P[..., k]) for k in range(DURS)]); k = V.argmax(0); k[(k == 0) & (V[0] < 0.6 * V.sum(0))] = DURS - 1      # clair ou gris, on ne sait pas : gravier
+    return np.where(bon[lab], k[lab], q).astype(q.dtype)
 
 
 def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4, durs=(), sur=None, voie=None):
