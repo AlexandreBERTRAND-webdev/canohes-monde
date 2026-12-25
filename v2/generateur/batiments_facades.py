@@ -37,7 +37,7 @@ class Mur:
         return float(np.interp(s, [q[0] for q in self.profil], [q[1] for q in self.profil]))
 
 
-RECOUVRE = 0.02                                                # m : chaque rectangle de mur monte un peu derrière celui du dessus
+RECOUVRE = 0.02                                                # m : chaque étage descend un peu devant celui du dessous
 
 
 def bout(w, s):
@@ -74,8 +74,8 @@ def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pi
     if zb > w.abri - 0.3:
         bas = np.array(col, float)
         bas[1] = max(0.0, bas[1] - (zb - za) / 29)
-    if zb < min(w.haut(sa), w.haut(sb)) - 0.05:                  # deux étages n'ont pas les mêmes coupes et les positions du fichier sont arrondies : sans ce recouvrement, le ciel passe en pointillé entre eux
-        zb += RECOUVRE
+    if za > w.zb + 0.05:                                         # deux étages n'ont pas les mêmes coupes et les positions du fichier sont arrondies : sans ce recouvrement, le ciel passe en pointillé entre eux.
+        za -= RECOUVRE                                           # Par le bas, pour que toutes les travées d'un étage aient les mêmes bouts : par le haut, une seule de deux voisines montait, et le jour passait entre elles
     for s, e, coin in coupes_coin(w, sa, sb):
         us, ue = (ua + (ub - ua) * (x - sa) / (sb - sa) for x in (s, e))
         e = bout(w, e)
