@@ -222,13 +222,27 @@ def toits_vus(ctx, L, lab):
         b.cuit, b.rouge = float(c), float(q)
 
 
+def locomotive(b):
+    """Fiche de l'enseigne qui donne sa couleur à tout un bâtiment partagé, ou None : le supermarché, malgré les boutiques de sa galerie, si aucune autre marque n'a ses propres murs ; sinon celle qui tient la moitié des façades."""
+    P, T = {}, sum(m["W"] or 0 for m in b.mags)
+    for m in b.mags:
+        if m["f"]["bardage"]:
+            q = P.setdefault(m["f"]["id"] or m["nom"], [0, m])
+            q[0] += m["W"] or 0
+    if not P:
+        return None
+    l, m = max(P.values(), key=lambda q: q[0])
+    grand = m["genre"] == "supermarche"
+    return m["f"] if len(b.mags) == 1 or len(P) == 1 and grand or l >= (0.5 if grand else 0.6) * T > 0 else None
+
+
 def habille(b):
     """Matières d'un magasin ou de son annexe, à la place de celles du genre « commerce »."""
     F = [m["f"] for m in b.mags if m["nature"] != "station" or b.g.area > 60]
     if not F:
         return
-    f = b.mag["f"]
-    bardages = {g["bardage"] for g in F}
+    f = locomotive(b) or b.mag["f"]
+    bardages = {f["bardage"]} if locomotive(b) else {g["bardage"] for g in F}
     vue = b._couleur.mur if getattr(b, "_couleur", None) and b._couleur.source == "releve" and not any(bardages) else None      # couleur du mur lue sur une photo de rue
     if b.cuit <= 0.45 and b.rouge > 0.45 and not b.plat and b.lu is not None:       # tôle rouge, que batiments_couverture.py prend pour de la terre cuite
         b.toit, b.coltoit = "bac", CV.teinte(b.lu.coul, np.random.default_rng(b.graine), "bac")

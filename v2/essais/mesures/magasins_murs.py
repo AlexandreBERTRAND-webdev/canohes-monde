@@ -2,6 +2,7 @@
 Usage : python -I v2/essais/mesures/magasins_murs.py boites <communs> <boites.json> <ix_iy> ...
         node v2/essais/mesures/magasins_murs.mjs <triangles.json> <boites.json> <bloc/d.bin> ...
         python -I v2/essais/mesures/magasins_murs.py bilan <communs> <boites.json> <triangles.json>
+        node v2/essais/mesures/magasins_loin.mjs <loin.json> <bloc/l.bin> ... puis python -I v2/essais/mesures/magasins_murs.py loin <communs> <boites.json> <triangles.json> <loin.json>
 Un mur est « à part » s'il n'a ni la matière ni la teinte du magasin (la plus grande surface de mur côté entrée) sur plus de 12 m2 ; le béton du soubassement et les vitrages ne comptent pas."""
 import collections, gzip, json, math, os, sys
 import numpy as np
@@ -63,5 +64,25 @@ def bilan(communs, fboites, ftri):
     print(dict(N))
 
 
+def loin(communs, fboites, ftri, floin):
+    """Le même magasin de près (triangles de d.bin) et de loin (boîtes de l.bin) : écart de couleur du toit et des murs, forme du toit."""
+    _, B = lis(communs); C = next(k for k in ("c", "cleabs", "id") if k in B[0]); par = {b[C]: b for b in B}; BO, TR, LO = (json.load(open(f)) for f in (fboites, ftri, floin)); N = collections.Counter(); E = []; vus = set()
+    for nom, L in BO.items():
+        X = np.array(LO.get(nom, [])); X = X.reshape(-1, 13)
+        for q, T in zip(L, TR.get(nom, [])):
+            g = shapely.force_2d(shape(par[q[5]]["g"]))
+            if q[5] in vus or not T or g.area < 200:
+                continue
+            vus.add(q[5]); T = np.array(T, float); P = T[:, :9].reshape(-1, 3, 3); s = T[:, 9].astype(int); c = P.mean(1); k = shapely.contains_xy(g.buffer(0.35), c[:, 0], c[:, 1]); P, s, col = P[k], s[k], T[k, 10:13]
+            a = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) / 2; d = shapely.contains_xy(g, X[:, 0], X[:, 1]) if len(X) else np.zeros(0, bool); typ, mat = s & 31, s >> 5
+            t, m = typ == 31, (typ == 0) & (mat != 6)
+            if not d.any() or a[t].sum() < 50 or a[m].sum() < 20:
+                N["sans boîte lointaine" if not d.any() else "sans toit ou sans mur"] += 1; continue
+            w = X[d, 3] * X[d, 4]; moy = lambda V, p: (V * p[:, None]).sum(0) / p.sum(); et, em = np.abs(moy(col[t], a[t]) - moy(X[d, 7:10], w)).max(), np.abs(moy(col[m], a[m]) - moy(X[d, 10:13], w)).max(); E.append((et, em)); N["magasins comparés"] += 1
+            if max(et, em) > 25:
+                print(nom, q[4], q[5][-9:], round(g.area), "m2 : écart toit", round(et), "murs", round(em), "montée du toit de loin", X[d, 6].max())
+    E = np.array(E); print(dict(N), "; écart médian toit, murs (sur 255)", np.median(E, 0).round(1), "; toit à plus de 25 :", int((E[:, 0] > 25).sum()), "; murs à plus de 25 :", int((E[:, 1] > 25).sum()))
+
+
 if __name__ == "__main__":
-    boites(sys.argv[2], sys.argv[3], sys.argv[4:]) if sys.argv[1] == "boites" else bilan(*sys.argv[2:5])
+    dict(boites=lambda c, s, *b: boites(c, s, b), bilan=bilan, loin=loin)[sys.argv[1]](*sys.argv[2:])
