@@ -2,6 +2,7 @@
 import { CATALOGUE, fiche } from './catalogue.js';
 import { routeProche, routeVoisine, plusLoin, surFile } from './placement.js';
 import { couloirLibre, enVol } from './envol.js';
+import { creeVoile } from './voile.js';
 
 const attends = ms => new Promise(r => setTimeout(r, ms));
 
@@ -10,47 +11,12 @@ export function creeModes(J, { V, C, A }) {
     M = J.monde,
     choix = { voiture: 'citadine', avion: 'avion' };
   const libre = (x, y, cap) => V.libreEn(x, y, cap) && !(J.trafic && J.trafic.touche && J.trafic.touche(x, y, cap, 7, 2.4));
-  let voile = null,
-    numero = 0;
+  let numero = 0;
 
   // ── voile doux pendant les remises en place ──
-  function creeVoile() {
-    const d = document.createElement('div');
-    d.id = 'voile';
-    d.style.cssText = 'position:fixed;inset:0;z-index:8;background:#cfe8f3;opacity:0;pointer-events:none;transition:opacity .22s ease';
-    document.body.append(d);
-    return d;
-  }
-  const couvre = oui => {
-    voile ||= creeVoile();
-    voile.style.opacity = oui ? 1 : 0;
-    return oui ? attends(230) : Promise.resolve();
-  };
-  /** Changement de lieu immédiat : l'image est couverte à l'instant même, puis la nouvelle vue apparaît en fondu. */
-  function fondu() {
-    voile ||= creeVoile();
-    const d = voile.style;
-    d.transition = 'none';
-    d.opacity = 1;
-    setTimeout(() => {
-      d.transition = 'opacity .75s ease';
-      d.opacity = 0;
-      setTimeout(() => (d.transition = 'opacity .22s ease'), 800);
-    }, 140);
-  }
-
-  /** Plus court encore : l'écran est couvert le temps d'une image, et la vue revient aussitôt. */
-  function eclair() {
-    voile ||= creeVoile();
-    const d = voile.style;
-    d.transition = 'none';
-    d.opacity = 1;
-    setTimeout(() => {
-      d.transition = 'opacity .16s ease-out';
-      d.opacity = 0;
-      setTimeout(() => (d.transition = 'opacity .22s ease'), 200);
-    }, 40);
-  }
+  const voile = creeVoile(),
+    fondu = () => voile.passe(140, 750),
+    eclair = () => voile.passe(40, 160, 'ease-out'); // l'écran est couvert le temps d'une image, et la vue revient aussitôt
 
   // ── poser le joueur ──
   function poseVoiture(p) {
@@ -163,26 +129,35 @@ export function creeModes(J, { V, C, A }) {
     M.redemande(x, y);
     J.charge = true;
     const t0 = performance.now();
-    while (ordre === numero && performance.now() - t0 < 45000 && !M.pret(x, y) && M.echecs(x, y) < 3) {
-      if (J.pause) M.maj(0.016, performance.now());
-      await attends(16);
+    try {
+      while (ordre === numero && performance.now() - t0 < 45000 && !M.pret(x, y) && M.echecs(x, y) < 3) {
+        if (J.pause) M.maj(0.016, performance.now());
+        await attends(16);
+      }
+    } finally {
+      if (ordre === numero) J.charge = false;
     }
-    if (ordre === numero) J.charge = false;
     return ordre === numero;
   }
 
   /** Va tout de suite ailleurs. En voiture : posé dans la bonne file de la route la plus proche. En avion : en vol au-dessus du lieu. Promesse tenue à l'arrivée. */
   async function teleporte(x, y, cap, { voile: v = true } = {}) {
     const ordre = ++numero;
+    try {
+      return await voyage(ordre, x, y, cap, v);
+    } finally {
+      // arrivé, impossible, remplacé par un autre voyage ou en erreur : le voile tombe et le jeu repart
+      if (ordre === numero) J.fige = false;
+      voile.leve(ordre);
+    }
+  }
+  async function voyage(ordre, x, y, cap, v) {
     J.bus.emet('teleport', { x, y }); // tout de suite : le pilote automatique qui nous appelle démarre juste après
     ({ x, y } = surCarte(x, y));
     J.fige = true;
-    if (v) couvre(true);
-    if (!M.blocEn(x, y) && !(await joignable(x, y, !v))) {
-      if (ordre === numero) J.fige = false;
-      if (v) couvre(false);
-      return false;
-    }
+    if (v) voile.baisse(ordre);
+    else voile.leve(); // le départ illustré a son propre rideau : celui d'un voyage qu'il remplace n'a plus lieu d'être
+    if (!M.blocEn(x, y) && !(await joignable(x, y, !v))) return false;
     if (ordre !== numero) return false;
     Object.assign(S, { x, y, v: 0, cap: cap ?? S.cap, z: (J.lointain && J.lointain.solEn && J.lointain.solEn(x, y)) ?? S.z ?? 0 });
     if (!(await chargeAutour(x, y, ordre))) return false;
@@ -204,7 +179,6 @@ export function creeModes(J, { V, C, A }) {
     J.fige = false;
     J.vueNette?.();
     await attends(60);
-    if (v) couvre(false);
     return true;
   }
 
@@ -225,12 +199,15 @@ export function creeModes(J, { V, C, A }) {
       return teleporte(r.x, r.y, S.cap);
     }
     enCours = true;
-    eclair();
-    if (Math.hypot(p.x - S.x, p.y - S.y) > 80) J.bus.emet('teleport', { x: p.x, y: p.y });
-    poseVoiture(p);
-    J.vueNette?.();
-    await attends(180);
-    enCours = false;
+    try {
+      eclair();
+      if (Math.hypot(p.x - S.x, p.y - S.y) > 80) J.bus.emet('teleport', { x: p.x, y: p.y });
+      poseVoiture(p);
+      J.vueNette?.();
+      await attends(180);
+    } finally {
+      enCours = false;
+    }
     return true;
   }
 
