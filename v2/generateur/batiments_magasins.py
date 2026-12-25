@@ -20,6 +20,7 @@ from batiments_styles import MUR, remplissage
 from contexte import RACINE, hexa
 import batiments_facades as FA
 import batiments_couverture as CV
+import photo20
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 UNI = {k: T["UNI"] + 32 * v for k, v in MUR.items()}
@@ -120,7 +121,7 @@ def habite(b):
 
 def charge(ctx, L, lab):
     for b in L:
-        b.mags, b.mag, b.annexe, b.hotes, b.efface, b.cuit, b.rouge, b.pied = [], None, False, [], False, 0.0, 0.0, 0
+        b.mags, b.mag, b.annexe, b.hotes, b.efface, b.cuit, b.rouge, b.vu_toit, b.pied = [], None, False, [], False, 0.0, 0.0, None, 0
     ctx._magasins = M = []
     galeries = []
     f = os.path.join(ctx.COM, "magasins.json")
@@ -211,15 +212,15 @@ def bilan(ctx):
 
 
 def toits_vus(ctx, L, lab):
-    """b.cuit, b.rouge : parts du toit couleur de tuile, et rouge comme une tôle laquée, sur la photo. Des parts, pas une moyenne : les lanterneaux et les rives blanches d'un supermarché de village font pâlir son toit de tuiles."""
+    """b.vu_toit : sa couleur médiane ; b.cuit, b.rouge : parts du toit couleur de tuile, et rouge comme une tôle laquée, sur la photo. Des parts, pas une moyenne : les lanterneaux et les rives blanches d'un supermarché de village font pâlir son toit de tuiles."""
     V = [b for b in L if b.mags]
     if not V:
         return
     l1, ix = lab[::2, ::2], [b.num for b in V]
     r, g, bl = (ctx.photo[..., k].astype(np.float32) + 1 for k in range(3))
     vif, n = r > 1.35 * bl, np.maximum(ndi.sum(l1 > 0, l1, ix), 1)
-    for b, c, q in zip(V, ndi.sum(vif & (g > 1.08 * bl), l1, ix) / n, ndi.sum(vif & (g <= 1.08 * bl), l1, ix) / n):
-        b.cuit, b.rouge = float(c), float(q)
+    for b, c, q, *m in zip(V, ndi.sum(vif & (g > 1.08 * bl), l1, ix) / n, ndi.sum(vif & (g <= 1.08 * bl), l1, ix) / n, *(ndi.median(v, l1, ix) for v in (r, g, bl))):
+        b.cuit, b.rouge, b.vu_toit = float(c), float(q), np.array(m) - 1
 
 
 def locomotive(b):
@@ -244,11 +245,19 @@ def habille(b):
     f = locomotive(b) or b.mag["f"]
     bardages = {f["bardage"]} if locomotive(b) else {g["bardage"] for g in F}
     vue = b._couleur.mur if getattr(b, "_couleur", None) and b._couleur.source == "releve" and not any(bardages) else None      # couleur du mur lue sur une photo de rue
+    v, tole = b.vu_toit, None
     if b.cuit <= 0.45 and b.rouge > 0.45 and not b.plat and b.lu is not None:       # tôle rouge, que batiments_couverture.py prend pour de la terre cuite
-        b.toit, b.coltoit = "bac", CV.teinte(b.lu.coul, np.random.default_rng(b.graine), "bac")
+        tole = b.lu.coul
+    elif v is not None and b.g.area > 150 and v[0] < 1.08 * v[2] and b.cuit + b.rouge < 0.1:       # toit gris ou bleu (panneaux solaires, cour à matériaux) à qui sans_photo a prêté les tuiles des maisons voisines
+        tole = photo20.lab(v / 255)[0]
+        tole[0] = min(tole[0], CV.CLAIR)
+    if tole is not None:
+        c = CV.teinte(tole, np.random.default_rng(b.graine), "bac")
+        if b.rouge > 0.45 or b.toit in CV.TUILES:
+            b.toit, b.coltoit = "bac", c
         for m in b.modeles:
-            if m.genre != "plat":
-                m.mat, m.col = b.toit, b.coltoit
+            if m.genre != "plat" and (b.rouge > 0.45 or m.mat in CV.TUILES):
+                m.mat, m.col = "bac", c
     if b.cuit > 0.45:                                            # petit supermarché de village : toit de tuiles, plat ou en pente (couverture lue par batiments_couverture.py), et murs enduits
         b.mur = "enduit"
         b.col = vue if vue is not None else hexa("#e6dcc8" if not f["soubassement"] else f["soubassement"])
