@@ -154,6 +154,7 @@ def charge(ctx, L, lab):
                 if m["forme"] == "galerie" and b not in galeries:
                     galeries.append(b)
             continue
+        m["enduit"] = any(banal(b) and b.g.area < 700 for c in q["batiments"][:1] for b in par.get(c, []))       # sans habit de marque : un petit bâtiment ordinaire est enduit, ses annexes avec lui
         for i, c in enumerate(q["batiments"]):
             for b in par.get(c, []):
                 if not m["enseigne"] and not b.plat and b.sol > 900:   # en montagne, une boutique sans grande enseigne tient dans un bâtiment du pays
@@ -262,7 +263,7 @@ def habille(b):
         b.mur = "enduit"
         b.col = vue if vue is not None else hexa("#e6dcc8" if not f["soubassement"] else f["soubassement"])
         b.sou = np.clip(b.col * 0.86, 0, 1)
-    elif vieux(b) or not any(bardages) and banal(b) and b.g.area < 700:        # vieux bâtiment, ou boutique sans habit de marque dans un bâtiment ordinaire : enduit, de la teinte choisie par batiments_couleurs.py
+    elif vieux(b) or not any(bardages) and b.mag.get("enduit"):   # vieux bâtiment, ou boutique sans habit de marque dans un bâtiment ordinaire : enduit, de la teinte choisie par batiments_couleurs.py
         b.mur = "enduit"
         b.sou = np.clip(b.col * 0.86, 0, 1)
     else:
