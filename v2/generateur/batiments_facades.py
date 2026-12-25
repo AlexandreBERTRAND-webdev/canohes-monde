@@ -38,6 +38,13 @@ class Mur:
 
 
 RECOUVRE = 0.02                                                # m : chaque rectangle de mur monte un peu derrière celui du dessus
+
+
+def bout(w, s):
+    """Bout droit d'un morceau de mur : s'il touche le morceau suivant du même mur, il passe un peu devant lui. Leurs étages n'ont pas les mêmes coupes : sans cela, des points de ciel le long du joint."""
+    return s + RECOUVRE if s > w.s1 - 0.005 and w.s1 < w.L - 0.05 else s
+
+
 BANDE_COIN = 0.95                                              # largeur (m) de l'ombre portée par un angle rentrant
 
 
@@ -71,6 +78,7 @@ def rect(M, b, w, sa, sb, za, zb, ua, ub, va, vb, typ, n, mat=None, col=None, pi
         zb += RECOUVRE
     for s, e, coin in coupes_coin(w, sa, sb):
         us, ue = (ua + (ub - ua) * (x - sa) / (sb - sa) for x in (s, e))
+        e = bout(w, e)
         M.quad("murs", w.p(s, za), w.p(e, za), w.p(e, zb), w.p(s, zb), f(us, va), f(ue, va), f(ue, vb), f(us, vb), col, T[typ] + 32 * MUR[mat or b.mur], bas, coin)
 
 
@@ -86,7 +94,7 @@ def aveugle(M, b, w, sa, sb, za, zb, mat=None, col=None):
 
 def pignon(M, b, w, z0, mat=None, col=None):
     """Partie du mur comprise entre l'horizontale z0 et le profil du toit."""
-    pts = [(w.s0, w.haut(w.s0))] + [q for q in w.profil if w.s0 + 0.01 < q[0] < w.s1 - 0.01] + [(w.s1, w.haut(w.s1))]
+    pts = [(w.s0, w.haut(w.s0))] + [q for q in w.profil if w.s0 + 0.01 < q[0] < w.s1 - 0.01] + [(bout(w, w.s1), w.haut(w.s1))]
     f = lambda s, z: uv_mur((s - w.s0) / CEL, w.hsol(s, z) / ETAGE, 31, b.volets, False, b.cadres)
     sty = T["AVEUGLE"] + 32 * MUR[mat or b.mur]
     M.marque = "pignon"
@@ -103,7 +111,7 @@ def pignon(M, b, w, z0, mat=None, col=None):
 
 def voile(M, b, w, z0, mat=None, col=None):
     """Mur aveugle d'un seul tenant, de l'horizontale z0 jusqu'au profil du toit : deux triangles par segment du profil."""
-    pts = [(w.s0, w.haut(w.s0))] + [q for q in w.profil if w.s0 + 0.01 < q[0] < w.s1 - 0.01] + [(w.s1, w.haut(w.s1))]
+    pts = [(w.s0, w.haut(w.s0))] + [q for q in w.profil if w.s0 + 0.01 < q[0] < w.s1 - 0.01] + [(bout(w, w.s1), w.haut(w.s1))]
     col = b.col if col is None else col
     M.marque = "aveugle"
     for (sa, za), (sb, zb) in zip(pts[:-1], pts[1:]):
