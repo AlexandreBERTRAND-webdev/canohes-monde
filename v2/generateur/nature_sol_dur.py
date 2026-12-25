@@ -130,14 +130,17 @@ def parkings(ctx):
 def ombrieres(ctx):
     """Ombrières solaires lues sur la photo (communs/parkings_ombrieres.json, posées après le relevé laser) : { id du parking : [(centre, moitié de la longueur, moitié de la largeur, contour)] }."""
     if not hasattr(ctx, "_ombrieres"):
-        f = os.path.join(ctx.COM, "parkings_ombrieres.json"); ctx._ombrieres = {}; bat = [g for g, _ in ctx.couche("batiment")]; B = shapely.STRtree(bat) if bat else None
+        f = os.path.join(ctx.COM, "parkings_ombrieres.json"); ctx._ombrieres = {}; T = []
         for i, L in (json.load(open(f)) if os.path.exists(f) else {}).items():
             for x, y, a, lo, la in L:
                 c = np.array([x - ctx.XO, y - ctx.YO])
                 if (np.abs(c - ctx.COTE / 2) < ctx.COTE / 2 + 100).all():
                     u, v = np.array([np.cos(a), np.sin(a)]) * lo / 2, np.array([-np.sin(a), np.cos(a)]) * la / 2; g = shapely.Polygon([c - u - v, c + u - v, c + u + v, c - u + v])
-                    if B is None or sum(bat[k].intersection(g).area for k in B.query(g)) < 0.3 * g.area:                 # sinon le toit est déjà dessiné comme un bâtiment
-                        ctx._ombrieres.setdefault(i, []).append((c, u, v, g))
+                    ctx._ombrieres.setdefault(i, []).append((c, u, v, g)); T.append(g)
+        if T:                                                    # la BD TOPO en dessine certaines comme des bâtiments : ce ne sont pas des murs, l'ombrière les remplace
+            U = shapely.union_all(T).buffer(1.5); shapely.prepare(U); B = ctx.couche("batiment"); garde = [o for o in B if not U.intersects(o[0]) or U.intersection(shapely.force_2d(o[0])).area < 0.7 * o[0].area]
+            if len(garde) < len(B):
+                ctx.journal("bâtiments remplacés par une ombrière :", len(B) - len(garde)); B[:] = garde
     return ctx._ombrieres
 
 
@@ -195,7 +198,7 @@ def lecture(ctx):
     if hasattr(ctx, "_sol_dur"):
         return ctx._sol_dur
     from nature_outils import valeurs
-    e = Lecture(); X, e.hm, e.nd, e.cl = mesures(ctx); e.pk = parkings(ctx); e.ids = valeurs([(g, i + 1) for i, (g, _) in enumerate(e.pk)]); P = probabilites(X); del X
+    ombrieres(ctx); e = Lecture(); X, e.hm, e.nd, e.cl = mesures(ctx); e.pk = parkings(ctx); e.ids = valeurs([(g, i + 1) for i, (g, _) in enumerate(e.pk)]); P = probabilites(X); del X
     e.o, e.cles = ocsge(ctx); couv = [c.split("|")[0] for c in e.cles]
     P = P * np.array([AVANT.get(c, SANS_AVIS) for c in couv], np.float32)[e.o]; P /= P.sum(-1, keepdims=True)
     e.dur = np.isin(e.o, [i for i, c in enumerate(couv) if c == "CS1.1.1.2"]); e.art = np.isin(e.o, [i for i, c in enumerate(couv) if c.startswith("CS1.1")])

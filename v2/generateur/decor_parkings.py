@@ -5,13 +5,14 @@
 - Surface : couche `chaussee`, famille 3 (rendu/routes.js) : sty = 192 + sorte + 8 x revêtement ; sorte 0 = sol courant, 1 = rangée de places, 2 = places handicapées, 3 = zébra ;
   revêtement 0 = enrobé, 1 = béton, 2 = pavés. col = (âge, largeur réelle d'une place / 10, longueur réelle / 10) ; uv = 8 x (profondeur ramenée à 5 m, rang de la place x 2,5 m - 60).
   Le jeu dessine les traits : ils restent nets et ne coûtent aucun triangle.
-- Le terrain est lissé sous le parking ; la surface le suit triangle par triangle, 3 cm au-dessus."""
+- Hauteur : un parking est fait d'une ou plusieurs terrasses presque planes (decor_terrasses.py) ; le terrain passe dessous, les talus restent au terrain."""
 import json, math, os
 import numpy as np
 import shapely
 from shapely import affinity
 from scipy import ndimage as ndi
 from shapely.geometry import LineString, Polygon
+import decor_terrasses as T_
 import nature_sol_dur as N
 import relief
 from nature_outils import lis, niveau
@@ -57,11 +58,8 @@ def preparer(ctx):
         if S.is_empty:
             continue
         pris.append(dict(i=i, g=g, p=p, S=S, mat=int(e.matiere[i]), age=float(e.age[i])))
-    ctx.parkings = pris
     if not pris:
         return
-    U = shapely.union_all([q["S"] for q in pris]); shapely.prepare(U); ctx.parkings_union = U
-    _aplanit(ctx, U)
     if vo is not None and not vo.accotements.is_empty:
         dans = vo.accotements.intersection(shapely.union_all([q["g"] for q in pris]).buffer(0.2))
         doux = [q for q in _troncons(dans) if _marche(ctx, vo, q) < 0.45]
@@ -71,7 +69,31 @@ def preparer(ctx):
                 z = zone.intersection(q["g"].buffer(0.2)).difference(vo.E0)
                 if not z.is_empty:
                     q["S"] = shapely.union_all(_morceaux(shapely.union_all([q["S"], z.buffer(0.03, **MITRE)]).difference(vo.E0).difference(shapely.union_all([w["S"] for w in pris if w is not q and w["S"].intersects(z)] or [Polygon()])), 10.0) or [Polygon()])
-    ctx.parkings = [q for q in pris if not q["S"].is_empty]; ctx.parkings_union = shapely.union_all([q["S"] for q in ctx.parkings]); shapely.prepare(ctx.parkings_union)
+    _terrasses(ctx, vo, e, pris)
+
+
+def _terrasses(ctx, vo, e, pris):
+    """Une entrée de ctx.parkings par terrasse : contour, plan. Ce qui est raide reste au terrain, en talus d'herbe."""
+    out, raide = [], []
+    for q in pris:
+        if q["S"].is_empty:
+            continue
+        L, talus = T_.coupe(ctx, q["S"])
+        out += [dict(q, S=S, plan=plan) for S, plan in L if S.area > 6]
+        if L and not talus.is_empty:
+            raide += _morceaux(talus, 1.0)
+    ctx.parkings = out; ctx.parkings_talus = raide
+    if not out:
+        return
+    ctx.parkings_union = shapely.union_all([q["S"] for q in out]); shapely.prepare(ctx.parkings_union); ctx.parkings_arbre = shapely.STRtree([q["S"] for q in out])
+    if vo is not None and not hasattr(vo, "contour"):
+        import routes_maille
+        vo.contour = routes_maille.Contour(vo.contour0)
+    perce = T_.creuse(ctx, out, hauteur)
+    if raide:                                                     # la photo lit parfois du bitume sous les arbres d'un talus : il n'y en a pas
+        from nature_outils import plaque
+        m = plaque(raide) & (e.ids > 0) & np.isin(e.k, (N.BIT, N.CLA, N.GRA)); e.k[m] = N.VEG
+    ctx.journal(f"parkings : {len(out)} terrasses pour {len(pris)} parkings, {sum(t.area for t in raide):.0f} m2 de talus laissés au terrain, {perce} points percés")
 
 
 def _rend(ctx, vo, e):
@@ -141,30 +163,38 @@ def _marche(ctx, vo, q):
     return float(np.nanmax(np.abs(z - t))) if np.isfinite(z).any() else 9.0
 
 
-def _aplanit(ctx, U):
-    """Lisse le relief sous les parkings : seuls bougent les noeuds dont les quatre mailles sont dans le parking, jamais ceux du bord du bloc, et de 15 cm au plus."""
-    n, pas = ctx.N, ctx.PAS; X, Y = ctx.gx.ravel(), ctx.gy.ravel(); k = np.flatnonzero(shapely.contains_xy(U, X, Y)); k = k[(X[k] > 1) & (X[k] < ctx.COTE - 1) & (Y[k] > 1) & (Y[k] < ctx.COTE - 1)]
-    if not len(k):
-        return
-    k = k[shapely.contains(U, shapely.box(X[k] - pas, Y[k] - pas, X[k] + pas, Y[k] + pas))]
-    if not len(k):
-        return
-    Z0 = ctx.Z.copy(); Z = ctx.Z.astype(np.float64).copy(); j, i = np.divmod(k, n)
-    for _ in range(24):
-        Z[j, i] = 0.35 * Z[j, i] + 0.1625 * (Z[j - 1, i] + Z[j + 1, i] + Z[j, i - 1] + Z[j, i + 1])
-        Z[j, i] = np.clip(Z[j, i], Z0[j, i] - 0.15, Z0[j, i] + 0.15)
-    ctx.Z[j, i] = Z[j, i]
-
-
 # ---------------------------------------------------------------- surface
 
-def hauteur(ctx, Q):
-    """Hauteur de la surface dessinée : le terrain lissé, relevé jusqu'à la chaussée quand elle est toute proche et de niveau."""
-    vo = getattr(ctx, "voirie", None); t = relief.triangle(ctx, Q)
+def hauteur(ctx, Q, q=None):
+    """Hauteur de la surface dessinée de la terrasse q (sinon celle qui porte chaque point, le terrain à défaut) : son plan, qui rejoint la chaussée quand elle est toute proche et à peu près de niveau."""
+    Q = np.atleast_2d(np.asarray(Q, float))
+    if q is None:
+        r = relief.triangle(ctx, Q) + HAUT
+        if getattr(ctx, "parkings", None):
+            i, j = ctx.parkings_arbre.query(shapely.points(Q), predicate="intersects")
+            for k in np.unique(j):
+                r[i[j == k]] = hauteur(ctx, Q[i[j == k]], ctx.parkings[k])
+        return r
+    vo = getattr(ctx, "voirie", None); t = T_.plan_en(ctx, q["plan"], Q)
     if vo is None or 0 not in vo.haut or not hasattr(vo, "contour"):
-        return t + HAUT
-    d = vo.contour(Q); z = vo.haut[0].z(Q, RACC + 2, np.nan); ok = np.isfinite(z) & (np.abs(z - t) < 0.5); w = np.clip(1 - d / RACC, 0, 1); w = np.where(ok, w * w * (3 - 2 * w), 0)
-    return np.maximum(t + HAUT, t + HAUT + w * (np.where(ok, z, t) - 0.006 - t - HAUT))
+        return t
+    if "contact" not in q:                                       # bords de chaussée que la terrasse touche vraiment : une rue derrière un mur ne la tire pas
+        import routes_maille
+        x0, y0, x1, y1 = q["S"].bounds
+        if not hasattr(vo, "_segs"):
+            vo._segs = routes_maille.segments(vo.contour0, 3.0); vo._segs_arbre = shapely.STRtree(shapely.linestrings(vo._segs)) if len(vo._segs) else None
+        k = vo._segs_arbre.query(shapely.box(x0 - 1, y0 - 1, x1 + 1, y1 + 1)) if vo._segs_arbre is not None else []; m = vo._segs[k].mean(1) if len(k) else np.zeros((0, 2)); k = np.asarray(k)[shapely.distance(shapely.points(m), q["S"]) < 0.25] if len(k) else []
+        q["contact"] = shapely.multilinestrings(shapely.linestrings(vo._segs[k])) if len(k) else None
+    if q["contact"] is None:
+        return t
+    d = shapely.distance(shapely.points(Q), q["contact"]); z = vo.haut[0].z(Q, RACC + 2, np.nan); e = np.where(np.isfinite(z), z - 0.006 - t, 9.0); w = np.clip(1 - d / RACC, 0, 1)
+    return t + w * w * (3 - 2 * w) * np.where(np.abs(e) < 0.7, e * np.clip((0.7 - np.abs(e)) / 0.3, 0, 1), 0)
+
+
+def terrasse(ctx, p):
+    """Terrasse qui porte le point p, ou None."""
+    k = ctx.parkings_arbre.query(shapely.Point(*p), predicate="intersects") if getattr(ctx, "parkings", None) else []
+    return ctx.parkings[k[0]] if len(k) else None
 
 
 def _maille(ctx, G):
@@ -269,7 +299,7 @@ def surfaces(D):
                     M = np.linalg.inv(np.column_stack([u, v])); w = (T[m] - a) @ M.T; uv[m] = np.dstack([w[..., 1] * 5.0, w[..., 0] * 2.5 - 60.0]) * 8.0
                     sty[m] = _code(sorte, q["mat"], q["p"].get("surface")); lar = abs(u[0] * v[1] - u[1] * v[0]) / np.hypot(*v); col[m, 1] = min(1.0, lar / 10); col[m, 2] = min(1.0, float(np.hypot(*v)) / 10)
                     total["pmr" if sorte == 2 else "places"] += n
-            pose(ctx, "chaussee", leve(T, lambda w: hauteur(ctx, w)), uv, np.repeat(col[:, None], 3, 1), sty); total["tri"] += len(T)
+            pose(ctx, "chaussee", leve(T, lambda w: hauteur(ctx, w, q)), uv, np.repeat(col[:, None], 3, 1), sty); total["tri"] += len(T)
         ctx.peint_sol([q["S"].buffer(-0.5)] + ([q["g"].buffer(-0.5).intersection(ctx.voirie.E0)] if q["mat"] == N.BIT else []), 10 if q["mat"] == N.BIT else 18)
         _bordures(ctx, e, q)
     ctx.journal(f"parkings : {len(ctx.parkings)} surfaces,", total)
@@ -279,13 +309,14 @@ def _bordures(ctx, e, q):
     """Bordure de béton de 12 cm entre l'enrobé et un sol souple : jamais contre une route, un trottoir, un bâtiment ou un autre sol dur."""
     from routes_maille import REV, _contre_bati, pose, segments
     from contexte import quads
-    vo = ctx.voirie; L = segments(q["S"], 9.0); d = L[:, 1] - L[:, 0]; lg = np.hypot(*d.T); L, d, lg = L[lg > 0.25], d[lg > 0.25], lg[lg > 0.25]
+    vo = ctx.voirie
+    if not hasattr(vo, "_durs"):
+        vo._durs = shapely.union_all([vo.E0, vo.trottoirs, vo.bords, vo.accotements] + [i["poly"] for i in vo.ilots]); shapely.prepare(vo._durs)
+    L, fait = T_.bords(ctx, q, hauteur); d = L[:, 1] - L[:, 0]; lg = np.hypot(*d.T); k = (lg > 0.25) & ~fait; L, d, lg = L[k], d[k], lg[k]      # talus et murs d'abord ; la bordure ailleurs
     if not len(L):
         return
     n = np.column_stack([d[:, 1], -d[:, 0]]) / lg[:, None]; m = L.mean(1)                                   # n : vers l'extérieur
     ok = ((m > -1) & (m < ctx.COTE + 1)).all(1)
-    if not hasattr(vo, "_durs"):
-        vo._durs = shapely.union_all([vo.E0, vo.trottoirs, vo.bords, vo.accotements] + [i["poly"] for i in vo.ilots]); shapely.prepare(vo._durs)
     for r in (0.4, 1.3):
         ok &= ~shapely.contains_xy(vo._durs, *(m + n * r).T) & ~shapely.contains_xy(ctx.parkings_union, *(m + n * r).T)
     dur = np.mean([np.isin(lis(ctx, e.k, *(m + n * r).T, 2.0, 0), (N.BIT, N.CLA, N.GRA)) for r in (1.6, 3.0)], 0); ok &= dur < 0.75
@@ -293,7 +324,7 @@ def _bordures(ctx, e, q):
     L, n = L[ok], n[ok]
     if not len(L):
         return
-    P = L.reshape(-1, 2); z = hauteur(ctx, P).reshape(-1, 2); a, b = L[:, 0], L[:, 1]; w = n * 0.13; t = np.column_stack
+    P = L.reshape(-1, 2); z = hauteur(ctx, P, q).reshape(-1, 2); a, b = L[:, 0], L[:, 1]; w = n * 0.13; t = np.column_stack
     A0, B0, A1, B1 = t([a, z[:, 0] - 0.03]), t([b, z[:, 1] - 0.03]), t([a, z[:, 0] + H_BORDURE]), t([b, z[:, 1] + H_BORDURE]); A2, B2 = t([a + w, z[:, 0] + H_BORDURE]), t([b + w, z[:, 1] + H_BORDURE]); A3, B3 = t([a + w, z[:, 0] - 0.15]), t([b + w, z[:, 1] - 0.15])
     tri = np.concatenate([quads(B0, A0, A1, B1), quads(B1, A1, A2, B2), quads(B2, A2, A3, B3)])
     pose(ctx, "bordure", tri, np.zeros((len(tri), 3, 2)), [0.42] * 3, REV["bordure"])
@@ -359,10 +390,23 @@ def _voiture(D, p, c, t, tir, total):
     d = np.array([math.cos(c), math.sin(c)]); r = np.array([d[1], -d[0]]); W = [p + d * a + r * b for a in np.arange(-1.7, 1.8, 0.85) for b in (-0.5, 0.5)]; W = [(int(ctx.COTE - 1 - w[1] // 1), int(w[0])) for w in W if ctx.dedans(*w)]
     if sum(bool(ctx.occ[q]) for q in W) > 3:                      # un arbre, un mur, une autre voiture
         return
-    Q = np.array([p]); z = float(hauteur(ctx, Q)[0]) if ctx.parkings and ctx.parkings_union.contains(shapely.Point(*p)) else float(relief.triangle(ctx, Q)[0])
+    if _sur_rue(ctx, p, d) > 0.12:                               # vue sur une allée ou dans une rue : elle roulait
+        return
+    q = terrasse(ctx, p); Q = np.array([p, p + d * 1.8, p - d * 1.8, p + r * 0.9, p - r * 0.9]); Z = hauteur(ctx, Q, q) if q else relief.triangle(ctx, Q); z = float(Z[0])
+    if math.hypot((Z[1] - Z[2]) / 3.6, (Z[3] - Z[4]) / 1.8) > 0.16:                     # personne ne se gare en travers d'un talus
+        return
     D.voitures += [float(p[0]), float(p[1]), z, c, tirage(t, tir)]; total["voitures"] += 1
     for q in W:
         ctx.occ[q] = True
+
+
+def _sur_rue(ctx, p, d, L=4.2, l=1.8):
+    """Part d'une voiture (centre p, direction d) posée sur la chaussée dessinée."""
+    vo = getattr(ctx, "voirie", None)
+    if vo is None or vo.E0.is_empty:
+        return 0.0
+    r = np.array([d[1], -d[0]]); a, b = np.meshgrid(np.linspace(-0.45, 0.45, 9) * L, np.linspace(-0.45, 0.45, 5) * l); P = p + a.ravel()[:, None] * d + b.ravel()[:, None] * r
+    shapely.prepare(vo.E0); return float(shapely.contains_xy(vo.E0, *P.T).mean())
 
 
 def voitures_seules(D):
@@ -387,13 +431,22 @@ def voitures_seules(D):
 # ---------------------------------------------------------------- ombrières et abris à chariots
 
 def _toit(D, c, u, v, h):
-    """Une ombrière : u = toute la longueur, v = toute la largeur, h = hauteur. Modules de 5 m répétés ; un toit de plus de 16 m de large est fait de plusieurs bandes."""
-    ctx = D.ctx; Lo, La = np.hypot(*u), np.hypot(*v); nb = max(1, round(Lo / 5.0)); nl = max(1, math.ceil((La - 2) / 14.0)); cap = math.atan2(u[1], u[0]); n = 0; pieds = []
+    """Une ombrière : u = toute la longueur, v = toute la largeur, h = hauteur. Modules de 5 m répétés ; un toit de plus de 16 m de large est fait de plusieurs bandes.
+    Jamais deux toits l'un dans l'autre, jamais un poteau sur une allée : le module prend deux poteaux au bord de son toit, ou aucun si la rue passe partout dessous."""
+    ctx = D.ctx; vo = getattr(ctx, "voirie", None); Lo, La = np.hypot(*u), np.hypot(*v); a, b = u / Lo, v / La; nb = max(1, round(Lo / 5.0)); nl = max(1, math.ceil((La - 2) / 14.0)); larg = max(3, math.floor(La / nl + 0.05)); cap = math.atan2(u[1], u[0]); n = 0; pieds = []
+    if not hasattr(D, "toits"):
+        D.toits = [g.buffer(-0.3) for g, _ in ctx.couche("batiment")]; D.rue = vo.E0.buffer(0.6, quad_segs=2) if vo is not None else Polygon(); shapely.prepare(D.rue); D.toits_arbre = shapely.STRtree(D.toits); D.toits_n = len(D.toits)
+    libre = lambda p: D.rue.is_empty or not shapely.contains_xy(D.rue, *p)
     for i in range(nl):
-        a = c - u / 2 + v * ((i + 0.5) / nl - 0.5)
         for k in range(nb):                                       # p = largeur entière + hauteur / 10
-            w = a + u * (k + 0.5) / nb; pieds.append(shapely.Point(w).buffer(0.4))
-            n += D.pose("ombriere", float(w[0]), float(w[1]), float(hauteur(ctx, np.array([w]))[0]), cap, max(1, round(La / nl)) + min(0.65, h / 10))
+            w = c + a * ((k + 0.5 - nb / 2) * 5.0) + b * ((i + 0.5 - nl / 2) * La / nl); g = Polygon([w - a * 2.5 - b * larg / 2, w + a * 2.5 - b * larg / 2, w + a * 2.5 + b * larg / 2, w - a * 2.5 + b * larg / 2])
+            if any(D.toits[j].intersection(g).area > 0.06 * g.area for j in [*D.toits_arbre.query(g), *range(D.toits_n, len(D.toits))]):
+                continue
+            bouts = [w - b * larg * 0.42, w + b * larg * 0.42]
+            genre, P = ("ombriere", [w]) if libre(w) else ("ombriere_portique", bouts) if all(map(libre, bouts)) else ("ombriere_toit", [])
+            if D.pose(genre, float(w[0]), float(w[1]), float(hauteur(ctx, w)[0]), cap, larg + min(0.65, h / 10)):
+                n += 1; pieds += [shapely.Point(p).buffer(0.4) for p in P]
+            D.toits.append(g)
     ctx.occ |= ctx.plateau([shapely.union_all(pieds)])
     return n
 
@@ -407,11 +460,11 @@ def ombrieres(D):
     if not ctx.parkings:
         return
     bat = [g for g, _ in ctx.couche("batiment")]; B = shapely.STRtree(bat) if bat else None
-    vus = N.ombrieres(ctx); V = [o for q in ctx.parkings for o in vus.get(q["p"]["id"], [])]
+    vus = N.ombrieres(ctx); uns = {q["p"]["id"]: q for q in ctx.parkings}; V = [o for i in uns for o in vus.get(i, [])]
     for c, u, v, g in V:                                          # hauteur : celle du laser s'il l'a vue, 3 m sinon
         i, j = (np.clip(w, 2, len(ctx.mnh) - 3) for w in (int((COTE + MARGE - c[1]) * 2), int((c[0] + MARGE) * 2))); z = float(np.median(ctx.mnh[i - 2:i + 3, j - 2:j + 3]))
         n += _toit(D, c, 2 * u, 2 * v, z if 2.4 < z < 6.5 else 3.0)
-    for q in ctx.parkings:
+    for q in uns.values():
         g = q["g"]; x0, y0, x1, y1 = g.bounds; r0, r1, c0, c1 = max(0, int((COTE + MARGE - y1) * 2)), int((COTE + MARGE - y0) * 2) + 1, max(0, int((x0 + MARGE) * 2)), int((x1 + MARGE) * 2) + 1
         H = ctx.mnh[r0:r1, c0:c1]
         if min(H.shape) < 8:
@@ -467,7 +520,7 @@ def abris(D):
 
 
 def _abri(D, x, y, cap):
-    return D.pose("abri_chariots", float(x), float(y), float(hauteur(D.ctx, np.array([[x, y]]))[0]), cap, 0.0) if D.ctx.dedans(x, y) else 0
+    return D.pose("abri_chariots", float(x), float(y), float(hauteur(D.ctx, [[x, y]])[0]), cap, 0.0) if D.ctx.dedans(x, y) else 0
 
 
 def _retire(V, c, r):

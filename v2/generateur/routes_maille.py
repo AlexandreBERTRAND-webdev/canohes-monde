@@ -573,7 +573,7 @@ def talus(ctx, L, z, mini=0.35, plus_loin=7.0, pas=(1.6, 3.2, 5.0)):
     nu = np.zeros((len(u), 2)); np.add.at(nu, inv, n); nu /= np.hypot(*nu.T)[:, None] + 1e-9
     zu = z.reshape(-1)[prem]
     if not hasattr(vo, "_occupe"):
-        vo._occupe = shapely.union_all([vo.E0, vo.trottoirs, vo.bords, vo.plateforme] + [i["poly"] for i in vo.ilots]); vo._pres = Contour(vo._occupe); shapely.prepare(vo._occupe)
+        vo._occupe = shapely.union_all([vo.E0, vo.trottoirs, vo.bords, vo.plateforme] + [i["poly"] for i in vo.ilots] + [q["S"] for q in getattr(ctx, "parkings", None) or ()]); vo._pres = Contour(vo._occupe); shapely.prepare(vo._occupe)
     bout, zb, fini = np.zeros(len(u)), zu.copy(), np.zeros(len(u), bool)
     for off in (*pas, plus_loin):
         p = u + nu * off
