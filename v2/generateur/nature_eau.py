@@ -4,7 +4,9 @@ Couche `eau`, couleur des sommets (3 octets) = données pour le matériau du jeu
 Types : 0 mer, 1 étang ou lac, 2 rivière, 3 piscine, 4 canal ou ruisseau."""
 import numpy as np
 from scipy import ndimage as ndi
+from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 from contexte import COTE, MARGE, N, PAS, quads, triangule
 from nature_outils import L, actif, coeur, lis, niveau, plaque, routes
@@ -247,62 +249,41 @@ def ruban(ctx, l, large, typ):
 
 # ---- piscines ----
 def piscines(ctx):
-    """Bassins turquoise repérés sur la photo dans les jardins : petits, compacts, au ras du sol."""
-    from skimage import measure
-    from nature_sol import GRAVIER, SABLE
-    ph = ctx.photo.astype(np.float32) / 255
-    r, g, b = ph[..., 0], ph[..., 1], ph[..., 2]
-    bleu = (b > r * 1.22) & (g > r * 1.12) & (b > 0.42) & (np.abs(b - g) < 0.26)
-    haut = ndi.zoom(ctx.mnh, 0.5, order=1, grid_mode=True, mode="nearest")
-    bleu &= (haut < 1.0) & ~plaque([q for q, _ in ctx.couche("batiment")], 1.0) & ~plaque(routes(ctx, 0.5), 1.0)
-    import nature_sol_dur
-    from batiments_magasins import abords
-    pres = plaque(abords(ctx), 1.0)                                                     # au pied d'une grande surface : quai de livraison, places handicapées, bâches
-    pk = ndi.binary_dilation(nature_sol_dur.lecture(ctx).ids > 0)                       # une place handicapée, une bâche ou une voiture bleue n'est pas un bassin
-    pts = []
-    for q in measure.regionprops(measure.label(ndi.binary_closing(bleu, iterations=1))):
-        if not (9 <= q.area <= 420) or q.solidity < 0.72:
-            continue
-        cy, cx = q.centroid
-        x, y = cx + 0.5 - MARGE, COTE + MARGE - cy - 0.5
-        if not ctx.dedans(x, y) or pres[tuple(q.coords.T)].any():
-            continue
-        L_, l_ = q.axis_major_length * 0.89, q.axis_minor_length * 0.89
-        if l_ < 2.0 or L_ / max(l_, 0.1) > 5.5 or L_ > 32:
-            continue
-        if lis(ctx, ctx._nature_dbat, [x], [y], 2.0)[0] > 45 or lis(ctx, ctx._nature_sol, [x], [y], 2.0, 0)[0] == SABLE:
-            continue                                                                   # loin des maisons, ou bâche bleue sur la plage
-        if lis(ctx, pk.astype(np.uint8), [x], [y], 2.0, 0)[0]:
-            continue
-        # la photo a 1 m par pixel : on rend au bassin la largeur mangée par le flou
-        pts.append((x, y, min(L_ + 0.6, 30), max(2.6, l_ + 0.4), np.pi / 2 + q.orientation))
+    """Bassins des jardins : ceux du cadastre et d'OpenStreetMap que la photo ne contredit pas, et ceux que la photo montre sans que personne les ait relevés (nature_piscines.py)."""
     from decor_jardins import ecarte_bassin
-    dalles = [bassin(ctx, *ecarte_bassin(ctx, x, y, a, b_, cap), a, b_, cap) for x, y, a, b_, cap in pts]
-    ctx.bassins = dalles                                        # aucune voiture garée dedans (decor_jardins)
-    if dalles:
-        ctx.sol[coeur(plaque([m.buffer(1.2) for m in dalles]), 2.0)] = GRAVIER            # ni herbe ni buisson dans le bassin
-    ctx.journal(f"nature : {len(pts)} piscines")
+    from nature_sol import GRAVIER
+    import nature_piscines
+    ctx.bassins, n = [], [0] * 4
+    for g, source in nature_piscines.retenues(ctx):
+        q = np.asarray(g.minimum_rotated_rectangle.exterior.coords)[:4]; u, v = q[1] - q[0], q[2] - q[1]
+        if np.hypot(*u) < np.hypot(*v):
+            u, v = v, u
+        x, y = q.mean(0); x1, y1 = ecarte_bassin(ctx, x, y, np.hypot(*u), np.hypot(*v), np.arctan2(u[1], u[0]))
+        ctx.bassins.append(bassin(ctx, affinity.translate(g, x1 - x, y1 - y))); n[source] += 1      # aucune voiture garée ni aucun arbre dedans (decor_jardins, nature_couronnes)
+    if ctx.bassins:
+        ctx.sol[coeur(plaque([m.buffer(1.2) for m in ctx.bassins]), 2.0)] = GRAVIER       # ni herbe ni buisson dans le bassin
+    ctx.journal(f"nature : {sum(n)} piscines (photo seule {n[0]}, cadastre {n[1]}, OpenStreetMap {n[2]}, les deux {n[3]})")
 
 
-def bassin(ctx, x, y, L_, l_, cap):
-    """Bassin rectangulaire aux coins arrondis, margelle claire, posé sur le point haut du terrain."""
-    ca, sa = np.cos(cap), np.sin(cap)
-    p = Polygon([(x + u * ca - v * sa, y + u * sa + v * ca) for u, v in ((-L_ / 2, -l_ / 2), (L_ / 2, -l_ / 2), (L_ / 2, l_ / 2), (-L_ / 2, l_ / 2))])
-    r = min(0.7, l_ / 4)
-    p = p.buffer(-r).buffer(r, quad_segs=3); m = p.buffer(0.55, quad_segs=2)
-    c = np.asarray(m.exterior.coords)[:-1]
+def bassin(ctx, g):
+    """Bassin à sa vraie forme, coins coupés, margelle claire, posé sur le point haut du terrain ; une quarantaine de triangles : il y en a plus de six cents dans certains blocs."""
+    q = np.asarray(g.minimum_rotated_rectangle.exterior.coords); l_ = min(np.hypot(*(q[1] - q[0])), np.hypot(*(q[2] - q[1]))); r = min(0.7, l_ / 4)
+    p = g.simplify(0.15).buffer(-r).buffer(r, quad_segs=1).simplify(0.04); p = g if p.is_empty or p.geom_type != "Polygon" else p
+    c0 = np.asarray(p.centroid.coords[0]); pts = np.asarray(orient(p).exterior.coords)[:, :2]
+    u, v = pts[:-1] - c0, pts[1:] - c0
+    if (u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0] < 0).any():                              # un haricot trop creusé ne s'ouvre pas en éventail : son enveloppe suffit
+        p = p.convex_hull; c0 = np.asarray(p.centroid.coords[0]); pts = np.asarray(orient(p).exterior.coords)[:, :2]
+    m = p.buffer(0.55, join_style="mitre", mitre_limit=1.6); c = np.asarray(m.exterior.coords)[:-1]
     z = float(ctx.z(c).max()) + 0.10; bas = float(ctx.z(c).min()) - 0.3
-    centre = np.array([x, y]); pts = np.asarray(p.exterior.coords)[:, :2]
-    a, b = (pts[:-1], pts[1:]) if p.exterior.is_ccw else (pts[1:], pts[:-1])
-    n = len(a); tri = np.stack([np.tile(centre, (n, 1)), a, b], 1)
+    n = len(pts) - 1; tri = np.stack([np.tile(c0, (n, 1)), pts[:-1], pts[1:]], 1)
     bord = code([1.2] * n, [0] * n, PISCINE)
     col = np.stack([code([1.7] * n, [l_ / 2] * n, PISCINE), bord, bord], 1)
-    ctx.ajoute("eau", np.dstack([tri, np.full(tri.shape[:2], z - 0.05)]), col, ancre=(x, y))
+    ctx.ajoute("eau", np.dstack([tri, np.full(tri.shape[:2], z - 0.05)]), col, ancre=tuple(c0))
     A = triangule(m.difference(p)); gris = np.array([0.86, 0.83, 0.77])
-    ctx.ajoute("plein", np.dstack([A, np.full(A.shape[:2], z)]), gris, ancre=(x, y))
+    ctx.ajoute("plein", np.dstack([A, np.full(A.shape[:2], z)]), gris, ancre=tuple(c0))
     q = c if m.exterior.is_ccw else c[::-1]; q2 = np.roll(q, -1, 0); un = np.ones(len(q))
     mur = lambda c, h: np.column_stack([c, un * h])
-    ctx.ajoute("plein", quads(mur(q, bas), mur(q2, bas), mur(q2, z), mur(q, z)), gris * 0.85, ancre=(x, y))
+    ctx.ajoute("plein", quads(mur(q, bas), mur(q2, bas), mur(q2, z), mur(q, z)), gris * 0.85, ancre=tuple(c0))
     return m
 
 

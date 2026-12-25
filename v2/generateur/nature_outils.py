@@ -41,6 +41,24 @@ def reduit(a, k):
     return a[:n, :n].reshape(n // k, k, n // k, k, *a.shape[2:]).mean((1, 3))
 
 
+def plus_proche(F, r, c, portee=(14, 60)):
+    """Pixel libre (F faux) le plus proche de chaque pixel (r, c) : (r1, c1, distance en pixels). Une carte de distance de tout le bloc prendrait trois secondes, pour quelques milliers de points."""
+    r1, c1, d1 = r.copy(), c.copy(), np.zeros(len(r)); k = np.flatnonzero(F[r, c]); deja = 0
+    for p in portee:
+        if not len(k):
+            return r1, c1, d1
+        a = np.arange(-p, p + 1); d2 = np.add.outer(a * a, a * a); i, j = np.nonzero((d2 <= p * p) & (d2 > deja)); o = np.argsort(d2[i, j], kind="stable"); i, j = i[o] - p, j[o] - p; reste = []
+        for lot in np.array_split(k, len(k) * len(i) // 4000000 + 1):
+            y, x = r[lot, None] + i, c[lot, None] + j
+            libre = ~F[np.clip(y, 0, F.shape[0] - 1), np.clip(x, 0, F.shape[1] - 1)] & (y >= 0) & (x >= 0) & (y < F.shape[0]) & (x < F.shape[1])
+            m = libre.argmax(1); vu = libre[np.arange(len(lot)), m]; q, m = lot[vu], m[vu]
+            r1[q], c1[q], d1[q] = r[q] + i[m], c[q] + j[m], np.hypot(i[m], j[m]); reste.append(lot[~vu])
+        k = np.concatenate(reste); deja = p * p
+    if len(k):
+        d, (i, j) = ndi.distance_transform_edt(F, return_indices=True); r1[k], c1[k], d1[k] = i[r[k], c[k]], j[r[k], c[k]], d[r[k], c[k]]
+    return r1, c1, d1
+
+
 def coeur(a, res):
     """Coupe la marge : ne garde que le bloc."""
     m = int(round(MARGE / res)); n = int(round(COTE / res))

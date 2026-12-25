@@ -1,15 +1,17 @@
 """Arbres : repérés au laser (hauteur du sursol à 0,5 m), largeur mesurée, essence plausible, teinte lue sur la photo.
+Dans les rues, les places, les parkings, les villages et au bord des routes, chaque couronne est découpée à part (nature_couronnes.py) ; ailleurs, un arbre par sommet du laser.
 Export : meta['arbres'] = { n, t: [17 bornes], x: u16, y: u16, h: u8, l: u8, e: u8, c: u8 } en tableaux séparés, rangés par tuile de 500 m (i * 4 + j).
 x, y en huitièmes de mètre depuis l'angle sud-ouest du bloc ; h hauteur et l largeur en 0,2 m et 0,1 m ; e essence ; c teinte (4 bits clarté, 4 bits jaune)."""
 import numpy as np
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 from contexte import COTE, MARGE, TS
-import nature_sol_dur
-from nature_outils import lis, niveau, plaque, routes
+import nature_couronnes, nature_sol_dur
+from nature_outils import lis, niveau, plaque, plus_proche, routes
 from nature_sol import BATTUE, SPORT, VERGER, VIGNE, vegetation
 
 (FEUILLU, CHENE_VERT, LIEGE, PLATANE, OLIVIER, PIN, PARASOL, CYPRES, PALMIER, SAPIN, CROCHETS, HETRE, PEUPLIER, FRUITIER, EUCALYPTUS, MIMOSA, BUISSON, CANNE, LAURIER) = range(19)
+FUT = np.array([.22, .18, .30, .30, .26, .36, .66, .02, .60, .08, .36, .20, .10, .26, .34, .24, 0, 0, 0])      # bas de la couronne, part de la hauteur (modèles de arbres.bin)
 PLAFOND = 52000                                                 # arbres par bloc
 # largeur / hauteur admise pour chaque essence
 FORME = np.array([(.5, 1.1), (.55, 1.2), (.6, 1.2), (.55, 1.1), (.7, 1.3), (.45, .95), (.75, 1.3), (.12, .3), (.45, .9), (.28, .5),
@@ -151,6 +153,48 @@ def arbres_de_parking(ctx, x, y, h, l, e, u):
     return np.where(m, choix, e).astype(np.uint8), np.where(m, np.minimum(l, 0.95 * h), l)
 
 
+def rues(ctx, x, y):
+    """Nombre 0..1 propre à la rue la plus proche (son nom et sa commune) : une plantation d'alignement n'a qu'une essence, la même des deux côtés d'un bord de bloc."""
+    from zlib import crc32
+    from shapely import STRtree, points
+    T = [(g, p) for g, p in ctx.couche("troncon_de_route") if p.get("nature") not in ("Sentier", "Escalier", "Bac ou liaison maritime")]
+    if not T:
+        return np.zeros(len(x))
+    v = np.array([crc32(f"{p.get('nom_voie_ban_gauche') or p.get('nom_collaboratif_gauche') or p.get('cpx_numero') or p.get('cleabs')} {p.get('insee_commune_gauche')}".encode()) / 2 ** 32 for _, p in T])
+    return v[STRtree([g for g, _ in T]).nearest(points(np.column_stack([x, y])))]
+
+
+def en_ville(ctx, x, y, h, l, K, d, e, u):
+    """Essence des arbres de rue, de place, de parking et de jardin : la forme et l'infrarouge d'abord, puis une même essence par rue ou par parking."""
+    X = x + ctx.XO; elance = h / np.maximum(l, 0.5); f = nature_couronnes.resineux(K); mince = (elance > 2.7) & (h > 4.5)
+    pk = nature_sol_dur.lecture(ctx).ids; rang = lis(ctx, ndi.maximum_filter(pk, 5), x, y, 2.0, 0).astype(int)
+    public = (rang > 0) | (lis(ctx, plaque([g for g, _ in ctx.couche("cadastre")]).astype(np.uint8), x, y, 2.0, 0) == 0)      # hors parcelle : rue, place, boulevard
+    t = rues(ctx, x, y); ids = np.array([0.0] + [ctx.alea(*g.centroid.coords[0], 31).random() for g, _ in nature_sol_dur.parkings(ctx)]); t = np.where(rang > 0, ids[rang.clip(0, len(ids) - 1)], t)
+    _, k = np.unique(np.where(rang > 0, 2.0 + rang, t), return_inverse=True); lu = K[:, 6] >= 0.10; f &= lu                      # sous 0,10 le bitume domine : l'infrarouge ne dit plus rien de l'essence, l'arbre ne vote pas
+    n = np.bincount(k, public & lu); v = np.bincount(k, public & f) / np.maximum(n, 1)
+    f = np.where(public & (n[k] >= 4) & (v[k] > 0.65), True, np.where(public & (n[k] >= 4) & (v[k] < 0.35), False, f))      # une plantation est d'une seule essence : la majorité de la rue ou du parking l'emporte sur une couronne mal lue
+    cote = (X > 688000) & (d["z"] < 60); bas = d["z"] < 700
+    # rue, place, parking
+    p = np.where(t < 0.60, FEUILLU, np.where(t < 0.86, PLATANE, np.where(t < 0.93, FRUITIER, LAURIER)))                     # petits arbres : micocoulier, mûrier, tilleul ; jeunes platanes ; prunier, laurier sur tige
+    p = np.where((p == LAURIER) & (h > 5) | (p == FRUITIER) & (h > 7), FEUILLU, p)
+    p = np.where((h >= 9) | (l >= 7.5), np.where(t < 0.80, PLATANE, FEUILLU), p); p = np.where((h >= 14) & (l >= 7), PLATANE, p)
+    p = np.where(cote & (elance > 1.25) & (h > 4) & (l < 6.5) & (t > 0.55), PALMIER, p)
+    p = np.where((X > 680000) & (d["z"] < 150) & (elance > 1.9) & (h > 6.5) & (l < 6), PALMIER, p)      # haut, mince, sur un trottoir de la plaine : un palmier, pas un cyprès
+    p = np.where(f & (p != PALMIER), np.where((l > 0.75 * h) | (t > 0.55), PARASOL, PIN), p)
+    e = np.where(bas & public, p, e)
+    # jardin privé : on garde le tirage, sauf quand l'infrarouge dit le contraire
+    feuille = np.isin(e, (FEUILLU, PLATANE, FRUITIER, EUCALYPTUS, PEUPLIER, MIMOSA)); aiguille = np.isin(e, (PIN, PARASOL, CROCHETS, SAPIN))
+    e = np.where(bas & ~public & f & feuille & (h > 4), np.where((l > 0.8 * h) & (h > 6), PARASOL, PIN), e)
+    e = np.where(bas & ~public & ~f & aiguille, np.where(h > 9, FEUILLU, np.where(u < 0.5, CHENE_VERT, FEUILLU)), e)
+    # haut et mince : un cyprès s'il est sombre dans l'infrarouge, s'il est seul ou si ses voisins sont minces aussi ; serré entre des couronnes larges, c'est l'un des arbres de l'alignement
+    from scipy.spatial import cKDTree
+    t = cKDTree(np.column_stack([x, y])); g, j = t.query(np.column_stack([x, y]), k=min(5, len(x))); g, j = g.reshape(len(x), -1)[:, 1:], j.reshape(len(x), -1)[:, 1:]
+    pres = g < (l[:, None] + l[j]) / 2 + 2; part = (pres & mince[j]).sum(1) / np.maximum(pres.sum(1), 1); isole = pres.sum(1) == 0
+    cyp = np.where(public, f | (isole & (u < 0.5)), f | isole | (part >= 0.6))
+    e = np.where(bas & mince & (e != PALMIER) & cyp, np.where(f | (u < 0.8), CYPRES, PEUPLIER), e)
+    return np.where(K[:, 10] >= 0, K[:, 10], e).astype(np.uint8)
+
+
 def vegetal(ctx, x, y, h, l, d):
     """Écarte ce qui n'est pas un arbre : véhicules, serres, mobilier, rangs de vigne, faux relief des falaises."""
     ph = ctx.photo.astype(np.float32) / 255
@@ -199,10 +243,9 @@ def ecarte_des_routes(ctx, x, y):
     route = plaque(routes(ctx, 1.0, 0) + dessinee, 0.5)
     if not route.any():
         return x, y
-    d, i = ndi.distance_transform_edt(route, return_indices=True)
     r = np.clip(((COTE + MARGE - y) * 2).astype(int), 0, route.shape[0] - 1); c = np.clip(((x + MARGE) * 2).astype(int), 0, route.shape[1] - 1)
-    dedans = d[r, c] > 0
-    return np.where(dedans, (i[1][r, c] + 0.5) / 2 - MARGE, x), np.where(dedans, COTE + MARGE - (i[0][r, c] + 0.5) / 2, y)
+    r1, c1, d = plus_proche(route, r, c)
+    return np.where(d > 0, (c1 + 0.5) / 2 - MARGE, x), np.where(d > 0, COTE + MARGE - (r1 + 0.5) / 2, y)
 
 
 def lum_jaune(ph, r, k):
@@ -215,30 +258,39 @@ def lum_jaune(ph, r, k):
 
 def construire(ctx):
     H, r, c, x, y, h = sommets(ctx)
+    T, pris, ou = nature_couronnes.couronnes(ctx)                                          # colonnes : centre, pied, hauteur, diamètre, végétation, infrarouge, rondeur, écart du pied, essence relevée
+    libre = ~pris[r, c] & ~(ou[r, c] & (h >= nature_couronnes.BAS)); r, c, x, y, h = r[libre], c[libre], x[libre], y[libre], h[libre]
     l = largeurs(H, r, c, h) if len(x) else np.zeros(0)
+    ns = len(x); K = np.concatenate([np.full((ns, T.shape[1]), -1.0), T]); seul = np.arange(len(K)) >= ns
+    x, y, h, l = (np.concatenate(q) for q in ((x, T[:, 0]), (y, T[:, 1]), (h, T[:, 4]), (l, T[:, 5])))
     d_route = ndi.distance_transform_edt(~plaque(routes(ctx))) * 2
     if not len(x):
         ctx.meta["arbres"] = dict(n=0, t=[0] * 17); ctx.leger["arbres"] = dict(n=0); return
     sol = lis(ctx, ctx._nature_sol.astype(np.uint8), x, y, 2.0, 0); z = ctx.zsol(np.column_stack([x, y]))
-    ok, teinte = vegetal(ctx, x, y, h, l, dict(sol=sol, z=z))
+    ok, teinte = vegetal(ctx, x, y, h, l, dict(sol=sol, z=z)); ok |= seul               # une couronne découpée a déjà été jugée sur l'infrarouge
     ok2, h = montagne(ctx, x, y, h, z); ok &= ok2
     mouille, ok2 = dans_l_eau(ctx, x, y, h); ok &= ok2
-    x, y = ecarte_des_routes(ctx, x, y)
-    ok &= lis(ctx, ctx._nature_dbat, x, y, 2.0) > 0.7                                  # rue trop étroite pour un arbre
+    x, y = ecarte_des_routes(ctx, x, y); x, y = np.where(seul, K[:, 2], x), np.where(seul, K[:, 3], y)
+    if getattr(ctx, "bassins", None):
+        ok &= seul | ~(lis(ctx, plaque([g.buffer(0.6) for g in ctx.bassins], 0.5).astype(np.uint8), x, y, 0.5, 0) > 0)
+    ok &= seul | (lis(ctx, ctx._nature_dbat, x, y, 2.0) > 0.7)                                  # rue trop étroite pour un arbre
     dr = lis(ctx, d_route, x, y, 2.0)
     i = np.flatnonzero(ok & (h > 1.25))
     g, serre = eclaircit(x[i], y[i], h[i], l[i], dr[i]); i = i[g]
     dans = (x[i] >= 0) & (x[i] < COTE) & (y[i] >= 0) & (y[i] < COTE); i = i[dans]
-    x, y, h, l, dr, teinte, mouille = x[i], y[i], h[i], l[i], dr[i], teinte[i], mouille[i]
+    x, y, h, l, dr, teinte, mouille, K, seul = x[i], y[i], h[i], l[i], dr[i], teinte[i], mouille[i], K[i], seul[i]
     X8, Y8 = np.round((x + ctx.XO) * 2).astype(np.int64), np.round((y + ctx.YO) * 2).astype(np.int64)
     u = hasard(X8, Y8, 1); u2 = hasard(X8, Y8, 2)
     d = contexte_arbres(ctx, x, y)
     e = essences(ctx, x, y, h, l, dr, d, u, u2)
     e = np.where(mouille & (h < 6), CANNE, e).astype(np.uint8); e, l = arbres_de_parking(ctx, x, y, h, l, e, u)
+    if seul.any():
+        e[seul] = en_ville(ctx, x[seul], y[seul], h[seul], l[seul], K[seul], {k: v[seul] for k, v in d.items()}, e[seul], u[seul])
     espace = np.clip((dr - 45) / 150, 0, 1) * 0.8 * serre + serre                      # là où l'on a éclairci, les arbres gardés remplissent le vide
     bois = d["conif"] | d["feuil"] | d["mixte"]
     l = np.clip(l * np.where(bois, np.minimum(1.0 + 0.8 * (espace - 1), 1.9), 1.0) * 1.08, FORME[e, 0] * h, FORME[e, 1] * h * np.where(bois, 1.25, 1.0))
     l = np.where(h < 5, np.minimum(l, 2 * (np.maximum(dr, 0) + 1.2)), l)                # une couronne basse ne déborde pas sur la chaussée
+    l = np.where(seul, np.minimum(l, 2 * (np.maximum(dr, 0) + np.interp(FUT[e] * h, [1.0, 2.2, 3.2], [0.8, 2.0, 9.0]))), l)      # ni une branche plus basse que le regard du conducteur
     l = np.where(e == PALMIER, np.clip(l, 3.2, 5.5), l); h = np.where(e == CANNE, np.clip(h, 2.2, 5), h)
     exporte(ctx, x, y, h, l, e, teinte)
     troncs(ctx, x, y, h, dr)
