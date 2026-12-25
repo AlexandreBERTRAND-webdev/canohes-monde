@@ -34,11 +34,19 @@ for (const lieu of choix.length ? choix : LIEUX) {
     p = await ctx.newPage(),
     erreurs = [];
   p.on('pageerror', e => erreurs.push(e.message.slice(0, 200)));
+  // sans carte graphique une image prend plusieurs secondes : le dessin attend pendant que le jeu avance, et ne reprend que pour les captures
+  await p.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window),
+      file = [];
+    window.__gel = on => ((window.__gele = on), on || file.splice(0).forEach(f => raf(f)));
+    window.requestAnimationFrame = f => (window.__gele ? file.push(f) : raf(f));
+  });
   try {
     await p.goto(`${url}?x=${x}&y=${y}&cap=${cap}&essai=1`, { waitUntil: 'load', timeout: 120000 });
     await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000, polling: 300 });
     const pret = () => p.waitForFunction(() => window.__J.monde.enAttente(700) === 0, null, { timeout: 90000, polling: 400 }).catch(() => {});
     await pret();
+    console.log(`${nom} : prêt`);
     await p.evaluate(
       ([x, y, cap, mode]) => {
         const J = window.__J,
@@ -75,10 +83,11 @@ for (const lieu of choix.length ? choix : LIEUX) {
         for (const t of L) if (!tenus.has(t)) (tenus.add(t), await p.keyboard.down(t));
       },
       image = async n => {
+        const i = await p.evaluate(() => (window.__gel(false), window.__J.images));
         await pret();
-        const i = await p.evaluate(() => window.__J.images);
-        await p.waitForFunction(i => window.__J.images > i + 5, i, { timeout: 60000, polling: 200 }).catch(() => {});
+        await p.waitForFunction(i => window.__J.images > i + 2, i, { timeout: 60000, polling: 100 }).catch(() => {});
         await p.screenshot({ path: join(dossier, `${nom}-${n}.jpg`), type: 'jpeg', quality: 70, timeout: 120000 });
+        await p.evaluate(() => window.__gel(true));
       },
       /** Part de l'image qui change quand la caméra avance de 5 mm : une ou deux pour mille d'habitude (bords), bien plus quand deux surfaces se confondent. */
       clignote = async n => {
@@ -90,6 +99,7 @@ for (const lieu of choix.length ? choix : LIEUX) {
             h = g.drawingBufferHeight,
             lit = () => {
               R.setRenderTarget(null);
+              R.clear();
               R.render(J.scene, J.camera);
               const t = new Uint8Array(l * h * 4);
               g.readPixels(0, 0, l, h, g.RGBA, g.UNSIGNED_BYTE, t);
@@ -149,6 +159,7 @@ for (const lieu of choix.length ? choix : LIEUX) {
       }
       der = r;
     }
+    await p.evaluate(() => window.__gel(false));
     await tient();
     console.log(`${nom} : ${Math.round(B.d)} m en ${duree} s, ${der.mode}, fin à ${der.x.toFixed(0)}:${der.y.toFixed(0)} ${mode === 'avion' ? `à ${Math.round(der.hsol)} m du sol` : ''} | sur place ${B.place} s, plus longue prise ${B.longue} s | demi-secondes avec choc ${B.chocs}, marches arrière ${B.recule}, « Route » ${B.routes}`);
     for (const a of B.alertes.slice(0, 8)) console.log('   ' + a);
