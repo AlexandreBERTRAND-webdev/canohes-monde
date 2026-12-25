@@ -55,7 +55,7 @@ def jardins(D):
                         M.append([a, b, int(genre[k]), h, teinte[k], int(preuve[k])])
         lu += ln.length
     P = _recules(ctx, R["portails"]); M, seuls = _tenus(D, M, P, enceintes); M, P2 = _seuils(D, M, P); M, encore = _tenus(D, M, P2, enceintes)
-    pose = sum(_pose(D, *m[:5]) for m in M); retirees = _voitures(D, M, P2); n = _portails(D, P2, M)
+    retirees = _voitures(D, M, P2); pose = sum(_pose(D, *m[:5]) for m in M); n = _portails(D, P2, M)      # les voitures d'abord : leurs cases rendues, les murs posés à leur place les reprennent
     ctx.journal(f"clôtures relevées : {len(S)} ({lu / 1000:.1f} km), posées {pose / 1000:.1f} km, bouts isolés retirés {seuls + encore}, portails {n} sur {len(P)}, voitures retirées {retirees}")
 
 
@@ -205,8 +205,7 @@ def _voitures(D, M, P):
     if T is None or not D.voitures:
         return 0
     m = np.zeros(len(D.voitures) // 5, bool); m[T.query(_gabarits(D.voitures, -0.1), predicate="intersects")[0]] = True
-    D.voitures = np.reshape(D.voitures, (-1, 5))[~m].ravel().tolist()
-    return int(m.sum())
+    return D.degare(m)
 
 
 def _teintes(D, G):

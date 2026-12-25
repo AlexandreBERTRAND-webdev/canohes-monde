@@ -446,10 +446,8 @@ def _voiture(D, p, c, t, tir, total):
     q = terrasse(ctx, p); Q = np.array([p, p + d * 1.8, p - d * 1.8, p + r * 0.9, p - r * 0.9]); Z = hauteur(ctx, Q, q) if q else relief.triangle(ctx, Q); z = float(Z[0])
     if math.hypot((Z[1] - Z[2]) / 3.6, (Z[3] - Z[4]) / 1.8) > 0.15:                     # personne ne se gare en travers d'un talus
         return
-    D.voitures += [float(p[0]), float(p[1]), z, c, tirage(t, tir)]; total["voitures"] += 1
+    D.gare(float(p[0]), float(p[1]), z, c, tirage(t, tir), W); total["voitures"] += 1
     D.rangees.setdefault((i, j), []).append(G)
-    for q in W:
-        ctx.occ[q] = True
 
 
 def _sur_rue(ctx, p, d, L=4.2, l=1.8):
@@ -574,7 +572,7 @@ def abris(D):
                 o, u, v, S = r; bout = 0 if np.hypot(*(o - mg["entree"])) < np.hypot(*(o + u * len(S) - mg["entree"])) else len(S) - 2; c = o + u * (bout + 1) + v * 0.5
                 if any(S[bout + i][0] in "bB" for i in (0, 1)):
                     continue
-                D.voitures = _retire(D.voitures, c, 3.4); n += _abri(D, *c, math.atan2(v[1], v[0])); poses.append(tuple(c))
+                D.degare([math.hypot(D.voitures[i] - c[0], D.voitures[i + 1] - c[1]) <= 3.4 for i in range(0, len(D.voitures), 5)]); n += _abri(D, *c, math.atan2(v[1], v[0])); poses.append(tuple(c))
     if n:
         ctx.journal("abris à chariots :", n)
 
@@ -607,11 +605,11 @@ def _dehors(ctx, a, b, genre, cote=1.0):
 
 
 def _abri(D, x, y, cap):
-    return D.pose("abri_chariots", float(x), float(y), float(hauteur(D.ctx, [[x, y]])[0]), cap, 0.0) if D.ctx.dedans(x, y) else 0
-
-
-def _retire(V, c, r):
-    return [w for i in range(0, len(V), 5) if math.hypot(V[i] - c[0], V[i + 1] - c[1]) > r for w in V[i:i + 5]]
+    if not D.ctx.dedans(x, y) or not D.pose("abri_chariots", float(x), float(y), float(hauteur(D.ctx, [[x, y]])[0]), cap, 0.0):
+        return 0
+    d = np.array([math.cos(cap), math.sin(cap)]) * 2.4
+    roulable.obstacle(D.ctx, [shapely.LineString([np.array([x, y]) - d, np.array([x, y]) + d]).buffer(1.2, cap_style="flat")])      # deux files de chariots : on ne roule pas au travers
+    return 1
 
 
 def _magasins(ctx):

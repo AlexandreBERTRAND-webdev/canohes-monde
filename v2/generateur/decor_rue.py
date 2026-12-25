@@ -214,13 +214,13 @@ def _gare(D, x, y, z, cap, h, large=2):
     ctx = D.ctx
     if not ctx.dedans(x, y) or roulable.sur_axe(ctx, [[x + math.cos(cap) * u, y + math.sin(cap) * u] for u in (-2.2, -1.1, 0, 1.1, 2.2)], 0.9).any():
         return                                                  # jamais au milieu d'une rue étroite
-    D.voitures += [x, y, z, cap, float(h.random())]
-    n = np.array([math.sin(cap), -math.cos(cap)])
+    n, W = np.array([math.sin(cap), -math.cos(cap)]), []
     for u in np.arange(-1.7, 1.8, 0.85):
         for v in ((0.0,) if large == 1 else (-0.5, 0.5)):
             q = np.array([x + math.cos(cap) * u, y + math.sin(cap) * u]) + n * v
             if ctx.dedans(*q):
-                ctx.occ[int(ctx.COTE - 1 - q[1] // 1), int(q[0])] = True
+                W.append((int(ctx.COTE - 1 - q[1] // 1), int(q[0])))
+    D.gare(x, y, z, cap, float(h.random()), W)
 
 
 ETAPES = [feux, arrets, objets_releves, lampadaires, garees_en_rue, bacs_de_rue]
