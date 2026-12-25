@@ -350,6 +350,10 @@ for (const nom of formats) {
   let enJeu = false;
   for (const id of ecrans) {
     const E = ECRANS[id];
+    if (id === 'compte' && (await p.evaluate(() => window.__J.comptes?.sans))) {
+      console.log(`${nom} ${id} : version sans compte, écran sauté`);
+      continue;
+    }
     try {
       if (!E.avant && !enJeu) {
         if (await p.locator('#accueil').count()) await clique(p, '#accueil .conduis');

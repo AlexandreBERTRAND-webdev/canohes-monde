@@ -2647,6 +2647,11 @@ body:not(.en-jeu) #commandes {
   :root {
     --mini: 82px;
   }
+  #accueil footer {
+    padding-top: 2px;
+    font-size: 10px;
+    line-height: 1.1; /* la mention des marques prend une deuxième ligne : elle touchait les véhicules */
+  }
   #fil {
     top: calc(var(--hh) + var(--btn) + 38px);
   }
