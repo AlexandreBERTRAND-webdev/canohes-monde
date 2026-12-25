@@ -140,7 +140,7 @@ def commerces(D):
         if t.get("amenity") in TERRASSE and t.get("outdoor_seating") != "no":
             terrasse(D, float(px), float(py), float(cap), float(l))
     for m in M:                                                     # stations de l'inventaire que le bloc n'a pas dans ses lieux
-        if m["nature"] == "station" and m["rang"] not in pris and ctx.dedans(m["x"], m["y"]):
+        if m["nature"] == "station" and m["rang"] not in pris and ctx.dedans(*(m.get("canopee") or (m["x"], m["y"]))[:2]):          # l'auvent peut être dans ce bloc et le point de la station dans celui d'à côté
             station(D, m["x"], m["y"], m["nom"], m)
 
 
@@ -151,7 +151,8 @@ def devant_entree(D, a, b):
         bande = lambda c, m, e: shapely.Polygon([c + m["T"] * s * min(m["W"], 16) / 2 + m["N"] * d for s, d in ((-1, 0.8), (1, 0.8), (1, e), (-1, e))])
         rue = getattr(getattr(D.ctx, "voirie", None), "trottoirs", None) or shapely.Polygon()                       # une allée de parking n'a pas de trottoir, une rue si
         D.seuils = shapely.STRtree([bande(c, m, 15 if m["aire"] >= 350 and not bande(c, m, 15).intersects(rue) else 9) for c, m in Q] + _parvis(D))
-    return len(D.seuils.query(shapely.LineString([a[:2], b[:2]]), predicate="intersects")) > 0
+    g = shapely.LineString([a[:2], b[:2]])
+    return len(D.seuils.query(g, predicate="intersects")) > 0 or any(g.distance(Point(t[0], t[1])) < t[5] / 2 + 0.3 for t in D.totems)      # ni au travers d'un totem
 
 
 def _parvis(D):

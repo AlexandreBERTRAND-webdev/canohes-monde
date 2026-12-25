@@ -1,6 +1,6 @@
 """Contrôle de ce que les blocs posent autour des magasins, sans dépendre des règles du générateur : distances mesurées à l'axe des voies livrées dans le bloc et aux bâtiments de la BD TOPO.
 Usage : python -I v2/essais/mesures/magasins_sol.py <extrait de magasins_sol.mjs> <communs>
-Compte : totems à moins de 50 cm d'une chaussée, sous un pont ou dans un bâtiment ; pompes sur une voie ou dans un bâtiment ; stations sans pompe ; grandes enseignes sans aucune voiture garée à moins de 70 m devant ; voiture, mur ou clôture devant la porte."""
+Compte : totems à moins de 50 cm d'une chaussée, sous un pont, dans un bâtiment ou dans une clôture ; pompes sur une voie ou dans un bâtiment ; stations sans pompe ; grandes enseignes sans aucune voiture garée à moins de 70 m devant ; voiture, mur ou clôture devant la porte."""
 import collections, gzip, json, math, os, sys
 from shapely.affinity import rotate
 from shapely.geometry import LineString, Point, Polygon, box, shape
@@ -34,6 +34,7 @@ for nom, b in S.items():
     for x, y, z, cap, h, l, noms, gaz in b["totems"]:
         g = LineString([(x - math.sin(cap) * s * l / 2, y + math.cos(cap) * s * l / 2) for s in (-1, 1)]); N["totems"] += 1; q = route(g, 0.5)
         if q: dit("totem à moins de 50 cm d'une voie", nom, [a[0] for a in noms], round(x, 1), round(y, 1), q)
+        if any(abs(c[0] - x) + abs(c[1] - y) < 20 and LineString([c[:2], c[2:4]]).distance(g) < 0.35 for c in b["clotures"]): dit("totem dans un mur ou une clôture", nom, [a[0] for a in noms], round(x, 1), round(y, 1))
         if dans(g): dit("totem dans un bâtiment", nom, [a[0] for a in noms], round(x, 1), round(y, 1))
     for s, au in zip(b["stations"], auvents):
         x, y, z, cap, l, g, h = s[:7]; N["stations"] += 1; I = s[10] if len(s) > 10 else [[((i + 0.5) / n - 0.5) * (l if h else 12), d] for n in [max(1, min(6, round((l if h else 12) / 7)))] for d in ([-g / 4, g / 4] if g > 15 else [0]) for i in range(n)]
