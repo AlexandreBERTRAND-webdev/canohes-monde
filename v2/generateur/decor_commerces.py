@@ -108,7 +108,8 @@ def commerces(D):
     attente.sort(key=lambda q: -(q[6]["aire"] if q[6] and q[6]["enseigne"] and q[6]["forme"] == "pied" else 0))   # la supérette de marque prend la façade avant ses voisins
     for k, x, y, t, g, nom, m in attente:
         if g == "amenity:fuel":
-            station(D, x, y, nom or t.get("operator", ""), m)
+            if m or not getattr(ctx, "_inventaire", False):         # l'inventaire a toutes les stations du département : ce qu'il n'a pas est un double ou a été refusé sur la photo
+                station(D, x, y, nom or t.get("operator", ""), m)
             continue
         if not nom and g.split(":")[1] not in ("pharmacy", "tobacco", "townhall", "post_office", "school", "bakery"):
             continue

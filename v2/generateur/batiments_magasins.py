@@ -99,7 +99,7 @@ def charge(ctx, L, lab):
     f = os.path.join(ctx.COM, "magasins.json")
     if not os.path.exists(f):
         return
-    par = {}
+    ctx._inventaire, par = True, {}
     for b in L:
         par.setdefault(b.p.get("cleabs"), []).append(b)
     o, k = np.array([ctx.XO, ctx.YO]), 0
