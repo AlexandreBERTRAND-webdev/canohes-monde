@@ -1,5 +1,5 @@
 // Ce qui ferait planter ou figer une vraie partie : node v2/essais/test_solidite.mjs <adresse du jeu> <dossier des captures> [stockage reseau coupures image arrivees appareil longue]
-// Sans nom de partie : toutes. Le jeu passe par un petit relais local qui sait perdre, couper ou ralentir un fichier. Rien ne sort vers Internet.
+// Sans nom de partie : toutes. Le jeu passe par un petit relais local qui sait perdre, couper ou ralentir un fichier. Le navigateur n'a pas Internet ; le relais va chercher lui-même les blocs rangés sur un autre site.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
@@ -21,6 +21,7 @@ let regles = [],
   coupeUneFois = null; // expression : ces fichiers sont coupés au milieu à leur première demande, et seulement à celle-là
 const dejaCoupes = new Set();
 const demandes = []; // [adresse, heure]
+let bases = []; // de blocs.json
 const relais = createServer(async (q, r) => {
   let regle = regles.find(([e]) => e.test(q.url))?.[1];
   const chemin = q.url.split('?')[0];
@@ -29,11 +30,19 @@ const relais = createServer(async (q, r) => {
     regle = 'coupe';
   }
   demandes.push([q.url, Date.now()]);
+  const ailleurs = chemin.match(/^\/ailleurs(\d+)\/(.*)$/);
   if (regle === 'refuse') return q.socket.destroy();
   if (regle === 'absent') return r.writeHead(404, { 'cache-control': 'no-store' }).end();
   try {
-    const rep = await fetch(new URL(q.url, amont)),
-      corps = Buffer.from(await rep.arrayBuffer());
+    const rep = await fetch(ailleurs ? bases[ailleurs[1]] + ailleurs[2] : new URL(q.url, amont));
+    let corps = Buffer.from(await rep.arrayBuffer());
+    if (chemin === '/blocs.json') {
+      // blocs rangés sur un autre site (essai.yml, « ligne ») : ils passent aussi par ici, sinon ils échappent aux coupures et le navigateur, privé d'Internet, ne les a jamais
+      const t = JSON.parse(corps);
+      bases = t.bases;
+      t.bases = bases.map((b, k) => (/^https?:/.test(b) ? `ailleurs${k}/` : b));
+      corps = Buffer.from(JSON.stringify(t));
+    }
     r.writeHead(rep.status, { 'content-type': rep.headers.get('content-type') || 'application/octet-stream', 'content-length': corps.length, 'cache-control': 'no-store' });
     if (!regle) return r.end(corps);
     r.write(corps.subarray(0, corps.length >> 1)); // coupé en route, ou plus rien après la moitié

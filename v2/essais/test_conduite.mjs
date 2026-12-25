@@ -1,6 +1,8 @@
 // Essais de conduite sans rendu : node v2/essais/test_conduite.mjs <dossier de blocs> [...] [--parties=N] [--duree=120] [--vehicule=citadine] [--detail] [--graine=1] [--partie=k] [--cas=012]
 // Sans volant : la voiture doit suivre sa route. On compte à part les sorties au bout d'une route (elle continue dans l'herbe, c'est voulu), après un mur, et les autres, qui sont des défauts.
 // Un « enfant » simulé roule accélérateur à fond avec des coups de volant au hasard : il va où il veut, on mesure seulement qu'il avance toujours, les murs et les secousses.
+// « à l'arrêt » : compteur sous 2,5 km/h. Changer de sens contre un mur y passe un quart de seconde, douze fois par minute en ville : ce chiffre dit surtout s'il y a beaucoup de murs.
+// « sur place » : moins d'un mètre fait depuis 1,5 s. C'est lui qui dit que la voiture est prise, et c'est lui qui fait échouer l'essai.
 // --vehicules=<autre dossier vehicules> : pour comparer avec une autre version.
 import { ouvreMonde } from './monde_node.mjs';
 import { join, resolve, dirname } from 'node:path';
@@ -98,11 +100,15 @@ async function partie(pilote, aide) {
       remis: 0,
       eau: 0,
       immobile: 0,
+      place: 0,
+      prise: 0,
       sBout: 0,
       sMur: 0,
       sAutre: 0,
     };
-  const trace = [];
+  const trace = [],
+    passe = []; // positions des dernières 1,5 s
+  let depuis = 0;
   let q = true,
     hors = 0,
     suivie = 0, // depuis quand l'aide suit la route
@@ -169,6 +175,14 @@ async function partie(pilote, aide) {
       if (suivie > 1.5 && (CHEMINS || q.r?.n < 5)) vuRoute = t;
     }
     if (Math.abs(e.v) < 0.7) m.immobile++;
+    passe.push(e.x, e.y);
+    if (passe.length > 180) {
+      const colle = Math.hypot(e.x - passe.shift(), e.y - passe.shift()) < 1;
+      if (colle) m.place++;
+      depuis = colle ? depuis + 1 / 60 : 0;
+      if (depuis + 1.5 > m.prise && depuis) m.prise = depuis + 1.5;
+      if (DETAIL && colle && Math.abs(depuis - 1) < 0.01) console.log(`  sur place depuis 2,5 s à ${t.toFixed(1)} s  ${e.x.toFixed(1)}:${e.y.toFixed(1)}:${e.cap.toFixed(2)}`);
+    }
     if (DETAIL && m.t % 12 === 0) {
       const a = C.etat.aide;
       trace.push(
@@ -205,6 +219,7 @@ async function partie(pilote, aide) {
           V.pose(p.x, p.y, p.cap, 0, p.z);
           C.oublie();
           m.remis++;
+          passe.length = 0;
           vz0 = e.vz;
           calme = t + 0.5;
         }
@@ -227,7 +242,7 @@ for (const [nom, fab, aide] of [
   ['enfant, aide', enfant, true],
   ['enfant, sans aide', enfant, false],
 ].filter((_, k) => CAS.includes(k))) {
-  const S = { t: 0, route: 0, mur: 0, dedans: 0, coince: 0, dist: 0, a2: 0, n: 0, amax: 0, chocs: 0, sorties: 0, remis: 0, eau: 0, immobile: 0, sBout: 0, sMur: 0, sAutre: 0, cpu: 0 };
+  const S = { t: 0, route: 0, mur: 0, dedans: 0, coince: 0, dist: 0, a2: 0, n: 0, amax: 0, chocs: 0, sorties: 0, remis: 0, eau: 0, immobile: 0, place: 0, prise: 0, sBout: 0, sMur: 0, sAutre: 0, cpu: 0 };
   let pire = 1;
   for (let k = 0; k < PARTIES; k++) {
     if (SEULE >= 0 && k !== SEULE) continue;
@@ -235,7 +250,7 @@ for (const [nom, fab, aide] of [
     for (let i = 0; i < 5; i++) alea();
     const m = await partie(fab(), aide);
     if (m.t < 120) continue;
-    for (const c in S) S[c] = c === 'amax' ? Math.max(S[c], m[c]) : S[c] + m[c];
+    for (const c in S) S[c] = c === 'amax' || c === 'prise' ? Math.max(S[c], m[c]) : S[c] + m[c];
     pire = Math.min(pire, m.route / m.t);
     if (DETAIL)
       console.log(
@@ -247,12 +262,12 @@ for (const [nom, fab, aide] of [
       );
   }
   const min = S.t / 3600;
-  total[nom] = { immobile: (100 * S.immobile) / S.t, autre: S.sAutre / Math.max(0.1, S.dist / 1000) };
+  total[nom] = { place: (100 * S.place) / S.t, prise: S.prise, autre: S.sAutre / Math.max(0.1, S.dist / 1000) };
   console.log(
     [
       `${nom.padEnd(20)} ${min.toFixed(1)} min, ${(S.dist / 1000).toFixed(0)} km`,
       `, moyenne ${((S.dist / S.t) * 60 * 3.6).toFixed(0)} km/h | sur la route ${((100 * S.route) / S.t).toFixed(1)} % (pire partie ${(100 * pire).toFixed(0)} %)`,
-      ` | sorties : bout de route ${S.sBout}, après un mur ${S.sMur}, autres ${S.sAutre} (${(S.sAutre / Math.max(0.1, S.dist / 1000)).toFixed(2)}/km) | à l'arrêt ${((100 * S.immobile) / S.t).toFixed(1)} % | contact mur ${((100 * S.mur) / S.t).toFixed(1)} %`,
+      ` | sorties : bout de route ${S.sBout}, après un mur ${S.sMur}, autres ${S.sAutre} (${(S.sAutre / Math.max(0.1, S.dist / 1000)).toFixed(2)}/km) | à l'arrêt ${((100 * S.immobile) / S.t).toFixed(1)} %, sur place ${((100 * S.place) / S.t).toFixed(1)} % (${S.prise.toFixed(1)} s au plus) | contact mur ${((100 * S.mur) / S.t).toFixed(1)} %`,
       `, centre dans un mur ${S.dedans} images, chocs ${(S.chocs / min).toFixed(1)}/min`,
       `, coincé ${(S.coince / 60).toFixed(0)} s, remis ${S.remis} | eau ${(S.eau / 60).toFixed(0)} s`,
       ` | secousses ${Math.sqrt(S.a2 / S.n).toFixed(2)} m/s² (max ${S.amax.toFixed(1)})`,
@@ -261,7 +276,7 @@ for (const [nom, fab, aide] of [
   );
 }
 const sage0 = total['sans volant, aide'];
-if (sage0?.autre > 0.15 || Object.values(total).some(q => q.immobile > 6)) {
-  console.log('ECHEC : la voiture quitte sa route toute seule (plus de 0,15 sortie par km), ou reste arrêtée plus de 6 % du temps');
+if (sage0?.autre > 0.15 || Object.values(total).some(q => q.place > 5 || q.prise > 6)) {
+  console.log('ECHEC : la voiture quitte sa route toute seule (plus de 0,15 sortie par km), ou reste prise contre un mur (plus de 5 % du temps sur place, ou plus de 6 s de suite)');
   process.exitCode = 1;
 }

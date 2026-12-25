@@ -182,7 +182,7 @@ const place = (p, quoi) =>
             if (
               quoi === 'champ'
                 ? !(M.natureEn(x, y) !== 13 && tout(-3, 70, loin))
-                : !(tout(-6, 9, ok) && [10, 11].every(q => [-3, -1.5, 0, 1.5, 3].every(l => M.obstacleEn(...en(q, l)))))
+                : !(tout(-6, 9, ok) && [-3, -1.5, 0, 1.5, 3].every(l => [10, 11].some(q => M.obstacleEn(...en(q, l)))))
             )
               continue;
             Object.assign(S, { x, y, cap, v: 0, z: M.hauteurEn(x, y) });

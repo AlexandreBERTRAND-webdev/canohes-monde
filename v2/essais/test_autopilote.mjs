@@ -3,7 +3,8 @@
 //        [--graine=1] [--detail] [--pires] [--seul=nom] [--divers]
 // <donnees> : dossier qui contient reseau.bin ; <blocs> : dossier des blocs calculés (d.bin).
 // Le vrai monde.js, le vrai réseau et le vrai pilote tournent dans Node ; seuls le travailleur et fetch sont remplacés.
-// Là où un bloc manque, on roule quand même et ces kilomètres sont comptés « non vérifiés sur la chaussée ».
+// Là où un bloc manque, on roule quand même et ces kilomètres sont comptés « non vérifiés sur la chaussée ». Il faut pourtant à peu près tout le département
+// (les d.bin du site suffisent, 900 Mo) : le réseau ferme les routes qui sortent des blocs, et avec quelques blocs seulement aucun trajet n'existe.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join, dirname } from 'node:path';
@@ -26,15 +27,36 @@ const graine = s => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 Math.random = graine(+(opt.graine || 1) + 77); // hasard reproductible, trafic compris
+const { ouvre, routes, estRef, TAB: TABLEAUX } = await mod('noyau/decode.js');
 const ecart = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 // ── remplaçants du navigateur ──
 let temps = 0;
 const LATENCE = 1500,
-  courrier = []; // un bloc met 1,5 s (temps simulé) à arriver
+  courrier = [], // un bloc met 1,5 s (temps simulé) à arriver
+  arrives = new Set();
 const listeBlocs = {};
 if (BLOCS) for (const d of readdirSync(BLOCS)) if (existsSync(join(BLOCS, d, 'd.bin'))) listeBlocs[d] = 0;
 const cache = new Map();
+/** Ce que le pilote lit d'un bloc : relief, natures du sol, obstacles, parkings et routes ; les autres tableaux sont laissés de côté. */
+function range(entete, tab) {
+  const e = { v: 2, routes: entete.routes, villes: entete.villes },
+    refs = [];
+  for (const k of ['ter', 'sol', 'occ', 'pkz'])
+    if (entete[k]) {
+      e[k] = { ...entete[k] };
+      for (const [n, v] of Object.entries(e[k])) if (estRef(v)) refs.push([e[k], n, tab(v)]);
+    }
+  const pas = A => Math.ceil(A.byteLength / 4) * 4,
+    T = new Uint8Array(refs.reduce((n, q) => n + pas(q[2]), 0));
+  let o = 0;
+  for (const [objet, n, A] of refs) {
+    T.set(new Uint8Array(A.buffer, A.byteOffset, A.byteLength), o);
+    objet[n] = [o, A.length, Object.keys(TABLEAUX).find(k => A instanceof TABLEAUX[k])];
+    o += pas(A);
+  }
+  return { entete: e, tampon: T.buffer };
+}
 globalThis.__TRAVAILLEUR__ = 'travailleur.js';
 globalThis.location = { href: 'http://essai/', search: '' };
 globalThis.fetch = async u => {
@@ -49,23 +71,23 @@ globalThis.Worker = class {
     if (!m || !m.url) throw new Error('travailleur du réseau : décodage direct');
     courrier.push({
       quand: temps + LATENCE,
+      cle: decodeURIComponent(new URL(m.url).pathname).split('/').at(-2),
       envoie: () => {
         const c = decodeURIComponent(new URL(m.url).pathname).split('/').at(-2),
-          leger = m.url.endsWith('l.bin');
+          leger = !m.url.endsWith('d.bin'); // ni la version du lointain, ni le détail de près : sans rendu, ils ne servent à rien
         try {
           if (leger) throw new Error('léger ignoré');
           let r = cache.get(c);
           if (!r) {
             const u = gunzipSync(readFileSync(join(BLOCS, c, 'd.bin'))),
-              brut = u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength),
-              lj = new DataView(brut).getUint32(0, true);
-            r = { json: new TextDecoder().decode(new Uint8Array(brut, 4, lj)), tampon: brut.slice(Math.ceil((4 + lj) / 4) * 4) };
+              { entete, tab } = ouvre(u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength));
+            routes(entete, tab);
+            r = range(entete, tab);
             cache.set(c, r);
             if (cache.size > 60) cache.delete(cache.keys().next().value);
           }
-          const entete = JSON.parse(r.json);
-          entete.tuiles = {};
-          this.onmessage({ data: { id: m.id, entete, tampon: r.tampon, relief: [], couches: [] } });
+          // les routes repassent en mètres de bloc : le jeu les remplace par des mètres Lambert, il lui en faut donc des neuves à chaque fois
+          this.onmessage({ data: { id: m.id, entete: { ...r.entete, routes: r.entete.routes.map(q => ({ ...q })) }, tampon: r.tampon, relief: [], couches: [] } });
         } catch (e) {
           this.onmessage({ data: { id: m.id, erreur: e.message } });
         }
@@ -92,7 +114,7 @@ const [{ bus }, monde, reseau, pilote, trafic, THREE] = await Promise.all([
 const J = {
   bus: bus(),
   options: { vmax: 130, trafic: !!opt.trafic },
-  charge: false,
+  charge: true, // un bloc se construit d'un coup
   entrees: { gaz: 0, frein: 0, dir: 0, monte: 0, main: 0, klaxon: 0 },
   auto: {},
   scene: new THREE.Scene(),
@@ -137,13 +159,17 @@ async function livre() {
     if (courrier[i].quand <= temps) {
       const c = courrier.splice(i--, 1)[0];
       c.envoie();
+      arrives.add(c.cle);
       n++;
     }
-  if (n) {
-    await null;
-    await null;
-    await new Promise(r => setImmediate(r));
+  if (!n) return;
+  // Le jeu construit un bloc par étapes et sur l'heure vraie ; l'essai, lui, va cent fois plus vite que l'heure. On le laisse donc finir les blocs arrivés avant de reprendre la route.
+  for (let k = 0; k < 2000; k++) {
+    await new Promise(r => setTimeout(r, 1));
+    J.monde.maj(0, temps);
+    if (![...J.monde.blocs.values()].some(b => arrives.has(b.cle) && !b.pret && !b.mort)) break;
   }
+  arrives.clear();
 }
 
 // ── un trajet : la mesure est dans conduite/banc.js, la même que dans le jeu ──
