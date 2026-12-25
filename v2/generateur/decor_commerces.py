@@ -346,7 +346,14 @@ def _dans_bati(B, g, marge=0.0):
 
 def _libre(D, q):
     """Vrai si l'emprise q d'un totem n'est ni à moins de 50 cm d'une chaussée, ni sous un pont, ni contre un bâtiment ou sous l'auvent d'une station."""
-    return not shapely.dwithin(_voies(D.ctx), q, 0.5) and not _dans_bati(D.B, q, 0.3) and not any(s[6] and _emprise(np.array(s[:2]), s[3], s[4], s[5]).distance(q) < 0.3 for s in D.stations)
+    return not shapely.dwithin(_voies(D.ctx), q, 0.5) and not _dans_bati(D.B, q, 0.3) and not any(a.distance(q) < 0.3 for a in _auvents(D))
+
+
+def _auvents(D):
+    """Auvents des stations, celles des blocs voisins comprises."""
+    if not hasattr(D, "auvents"):
+        D.auvents = [_emprise(np.array(c[:2]), c[2], c[3], c[4]) for m in getattr(D.ctx, "_magasins", []) if (c := m.get("canopee")) and c[5]]
+    return D.auvents
 
 
 def _pres(D, x, y, cap, l):
