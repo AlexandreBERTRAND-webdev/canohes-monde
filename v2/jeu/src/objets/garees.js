@@ -40,6 +40,7 @@ export function garees(J) {
     q = J.qualite.niveau,
     RAYON = [120, 220, 300, 400][q],
     PRES = [14, 22, 38, 60][q],
+    PAS = Math.min(12, PRES / 3), // m parcourus avant de refaire le choix : en petite qualité, 12 m laissaient une silhouette grossière à 2 m du joueur
     MAX = [30, 80, 190, 280][q], // modèles
     LOIN = [90, 260, 420, 700][q], // silhouettes en plus
     M4 = new THREE.Matrix4(),
@@ -181,7 +182,7 @@ export function garees(J) {
     maj(t) {
       const S = J.joueur;
       if (lot && devant() !== cachees) sale = true;
-      if (!sale && (t < prochain || (!attend && Math.hypot(S.x - ici[0], S.y - ici[1]) < 12))) return;
+      if (!sale && (t < prochain || (!attend && Math.hypot(S.x - ici[0], S.y - ici[1]) < PAS))) return;
       if (!prepare()) return;
       sale = attend = false;
       ici = [S.x, S.y];
