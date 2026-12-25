@@ -18,7 +18,7 @@ GOUDRON = (10, 18)                                              # bitume, béton
 
 def jardins(D):
     ctx = D.ctx
-    D.devant = _devantures(D)
+    D.devant, D.seuil = _devantures(D, 13), _devantures(D, 5)   # entre la vitrine et la rue : aucune clôture supposée ; aucune du tout sur les cinq premiers mètres
     R = clotures.lis(ctx.COM, ctx.ix, ctx.iy)
     if R is None:
         ctx.journal("clôtures : bloc absent du relevé laser, seulement les murs de la BD TOPO")
@@ -30,12 +30,13 @@ def jardins(D):
     teinte = _teintes(D, G)
     genre, preuve = R["genre"], R["preuve"]
     enceintes = [q.simplify(0.5).boundary.buffer(2.0) for g, _ in ctx.couche("cimetiere", True) for q in shapely.get_parts(shapely.force_2d(g)) if q.area >= 200]       # murs déjà posés par decor_lieux
-    obstacles = [D.devant] + enceintes + ([shapely.union_all([b.buffer(0.2) for b in D.B.bati])] if D.B.bati else [])
-    gene = shapely.union_all([g for g in obstacles if not g.is_empty] or [Polygon()])
-    shapely.prepare(gene)
+    obstacles = enceintes + ([shapely.union_all([b.buffer(0.2) for b in D.B.bati])] if D.B.bati else [])
+    genes = [shapely.union_all([g for g in [d] + obstacles if not g.is_empty] or [Polygon()]) for d in (D.devant, D.seuil)]
+    for g in genes:
+        shapely.prepare(g)
     M, lu = [], 0.0                                             # morceaux gardés : [bout, bout, genre, hauteur, teinte, preuve]
     for k, ln in enumerate(G):
-        q = ln
+        q, gene = ln, genes[int(preuve[k] != VOISINES)]
         if shapely.intersects(gene, q):
             q = q.difference(gene)
         for part in shapely.get_parts(q):
@@ -197,6 +198,8 @@ def _hors_goudron(ctx, ln, preuve, haie=False):
     pk = getattr(ctx, "parkings_union", None); plein = np.zeros(n, bool)
     if pk is not None and not pk.is_empty and not haie and shapely.intersects(pk, ln):      # en plein parking dessiné, à plus de 1,2 m du bord
         plein = np.all([shapely.contains_xy(pk, *(P + k).T) for k in (m * 0.55, -m * 0.55)], axis=0)
+    if preuve != VOISINES and (dur.any() or plein.any()):      # entre la rue et le parking, le long du trottoir : une vraie clôture, pas une rangée de voitures
+        bord = _le_long(ctx, P, u); dur &= ~bord; plein &= ~bord
     for q in (P + m, P - m):
         if not dur.any():
             break
@@ -208,6 +211,22 @@ def _hors_goudron(ctx, ln, preuve, haie=False):
         return [(a, b)]
     f = np.flatnonzero(np.diff(np.r_[0, (~dur).astype(int), 0]))
     return [(a + (b - a) * i / n, a + (b - a) * j / n) for i, j in zip(f[::2], f[1::2]) if (j - i) * L / n > 0.8]
+
+
+def _le_long(ctx, P, u):
+    """Points à moins de 3 m du bord d'une rue qui a un nom, sur une ligne qui la longe (direction u)."""
+    if not hasattr(ctx, "_nommees"):
+        ctx._nommees = [(LineString(v.P[:, :2]), float(np.median(v.hw))) for v in (ctx.voirie.voies if getattr(ctx, "voirie", None) else []) if v.nom and v.n < 5 and v.niv == 0 and len(v.P) > 1]
+        ctx._nommees_arbre = shapely.STRtree([g for g, _ in ctx._nommees])
+    ok = np.zeros(len(P), bool)
+    if not ctx._nommees:
+        return ok
+    pt = shapely.points(P); i, k = ctx._nommees_arbre.query(pt, predicate="dwithin", distance=9.0)
+    for a, b in zip(i, k):
+        g, w = ctx._nommees[b]; s = g.project(pt[a])
+        if not ok[a] and g.distance(pt[a]) < w + 3.0:
+            p, q = (np.array(g.interpolate(t).coords[0]) for t in (max(0, s - 1.5), min(g.length, s + 1.5))); ok[a] = abs((q - p) @ u) > 0.93 * max(math.dist(p, q), 1e-6)
+    return ok
 
 
 def _parkings(ctx):
@@ -229,12 +248,12 @@ def _rue(ctx, P):
     return shapely.contains_xy(ctx._rue, *P.T) if not ctx._rue.is_empty else np.zeros(len(P), bool)
 
 
-def _devantures(D):
+def _devantures(D, prof):
     """Ce qui s'étend devant les commerces et les mairies : ni mur ni grille entre la vitrine et la rue."""
     S, rue = [], roulable.surface(D.ctx)
-    lieux = [(c[0], c[1], c[3], c[4] / 2 + 2.5, 13) for c in D.commerces]
+    lieux = [(c[0], c[1], c[3], c[4] / 2 + 2.5) for c in D.commerces]
     mairies = np.reshape(D.o.get("mairie", []), (-1, 5))
-    for x, y, cap, demi, prof in lieux + [(m[0], m[1], m[3], 5, 13) for m in mairies]:
+    for x, y, cap, demi in lieux + [(m[0], m[1], m[3], 5) for m in mairies]:
         n, t = np.array([math.cos(cap), math.sin(cap)]), np.array([-math.sin(cap), math.cos(cap)])
         c = np.array([x, y]); q = Polygon([c + n * a + t * b for a, b in ((-1, -demi), (prof, -demi), (prof, demi), (-1, demi))])
         if shapely.intersects(rue, q):                          # le trottoir d'en face garde son mur
