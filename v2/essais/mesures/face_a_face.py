@@ -16,7 +16,7 @@ lieux.json : liste de { "nom", "titre", "x", "y" (Lambert-93), "cap" (degrés, 0
   "image": adresse d'une photo libre (Wikimedia Commons), avec "angle" ; "credit" obligatoire ;
   "ciel": largeur en mètres : photo aérienne IGN 20 cm vue d'en haut, nord en haut (toits, cours, parkings), sans photo de rue }
 Facultatif : "tangage" (degrés), "champ" (champ horizontal de la vue droite, 80 par défaut), "oeil" (hauteur de l'objectif, 1.6), "territoire", "balance" (réglages de l'appareil à ôter avant de comparer les couleurs).
-"cap_image" : cap réel du milieu de la photo, quand la photo a été recalée sur les bâtiments (couleurs_photos.py) : x, y, oeil, tangage et roulis sont alors ceux de la pose recalée, et les deux vues cadrent la même chose.
+"cap_image" : cap réel du milieu de la photo, quand la photo a été recalée sur les bâtiments (couleurs_photos_b.py) : x, y, oeil, tangage et roulis sont alors ceux de la pose recalée, et les deux vues cadrent la même chose.
 "hors_note" : raison pour laquelle un lieu n'est pas noté."""
 import io, json, math, os, sys, time, urllib.error, urllib.parse, urllib.request
 import numpy as np
@@ -133,7 +133,7 @@ def vraie(c, e):
 
 def batiments(e, a, b, ma, mb):
     """Teinte du mur de chaque bâtiment vu dans les deux images (même pose, mêmes volumes BD TOPO) : [[identifiant, Lab photo, Lab jeu, écart de teinte à clarté égale], ...]."""
-    from couleurs_photos import dominante
+    from couleurs_photos_b import dominante
     from photo_recalage import murs, rendu
     B, W = murs("wfs", e["x"], e["y"], 60); sol = min(B, key=lambda q: math.hypot(q["x"] - e["x"], q["y"] - e["y"]))["z"] if B else 0; R = []
     if not W:

@@ -1,4 +1,4 @@
-"""Propose les lieux du face à face : photos recalées sur la BD TOPO (couleurs_photos.py) où l'on voit une rue et plusieurs bâtiments à bonne distance.
+"""Propose les lieux du face à face : photos recalées sur la BD TOPO (couleurs_photos_b.py) où l'on voit une rue et plusieurs bâtiments à bonne distance.
 Usage : python face_a_face_choix.py <facades_*.jsonl, séparés par des virgules> <dessein.json> <sortie> [nombre par territoire] [territoires, séparés par des virgules]
 Écrit <sortie>/lieux_<territoire>.json et <sortie>/p_<territoire>.jpg : la vue redressée et, en rouge, le contour des bâtiments de la BD TOPO : le cadrage est bon quand il suit les murs. Le choix final se fait à l'oeil."""
 import collections, glob, io, json, math, os, sys, time, urllib.request

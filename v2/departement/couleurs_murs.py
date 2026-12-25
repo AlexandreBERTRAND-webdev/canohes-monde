@@ -1,7 +1,7 @@
 """Couleur vraie des murs du département, d'après les photos de rue Panoramax (mesurées, jamais utilisées comme texture).
 
   python couleurs_murs.py <communs>                          lancé par communs.py : étalonne le relevé et écrit <communs>/couleurs_murs.npz (couleur propre des bâtiments vus)
-  python couleurs_murs.py table <dossier> [<dossier>...]     range les facades_*.jsonl de couleurs_photos.py dans releves/teintes_*.csv.gz (à la main, après un nouveau relevé)
+  python couleurs_murs.py table <dossier> [<dossier>...]     range les facades_*.jsonl de couleurs_photos_b.py dans releves/teintes_*.csv.gz (à la main, après un nouveau relevé)
   python couleurs_murs.py matieres <empreintes_*.npz>       ajoute la matière vue (pierre ou enduit) à la table, après « table » (essais/mesures/matieres_lot.sh fait les empreintes)
   python couleurs_murs.py palettes                           refait v2/generateur/donnees66/palettes_murs.json (territoire, classe, matière -> teintes et fréquences)
   python couleurs_murs.py verifie [sortie.json]              étalonnage par bâtiments vus deux fois, puis essai sur des bâtiments mis de côté

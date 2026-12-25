@@ -1,5 +1,5 @@
 """Rattacher une photo de rue aux volumes de la BD TOPO : murs tournés vers l'objectif, dessin de ces murs dans l'image, recherche de la pose qui fait coïncider les deux.
-Partagé par facades_photos.py (ouvertures) et couleurs_photos.py (couleurs).
+Partagé par facades_photos.py (ouvertures) et couleurs_photos_a.py et couleurs_photos_b.py (couleurs).
 Limite connue : dans une rue de maisons accolées de même hauteur, la silhouette ne dit pas de quelle maison il s'agit ; d'un passage à l'autre, la même clé montre souvent la voisine.
 Glisser la pose jusqu'à ce que les limites entre maisons tombent sur les changements de couleur a été essayé (146 photos de maisons vues deux fois) : aucun gain, retiré."""
 import math

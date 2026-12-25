@@ -7,7 +7,7 @@ from PIL import Image
 
 ICI = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [ICI, os.path.join(ICI, "..", "..", "departement")]
 from couleurs_murs import ab80, srgb2lab  # noqa: E402
-from couleurs_photos import dominante  # noqa: E402
+from couleurs_photos_b import dominante  # noqa: E402
 from photo_geometrie import Photo  # noqa: E402
 from photo_recalage import murs, rendu  # noqa: E402
 
