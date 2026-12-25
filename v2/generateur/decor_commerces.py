@@ -225,7 +225,7 @@ def station(D, x, y, nom, m=None):
     B, ctx = D.B, D.ctx
     f = fiche(nom, "station", m and m.get("enseigne"))
     fond, lettres = (f["fond"] or f["accent"], f["lettres"]) if f["marque"] else ("#e9ebec", "#2f3438")
-    lettres = lisible(lettres, fond)
+    lettres = lisible(lettres, fond, teinte=False)
     q = B.route(x, y, r=60)
     if m and m.get("canopee"):
         px, py, cap, l, larg, h = m["canopee"]
@@ -245,13 +245,25 @@ def station(D, x, y, nom, m=None):
             h = 0.0                                                 # un bâtiment est déjà là : les pompes seules, sans auvent
     if not ctx.dedans(*p):
         return
-    D.stations.append([round(float(p[0]), 2), round(float(p[1]), 2), round(ctx.z1(*p), 2), round(float(cap), 3), round(float(l), 1), round(float(larg), 1), round(float(h), 1), fond, lettres, f["nom"] if f["marque"] else (nom or "Station-service")[:24], _pompes(D, p, cap, l, larg, h)])
+    D.stations.append([round(float(p[0]), 2), round(float(p[1]), 2), round(ctx.z1(*p), 2), round(float(cap), 3), round(float(l), 1), round(float(larg), 1), round(float(h), 1), fond, lettres, f["nom"] if f["marque"] else (nom or "Station-service")[:24], *_assises(D, p, cap, l, larg, _pompes(D, p, cap, l, larg, h))])
     if m:
         D.stations_faites.add(m["rang"])
     else:
         D.totems_seuls.append((x, y, cap, f, nom))
     # le lieu, pour la fiche affichée au joueur ; son enseigne est sur l'auvent
     D.commerces.append([round(float(p[0]), 2), round(float(p[1]), 2), round(ctx.z1(*p), 2), round(float(cap), 3), 0.0, 4.2, "amenity:fuel", nom or "Station-service", round(x, 1), round(y, 1), 1, "", ""])
+
+
+def _assises(D, p, cap, l, larg, I):
+    """Station en pente : chaque îlot est posé sur le point le plus haut de son sol, avec un socle jusqu'au plus bas : [le long, en travers, écart à l'altitude de la station, hauteur du socle]. Puis la longueur dont les poteaux descendent sous cette altitude."""
+    u, v, z0 = np.array([math.cos(cap), math.sin(cap)]), np.array([-math.sin(cap), math.cos(cap)]), D.ctx.z1(*p)
+    sol = lambda a, b, da, db: D.ctx.z([p + u * (a + i * da) + v * (b + j * db) for i in (-1, 0, 1) for j in (-1, 0, 1)])
+    R = []
+    for a, b in I:
+        z = sol(a, b, 0.65, 2.6)
+        haut, creux = float(z.max()) - z0, float(np.ptp(z))
+        R.append([a, b, round(haut, 2), round(creux, 2)] if abs(haut) > 0.08 or creux > 0.12 else [a, b])
+    return R, round(max(0.0, z0 - float(sol(0, 0, l / 2, larg / 2).min())), 2)
 
 
 def _pompes(D, p, cap, l, larg, h):

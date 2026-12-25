@@ -31,7 +31,7 @@ for nom, b in S.items():
         x, y, z, cap, l, g, h = s[:7]; N["stations"] += 1; I = s[10] if len(s) > 10 else [[((i + 0.5) / n - 0.5) * (l if h else 12), d] for n in [max(1, min(6, round((l if h else 12) / 7)))] for d in ([-g / 4, g / 4] if g > 15 else [0]) for i in range(n)]
         N["pompes"] += len(I)
         if not I: dit("station sans pompe", nom, s[9], round(x), round(y))
-        for a, d in I:
+        for a, d, *_ in I:
             P = Point(x + math.cos(cap) * a - math.sin(cap) * d, y + math.sin(cap) * a + math.cos(cap) * d); q = route(P)
             if q: dit("pompe sur une voie", nom, s[9], round(P.x, 1), round(P.y, 1), q)
             if any(G[k].contains(P) and G[k].intersection(au).area < 0.6 * G[k].area for k in T.query(P)): dit("pompe dans un bâtiment", nom, s[9], round(P.x, 1), round(P.y, 1))

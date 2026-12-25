@@ -76,8 +76,8 @@ function totem(t, [x, y, z, cap, h, l, noms, gaz]) {
   t.plaque(dessin(noms, gaz, l, h - pied), x, y, z + pied, cap, { dos: 'dessin', ep: 0.34 });
 }
 
-/** Auvent de station aux vraies dimensions, une ou deux rangées de pompes dessous, le nom sur les deux longs côtés. Sans auvent (h = 0) : les pompes seules. */
-function station(t, [x, y, z, cap, l, larg, h, fond, encre, nom, ilots = [[0, 0]]]) {
+/** Auvent de station aux vraies dimensions, une ou deux rangées de pompes dessous, le nom sur les deux longs côtés. Sans auvent (h = 0) : les pompes seules. ilots : [le long, en travers, écart d'altitude, socle] ; creux : ce dont les poteaux descendent sous l'altitude de la station. */
+function station(t, [x, y, z, cap, l, larg, h, fond, encre, nom, ilots = [[0, 0]], creux = 0]) {
   x -= t.u0;
   y -= t.v0;
   const c = Math.cos(cap),
@@ -87,26 +87,27 @@ function station(t, [x, y, z, cap, l, larg, h, fond, encre, nom, ilots = [[0, 0]
     n = Math.max(1, Math.min(6, Math.round(l / 7))),
     rangs = larg > 15 ? [-larg / 4, larg / 4] : [0],
     M = t.meubles;
-  for (const [q, d] of ilots) {
+  for (const [q, d, dz = 0, socle = 0] of ilots) {
     const [a, b] = en(q, d);
+    if (socle) M.ajoute(F.socle, a, b, z + dz - socle, cap, { e: [1.3, socle, 5.2] }); // sol en pente : la pompe reste d'aplomb
     M.morceau(
       a,
       b,
-      () => M.ajoute(F.pompe, a, b, z, cap, { teinte }),
-      () => M.ajoute(F.pompeLoin, a, b, z, cap),
+      () => M.ajoute(F.pompe, a, b, z + dz, cap, { teinte }),
+      () => M.ajoute(F.pompeLoin, a, b, z + dz, cap),
     );
   }
   if (!h) return;
   for (const d of rangs)
     for (let i = 0; i < n; i++)
       for (const q of larg > 6 ? [-1, 1] : [0]) {
-        const e = { e: [1, h + 0.1, 1] },
+        const e = { e: [1, h + 0.1 + creux, 1] },
           [u, v] = en(((i + 0.5) / n - 0.5) * l, d + q * Math.min(3.2, larg / 2 - 0.8));
         M.morceau(
           u,
           v,
-          () => M.ajoute(F.poteau, u, v, z, cap, e),
-          () => M.ajoute(F.poteauLoin, u, v, z, cap, e),
+          () => M.ajoute(F.poteau, u, v, z - creux, cap, e),
+          () => M.ajoute(F.poteauLoin, u, v, z - creux, cap, e),
         );
       }
   M.ajoute(F.dalle, x, y, z + h, cap, { e: [l, 0.86, larg] });

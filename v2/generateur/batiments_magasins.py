@@ -44,9 +44,9 @@ def _lum(h):
     return float(c @ [0.3, 0.59, 0.11])
 
 
-def lisible(lettres, fond, ecart=0.3):
-    """La couleur des lettres si elle se détache du fond, par la clarté ou par la teinte (rouge vif sur gris anthracite), sinon blanc ou sombre."""
-    if abs(_lum(lettres) - _lum(fond)) >= ecart or float(np.linalg.norm(hexa(lettres) - hexa(fond))) >= 0.5:
+def lisible(lettres, fond, ecart=0.3, teinte=True):
+    """La couleur des lettres si elle se détache du fond, par la clarté ou par la teinte (rouge vif sur gris anthracite), sinon blanc ou sombre. teinte=False : par la clarté seule."""
+    if abs(_lum(lettres) - _lum(fond)) >= ecart or teinte and float(np.linalg.norm(hexa(lettres) - hexa(fond))) >= 0.5:
         return lettres
     return BLANC if _lum(fond) < 0.55 else SOMBRE
 
@@ -300,19 +300,41 @@ def tranches(b, w):
 
 
 def au_pied(M, b, w, site, details):
-    """Grand immeuble à boutiques (Le Perthus) : le mur est coupé aux marches du toit et le long de la rue en pente ; chaque morceau a ses vitrines au ras de son trottoir et ses étages jusqu'à son toit."""
+    """Grand immeuble à boutiques (Le Perthus) : le mur est coupé aux marches du toit et tous les 14 m le long d'une rue en pente ; chaque morceau a ses vitrines au ras de son trottoir et ses étages de là jusqu'à son toit."""
     z0, b.pied = b.z0, 0                                         # b.pied à zéro : facade() traite chaque morceau comme un mur ordinaire
+    terre = w.sol != (z0, z0) and w.zb < w.sol[0]                # le mur part du sol, ni d'un toit voisin ni d'un volume plus bas
+    pente = w.sol[1] - w.sol[0] if terre else abs(w.pente[1] - w.pente[0]) if w.pente else 0
     for v in tranches(b, w):
-        n = max(1, math.ceil((v.s1 - v.s0) / 14)) if v.pente and abs(v.pente[1] - v.pente[0]) > 0.6 else 1
+        n = max(1, math.ceil((v.s1 - v.s0) / 14)) if pente > 0.6 else 1
         for k in range(n):
             c = morceau(v, v.s0 + (v.s1 - v.s0) * k / n, v.s0 + (v.s1 - v.s0) * (k + 1) / n) if n > 1 else v
-            if c.pente:
+            if terre:                                            # étages comptés depuis ce trottoir, même loin sous le plancher du bâtiment
+                z = site.ctx.z(c.A + c.t * np.linspace(c.s0, c.s1, 5)[:, None] + c.n * 0.15)
+                c.sol, c.pente = (float(z.min()), float(z.max())), (float(z[0]), float(z[-1]))
+                if c.face != "aveugle":
+                    b.z0 = c.sol[1] + 0.08
+                    q = np.array([(np.array(q[:2]) - c.A) @ np.stack([c.t, c.n], 1) for q in b.commerces]).reshape(-1, 2)
+                    if ((q[:, 0] > c.s0 - 2) & (q[:, 0] < c.s1 + 2) & (np.abs(q[:, 1]) < 9)).any():
+                        c.face = "rue"                           # boutiques relevées derrière ce mur : des vitrines, même sur un côté
+            elif c.pente:
                 c.sol = (min(c.pente), max(c.pente))
                 if c.face != "aveugle":
                     b.z0 = max(z0, c.sol[1] + 0.08)
             FA.facade(M, b, c, site, details)
             b.z0 = z0
     b.pied = 1
+
+
+def fronton(M, b, w, z0):
+    """Haut du mur, de l'horizontale z0 au profil du toit : de la couleur du magasin au-dessus de sa façade, de celle du bâtiment ailleurs."""
+    s = w.s0
+    for sa, sb, _, m in sorted(((*r, m) for m in b.hotes for r in [recouvre(m, w.A, w.t, w.n, w.L, w.s0, w.s1)] if r), key=lambda r: r[0]):
+        sa = max(sa, s)
+        if sb - sa > 0.6 and b.mur == "bardage" and m["f"]["bardage"]:
+            FA.pignon(M, b, morceau(w, s, sa), z0)
+            FA.pignon(M, b, morceau(w, sa, sb), z0, None, hexa(m["f"]["bardage"]))
+            s = sb
+    FA.pignon(M, b, morceau(w, s, w.s1), z0)
 
 
 def plein(M, b, w, zt, za=None, col=None, sou=None, hs=1.0):
