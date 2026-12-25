@@ -310,7 +310,7 @@ def matiere_mur(b, t, com, r, vue=None):
             f = sum(p for n, p in com if n in ("pierre", "cayrou")) / sum(poids)
             c = max(c, f)
         if vue is not None:                                      # part comptée sur les photos de rue du quartier (batiments_couleurs.part_pierre), à la place des parts estimées
-            f, c = vue / 1.15, max(c, vue)
+            f, c = vue / 1.15, max(vue, c * (0.65 if b.h < 9 else 0.45))          # pignons et arrières : la part de pierre vue sur 1 014 murs de côté photographiés ; un immeuble de rapport est enduit partout
         elif b.type in ("mas", "grange", "grange_plaine", "montagne_ancien"):
             f, c = max(f, 0.75 if b.type in ("grange", "grange_plaine") else 0.5), max(c, 0.8)
         elif b.type in ("immeuble", "public", "ecole") or b.insee == "66136":
@@ -448,7 +448,7 @@ def prepare(ctx, L, lab):
     for i, b in enumerate(L):
         b.densite = sum(L[k].g.area > 40 for k in voisins[i])
         b.pays = pays(ctx, b)
-        b.epoque = epoque(b, ans.get(i), [ans[k] for k in voisins[i] if k in ans and L[k].g.area > 40])
+        b.epoque = S["particuliers"].get(b.p.get("cleabs"), {}).get("epoque") or epoque(b, ans.get(i), [ans[k] for k in voisins[i] if k in ans and L[k].g.area > 40])
         b.type = "public" if b.public and not getattr(b, "dependance", False) and not getattr(b, "mags", None) else vrai_type(b, genre(b, b.alt))
         habille(ctx, b)
     batiments_couleurs.annexes(ctx, L)
