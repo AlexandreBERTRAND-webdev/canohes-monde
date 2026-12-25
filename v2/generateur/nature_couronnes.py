@@ -1,0 +1,160 @@
+"""Couronnes des arbres de ville, de bord de route et de parking, une par une : le laser donne la hauteur, l'infrarouge dit ce qui est vivant.
+Un platane couvre la chaussée et sa voûte est bosselée : on découpe donc des couronnes entières (partage des eaux), même au-dessus de la rue, puis on cherche où le tronc peut être.
+Les bois, eux, restent aux sommets du laser (nature_arbres.sommets)."""
+import json, os
+import numpy as np
+from scipy import ndimage as ndi
+from contexte import COTE, MARGE
+import nature_sol_dur
+from nature_outils import lis, plaque, routes
+
+R = 0.5                                                          # m par pixel, comme le laser
+VIVANT = 0.13                                                    # indice de végétation d'un feuillage
+BAS = 2.4                                                        # en dessous : buisson, haie taillée, voiture
+
+
+def feuillage(ctx):
+    """Indice de végétation et proche infrarouge à 50 cm, lissés sur 1,5 m."""
+    from PIL import Image
+    nature_sol_dur.images(ctx.D, ctx.XO, ctx.YO)
+    with Image.open(os.path.join(ctx.D, "v_sol_irc.jpg")) as im:
+        a = np.asarray(im.convert("RGB"))
+    p, r = (ndi.uniform_filter(a[..., k].astype(np.float32), 3) for k in (0, 1))
+    return (p - r) / (p + r + 1), p
+
+
+def vivant(ctx, nd, d):
+    """Ce qui est vert, au-dessus de zéro. Sur un sol dur, un jeune arbre laisse voir le bitume et son indice reste sous le seuil : il suffit qu'il soit plus vert et plus sombre que le sol d'à côté (un camion blanc est plus clair)."""
+    q = 4; n = nd.shape[0] // q; moy = lambda a: a.reshape(n, q, n, q).mean((1, 3), dtype=np.float32)
+    f = lambda a: ndi.median_filter(moy(a), 9).repeat(q, 0).repeat(q, 1)
+    c = ndi.uniform_filter(ctx.photo.astype(np.float32).mean(-1), 3).repeat(2, 0).repeat(2, 1); dur = ((d.dur > 0) | (d.ids > 0)).repeat(q, 0).repeat(q, 1)
+    ecart = np.where(dur & (c < 0.8 * f(c)), nd - f(nd), -1.0)
+    return np.maximum(nd - VIVANT, ecart - 0.04), (ecart > 0.09) & (nd > -0.14)          # le laser a vu une hauteur : un soupçon de vert suffit ; sinon il en faut plus
+
+
+def zone(ctx):
+    """Où les arbres se comptent un par un : rues, places, parkings, villes et villages, à 12 m autour des routes ; jamais un bois fermé loin des maisons."""
+    from nature_sol import vegetation
+    d = nature_sol_dur.lecture(ctx); pres = plaque(routes(ctx, 12.0))
+    bois = plaque([g for k, l in vegetation(ctx).items() if k and k.startswith("Forêt fermée") for g in l])
+    z = ctx._nature_ville | pres | ndi.binary_dilation(d.ids > 0, iterations=2)
+    z &= ~bois | ctx._nature_ville | (d.ids > 0)
+    return z.repeat(4, 0).repeat(4, 1)
+
+
+def interdits(ctx):
+    """Où un tronc ne peut pas être : chaussée dessinée et 80 cm de plus, bâtiments, ponts, voies ferrées, ombrières, piscines, eau."""
+    vo = getattr(ctx, "voirie", None)                            # la chaussée dessinée est souvent plus large que celle de la BD TOPO
+    dessinee = [vo.contour0.buffer(0.8, quad_segs=2)] if vo is not None and not vo.contour0.is_empty else []
+    f = plaque(routes(ctx, 0.8, 0) + dessinee, R) | plaque([g.buffer(0.7) for g, _ in ctx.couche("batiment")], R) | sans_arbre(ctx)
+    f |= plaque([g.buffer(0.6) for g in getattr(ctx, "bassins", [])], R)
+    if ctx.eau["masque"].any():
+        f |= ctx.eau["masque"].repeat(4, 0).repeat(4, 1)
+    return f
+
+
+def sans_arbre(ctx):
+    """Ponts, voies ferrées et ombrières : ce que le laser y voit de haut n'est pas un arbre."""
+    f = plaque(routes(ctx, 0.5, 1) + routes(ctx, 0.5, 2), R) | plaque([g.buffer(4) for g, _ in ctx.couche("troncon_de_voie_ferree", True)], R)
+    return f | plaque([o[3].buffer(1) for L in nature_sol_dur.ombrieres(ctx).values() for o in L], R)
+
+
+def couronnes(ctx):
+    """Une ligne par couronne : cx, cy centre ; x, y pied possible ; h hauteur, l diamètre (m), nd indice de végétation, pir proche infrarouge, rond part d'un disque plein, loin du pied au centre, essence relevée (-1 inconnue).
+    Rend aussi le feuillage découpé et la zone traitée, pour que les sommets du laser n'y replantent rien."""
+    from skimage.segmentation import watershed
+    nd, pir = feuillage(ctx); d = nature_sol_dur.lecture(ctx)
+    vif, jeune = vivant(ctx, nd, d)
+    H = np.where(plaque([g.buffer(1.2) for g, _ in ctx.couche("batiment")], R) | sans_arbre(ctx), 0, ctx.mnh)      # un toit déborde du plan : sa rive ferait de faux cyprès
+    zo = zone(ctx)
+    vert = ndi.maximum_filter(vif, 3) > -0.03            # le laser et la photo sont décalés d'un pixel ou deux
+    S = ndi.gaussian_filter(H, 1.6)
+    M = zo & vert & (S > 1.8)
+    M = ndi.binary_opening(M, iterations=1)
+    pics = M & (S >= ndi.maximum_filter(S, 5))
+    r, c = np.nonzero(pics); v = S[r, c]; bon = np.ones(len(r), bool)
+    for bas, haut, q in ((0, 5.5, 3), (5.5, 10, 4), (10, 90, 6)):                       # fenêtre selon la hauteur : un grand arbre n'a pas deux cimes à 3 m l'une de l'autre
+        a = np.arange(-q, q + 1); dr, dc = np.nonzero(np.add.outer(a * a, a * a) <= q * q + 1); k = np.flatnonzero((v > bas) & (v <= haut))
+        for i, j in zip(dr - q, dc - q):
+            bon[k] &= v[k] >= S[np.clip(r[k] + i, 0, S.shape[0] - 1), np.clip(c[k] + j, 0, S.shape[1] - 1)]
+    pics[r[~bon], c[~bon]] = False
+    marques, n = ndi.label(pics, np.ones((3, 3)))
+    if not n:
+        return decrits(ctx, jeunes(ctx, nd, pir, jeune, M, interdits(ctx), d), nd, pir, vif, interdits(ctx)), M, zo
+    W = watershed(-S, marques, mask=M)
+    rr, cc = np.nonzero(W); w = W[rr, cc]
+    aire = np.bincount(w, minlength=n + 1)[1:]
+    moy = lambda v: np.bincount(w, v, minlength=n + 1)[1:] / np.maximum(aire, 1)
+    my, mx = moy(rr.astype(float)), moy(cc.astype(float)); var = moy((rr - my[w - 1]) ** 2 + (cc - mx[w - 1]) ** 2)
+    h = np.zeros(n); np.maximum.at(h, w - 1, H[rr, cc])
+    l = 2 * np.sqrt(aire / np.pi) * R
+    rond = aire / (2 * np.pi * np.maximum(var, 1e-6))                                    # 1 pour un disque plein, moins pour une bande
+    # le pied : le point permis le plus proche du centre de la couronne
+    F = interdits(ctx); vers, i = ndi.distance_transform_edt(F, return_indices=True)
+    r0, c0 = np.round(my).astype(int), np.round(mx).astype(int); r1, c1 = i[0][r0, c0], i[1][r0, c0]
+    loin = vers[r0, c0] * R
+    X = lambda c: (c + 0.5) * R - MARGE
+    Y = lambda r: COTE + MARGE - (r + 0.5) * R
+    T = np.column_stack([X(mx), Y(my), np.where(loin > 0, X(c1), X(mx)), np.where(loin > 0, Y(r1), Y(my)), h, l, moy(nd[rr, cc]), moy(pir[rr, cc]), rond, loin])
+    ok = (aire * R * R > 3.0) & (h > BAS) & (moy(ndi.maximum_filter(vif, 3)[rr, cc] > 0) > 0.5) & (loin < l / 2 + 1.5)
+    ok &= (np.abs(T[:, 2:4] - COTE / 2) < COTE / 2 + 12).all(1)
+    ok &= ~((l < 3.4) & (h > 2.6 * l) & (lis(ctx, ctx._nature_dbat, T[:, 0], T[:, 1], 2.0) < 3.0))      # une lame haute et mince contre un mur : la rive du toit, une cheminée
+    T = decrits(ctx, np.concatenate([T[ok], jeunes(ctx, nd, pir, jeune, M, F, d)]), nd, pir, vif, F)
+    return T, ndi.binary_dilation(M, iterations=2), zo
+
+
+def jeunes(ctx, nd, pir, jeune, M, F, d):
+    """Arbres de parking plantés après le relevé laser : une tache ronde, isolée, plus verte et plus sombre que le bitume. Ni pelouse, ni haie, ni voiture (plus longues), ni place peinte en bleu (plus claire)."""
+    from skimage import measure
+    pk = ndi.binary_dilation(d.ids > 0, iterations=2).repeat(4, 0).repeat(4, 1); O = []
+    if not pk.any():
+        return np.zeros((0, 10))
+    B = ndi.binary_opening(pk & jeune & (ctx.mnh < 2.4) & ~ndi.binary_dilation(M, iterations=3), iterations=1)
+    for q in measure.regionprops(measure.label(B)):
+        a = q.area * R * R
+        if not 3 <= a <= 45 or q.solidity < 0.75 or q.axis_major_length > 1.8 * q.axis_minor_length:
+            continue
+        r, c = (int(v) for v in q.centroid)
+        if F[r, c]:
+            continue
+        x, y, l = (c + 0.5) * R - MARGE, COTE + MARGE - (r + 0.5) * R, 2 * np.sqrt(a / np.pi) + 0.4
+        if abs(x - COTE / 2) < COTE / 2 + 12 and abs(y - COTE / 2) < COTE / 2 + 12:
+            O.append((x, y, x, y, max(3.0, 1.15 * l), l, nd[r, c], pir[r, c], 1.0, 0.0))
+    return np.array(O).reshape(-1, 10)
+
+
+def decrits(ctx, T, nd, pir, vif, F):
+    """Arbres décrits un par un dans OpenStreetMap : ils donnent leur essence à la couronne qui les porte. Un arbre décrit que le laser n'a pas vu est planté si la photo montre du vert à sa place."""
+    T = np.column_stack([T, np.full(len(T), -1.0)]); O = [o for o in releves(ctx) if (np.abs(np.array(o[:2]) - COTE / 2) < COTE / 2 + 12).all()]; plus = []
+    for x, y, e in O:
+        if len(T):
+            d = np.minimum(np.hypot(T[:, 0] - x, T[:, 1] - y), np.hypot(T[:, 2] - x, T[:, 3] - y)); k = int(np.argmin(d))
+            if d[k] < max(2.0, T[k, 5] / 2):
+                T[k, 10] = max(T[k, 10], e)
+                continue
+        r, c = int((COTE + MARGE - y) / R), int((x + MARGE) / R); w = np.s_[r - 1:r + 2, c - 1:c + 2]
+        if vif[w].max() > 0 and not F[r, c] and e not in (LAURIER,):
+            h = float(np.clip(ctx.mnh[w].max(), 3.5, 9.0)); plus.append((x, y, x, y, h, 0.7 * h, nd[r, c], pir[r, c], 1.0, 0.0, e))
+    return np.concatenate([T, np.array(plus).reshape(-1, 11)])
+
+
+def resineux(K):
+    """Pin, cèdre, cyprès : un feuillage plus sombre dans l'infrarouge que celui des feuillus (seuils pris sur les arbres décrits un par un dans OpenStreetMap : 98 en médiane contre 129)."""
+    return (K[:, 7] < 109) & (K[:, 6] < 0.36)
+
+
+ESSENCES = ("FEUILLU", "CHENE_VERT", "LIEGE", "PLATANE", "OLIVIER", "PIN", "PARASOL", "CYPRES", "PALMIER", "SAPIN", "CROCHETS", "HETRE", "PEUPLIER", "FRUITIER", "EUCALYPTUS", "MIMOSA", "BUISSON", "CANNE", "LAURIER")      # même ordre que nature_arbres
+LAURIER = 18
+GENRES = {g: ESSENCES.index(e) for e, G in dict(PLATANE="Platanus", PIN="Pinus", OLIVIER="Olea", CYPRES="Cupressus", PALMIER="Phoenix Washingtonia Arecaceae Trachycarpus Chamaerops", PEUPLIER="Populus", EUCALYPTUS="Eucalyptus", MIMOSA="Acacia", LAURIER="Nerium",
+                                                CHENE_VERT="Quercus", SAPIN="Cedrus Abies Picea", FRUITIER="Prunus Citrus Cercis Ficus",
+                                                FEUILLU="Celtis Tilia Morus Acer Fraxinus Ulmus Melia Tipuana Jacaranda Robinia Sophora Styphnolobium Magnolia Gleditsia Ginkgo Tetradium").items() for g in G.split()}
+
+
+def releves(ctx):
+    """Arbres relevés un par un dans OpenStreetMap : x, y, essence (-1 si elle n'est pas dite)."""
+    f = os.path.join(ctx.D, "osm.json"); L = []
+    for x, y, t in json.load(open(f)) if os.path.exists(f) else ():
+        if t.get("natural") == "tree":
+            nom = t.get("species") or t.get("taxon") or t.get("genus") or ""; g = (t.get("genus") or nom.split(" ")[0]).capitalize()
+            L.append((x, y, ESSENCES.index("PARASOL") if "pinea" in nom else ESSENCES.index("CHENE_VERT") if "ilex" in nom else ESSENCES.index("LIEGE") if "suber" in nom else GENRES.get(g, -1)))
+    return L
