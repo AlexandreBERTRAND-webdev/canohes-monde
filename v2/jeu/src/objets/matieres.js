@@ -114,7 +114,7 @@ const LIT = `
     float large = texture2D(grain, q * .043 + .7).r - .5, loin = texture2D(grain, q.yx * .137 + .31).r;
     if (g == 11) {                                             // feuillage
       float fin = textureGrad(grain, q * 1.5, qx * 1.5, qy * 1.5).a, touffe = textureGrad(grain, q * .42, qx * .42, qy * .42).a;   // feuilles de près, touffes de loin
-      gGrain = mix(fin, touffe, .55) * (.5 + loin) + large * .2;
+      gGrain = max(0., (mix(fin, touffe, .5) - .4) * 1.5 + .4) * (.5 + loin) + large * .2;      // creux d'ombre entre les touffes
       return vec3(.30, .34, .26) + vec3(1.75, 1.62, 1.35) * gGrain;
     }
     #ifdef TABLEAUX

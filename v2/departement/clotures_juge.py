@@ -207,6 +207,9 @@ def juge(z, pre=None):
     vu |= np.array([not v and f_ < 0.3 and x["veg"] >= 0.5 and max([(j - i) * x["L"] / x["n"] for i, j in courses(c[0], x["L"])[0]], default=0) >= 6 for v, x, c, f_ in zip(vu, T, C, facade)])
     # un muret : bas, sans trou, son dessus à la même hauteur d'un bout à l'autre. Une rangée de voitures est plus haute et change de hauteur à chaque case
     bas = (src == 0) & (t["part"] >= 0.8) & (L >= 8) & (facade < 0.3) & (t["h80"] > 0.4) & (t["h80"] < 1.15) & (t["rug"] <= 0.13); vu |= bas
+    # une rangée de voitures garées sur une parcelle nue (stationnement au bord de la rue) : large, à hauteur de toit, rien de vert, et le laser touche autant de part et d'autre. Un mur est mince et seul sur sa ligne (11 fois sur 12 à l'oeil)
+    dm = (t["d0"] + t["d1"]) / 2; chez = np.where(rue == 1, pd, np.where(rue == -1, pg, np.where(dm > 1.2, pg, np.where(dm < -1.2, pd, -1)))); nue = (chez >= 0) & (bati[chez] < 5)
+    vu &= ~((src == 0) & nue & (t["epais"] >= 1.6) & (t["autour"] >= 0.4) & (t["veg"] < 0.3) & (t["nd"] < 0) & (t["h"] > 0.9) & (t["h80"] > 1.2) & (t["h80"] < 2.2))
     # entre deux clôtures vues, sur la même ligne, devant la même rue et à la même hauteur : c'est la même clôture, et le laser en a pris un bout
     pont = np.zeros(n, bool); B = {}
     for k in range(n):

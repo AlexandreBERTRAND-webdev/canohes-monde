@@ -61,7 +61,11 @@ export function* clotures(t, sol, lots) {
   const bouts = new Map(),
     cle = (x, y) => Math.round(x * 10) + '_' + Math.round(y * 10),
     L_ = t.elements('clot');
-  for (const [x0, y0, x1, y1] of L_) for (const k of [cle(x0, y0), cle(x1, y1)]) bouts.set(k, (bouts.get(k) || 0) + 1);
+  for (const [x0, y0, x1, y1] of L_) {
+    const d = Math.atan2(y1 - y0, x1 - x0);
+    for (const k of [cle(x0, y0), cle(x1, y1)]) bouts.has(k) ? bouts.get(k).push(d) : bouts.set(k, [d]);
+  }
+  const coin = (k, d) => bouts.get(k).some(e => Math.abs(Math.sin(e - d)) > 0.35); // une autre clôture part de là de biais
   let n = 0;
   for (const [x0, y0, x1, y1, genre, h, teinte, marque] of L_) {
     const L = Math.hypot(x1 - x0, y1 - y0);
@@ -76,8 +80,10 @@ export function* clotures(t, sol, lots) {
       L,
       ux: (x1 - x0) / L,
       uy: (y1 - y0) / L,
-      libre0: bouts.get(cle(x0, y0)) < 2,
-      libre1: bouts.get(cle(x1, y1)) < 2,
+      libre0: bouts.get(cle(x0, y0)).length < 2,
+      libre1: bouts.get(cle(x1, y1)).length < 2,
+      coin0: coin(cle(x0, y0), Math.atan2(y1 - y0, x1 - x0)),
+      coin1: coin(cle(x1, y1), Math.atan2(y1 - y0, x1 - x0)),
     };
     const enduit = ENDUITS[teinte % 6],
       vert = VERTS[teinte % 4],
@@ -97,7 +103,7 @@ export function* clotures(t, sol, lots) {
       plante = (bas, h, large, d = 0) => {
         // d : écart de la haie au trait, vers le jardin
         const S = d ? { ...s, x0: s.x0 - s.uy * d, y0: s.y0 + s.ux * d, x1: s.x1 - s.uy * d, y1: s.y1 + s.ux * d } : s;
-        M.morceau(xm, ym, () => haie(M, S, bas, h, large, vert, PROFIL, 1.2), () => haie(M, S, bas, h, large, vert, PROFIL_LOIN, 4));
+        M.morceau(xm, ym, () => haie(M, S, bas, h, large, vert, PROFIL, 0.9), () => haie(M, S, bas, h, large, vert, PROFIL_LOIN, 4));
         if (lots) feuillage(t, S, bas, h, large, vert, lots);
       };
     if (genre === 0) dePierre ? pierre(h) : droit(h, 0.2, enduit, teinte % 2 ? 'gratte' : 'enduit', tete);
@@ -115,7 +121,7 @@ export function* clotures(t, sol, lots) {
     else {
       // la haie pousse dans le jardin, derrière le muret ; si l'on ne sait pas de quel côté il est, elle tient dans l'épaisseur du muret
       dePierre ? pierre(0.6) : droit(0.6, 0.2, enduit, 'gratte', 'dalle');
-      cote ? plante(0, Math.max(h, 1.2), 0.6, cote * (dePierre ? 0.5 : 0.38)) : plante(0.5, Math.max(h, 1.1), dePierre ? 0.4 : 0.24);
+      cote ? plante(0, Math.max(h, 1.2), 0.6, cote * (dePierre ? 0.5 : 0.38)) : plante(0.64, Math.max(h, 1.2), dePierre ? 0.38 : 0.22);
     }
     if (++n % 50 === 0) yield;
   }
@@ -204,7 +210,7 @@ function mur(T, s, h, ep, col, grain, tete) {
     }
 }
 
-/** Muret de pierre sèche : faces légèrement bombées, crête irrégulière. */
+/** Muret de pierre sèche : faces légèrement bombées, crête irrégulière. Dans un angle, il croise l'autre mur de la moitié de son épaisseur : sans cela, le coin restait ouvert. */
 function murPierre(T, s, h, ep, col) {
   const n = Math.max(1, Math.round(s.L / 1.4)),
     nx = -s.uy,
@@ -225,8 +231,9 @@ function murPierre(T, s, h, ep, col) {
     ecart = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n,
-      x = s.x0 + (s.x1 - s.x0) * t,
-      y = s.y0 + (s.y1 - s.y0) * t,
+      d = i === 0 && s.coin0 ? -ep / 2 : i === n && s.coin1 ? ep / 2 : 0,
+      x = s.x0 + (s.x1 - s.x0) * t + s.ux * d,
+      y = s.y0 + (s.y1 - s.y0) * t + s.uy * d,
       z = s.z0 + (s.z1 - s.z0) * t;
     PROFIL.forEach(([a, b, nz, f], j) => {
       const w = hasard(Math.round((x + j) * 4), Math.round((y - j) * 4)) - 0.5,
@@ -246,8 +253,8 @@ function murPierre(T, s, h, ep, col) {
       T.face(c, b, d);
     }
   for (const [o, libre, k] of [
-    [0, s.libre0, 1],
-    [n * m, s.libre1, -1],
+    [0, s.libre0 || s.coin0, 1],
+    [n * m, s.libre1 || s.coin1, -1],
   ])
     if (libre) {
       // bout du mur : sommets repris avec leur propre normale, sinon les pierres s'étirent
@@ -373,10 +380,10 @@ function haie(T, s, bas, h, large, col, profil, pas) {
       buisson = hasard(Math.round(x * 2), Math.round(y * 2)) - 0.5; // chaque plant a sa hauteur et son vert
     profil.forEach(([a, b], j) => {
       const w = hasard(Math.round(x * 5) + j, Math.round(y * 5) - j) - 0.5,
-        e = a * large * k * (1 + w * 0.26 + buisson * 0.12),
-        H = bas + (h - bas) * b * (0.55 + 0.45 * k) * (1 + w * 0.06 + buisson * 0.12) - (b ? 0 : 0.1),
+        e = a * large * k * (1 + w * 0.4 + buisson * 0.22),
+        H = bas + (h - bas) * b * (0.55 + 0.45 * k) * (1 + w * 0.09 + buisson * 0.16) - (b ? 0 : 0.1),
         l = Math.hypot(a * 1.6, Math.max(0, b - 0.35)) || 1,
-        g = 0.42 + 0.46 * b + 0.34 * w + 0.16 * buisson,
+        g = 0.4 + 0.5 * b + 0.55 * w + 0.2 * buisson,
         c = [Math.min(255, col[0] * g * (1 + 0.3 * buisson)), Math.min(255, col[1] * g), Math.min(255, col[2] * g * (1 - 0.2 * buisson))];
       K.push(sommetAxe(T, [x + nx * e, y + ny * e, z + H], [(nx * a * 1.6) / l, (ny * a * 1.6) / l, Math.max(0.05, b - 0.35) / l], c, M, Math.abs(e)));
     });
