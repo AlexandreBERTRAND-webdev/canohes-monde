@@ -383,7 +383,7 @@ function haie(T, s, bas, h, large, col, profil, pas) {
         e = a * large * k * (1 + w * 0.4 + buisson * 0.22),
         H = bas + (h - bas) * b * (0.55 + 0.45 * k) * (1 + w * 0.09 + buisson * 0.16) - (b ? 0 : 0.1),
         l = Math.hypot(a * 1.6, Math.max(0, b - 0.35)) || 1,
-        g = 0.4 + 0.5 * b + 0.55 * w + 0.2 * buisson,
+        g = 0.54 + 0.36 * b + 0.45 * w + 0.2 * buisson,
         c = [Math.min(255, col[0] * g * (1 + 0.3 * buisson)), Math.min(255, col[1] * g), Math.min(255, col[2] * g * (1 - 0.2 * buisson))];
       K.push(sommetAxe(T, [x + nx * e, y + ny * e, z + H], [(nx * a * 1.6) / l, (ny * a * 1.6) / l, Math.max(0.05, b - 0.35) / l], c, M, Math.abs(e)));
     });
@@ -403,7 +403,7 @@ function haie(T, s, bas, h, large, col, profil, pas) {
 }
 /** Feuilles qui dépassent tout autour de la haie, objets du lot commun visibles de près seulement : plus loin, clairsemées, elles feraient des taches. */
 function feuillage(t, s, bas, h, large, col, lots) {
-  const q = Math.max(1, Math.round(s.L / 1.5)),
+  const q = Math.max(1, Math.round(s.L / 1.1)), // des feuilles plus serrées que le modèle (1,5 m), donc plus petites
     cap = Math.atan2(s.uy, s.ux);
   for (let i = 0; i < q; i++) {
     const u = (i + 0.5) / q,
