@@ -132,6 +132,7 @@ SEUIL = (-0.5, 0.1)                                             # note de prése
 RIEN = 0.08                                                     # en dessous, le laser n'a rien vu : un grillage nu lui échappe
 LISSE = (0.25, 0.02)                                             # poids, dans le choix du genre, d'une autre limite de la même propriété côté rue, et d'une voisine
 FACADE = (1.2, 3.0, 1.0)                                        # m : une façade à moins de 1,2 m de la rue n'a pas de clôture ; jusqu'à 3 m, pas si la trace est à plus de 1 m dans la rue
+SEC = 0.1                                                       # ce qui reste de la chance d'une haie là où rien n'est vert (1 haie sur 18, 2 murets à haie sur 13 au relevé à l'oeil)
 LOIN = 22.0                                                     # m, d'une façade : la pleine campagne
 
 
@@ -206,6 +207,7 @@ def juge(z, pre=None):
     vu |= np.array([not v and f_ < 0.3 and x["veg"] >= 0.5 and max([(j - i) * x["L"] / x["n"] for i, j in courses(c[0], x["L"])[0]], default=0) >= 6 for v, x, c, f_ in zip(vu, T, C, facade)])
     muet = ~vu & (facade < 0.5) & ((t["haut"] >= 0.4) | (t["sol"] + t["dens"] < 5))
     F = np.array([famille(x) for x in T])
+    sec = (t["veg"] < 0.4) & (t["nd"] < 0.05); F[np.ix_(sec, [i for i, g in enumerate(CLASSES) if g in (HAIE, MURHAIE)])] *= SEC; F /= np.maximum(F.sum(1, keepdims=True), 1e-9)      # ni feuille au laser, ni vert vu d'avion : pas une haie
     # genre lissé : même propriété du même côté d'abord, puis les voisines à moins de 40 m
     parc = np.where(rue == 1, pd, np.where(rue == -1, pg, -1)); poids = np.minimum(L, 24.0) * vu
     G = F * poids[:, None]; S = G.copy(); arbre = cKDTree(mid); V = arbre.query_ball_point(mid, 40.0)

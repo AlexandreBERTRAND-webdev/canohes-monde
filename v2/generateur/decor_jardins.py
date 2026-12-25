@@ -34,8 +34,13 @@ def jardins(D):
     genes = [shapely.union_all([g for g in [d] + obstacles if not g.is_empty] or [Polygon()]) for d in (D.devant, D.seuil)]
     for g in genes:
         shapely.prepare(g)
+    bassins = list(getattr(ctx, "bassins", [])); noye = np.zeros(len(G), bool)      # une limite du cadastre qui traverse une piscine n'est pas une clôture : même jardin des deux côtés
+    if bassins:
+        i, j = shapely.STRtree(bassins).query(G, predicate="intersects"); np.logical_or.at(noye, i, shapely.length(shapely.intersection(G[i], np.array(bassins, object)[j])) > 1.0); noye &= ~np.isin(preuve, (TOPO, OSM))
     M, lu = [], 0.0                                             # morceaux gardés : [bout, bout, genre, hauteur, teinte, preuve]
     for k, ln in enumerate(G):
+        if noye[k]:
+            continue
         q, gene = ln, genes[int(preuve[k] != VOISINES)]
         if shapely.intersects(gene, q):
             q = q.difference(gene)

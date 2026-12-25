@@ -77,7 +77,8 @@ def aretes_libres(b, m, site):
 
 def _sur_rue(ctx, a, v, ang, z):
     """Un débord bas au-dessus d'une rue plus haute que la maison (rue en pente) : une voiture le prendrait dans le pare-brise."""
-    return bool(roulable.barre(ctx, F.tourne(a + v * np.linspace(-0.03, 1.03, 12)[:, None], -ang), z - 0.4, z).any())
+    P = F.tourne(a + v * np.linspace(-0.03, 1.03, max(12, int(np.hypot(*v))))[:, None], -ang); P = P[roulable.sur_axe(ctx, P, 0.15)]      # au bord de la rue, il ne gêne personne
+    return bool(len(P) and roulable.barre(ctx, P, z - 0.4, z).any())
 
 
 def couvre(M, b, site):
