@@ -1,5 +1,5 @@
 // Combien de voitures roulent autour de l'enfant : node v2/essais/test_trafic.mjs <adresse du jeu> <dossier des captures> [minutes=10] [q=1] [nom:x:y:cap ...]
-// 1. Dix minutes de jeu en automatique à chaque endroit (sans dessiner, tous les modules avancent) : le compte de la dernière minute ne dépasse pas celui de la première.
+// 1. Dix minutes de jeu en automatique à chaque endroit (sans dessiner, tous les modules avancent) : jamais plus que ce que le réglage permet, et pas davantage à la fin qu'au début.
 // 2. Les trois choix du menu (Aucune, Un peu, Beaucoup), avec les vrais boutons : l'effet dans la rue, tout de suite, puis après une minute, puis après avoir rouvert le jeu.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -67,7 +67,9 @@ for (const l of LIEUX.map(v => v.split(':'))) {
     console.log(`   ${l[0]} q=${Q}, plus haut compte par minute : ${R.map(L => haut(L, 0)).join(' ')} ; moyenne à moins de 100 m : ${R.map(L => moy(L, 1)).join(' ')} ; fini en ${ou}`);
     const plafond = Math.round([5, 9, 13, 16][Q] * 1.2);
     verifie(`${l[0]} : jamais plus de ${plafond} voitures en ${MINUTES} minutes`, haut(R.flat(), 0) <= plafond, `au plus ${haut(R.flat(), 0)}`);
-    verifie(`${l[0]} : le compte ne remonte pas`, moy(R.at(-1), 0) <= Math.max(moy(R[0], 0), plafond * 0.7) + 1, `${moy(R[0], 0)} la première minute, ${moy(R.at(-1), 0)} la dernière`);
+    // le compte suit la rue (5 sur une petite route, davantage sur une avenue) : ce qui ne doit pas arriver, c'est que les voitures s'accumulent avec le temps
+    const m = Math.ceil(R.length / 2);
+    if (R.length > 1) verifie(`${l[0]} : les voitures ne s'accumulent pas`, haut(R.slice(m).flat(), 0) <= haut(R.slice(0, m).flat(), 0) + 1, `au plus ${haut(R.slice(0, m).flat(), 0)} dans la première moitié, ${haut(R.slice(m).flat(), 0)} dans la seconde`);
     verifie(`${l[0]} : il reste de la vie`, haut(R.flat(), 0) > 0);
   } catch (e) {
     verifie(l[0], false, e.message.split('\n')[0]);
