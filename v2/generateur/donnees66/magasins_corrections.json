@@ -75,7 +75,7 @@
 "w96016116": {"bardage": "#b8202c", "soubassement": "#a51e29", "accent": "#b8202c", "fond": null, "pose": "haut", "hl": 1.6, "note": "Brico Dépôt : toute la façade rouge, lettres blanches (photo de rue)"},
 "w190052317": {"bardage": "#b3a48e", "soubassement": "#a89b88", "volume": "vitree", "vitrage": 0.95, "rive": "#d3142b", "fond": null, "pose": "toit", "note": "Netto : murs beiges, bloc d'entrée vitré sous une rive rouge, lettres rouges debout sur le toit (photo de rue)"},
 "w35959401": {"bardage": "#a08d84", "soubassement": "#94827a", "vitrage": 0.6, "note": "Carrefour Market : murs taupe du sol au toit, lettres rouges (photo de rue)"},
-"w182997609": {"bardage": "#8f9599", "soubassement": "#c4c6c6", "volume": "vitree", "vitrage": 1.0, "tour": "#46545e", "fond": null, "pose": "haut", "lettres": "#1f9ad6", "note": "Super U : base gris clair, bardage gris, tour d'entrée toute vitrée, lettres bleues (photo de rue)"}
+"w182997609": {"bardage": "#8f9599", "soubassement": "#c4c6c6", "volume": "vitree", "vitrage": 1.0, "tour": "#46545e", "fond": null, "pose": "haut", "lettres": "#ffffff", "note": "Super U : base gris clair, bardage gris, tour d'entrée toute vitrée (photo de rue)"}
 },
 "stations": [
 {"id": "s674297_6177065", "enseigne": "intermarche", "nom": "Intermarché", "x": 674296.6, "y": 6177064.5, "canopee": [674296.6, 6177064.5, 1.571, 12.3, 6.3, 4.8], "note": "Millas : station officielle absente d'OpenStreetMap, auvent sur le parking de l'Intermarché"},

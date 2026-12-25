@@ -45,14 +45,14 @@ def pierre_fendue(b, l, pente, toit, accole=False):
     """Église, château ou mairie couverts d'ardoise ou de lauze à toute altitude (Villefranche, Serrabone, châteaux des vignobles) : un toit pentu, sans une tuile sur la photo, gris bleu ou sombre des deux côtés.
     Une chapelle romane a aussi des lauzes grises ou verdies de lichen. L'ombre, violette, une tôle claire et unie et des tuiles vernies vertes n'en sont pas. Règle réglée sur le relevé des 1 113
     monuments et mairies du département, photo contre jeu (essais/mesures/monuments_toits.py) : elle en change 28. accole : corps de bâtiment sans nom dans les fichiers, collé à une église ou
-    à un château déjà reconnu (la nef de Villefranche)."""
+    à un château déjà reconnu (la nef et l'enceinte de Villefranche) ; ses bords mordent souvent sur les tuiles d'à côté."""
     sacre = b.p.get("nature") in ("Eglise", "Chapelle")
-    if not (sacre or b.p.get("nature") in NOBLES or b.mairie or b.public or accole) or getattr(b, "mags", None) or l is None or l.n < 60 or pente < 0.25 or b.g.area < 30 or l.pcuit > (0.2 if sacre else 0.15) or l.vert > (0.45 if sacre else 0.2):
+    if not (sacre or b.p.get("nature") in NOBLES or b.mairie or b.public or accole) or getattr(b, "mags", None) or l is None or l.n < 60 or pente < 0.25 or b.g.area < 30 or l.pcuit > (0.2 if sacre else 0.3 if accole else 0.15) or l.vert > (0.45 if sacre else 0.2):
         return False
     L, a, c = l.uni
     if not 26 < L < (86 if sacre else 82) or a > 4.6 or a > 3 and c < -4 or l.coul[1] > 3.9 or L > 75 and l.puni > 0.9 or a < (-8 if sacre else -4.5):
         return False
-    if not sacre and b.p.get("nature") not in NOBLES and (pente < 0.3 or L > 62 and not b.mairie):          # bâtiment public : les toits gris peu pentus ou clairs y sont de la tôle
+    if not sacre and b.p.get("nature") not in NOBLES and (pente < 0.3 and not accole or L > 62 and not b.mairie):          # bâtiment public : les toits gris peu pentus ou clairs y sont de la tôle
         return False
     return c < (1 if toit == "tuiles" else 4) or sacre and toit != "tuiles" and a < 1.5 and math.hypot(a, c) < 9.6
 
@@ -166,7 +166,7 @@ def sans_photo(L):
         b.fendue = juge(b)
     N = [b.g.buffer(0.6) for b in L if b.fendue and b.p.get("nature") in NOBLES]
     for b in [L[i] for i in np.unique(STRtree([b.g for b in L]).query(N, predicate="intersects")[1])] if N else ():
-        b.fendue = b.fendue or juge(b, True)
+        b.fendue = b.fendue or b.p.get("nature") not in NOBLES and juge(b, True)
     for b in L:
         b.nue = nue(b)
     franc = lambda b: b.p.get("nature") in NOBLES and b.lu.n >= 60 and b.lu.puni > 0.7 and b.lu.pcuit < 0.05 and b.lu.vert < 0.2 and b.lu.uni[0] > 58          # toit d'église clair et uni, sans une tuile : la photo suffit
