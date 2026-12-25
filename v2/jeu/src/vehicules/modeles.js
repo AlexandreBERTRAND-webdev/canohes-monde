@@ -412,7 +412,8 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
   }
   // La couleur d'instance (ou de matériau) ne teinte que la carrosserie, pas les vitres ni les pneus.
   let mLeger = null,
-    mGroupe = null;
+    mGroupe = null,
+    mVitre = null;
   function matLeger() {
     if (mLeger) return mLeger;
     const m = (mLeger =
@@ -424,6 +425,21 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     m.onBeforeCompile = teintePeinture;
     m.onBeforeRender = ombreDeLot;
     m.customProgramCacheKey = () => 'vehicule-leger';
+    return m;
+  }
+  /** Vitres des voitures garées toutes proches, en maillage groupé : « aspect » = (opacité, rugosité), et la couleur d'exemplaire dit de combien elles se ferment (0 : on voit dedans, 1 : opaques, comme au niveau suivant). */
+  function matVitre() {
+    const m = M.suit(new THREE.MeshStandardMaterial({ vertexColors: true, envMap: M.ciel, envMapIntensity: 1.1, metalness: 0.12, roughness: 1, transparent: true, depthWrite: false }));
+    m.userData.partage = true;
+    m.onBeforeCompile = s => {
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec2 aspect; varying float vRugueux;')
+        .replace('#include <color_vertex>', 'vRugueux = aspect.y; vColor = vec4( color, mix( aspect.x, 1.0, getBatchingColor( getIndirectIndex( gl_DrawID ) ).r ) );');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vRugueux;')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRugueux;');
+    };
+    m.customProgramCacheKey = () => 'vitre-groupee';
     return m;
   }
   function teintePeinture(s) {
@@ -469,8 +485,10 @@ export function creeModeles(renderer, detail = 1, ombres = true) {
     env,
     matieres: M,
     chargeGlb,
+    pieces: id => glb.get(id), // { fiche, parts } du fichier déjà lu, sinon undefined
     matiereLegere: matLeger,
     matiereGroupee: () => (mGroupe ||= M.suit(jumelle(matLeger()))), // pour un maillage groupé (voitures garées)
+    vitreGroupee: () => (mVitre ||= matVitre()),
   };
 }
 

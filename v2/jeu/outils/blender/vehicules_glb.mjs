@@ -1,6 +1,7 @@
-// Transforme les modèles bruts de Blender en GLB compacts : allègement, occlusion ambiante par sommet, quatre niveaux de détail.
+// Transforme les modèles bruts de Blender en GLB compacts : allègement, occlusion ambiante par sommet, cinq niveaux de détail.
 // node outils/blender/vehicules_glb.mjs <dossier des bruts> [id ...]   (l'allègement est celui de meshoptimizer, livré avec three.js)
 // Un GLB contient : « caisse:<lot> », « roue:<lot> » et « helice:<lot> » pour le joueur, « moyen », « tablette », « leger » pour le trafic. Attribut _MATIERE : (indice dans la palette, occlusion).
+// Trafic : la lumière d'une maille allégée est celle du modèle complet (normales reprises au même endroit), et ses roues sont tournées à part, rondes à la distance où elle se voit.
 import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,7 @@ await S.ready;
 const SORTIE = join(dirname(fileURLToPath(import.meta.url)), '../../public/vehicules');
 mkdirSync(SORTIE, { recursive: true });
 const NOMS = Object.keys(PALETTE);
-const BUTS = { caisse: 6900, roue: 900, helice: 500, moyen: 2600, tablette: 1400, leger: 800 };
+const BUTS = { caisse: 6900, roue: 900, helice: 500, moyen: 2600, tablette: 1400, leger: 800, loin: 260 };
 const DEDANS = /^(siege|interieur|peau|habit|cheveux|casquette|bleu|miroir)$/;
 
 // ── lecture ──
@@ -65,7 +66,7 @@ function maille(o, garde = () => true, dans = null, T = null) {
 }
 
 // ── allègement : la matière pèse très lourd, une vitre ne bave jamais sur la tôle ──
-function allege(M, but, erreur, poids = 0.35) {
+function allege(M, but, erreur, poids = 0.35, paliers = false) {
   const n = M.coul.length,
     pos = new Float32Array(M.pos),
     att = new Float32Array(n * 4);
@@ -74,9 +75,14 @@ function allege(M, but, erreur, poids = 0.35) {
     att[i * 4 + 3] = M.coul[i];
   }
   let I = new Uint32Array(M.ind);
-  for (const drapeaux of [['Prune'], ['Prune', 'Permissive']]) {
+  // maille du trafic : l'erreur admise monte par paliers ; d'un coup, les petites pièces (rétroviseurs, béquet)
+  // partaient avant les plis que personne ne voit
+  const suite = paliers
+    ? [[0.05], [0.12, 'Prune'], [0.12, 'Prune', 'Permissive'], [0.3, 'Prune', 'Permissive']]
+    : [];
+  for (const [part, ...drapeaux] of [...suite, [1, 'Prune'], [1, 'Prune', 'Permissive']]) {
     if (I.length <= but * 3) break;
-    [I] = S.simplifyWithAttributes(I, pos, 3, att, 4, [poids, poids, poids, 4], null, but * 3, erreur, drapeaux);
+    [I] = S.simplifyWithAttributes(I, pos, 3, att, 4, [poids, poids, poids, 4], null, but * 3, erreur * part, drapeaux);
   }
   return garde(M, I);
 }
@@ -146,6 +152,116 @@ function renormale(M, tout = true) {
       R.ind.push(j);
     });
   return R;
+}
+
+/**
+ * Donne à chaque coin de face la normale du modèle complet au même endroit : l'allègement ne garde que des sommets d'origine. Entre plusieurs (une arête), celle qui
+ * regarde le plus comme la face. Trop loin d'elle, la normale refaite d'après les faces reste : jamais de face noire ni de reflet qui bave d'un panneau à l'autre.
+ */
+function reprendNormales(M, O, seuil = 0.72) {
+  const cle = (T, i) => [0, 1, 2].map(k => Math.round(T[i * 3 + k] * 5000)).join(),
+    ici = new Map();
+  for (let i = 0; i < O.coul.length; i++) {
+    const c = cle(O.pos, i);
+    ici.has(c) ? ici.get(c).push(i) : ici.set(c, [i]);
+  }
+  const R = { pos: [], nor: [], coul: [], ind: [] },
+    vus = new Map(),
+    point = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  for (let t = 0; t < M.ind.length; t += 3) {
+    const s = [M.ind[t], M.ind[t + 1], M.ind[t + 2]],
+      [a, b, c] = s.map(i => M.pos.slice(i * 3, i * 3 + 3)),
+      u = b.map((v, k) => v - a[k]),
+      w = c.map((v, k) => v - a[k]),
+      f = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]],
+      l = Math.hypot(...f) || 1;
+    for (const i of s) {
+      let n = M.nor.slice(i * 3, i * 3 + 3),
+        d = seuil;
+      for (const j of ici.get(cle(M.pos, i)) || []) {
+        if (O.coul[j] !== M.coul[i]) continue;
+        const q = O.nor.slice(j * 3, j * 3 + 3),
+          e = point(q, f) / l / (Math.hypot(...q) || 1);
+        if (e > d + 1e-3) [n, d] = [q, e];
+      }
+      const q = cle(M.pos, i) + '|' + n.map(v => Math.round(v * 40)).join() + '|' + M.coul[i];
+      let j = vus.get(q);
+      if (j === undefined) {
+        vus.set(q, (j = R.coul.length));
+        R.pos.push(...M.pos.slice(i * 3, i * 3 + 3));
+        R.nor.push(...n);
+        R.coul.push(M.coul[i]);
+      }
+      R.ind.push(j);
+    }
+  }
+  return R;
+}
+
+// ── roue du trafic : tournée, donc ronde, pour le poids d'une roue allégée qui n'avait plus que six ou huit pans ──
+/** pans : côtés du pneu ; fin : épaule arrondie, lèvre de jante et branches. Face extérieure vers +z, centre à l'origine. */
+function roueTournee({ r, rj, a, branches }, pans, fin) {
+  const M = { pos: [], nor: [], coul: [], ind: [] },
+    met = (nom, P) => {
+      const k = M.coul.length;
+      for (const [p, n] of P) {
+        const l = Math.hypot(...n) || 1;
+        M.pos.push(...p);
+        M.nor.push(...n.map(v => v / l));
+        M.coul.push(NOMS.indexOf(nom));
+      }
+      return k;
+    },
+    /** Couronne entre deux cercles (rayon, z, normale : part vers l'extérieur du cercle, part vers +z). */
+    couronne = (nom, A, B, n = pans) => {
+      const P = [];
+      for (let i = 0; i <= n; i++)
+        for (const [q, z, nr, nz] of [A, B]) {
+          const c = Math.cos((i / n) * 2 * Math.PI),
+            s = Math.sin((i / n) * 2 * Math.PI);
+          P.push([[q * c, q * s, z], [nr * c, nr * s, nz]]);
+        }
+      const k = met(nom, P);
+      for (let i = 0; i < n; i++) M.ind.push(k + 2 * i, k + 2 * i + 2, k + 2 * i + 1, k + 2 * i + 1, k + 2 * i + 2, k + 2 * i + 3);
+    },
+    disque = (nom, q, z, n, tourne = 0) => {
+      const k = met(nom, Array.from({ length: n }, (_, i) => [[q * Math.cos((i / n) * 2 * Math.PI + tourne), q * Math.sin((i / n) * 2 * Math.PI + tourne), z], [0, 0, 1]]));
+      for (let i = 1; i + 1 < n; i++) M.ind.push(k, k + i, k + i + 1);
+    };
+  if (pans < 9) {
+    // tout au loin : le disque du pneu et celui de la jante
+    disque('pneu', r, a * 0.88, pans);
+    disque('gris', rj, a * 0.96, pans);
+    return M;
+  }
+  if (fin) {
+    couronne('pneu', [r, -a, 1, 0], [r, a * 0.7, 1, 0.15]);
+    couronne('pneu', [r, a * 0.7, 1, 0.15], [r - 0.022, a, 0.4, 1]);
+    couronne('pneu', [r - 0.022, a, 0.4, 1], [rj, a * 0.92, -0.1, 1]);
+    couronne('jante', [rj, a * 0.92, 0, 1], [rj - 0.024, a * 0.86, -0.4, 1]);
+  } else {
+    couronne('pneu', [r, -a, 1, 0], [r, a * 0.9, 1, 0.4]);
+    couronne('pneu', [r, a * 0.9, 0.3, 1], [rj - 0.012, a * 0.92, 0, 1]);
+  }
+  if (pans < 10) {
+    disque('gris', rj - 0.012, a * 0.86, pans); // au loin, jante claire et creux noirs se confondent
+    return M;
+  }
+  disque('jantenoire', rj - 0.02, a * (fin ? 0.45 : 0.8), pans);
+  // branches : bandes claires du moyeu à la couronne, un peu évasées
+  const z = a * (fin ? 0.74 : 0.84);
+  for (let k = 0; k < branches; k++)
+    for (const v of [-1, 1]) {
+      // deux bras en V par branche, comme sur la roue détaillée (vehicules_pieces.py)
+      const q = (2 * Math.PI * k) / branches + 0.3,
+        c = Math.cos(q),
+        s = Math.sin(q),
+        p = (x, y, h) => [[x * c - y * s, x * s + y * c, h], [0, 0, 1]],
+        i = met('jante', [p(rj * 0.2, v * 0.028 - 0.022, z), p(rj * 0.96, v * 0.064 - 0.018, z), p(rj * 0.96, v * 0.064 + 0.018, z), p(rj * 0.2, v * 0.028 + 0.022, z)]);
+      M.ind.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    }
+  disque('jante', rj * 0.25, z + 0.003, fin ? 8 : 5);
+  return M;
 }
 
 // ── jeux entre panneaux : un trait noir de largeur constante, collé sur la tôle déjà allégée ──
@@ -310,6 +426,38 @@ const triangles = M => {
   return t;
 };
 
+/** Ne garde que ce qui se voit du dehors quand vitres et optiques sont opaques : fonds de phare, dessous de vitre et doublures mangeaient un tiers des triangles du trafic. */
+function visibles(M) {
+  const B = arbre(triangles(M)),
+    P = M.pos,
+    I = [];
+  for (let t = 0; t < M.ind.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => M.ind[t + k] * 3),
+      u = [0, 1, 2].map(k => P[b + k] - P[a + k]),
+      w = [0, 1, 2].map(k => P[c + k] - P[a + k]),
+      n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]],
+      l = Math.hypot(...n);
+    if (l < 1e-12) continue;
+    const N = n.map(v => v / l),
+      a0 = Math.abs(N[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0],
+      U = [N[1] * a0[2] - N[2] * a0[1], N[2] * a0[0] - N[0] * a0[2], N[0] * a0[1] - N[1] * a0[0]],
+      m = Math.hypot(...U),
+      V = U.map(v => v / m),
+      W = [N[1] * V[2] - N[2] * V[1], N[2] * V[0] - N[0] * V[2], N[0] * V[1] - N[1] * V[0]],
+      o = [0, 1, 2].map(k => (P[a + k] + P[b + k] + P[c + k]) / 3 + N[k] * 0.001);
+    for (let k = 0; k < 30; k++) {
+      const r = Math.sqrt((k + 0.5) / 30),
+        f = k * 2.39996,
+        z = Math.sqrt(1 - r * r),
+        d = [0, 1, 2].map(q => V[q] * r * Math.cos(f) + W[q] * r * Math.sin(f) + N[q] * z);
+      if (d[1] < -0.35 || touche(B, o, d, 9)) continue; // par-dessous, il n'y a que la route
+      I.push(M.ind[t], M.ind[t + 1], M.ind[t + 2]);
+      break;
+    }
+  }
+  return garde(M, I);
+}
+
 // ── écriture GLB : positions sur 16 bits, normales sur 8 ──
 class Glb {
   constructor() {
@@ -422,6 +570,8 @@ for (const f of readdirSync(brut).filter(f => f.endsWith('.json'))) {
   for (const nom in E.objets) if (nom !== 'caisse') roues[nom] = allege(maille(E.objets[nom]), buts[nom] ?? buts[nom.replace(/\d+$/, '')], 0.02, 0.2);
   delete fiche.joints;
   delete fiche.trait;
+  const profil = fiche.roue; // roue de voiture : rayon, rayon de jante, demi-largeur, branches
+  delete fiche.roue;
   colle(caisse, jeux);
   Object.assign(caisse, renormale(caisse, false));
   // obstacles de l'occlusion : tout ce qui est opaque, plus le sol
@@ -465,22 +615,23 @@ for (const f of readdirSync(brut).filter(f => f.endsWith('.json'))) {
   }
   // trafic : tout en une seule maille, sans les joints ni l'intérieur (sauf le conducteur d'un deux-roues)
   const garder = n => (fiche.cavalier || !DEDANS.test(n)) && n !== 'joint' && n !== 'etrier';
-  for (const niveau of fiche.niveaux || ['moyen', 'tablette', 'leger']) {
-    const M = maille(E.objets.caisse, garder),
+  const vue = visibles(maille(E.objets.caisse, garder));
+  for (const niveau of fiche.niveaux || (profil ? ['moyen', 'tablette', 'leger', 'loin'] : ['moyen', 'tablette', 'leger'])) {
+    const M = vue,
       R = Object.fromEntries(Object.keys(roues).filter(n => n.startsWith('roue')).map(n => [n, maille(E.objets[n], garder)])),
-      nr = { moyen: 150, tablette: 90, leger: 44 }[niveau],
-      A = allege(M, buts[niveau] - fiche.roues.length * nr, 0.12, niveau === 'moyen' ? 0.3 : 0.15);
+      nr = { moyen: 150, tablette: 90, leger: 44, loin: 12 }[niveau],
+      tour = profil && roueTournee(profil, { moyen: 16, tablette: 12, leger: 9, loin: 8 }[niveau], niveau === 'moyen'),
+      N = reprendNormales(renormale(allege(M, buts[niveau] - fiche.roues.length * nr, 0.12, niveau === 'moyen' ? 0.3 : 0.15, true)), M);
     for (const r of fiche.roues) {
-      const q = allege(R[r.objet], nr, 0.4, 0.05),
-        [P, N] = poseRoue(r),
+      const q = tour || renormale(allege(R[r.objet], nr, 0.4, 0.05)),
+        [P, T] = poseRoue(r),
         c = { pos: [], nor: [], coul: q.coul, ind: q.ind };
       for (let i = 0; i < q.coul.length; i++) {
         c.pos.push(...P(q.pos.slice(i * 3, i * 3 + 3)));
-        c.nor.push(...N(q.nor.slice(i * 3, i * 3 + 3)));
+        c.nor.push(...T(q.nor.slice(i * 3, i * 3 + 3)));
       }
-      colle(A, c);
+      colle(N, c);
     }
-    const N = renormale(A);
     G.ajoute(niveau, N, eclaire(N, B));
     compte[niveau] = N.ind.length / 3;
   }

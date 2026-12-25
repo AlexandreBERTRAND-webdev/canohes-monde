@@ -351,12 +351,17 @@ export function init(J) {
     if (trains) trains.maj(dt, t);
     if (affichage) affichage.maj(V, dt);
   };
-  J.bus.ecoute('teleport', () => {
+  const repart = () => {
     V.length = 0;
     premier = true;
     prochain = 0;
+  };
+  J.bus.ecoute('teleport', () => {
+    repart();
     if (pietons) pietons.vide();
   });
+  // le choix du menu se voit en fermant le menu : sans cela, « Aucune » laissait rouler toutes les voitures à moins de soixante mètres
+  J.bus.ecoute('option', ({ cle }) => cle === 'trafic' && repart());
 }
 
 // ── feux tricolores : un cycle commun par carrefour, calculé et non stocké, pour que l'affichage et les conducteurs voient la même chose ──
