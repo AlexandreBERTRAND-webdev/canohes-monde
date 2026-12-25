@@ -327,7 +327,8 @@ def matiere_mur(b, t, com, r, vue=None):
         return p, p
     if b.type in ("hangar", "commerce") and b.p.get("nature") != "Industriel, agricole ou commercial" and not getattr(b, "mags", None):
         return "enduit", "enduit"                                # la BD TOPO n'y voit pas un bâtiment d'activité : pas de tôle
-    if getattr(b, "cave", False) and b.type in ("hangar", "agricole", "commerce") and not getattr(b, "mags", None):
+    vieux = getattr(b, "cave", False) or b.densite >= 14 and ((R.annee if R else None) or annee(b.p) or 0) < 1975       # au coeur d'un bourg, une grande remise ou un garage sans date récente est maçonné
+    if vieux and b.type in ("hangar", "agricole", "commerce") and not getattr(b, "mags", None):
         return "enduit", "enduit"
     p = tire(("enduit", "rustique", "beton", "bardage") if b.type != "annexe" else ("enduit", "rustique"))
     if b.type in ("eglise", "fort"):
