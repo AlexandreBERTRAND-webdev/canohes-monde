@@ -27,7 +27,7 @@ function outils() {
     libre = (x, y) => M.blocEn(x, y) && !M.obstacleEn(x, y) && M.natureEn(x, y) !== 13,
     aCote = (x, y, cap, av, lat) => [x + Math.cos(cap) * av - Math.sin(cap) * lat, y + Math.sin(cap) * av + Math.cos(cap) * lat],
     partout = (x, y, cap, a, b, larg, f) => {
-      for (let s = a; s <= b; s++) for (const l of [-larg, 0, larg]) if (!f(...aCote(x, y, cap, s, l))) return false;
+      for (let s = a; s <= b; s++) for (let l = -larg; l <= larg; l++) if (!f(...aCote(x, y, cap, s, l))) return false; // tous les mètres : un poteau tient dans une case
       return true;
     },
     point = (r, i, u = 0) => ({
@@ -120,7 +120,7 @@ function outils() {
         let k = 0;
         while (r.cum[k + 1] < s) k++;
         const p = point(r, k, (s - r.cum[k]) / (r.cum[k + 1] - r.cum[k]));
-        if (Math.abs(tour(p.cap - f.cap)) > 0.08 || !M.routeEn(f.x + Math.cos(f.cap) * 2, f.y + Math.sin(f.cap) * 2, f.z, 1, w => w !== r) || M.routeEn(...aCote(f.x, f.y, f.cap, 14, 0), f.z, 3)) continue;
+        if (Math.abs(tour(p.cap - f.cap)) > 0.08 || !M.routeEn(f.x + Math.cos(f.cap) * 2, f.y + Math.sin(f.cap) * 2, f.z, 1, w => w !== r) || [14, 22, 30, 38].some(m => M.routeEn(...aCote(f.x, f.y, f.cap, m, 0), undefined, 4))) continue; // 38 m : pas une autre route juste derrière le champ
         if (partout(f.x, f.y, f.cap, -40, 45, 1.5, libre)) return { ...p, fin: [f.x, f.y] };
       }
     },
