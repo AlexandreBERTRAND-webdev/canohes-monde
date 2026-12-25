@@ -201,8 +201,8 @@ def genre(b, alt):
             return "fort"
     if n == "Serre":
         return "serre"
-    if getattr(b, "mags", None):                                 # magasin de l'inventaire départemental, ou son annexe
-        return "commerce"
+    if getattr(b, "mags", None) and not (b.annexe and not b.hotes and u == "Résidentiel" and n != "Industriel, agricole ou commercial"):
+        return "commerce"                                        # magasin de l'inventaire départemental, ou son annexe ; la maison du gardien reste une maison
     if b.ecole and a > 90:
         return "ecole"
     logements = int(p.get("nombre_de_logements") or 0)
