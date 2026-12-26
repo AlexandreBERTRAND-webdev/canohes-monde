@@ -66,6 +66,9 @@ export function* clotures(t, sol, lots) {
     for (const k of [cle(x0, y0), cle(x1, y1)]) bouts.has(k) ? bouts.get(k).push(d) : bouts.set(k, [d]);
   }
   const coin = (k, d) => bouts.get(k).some(e => Math.abs(Math.sin(e - d)) > 0.35); // une autre clôture part de là de biais
+  // un bout posé sur le bord du bloc se lit dans le relief de ce bloc : celui du voisin, pas encore chargé, serait grossier, et le mur se dressait en grande pointe (Villefranche-de-Conflent)
+  const bord = v => Math.min(1999.99, Math.max(0, v)),
+    pied = (x, y) => sol(t.b.x0 + bord(x), t.b.y0 + bord(y));
   let n = 0;
   for (const [x0, y0, x1, y1, genre, h, teinte, marque] of L_) {
     const L = Math.hypot(x1 - x0, y1 - y0);
@@ -75,8 +78,8 @@ export function* clotures(t, sol, lots) {
       y0: y0 - t.v0,
       x1: x1 - t.u0,
       y1: y1 - t.v0,
-      z0: sol(t.b.x0 + x0, t.b.y0 + y0),
-      z1: sol(t.b.x0 + x1, t.b.y0 + y1),
+      z0: pied(x0, y0),
+      z1: pied(x1, y1),
       L,
       ux: (x1 - x0) / L,
       uy: (y1 - y0) / L,
