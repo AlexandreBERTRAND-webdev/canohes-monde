@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sols_outils import *
 V = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "sols_verite.json")))["points"]
 VR = {"bitume": "bitume", "dur clair": "clair", "gravier": "clair", "herbe": "vegetal", "arbre": "vegetal", "terre": "terre"}
-JEU = {10: "bitume", 9: "clair", 8: "clair", 2: "terre", 3: "terre", 16: "terre", 17: "rail", 13: "eau", 7: "clair"}
+JEU = {10: "bitume", 9: "clair", 18: "clair", 19: "clair", 8: "clair", 2: "terre", 3: "terre", 16: "terre", 17: "rail", 13: "eau", 7: "clair"}
 G = ["bitume", "clair", "terre", "vegetal"]
 for d in sys.argv[1:]:
     B = {b: np.fromfile(os.path.join(d, b + ".sol"), np.uint8).reshape(1000, 1000) for b in sorted({v[0] for v in V}) if os.path.exists(os.path.join(d, b + ".sol"))}

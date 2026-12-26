@@ -204,7 +204,7 @@ def lecture(ctx):
     ombrieres(ctx); e = Lecture(); X, e.hm, e.nd, e.cl = mesures(ctx); e.pk = parkings(ctx); e.ids = valeurs([(g, i + 1) for i, (g, _) in enumerate(e.pk)]); P = probabilites(X); del X
     e.o, e.cles = ocsge(ctx); couv = [c.split("|")[0] for c in e.cles]
     e.bati = plaque([g for g, _ in ctx.couche("batiment")]); rue = (valeurs([(g, 1) for g, _ in ctx.couche("cadastre")]) == 0) & (ndi.uniform_filter(e.bati.astype(np.float32), 41) > SERRE)
-    A = np.array([AVANT.get(c, SANS_AVIS) for c in couv], np.float32)[e.o]; bord = bords(ctx, e, couv, rue); A[bord] = ((SANS_AVIS, (.20, .10, .14, .20, .36))[int(DOUX)]); A[rue] = AVANT["CS1.1.1.2"]; P = P * A; P /= P.sum(-1, keepdims=True); del A
+    A = np.array([AVANT.get(c, SANS_AVIS) for c in couv], np.float32)[e.o]; bord = bords(ctx, e, couv, rue); A[bord] = ((SANS_AVIS, (.20, .10, .14, .20, .36), (.31, .08, .06, .17, .38), (.28, .11, .09, .16, .36), (.38, .09, .07, .14, .32), (.24, .06, .05, .20, .45))[int(DOUX)]); A[rue] = AVANT["CS1.1.1.2"]; P = P * A; P /= P.sum(-1, keepdims=True); del A
     # rue ou place d'un centre serré (domaine public, sans parcelle) : les platanes y poussent dans un sol revêtu, l'OCS GE ne voit que leur feuillage
     e.dur = rue | np.isin(e.o, [i for i, c in enumerate(couv) if c == "CS1.1.1.2"]); e.art = rue | np.isin(e.o, [i for i, c in enumerate(couv) if c.startswith("CS1.1")])
     e.bord = bord
