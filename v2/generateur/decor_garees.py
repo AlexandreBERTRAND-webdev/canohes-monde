@@ -26,6 +26,7 @@ PAS = 0.6                                                        # places essay�
 ENTRE = 5.3                                                      # d'une voiture à la suivante, de milieu à milieu
 CARREFOUR, PASSAGE, ARRET = 9.0, 9.0, 13.0                       # distances du milieu de la voiture
 ETROITE = 5.0                                                    # sous cette largeur de chaussée, on ne se gare que d'un côté
+TERRE_PLEIN = 4.0                                                # une autre chaussée à moins de 4 m derrière la voiture : c'est un terre-plein entre deux voies, personne ne s'y gare
 ENCOMBRE = {"abribus": 2.0, "terrasse": 2.4, "colonnes": 1.6, "bacs": 0.9, "sanisette": 1.6, "morris": 0.9, "fontaine": 1.8, "etal": 1.2, "table_pique": 1.2, "banc": 0.9, "arceaux": 1.0}      # rayon des gros objets ; 0,45 m pour les autres
 EN_HAUT = {"lamp_mur", "enseigne", "antenne", "rateau", "store"}      # posés sur un mur : une voiture passe dessous
 PORTES = ("PORTE_A", "PORTE_M", "HALL", "VITRINE"), ("COCHERE", "GARAGE", "PORTAIL")
@@ -156,6 +157,7 @@ class Place:
         m, a, b = M[k], u[k] * LONG / 2, n[k] * LARGE / 2; seul = np.ones(len(k), bool)
         g = shapely.polygons(np.stack([m + a + b * 1.12, m - a + b * 1.12, m - a - b, m + a - b], 1)); fin = shapely.polygons(np.stack([m + (a + b) * 0.92, m + (b - a) * 0.92, m - (a + b) * 0.92, m + (a - b) * 0.92], 1))
         seul[self.murs.query(g, predicate="intersects")[0]] = False; seul &= shapely.covers(self.trottoir, fin) & ~shapely.intersects(self.rue, g); P = shapely.points(m)
+        seul &= ~shapely.intersects(self.rue, shapely.linestrings(np.stack([m + b, m + b + n[k] * TERRE_PLEIN], 1)))
         if self.arbre_o is not None:                                 # poteaux, bacs, panneaux
             i, j = self.arbre_o.query(P, predicate="dwithin", distance=LONG / 2 + 2.2); d, r = self.O[j, :2] - m[i], self.O[j, 2]
             seul[i[(np.abs((d * u[k][i]).sum(1)) < LONG / 2 + r) & (np.abs((d * n[k][i]).sum(1)) < LARGE / 2 + r)]] = False
