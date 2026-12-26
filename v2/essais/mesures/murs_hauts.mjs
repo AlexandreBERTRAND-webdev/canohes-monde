@@ -1,6 +1,6 @@
 // Murs de soutènement posés à l'envers : le terrain tombe derrière le mur, et le mur monte quand même au-dessus de celui qui passe en haut (en vrai : une rambarde ou un parapet).
 // Usage : node v2/essais/mesures/murs_hauts.mjs <dossier de blocs> [ix_iy ...] [--liste]
-// Un mur compte s'il est de pierre ou enduit, si le sol tombe d'au moins 1 m d'un côté (à 4 m), et s'il dépasse le sol du haut de plus de 1,3 m. « rue » : l'axe d'une rue est à moins de 8 m du côté haut.
+// Un mur compte s'il est de pierre ou enduit, si le sol tombe d'au moins 1 m d'un côté (à 4 m), et s'il dépasse le sol du haut (le plus haut à moins de 5 m : le relief du jeu, un point tous les 5 m, fait un talus au pied du mur) de plus de 1,3 m. « rue » : l'axe d'une rue est à moins de 8 m du côté haut.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { decompresse, ouvre, routes } from '../../jeu/src/noyau/decode.js';
@@ -17,7 +17,7 @@ for (const c of choix.length ? choix : readdirSync(source).filter(n => /^\d+_\d+
   for (let i = 0; i * 4 < p.length; i++) {
     const [ax, ay, bx, by] = p.slice(i * 4, i * 4 + 4), l = Math.hypot(bx - ax, by - ay), h = g[i * 4 + 1] / 20, ge = g[i * 4]; if (ge !== 4 && ge !== 0) continue; long += l; if (h < 1.35 || l < 0.3) continue; // prettier-ignore
     const x = (ax + bx) / 2, y = (ay + by) / 2, nx = -(by - ay) / l, ny = (bx - ax) / l, z0 = Math.min(z(ax, ay), z(bx, by)), a = z(x + nx * 4, y + ny * 4), b = z(x - nx * 4, y - ny * 4);
-    if (Math.abs(a - b) < 1) continue; const s = a > b ? 1 : -1, haut = z(x + s * nx * 1.2, y + s * ny * 1.2), dep = z0 + h - haut; if (dep < 1.3 || z0 - Math.min(a, b) < 0.5) continue; // prettier-ignore
+    if (Math.abs(a - b) < 1) continue; const s = a > b ? 1 : -1, haut = Math.max(...[1.2, 2.5, 4, 5].map(k => z(x + s * nx * k, y + s * ny * k))), dep = z0 + h - haut; if (dep < 1.3 || z0 - Math.min(a, b) < 0.5) continue; // prettier-ignore
     const e = axe(x + s * nx * 3, y + s * ny * 3), r = e < 6 && e < axe(x - s * nx * 3, y - s * ny * 3); m += l; if (r) { rue += l; L.push({ x: Math.round(X0 + x), y: Math.round(Y0 + y), l: +l.toFixed(1), h: +h.toFixed(1), depasse: +dep.toFixed(1), chute: +(Math.max(a, b) - Math.min(a, b)).toFixed(1) }); } // prettier-ignore
   }
   const G = []; for (const q of L) { const v = G.find(w => w.some(o => Math.hypot(o.x - q.x, o.y - q.y) < 12)); v ? v.push(q) : G.push([q]); } // prettier-ignore
