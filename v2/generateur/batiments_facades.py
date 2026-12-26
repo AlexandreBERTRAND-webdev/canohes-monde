@@ -243,7 +243,7 @@ PORTES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE", "VITRINE", "PFV", "
 
 def travees(b, larg):
     """Nombre de travées, largeur et marge de chaque côté."""
-    pas = PAS_TRAVEE.get(b.type, CEL)
+    pas = getattr(b, "pas", None) or PAS_TRAVEE.get(b.type, CEL)      # b.pas : relevé sur photo (fiche de styles/batiments.json)
     n = max(int(larg / pas + 0.12), int(larg > 2.1 and b.type not in SANS_FENETRE))
     if n < 1:
         return 0, 0, 0

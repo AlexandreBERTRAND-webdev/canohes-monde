@@ -164,6 +164,22 @@ def rues(ctx, x, y):
     return v[STRtree([g for g, _ in T]).nearest(points(np.column_stack([x, y])))]
 
 
+# rangées de palmiers vues sur une photo (de rue ou aérienne : étoile à l'ombre longue et fine) et absentes d'OpenStreetMap : bouts de l'axe de la rangée, Lambert-93. Aucune règle de forme ne les sépare des jeunes platanes et des cyprès :
+# sur 24 arbres minces de rue regardés hors de la côte, 3 palmiers, tous à Amélie. Candidats : essais/mesures/palmiers_cherche.py
+PALMERAIES = [
+    ((673188, 6152698), (673246, 6152752)),                      # Amélie-les-Bains, avenue du Vallespir
+]
+
+
+def palmeraie(X, Y, large=6.0):
+    """Vrai pour un arbre à moins de 6 m de l'axe d'une rangée de PALMERAIES."""
+    v = np.zeros(len(X), bool)
+    for a, b in np.array(PALMERAIES, float):
+        t = np.clip(((X - a[0]) * (b - a)[0] + (Y - a[1]) * (b - a)[1]) / ((b - a) ** 2).sum(), 0, 1)
+        v |= np.hypot(X - a[0] - t * (b - a)[0], Y - a[1] - t * (b - a)[1]) < large
+    return v
+
+
 def en_ville(ctx, x, y, h, l, K, d, e, u):
     """Essence des arbres de rue, de place, de parking et de jardin : la forme et l'infrarouge d'abord, puis une même essence par rue ou par parking."""
     X = x + ctx.XO; elance = h / np.maximum(l, 0.5); f = nature_couronnes.resineux(K); mince = (elance > 2.7) & (h > 4.5)
@@ -192,6 +208,7 @@ def en_ville(ctx, x, y, h, l, K, d, e, u):
     pres = g < (l[:, None] + l[j]) / 2 + 2; part = (pres & mince[j]).sum(1) / np.maximum(pres.sum(1), 1); isole = pres.sum(1) == 0
     cyp = np.where(public, f | (isole & (u < 0.5)), f | isole | (part >= 0.6))
     e = np.where(bas & mince & (e != PALMIER) & cyp, np.where(f | (u < 0.8), CYPRES, PEUPLIER), e)
+    e = np.where(palmeraie(X, y + ctx.YO) & (h > 5), PALMIER, e)
     return np.where(K[:, 10] >= 0, K[:, 10], e).astype(np.uint8)
 
 

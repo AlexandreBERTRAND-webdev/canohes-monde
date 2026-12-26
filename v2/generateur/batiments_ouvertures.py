@@ -92,7 +92,7 @@ def reglages(b):
     if g in ("maison", "village", "ville", "annexe"):
         b.fenetre = "FVR" if roulants or b.type == "contemporain" else "PIERRE" if b.type == "montagne_ancien" else "FVB"
     else:
-        b.fenetre = {"immeuble": "IMM", "public": "FVB" if b.epoque == "ancien" else "IMM", "ecole": "IMM" if b.epoque == "ancien" else "ECOLE"}.get(g, "PIERRE")
+        b.fenetre = {"immeuble": "IMM", "public": "FVB" if b.epoque == "ancien" else "IMM", "ecole": "IMM" if b.epoque == "ancien" or getattr(b, "facades", None) else "ECOLE"}.get(g, "PIERRE")
     if b.fenetre != "FVB":                                       # pas de volets battants : portes, cadres et coffres prennent la couleur des menuiseries
         b.volets = getattr(b, "menuiserie", b.volets)
     # balcon ou garde-corps
@@ -170,8 +170,24 @@ def jours(b, w, n, k):
     return ["PETITE" if i in c else "AVEUGLE" for i in range(n)]
 
 
+MOTIF = {".": "AVEUGLE", "I": "IMM", "V": "VITRINE", "H": "HALL", "P": "PORTE_M", "E": "ECOLE", "b": "PETITE"}
+
+
+def motif(b, w, n, k):
+    """Façade décrite d'après photo (« facades » d'une fiche de styles/batiments.json) : un dessin par côté (N, E, S, O) pour le rez-de-chaussée et pour les étages, une lettre par travée, de gauche à droite vue du dehors."""
+    f = getattr(b, "facades", None)
+    m = f and f.get(max((w.n[1], "N"), (w.n[0], "E"), (-w.n[1], "S"), (-w.n[0], "O"))[1])
+    if not m:
+        return None
+    t = m[min(k, 1)]
+    return [MOTIF[t[min(len(t) - 1, int((w.s0 + (i + 0.5) * (w.s1 - w.s0) / n) / w.L * len(t)))]] for i in range(n)]
+
+
 def rangee(b, w, n, k, K):
     """Types des n travées de l'étage k (0 = rez-de-chaussée) d'une façade de K étages."""
+    t = motif(b, w, n, k)
+    if t:
+        return t
     if w.jour:
         return jours(b, w, n, k)
     f = globals()[("rez_" if k == 0 else "etage_") + {"village": "village", "ville": "village", "maison": "maison", "immeuble": "immeuble", "public": "public", "ecole": "public",

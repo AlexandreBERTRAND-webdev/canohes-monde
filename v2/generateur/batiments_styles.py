@@ -371,7 +371,7 @@ def habille(ctx, b):
         b.mur, b.col = mon["matiere"], hexa(mon["teintes"][b.graine % len(mon["teintes"])])
     seul = S["particuliers"].get(b.p.get("cleabs"))
     if seul:
-        b.mur, b.col = seul["matiere"], hexa(seul["teinte"])
+        b.mur, b.col, b.pas, b.facades = seul["matiere"], hexa(seul["teinte"]), seul.get("pas"), seul.get("facades")
     if mon or seul:
         b.mur2, b.col = b.mur, np.clip(b.col * r.uniform(0.93, 1.02), 0, 1)
         b.col2 = b.col
@@ -383,7 +383,7 @@ def habille(ctx, b):
         if b.mur2 == "rustique" and b.mur != "rustique":         # arrière au crépi plus gris et plus terne que la façade
             b.col2 = 0.6 * b.col2 + 0.4 * np.array([0.78, 0.72, 0.63])
     b.machicoulis = S["machicoulis"].get(b.p.get("cleabs"), 0)
-    vol = com.get("volets") or t["volets"]
+    vol = seul and seul.get("volets") or com.get("volets") or t["volets"]
     b.volets = S["volets"][vol[r.integers(len(vol))]]
     vrai = None if mon or seul else batiments_couleurs.couleur(b, ctx)      # teinte relevée sur les photos de rue, ou tirée des fréquences du territoire
     if vrai and vrai.mur is not None:

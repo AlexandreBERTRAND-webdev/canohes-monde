@@ -272,7 +272,8 @@ def habille(b):
         if vue is not None:
             b.col = vue
         b.sou = hexa(f["soubassement"]) if f["soubassement"] and len(bardages) == 1 else np.clip(b.col * 0.45 + 0.36, 0, 1)
-    if b.annexe and f.get("tour") and b.g.area < 200:             # tour d'entrée, bâtiment à part dans les fichiers : son verre sombre, pas le bardage du magasin
+    b.verre = bool(b.annexe and f.get("tour") and b.g.area < 200)
+    if b.verre:                                                   # tour d'entrée toute vitrée, bâtiment à part dans les fichiers : la teinte de son verre, pas le bardage du magasin
         b.col = hexa(f["tour"])
     b.mur2, b.col2 = b.mur, b.col                                 # les quatre côtés du même habit : la matière des pignons a été tirée pour un commerce ordinaire
     b.volets = b.menuiserie = 1                                   # menuiseries anthracite : batiments_ouvertures.py reprend b.menuiserie, tirée pour une maison (vitrines vertes ou rouges sinon)
@@ -479,10 +480,30 @@ def baies(M, b, w, types, z0, hb, zt, col, sou):
     plein(M, b, w, zt, z0 + hb, col)
 
 
+def verriere(M, b, w, zt, z0, porte=False):
+    """Mur de verre d'une tour d'entrée : travées de 2,6 m du pied au sommet, un étage tous les 3,2 m, bandeaux lisses de la teinte du verre."""
+    bas = w.zb if w.zb > z0 + 0.3 else z0                        # au-dessus du magasin voisin, le verre part de son toit
+    L, h = w.s1 - w.s0, zt - 0.35 - bas
+    if L < 0.8 or h < 1.6:
+        plein(M, b, w, zt)
+        return
+    n, k = max(1, round(L / 2.6)), max(1, round(h / 3.2))
+    t, pied = ["VITRINE"] * n, w.zb if bas == z0 else None
+    if porte:
+        t[n // 2] = "HALL"
+    FA.bande(M, b, w, bas, h / k, 1, t, L / n, 0.0, pied, int(pied is None), "beton", b.col)
+    if k > 1:
+        FA.bande(M, b, w, bas + h / k, h / k, k - 1, ["VITRINE"] * n, L / n, 0.0, None, 1, "beton", b.col)
+    FA.aveugle(M, b, w, w.s0, w.s1, bas + h, zt, "beton", b.col)
+
+
 def mur(M, b, w, zt):
     """Un mur de magasin, de son pied au sommet zt."""
     b.__dict__.setdefault("sou", np.clip(b.col * 0.45 + 0.36, 0, 1))
     z0, h = b.z0, zt - b.z0
+    if b.annexe and getattr(b, "verre", False) and not any(recouvre(m, w.A, w.t, w.n, w.L, w.s0, w.s1) for m in b.hotes):
+        verriere(M, b, w, zt, z0)
+        return
     if w.zb > z0 + 0.3 or h < 2.4 or w.face == "aveugle":
         plein(M, b, w, zt)
         return
@@ -556,7 +577,9 @@ def entree(M, b, w, o, m, zt, z0, h):
         types = ["VITRINE"] * max(1, round((g1 - g0) / 3.1))
         if len(types) > 2:
             types[len(types) // 2] = "HALL"
-    if g1 - g0 > 1.5:
+    if getattr(b, "verre", False):
+        verriere(M, b, w, zt, z0, True)
+    elif g1 - g0 > 1.5:
         plein(M, b, morceau(w, w.s0, g0), zt, None, col, sou)
         baies(M, b, morceau(w, g0, g1), types, z0, hb, zt, col, sou)
         plein(M, b, morceau(w, g1, w.s1), zt, None, col, sou)

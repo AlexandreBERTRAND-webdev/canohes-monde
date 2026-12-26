@@ -2,6 +2,7 @@
 import math
 import numpy as np
 import shapely
+import shapely.ops
 from scipy import ndimage as ndi
 from shapely.geometry import Polygon
 from shapely.strtree import STRtree
@@ -113,6 +114,20 @@ def degage(ctx, g, axes, arbre):
     return out, []
 
 
+def coupe(ctx, q, p):
+    """Deux bâtiments accolés et différents, dessinés d'un seul trait dans la BD TOPO : la fiche « coupe » (deux points Lambert-93, styles/batiments.json) les sépare. À droite de la ligne, la fiche « <cleabs>b »."""
+    c = S["particuliers"].get(p.get("cleabs"), {}).get("coupe")
+    if not c:
+        return [(q, p)]
+    a, e = np.asarray(c, float) - [ctx.XO, ctx.YO]
+    t, res = e - a, []
+    for m in F.polygones(shapely.ops.split(q, shapely.LineString([a - t, e + t])), 6):
+        m0 = m.representative_point()
+        droite = t[0] * (m0.y - a[1]) - t[1] * (m0.x - a[0]) < 0
+        res.append((m, dict(p, cleabs=p["cleabs"] + "b") if droite else p))
+    return res
+
+
 def emprises(ctx):
     res = []
     axes = axes_routes(ctx)
@@ -128,13 +143,14 @@ def emprises(ctx):
             q = nettoie(q)
             if not q.is_valid or q.area < 6:
                 continue
-            morceaux, pas = degage(ctx, q, axes, arbre)
-            for q in morceaux:
-                if four:
-                    q = batiments_four.recule(ctx, q, p)
-                b = Bati(q, p)
-                b.corridors = pas
-                res.append(b)
+            for q, p1 in coupe(ctx, q, p):
+                morceaux, pas = degage(ctx, q, axes, arbre)
+                for q in morceaux:
+                    if four:
+                        q = batiments_four.recule(ctx, q, p1)
+                    b = Bati(q, p1)
+                    b.corridors = pas
+                    res.append(b)
     return res
 
 
@@ -194,7 +210,7 @@ def ajuste(ctx, b, sl, lab, i, net):
             b.modeles = sans_mesure(ctx, b)
         else:
             z = np.maximum(z, b.sol + 1.2)
-            b.modeles = F.decoupe(P, z, b.g, int(min(max(24, b.g.area / 150), 1 + b.g.area / 35)))
+            b.modeles = F.decoupe(P, z, b.g, S["particuliers"].get(b.p.get("cleabs"), {}).get("volumes") or int(min(max(24, b.g.area / 150), 1 + b.g.area / 35)))
             e = erreur_moyenne(b.modeles)
             if b.monument or (e > 0.3 and b.g.area > 200):       # monument ou bâtiment biscornu : volumes de forme libre s'ils collent mieux
                 libres = M.volumes(ctx, b, sl, m, np.maximum(net["z"][sl], b.sol + 1.2))
