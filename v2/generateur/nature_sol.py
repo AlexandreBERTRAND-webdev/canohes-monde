@@ -92,7 +92,7 @@ def ombres(a, m):
     return a
 
 
-TACHES, T_CLARTE, T_VERT, T_BLEU = 0, 0.06, 0.02, 0.03           # ESSAI
+TACHES, T_CLARTE, T_VERT, T_BLEU, T_CLAIR, T_PLEIN, T_GRAND = 0, 0.06, 0.02, 0.03, 0.65, 0.8, 500           # ESSAI
 
 
 def taches(ctx, I, a, libre):
@@ -104,10 +104,16 @@ def taches(ctx, I, a, libre):
         z = tuple(slice(max(0, w.start - k), w.stop + k) for w in b); t = lab[z] == i + 1; q = ndi.binary_dilation(t, iterations=k) & ~t & np.isin(a[z], (HERBE, GARRIGUE, PRAIRIE)); w = mes[(slice(None), *z)]
         if q.sum() < 20:
             continue
-        d = np.median(w[:, t], 1) - np.median(w[:, q], 1); bas = (np.abs(d) < S[:, 0]).all(); ctx._taches.append((b[0].start + int(np.nonzero(t)[0][0]), b[1].start + int(np.nonzero(t)[1][0]), int(aire[i + 1]), *d.round(3).tolist(), int(bas)))
+        d = np.median(w[:, t], 1) - np.median(w[:, q], 1); bas = (np.abs(d) < S[:, 0]).all() and (aire[i + 1] <= T_GRAND or np.median(w[0][t]) < T_CLAIR and plein(t) < T_PLEIN); ctx._taches.append((b[0].start + int(np.nonzero(t)[0][0]), b[1].start + int(np.nonzero(t)[1][0]), int(aire[i + 1]), *d.round(3).tolist(), int(bas)))
         if bas:
             r[z][t] = np.bincount(a[z][q]).argmax()
     return r
+
+
+def plein(t):
+    """Part de son enveloppe convexe que remplit une surface : proche de 1 pour un champ, moins pour une tache déchiquetée."""
+    import shapely
+    return t.sum() / shapely.convex_hull(shapely.multipoints(np.argwhere(t))).buffer(0.5).area
 
 
 def construire(ctx, eau):
