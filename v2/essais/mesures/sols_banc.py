@@ -28,7 +28,7 @@ def releve(b):
         P = RESEAU(X); G["P"] = np.round(P * 250).astype(np.uint8); return P
     N.mesures, N.probabilites = mesures, reseau
     relief.preparer(ctx); nature_eau.preparer(ctx); decor.preparer(ctx); routes.construire(ctx); nature_eau.ruisseaux(ctx)
-    I = nature_sol.indices(ctx); ctx._nature_ind = {k: np.round(I[k], 3).astype(np.float16) if I[k].dtype != bool else I[k] for k in ("clarte", "vert", "haut", "mnt", "pente", "ombre")}
+    I = nature_sol.indices(ctx); ctx._nature_ind = {k: np.round(I[k], 3).astype(np.float16) if I[k].dtype != bool else I[k] for k in ("clarte", "vert", "bleu", "haut", "mnt", "pente", "ombre")}
     for c in ("batiment", "cadastre", "zone_de_vegetation", "rpg", "troncon_de_route"):
         ctx.couche(c)
     for c in ("zone_d_activite_ou_d_interet", "terrain_de_sport", "cimetiere"):
