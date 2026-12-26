@@ -480,8 +480,8 @@ def _sol_ilot(ctx, p):
     X, Y = X[k], Y[k]; m = 150; r, s = np.clip((ctx.COTE + m - Y).astype(int), 0, ctx.photo.shape[0] - 1), np.clip((X + m).astype(int), 0, ctx.photo.shape[1] - 1)
     C = ctx.photo[r, s] / 255.0; h = ctx.mnh[np.clip(((ctx.COTE + m - Y) * 2).astype(int), 0, ctx.mnh.shape[0] - 1), np.clip(((X + m) * 2).astype(int), 0, ctx.mnh.shape[1] - 1)]
     vert = (C[:, 1] - (C[:, 0] + C[:, 2]) / 2 > 0.022) & (C[:, 1] > C[:, 0] - 0.01); bas = h < 1.2      # une herbe jaunie ou du sable, plus rouges que verts, sont du sol nu
-    clair, chaud = C.mean(1), C[:, 0] - C[:, 2]                 # la terre est plus rouge que bleue ; un gris froid est une ombre, un gris neutre et sombre l'enrobé de l'anneau
-    nuit = (clair < 0.27) | (chaud < -0.008) | ((chaud < 0.03) & (clair < 0.62))
+    clair, chaud = C.mean(1), C[:, 0] - C[:, 2]                 # la terre est plus rouge que bleue ; un gris froid est une ombre (un blanc froid, du béton peint), un gris neutre et sombre l'enrobé de l'anneau
+    nuit = (clair < 0.27) | ((chaud < -0.008) & (clair < 0.7)) | ((chaud < 0.03) & (clair < 0.62))
     pelouse = vert & bas & ~nuit; nu = bas & ~vert & ~nuit
     if pelouse.sum() > 0.5 * len(C) and pelouse.sum() > nu.sum():
         return REV["herbe"], [0.5, 0.5, 0.5]
