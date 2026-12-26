@@ -60,7 +60,7 @@ def surfaces(ctx, bas):
     """Masque, niveau et type de l'eau, plaques de 2 m."""
     n = bas.shape[0]
     W, T = np.full((n, n), np.nan, np.float32), np.zeros((n, n), np.uint8)
-    m_mer = mer(ctx, bas)
+    m_mer = mer(ctx, bas); cote_mer = ndi.binary_dilation(m_mer, iterations=2)
     courant, rares = np.zeros((n, n), bool), np.zeros((n, n), bool)
     for g, p in sorted(ctx.couche("surface_hydrographique", True), key=lambda o: -o[0].area):
         nat = p.get("nature") or ""
@@ -75,6 +75,8 @@ def surfaces(ctx, bas):
             W[k] = 0.15 if nat == "Lagune" and not m_mer[k].any() else 0.0; T[k] = LAC if nat == "Lagune" else MER
         elif p.get("persistance") != "Intermittent" and g.area > 60:
             W[k] = niveau_plan(ctx, g, bas); T[k] = LAC
+            if (cote_mer & k).sum() > 20 and np.nanmax(W[k]) < 1.3:                    # un bassin ouvert sur la mer est à son niveau : le laser n'y a vu que pontons et bateaux
+                W[k] = 0.0
     courant &= ~np.isfinite(W) & ~m_mer
     if courant.any():                                                                  # niveau d'une rivière : laser lissé dans le lit seulement
         v = np.where(courant, bas, 0); p = courant.astype(np.float32)
@@ -177,20 +179,28 @@ def natures(ctx, e):
 
 
 # ---- maillage ----
+def rivage(e):
+    """Distance au rivage, en m. Un quai n'en est pas un : ni vagues, ni écume, ni haut-fond au pied de son mur (e["quai"], rempli par quais.py)."""
+    d = ndi.distance_transform_edt(e["masque"]) * 2
+    return d + np.clip(DIST_MAX - d, 0, None) * e["quai"] if "quai" in e else d
+
+
 def nappes(ctx):
     """Surface de l'eau posée à son niveau, un peu plus large que le lit : c'est le relief qui dessine la rive."""
     e = ctx.eau
     if not e["masque"].any():
         return
     gx, gy = ctx.gx.ravel(), ctx.gy.ravel()
-    dist = ndi.distance_transform_edt(e["masque"]) * 2
+    dist = rivage(e)
     m = lis(ctx, ndi.binary_dilation(e["masque"], iterations=3).astype(np.float32), gx, gy, 2.0).reshape(N, N) > 0.5
+    quai = e.get("quai_noeuds", np.zeros_like(m)); m |= quai                           # l'eau va jusqu'au mur d'un quai, et un peu dessous (quais.py)
     i = ndi.distance_transform_edt(~e["masque"], return_distances=False, return_indices=True)
     typ = lis(ctx, e["T"][i[0], i[1]], gx, gy, 2.0, 0).reshape(N, N)
     W = lis(ctx, e["Wp"], gx, gy, 2.0).reshape(N, N); D = lis(ctx, dist, gx, gy, 2.0).reshape(N, N)
     W = np.where(typ == RIVIERE, W, np.round(W, 2))
     P = np.maximum(W - ctx.Z, 0)
     P[m & ~ndi.binary_erosion(m, np.ones((3, 3)), border_value=1)] = 0                  # la nappe finit toujours transparente
+    P[quai] = np.maximum(P[quai], 4.0)                                                 # sauf contre un mur : l'eau y est profonde
     plein = m[:-1, :-1] & m[1:, :-1] & m[:-1, 1:] & m[1:, 1:]
     calme = (D >= DIST_MAX - 2) & (P >= 3.9)                                           # au large : grandes mailles
     libre = plein.copy()
@@ -297,7 +307,7 @@ def leger(ctx):
         return np.zeros((0, 3, 3)), np.zeros((0, 3, 3))
     lit = lambda a, o=1: lis(ctx, a, X.ravel(), Y.ravel(), 2.0, o).reshape(X.shape)
     part = lit(ndi.uniform_filter(e["masque"].astype(np.float32), k // 2)); i = ndi.distance_transform_edt(~e["masque"], return_distances=False, return_indices=True)
-    W = lit(e["Wp"]); T = lit(e["T"][i[0], i[1]], 0); D = lit(ndi.distance_transform_edt(e["masque"]) * 2)
+    W = lit(e["Wp"]); T = lit(e["T"][i[0], i[1]], 0); D = lit(rivage(e))
     v = part > 0.3
     a, b = np.nonzero(v[:-1, :-1] & v[1:, :-1] & v[:-1, 1:] & v[1:, 1:])
     if not len(a):
