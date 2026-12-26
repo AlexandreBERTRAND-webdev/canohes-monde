@@ -101,7 +101,7 @@ class _Terrain:
                 return self.non(nom)
         pourquoi = "passage encombré"
         for s in ((0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6) if demi > 1 else (0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9)):
-            c = p + n * e + u * s; r = self.passe(c, u, v, e, demi)
+            c = p + n * e + u * s; r = self.passe(c, u, v, e, demi, p + n * 0.8)
             if r is None:
                 chez = self.chez(c, v)
                 if not chez:
@@ -114,8 +114,8 @@ class _Terrain:
             pourquoi = r if s == 0 else pourquoi
         return self.non(pourquoi)
 
-    def passe(self, c, u, v, e, demi):
-        """None si l'on peut ouvrir la clôture au point c (u : le long, v : vers la rue), sinon la raison."""
+    def passe(self, c, u, v, e, demi, porte):
+        """None si l'on peut ouvrir la clôture au point c (u : le long, v : vers la rue ; porte : devant celle qu'on dessert), sinon la raison."""
         ctx = self.ctx; T = np.arange(-demi - 0.3, demi + 0.31, 0.3)[:, None]
         if any(math.dist(c, o) < demi + d + (0.45 if demi > 1 and d > 1 else 0.5) for o, d in self.centres):
             return "une autre entrée à côté"
@@ -135,8 +135,11 @@ class _Terrain:
         rue = float(d[k[0]]); fond = min(max(e - 0.5, 0.4), 2.5); boite = lambda a, b, l: Polygon([c + v * i + u * j for i, j in ((a, -l), (b, -l), (b, l), (a, l))])
         if self.bati is not None and len(self.bati.query(boite(-fond, rue, demi + 0.1), predicate="intersects")):
             return "une maison dans le passage"
-        if len(self.bassins.query(boite(-fond, 0.0, demi), predicate="intersects")):
+        allee = LineString([porte, c - v * 0.4]).buffer(1.0 if demi > 1 else 0.4)
+        if len(self.bassins.query(boite(-fond, 0.0, demi), predicate="intersects")) or len(self.bassins.query(allee, predicate="intersects")):
             return "un bassin derrière"
+        if self.bati is not None and any(shapely.intersection(allee, self.bati.geometries[i]).area > 0.5 for i in self.bati.query(allee, predicate="intersects")):
+            return "une maison dans le passage"
         if len(self.arbres.query(boite(-1.5, max(rue, 1.5), demi), predicate="intersects")):
             return "un arbre dans le passage"
         if any(i not in fil for i in np.r_[self.A.query(boite(0.35, max(rue, 0.4), demi - 0.3), predicate="intersects"), self.A.query(boite(-fond, -0.35, demi - 0.3), predicate="intersects")]):
