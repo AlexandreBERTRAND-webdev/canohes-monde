@@ -6,6 +6,7 @@ Ce que fait ce module, une fois tout le reste du décor posé :
    un garage ni un portail (`Place`) ;
 2. les voitures vues : la photo est redressée le long de la rue ; est retenue une forme de voiture qui tranche sur le bitume, avec du sol nu à ses deux bouts et du côté de la chaussée (`vues`). Chacune prend la
    place possible la plus proche, à moins de 5 m, avec sa couleur ;
+   Sur dix voitures retenues, sept à huit en sont vraiment, et une vraie sur deux est retenue (compté à l'oeil sur 27 bouts de rue) : la file d'une voiture vue est complétée à moitié ;
 3. à l'ombre et sous les arbres la photo ne dit rien : on y garde la même part de places prises que là où l'on voit ;
 4. au plus PAR_KM voitures par kilomètre de rue de ville : le jeu ne doit pas devenir un parking."""
 import math
@@ -27,6 +28,9 @@ ENTRE = 5.3                                                      # d'une voiture
 CARREFOUR, PASSAGE, ARRET = 9.0, 9.0, 13.0                       # distances du milieu de la voiture
 ETROITE = 5.0                                                    # sous cette largeur de chaussée, on ne se gare que d'un côté
 TERRE_PLEIN = 4.0                                                # une autre chaussée à moins de 4 m derrière la voiture : c'est un terre-plein entre deux voies, personne ne s'y gare
+NETTE, FILE = 0.66, 0.08                                         # note d'une voiture seule ; chaque voisine de la même file (18 m, trois au plus) en apporte un peu : on se gare rarement seul
+VOISINE, MANQUE = 14.0, 0.5                                      # la photo ne livre qu'une voiture sur deux dans une file (compté à l'oeil) : une place libre à moins de 14 m d'une voiture vue est prise une fois sur deux
+VITRES = 11.0                                                    # écart de clarté d'un bout à l'autre d'une voiture (capot, pare-brise, toit), sur 255 ; un trottoir ou une ombre est uni
 ENCOMBRE = {"abribus": 2.0, "terrasse": 2.4, "colonnes": 1.6, "bacs": 0.9, "sanisette": 1.6, "morris": 0.9, "fontaine": 1.8, "etal": 1.2, "table_pique": 1.2, "banc": 0.9, "arceaux": 1.0}      # rayon des gros objets ; 0,45 m pour les autres
 EN_HAUT = {"lamp_mur", "enseigne", "antenne", "rateau", "store"}      # posés sur un mur : une voiture passe dessous
 PORTES = ("PORTE_A", "PORTE_M", "HALL", "VITRINE"), ("COCHERE", "GARAGE", "PORTAIL")
@@ -56,7 +60,7 @@ def garees_au_trottoir(D):
     if not rues:
         return
     photo = photo20.Photo(ctx.D, garde=4) if os.path.exists(photo20._nom(ctx.D, 0, 0)) else None
-    vu, doute = [], []                                           # (rue, côté, rang de la place, teinte), sûr ou à tirer
+    vu, doute, voisines = [], [], []                                           # (rue, côté, rang de la place, teinte), sûr ou à tirer
     ordre = sorted(range(len(rues)), key=lambda k: tuple((rues[k][4][0] + photo20.MARGE) // (photo20.T * R)))      # rues d'une même image à la suite : elles se lisent une fois
     nues = 0
     for k in ordre:
@@ -67,7 +71,7 @@ def garees_au_trottoir(D):
             cotes = [max(cotes, key=lambda sg: (sum(libres[sg][np.abs(s - v[0]) < 5].any() for v in V if v[2] == sg), libres[sg].sum()))]
         for sg in cotes:
             pris = []
-            for sv, note, cote, teinte in V:                     # de la plus nette à la moins nette
+            for sv, note, cote, teinte, _ in V:                     # de la plus nette à la moins nette
                 if cote != sg:
                     continue
                 q = np.flatnonzero(libres[sg] & (np.abs(s - sv) < 5.0))
@@ -76,16 +80,18 @@ def garees_au_trottoir(D):
                     j = min(q, key=lambda j: abs(s[j] - sv)); pris.append(j); vu.append((k, sg, int(j), teinte))
             net = clair(sg, s); nues += _range(s, libres[sg] & net, []); reste = libres[sg] & ~net
             _range(s, reste, pris, lambda j: doute.append((k, sg, int(j), None)))
+            pres = net & (np.min([np.abs(s - v[0]) for v in V if v[2] == sg] or [np.full(len(s), 99.0)], 0) < VOISINE)
+            _range(s, libres[sg] & pres, pris, lambda j: voisines.append((k, sg, int(j), None)))
     taux = min(0.8, len(vu) / max(nues, 1)) if nues >= 20 else 0.5
     tir = lambda q, sel: ctx.alea(*(rues[q[0]][4][q[2]] + q[1]), sel).random()
-    lot = vu + [q for q in doute if tir(q, 41) < taux]
+    lot = vu + [q for q in doute if tir(q, 41) < taux] + [q for q in voisines if tir(q, 47) < MANQUE]
     garde = min(1.0, PAR_KM * km / max(len(lot), 1)); n = 0
     for q in lot:
         if garde < 1 and tir(q, 43) >= garde:
             continue
         k, sg, j, teinte = q; i, r, ln, s, C, u, _ = rues[k]
         n += P.gare(i, s[j], C[j], u[j], sg, r, teinte)
-    ctx.journal(f"voitures le long des rues : {n} sur {km:.1f} km ({n / max(km, 0.01):.0f} par km), de la place sur {sum(q[2].length for q in rues) / 1000:.1f} km ; vues sur la photo {len(vu)}, places à l'ombre {len(doute)} remplies à {100 * taux:.0f} %, "
+    ctx.journal(f"voitures le long des rues : {n} sur {km:.1f} km ({n / max(km, 0.01):.0f} par km), de la place sur {sum(q[2].length for q in rues) / 1000:.1f} km ; vues sur la photo {len(vu)}, places à l'ombre {len(doute)} remplies à {100 * taux:.0f} %, places voisines d'une voiture vue {len(voisines)}, "
                 f"gardées {100 * garde:.0f} %")
 
 
@@ -212,19 +218,23 @@ def _bande(photo, ln, demi, dehors=3.4):
 
 
 def vues(photo, ln, demi):
-    """Voitures rangées le long d'une rue : [(abscisse, note, côté, teinte)], de la plus nette à la moins nette, et une fonction (côté, abscisses) qui dit où la photo est assez claire pour qu'on y voie une voiture."""
+    """Voitures rangées le long d'une rue : [(abscisse, note, côté, teinte, écart à l'axe)], de la plus nette à la moins nette, et une fonction (côté, abscisses) qui dit où la photo est assez claire pour qu'on y voie une voiture."""
     a, s, t = _bande(photo, ln, demi)
     g = a.mean(-1); sat = a.max(-1) - a.min(-1); vert = ndi.uniform_filter(a[..., 1] - (a[..., 0] + a[..., 2]) / 2, 5) > 7
     milieu = np.abs(t) < min(1.4, demi * 0.5); med = lambda q: ndi.median_filter(np.median(q[milieu], 0), 101, mode="nearest")      # le bitume : le milieu de la rue, sur 20 m
     f, fs, lisse = med(g), med(sat), ndi.uniform_filter(g, 3)
     clair = ((lisse - f > 20) | (sat - fs > 28)) & ~vert; sombre = (lisse - f < -np.maximum(20, 0.27 * f)) & ~vert; tout = (clair | sombre | vert).astype(np.float32)
+    rb = ndi.uniform_filter(a[..., 0] - a[..., 2], 3); ex = ndi.uniform_filter(a[..., 1] - (a[..., 0] + a[..., 2]) / 2, 3); rb0 = med(rb)      # par rapport au bitume, qui est gris
+    clair &= rb - rb0 < 24                                       # tuiles, terre et herbe sèche sont bien plus chaudes qu'une carrosserie
+    sombre &= (rb - rb0 > -0.16 * lisse - 6) & (ex < 3.5)        # une ombre au soleil est bleue, une couronne d'arbre est verte ; une voiture sombre est grise
     def moy(M, l, h, dt=0.0, ds=0.0):                                # part d'un masque dans un rectangle l (le long) x h (en travers), décalé
         q = ndi.uniform_filter(M.astype(np.float32), (max(1, int(round(h / R))), max(1, int(round(l / R)))), mode="nearest")
         return np.roll(np.roll(q, -int(round(dt / R)), 0), -int(round(ds / R)), 1)
-    bouts = (moy(tout, 0.4, 1.3, 0, 2.65) + moy(tout, 0.4, 1.3, 0, -2.65)) / 2
+    avant, arriere = moy(tout, 0.4, 1.3, 0, 2.65), moy(tout, 0.4, 1.3, 0, -2.65); bouts = (avant + arriere) / 2
+    profil = ndi.uniform_filter(lisse, (5, 1), mode="nearest"); p1 = ndi.uniform_filter1d(profil, 17, axis=1, mode="nearest"); vitres = np.sqrt(np.maximum(ndi.uniform_filter1d(profil * profil, 17, axis=1, mode="nearest") - p1 * p1, 0))
     boite = lambda q: ndi.uniform_filter(q, (7, 18), mode="nearest")
     corps = np.sqrt(np.maximum(boite(lisse * lisse) - boite(lisse) ** 2, 0)); relief = ndi.maximum_filter(lisse, (7, 19)) - ndi.minimum_filter(lisse, (7, 19))      # une carrosserie et ses vitres, pas une tache unie
-    O, fiable = [], (corps > 15) & (relief > 40); dedans = [(moy(M, 4.0, 1.5), M) for M in (clair, sombre, clair | sombre)]
+    O, fiable = [], (corps > 15) & (relief > 40) & (vitres > VITRES) & (np.maximum(avant, arriere) < 0.8); dedans = [(moy(M, 4.0, 1.5), M) for M in (clair, sombre, clair | sombre)]
     for sg in (1, -1):
         rue = moy(tout, 3.4, 0.4, -sg * 1.25); note = np.full(g.shape, -1.0, np.float32)
         for i, _ in dedans:
@@ -235,7 +245,9 @@ def vues(photo, ln, demi):
             if col[j] < 0.45:
                 break
             c = np.median(a[max(0, lig[j] - 2):lig[j] + 3, max(0, j - 7):j + 8].reshape(-1, 3), 0)
-            O.append((float(s[j]), float(col[j]), sg, int(np.argmin(((decor_parkings.TEINTES - c) ** 2).sum(1))))); col[max(0, j - 23):j + 24] = -1
+            O.append((float(s[j]), float(col[j]), sg, int(np.argmin(((decor_parkings.TEINTES - c) ** 2).sum(1))), float(t[lig[j]]))); col[max(0, j - 23):j + 24] = -1
+    file = lambda o: sum(q is not o and q[2] == o[2] and q[1] > 0.53 and abs(q[0] - o[0]) < 18 for q in O)
+    O = [o for o in O if o[1] + FILE * min(3, file(o)) >= NETTE]
     jour = max(60.0, 0.62 * float(np.percentile(f, 80)))
     def net(sg, q):
         k = (t * sg > max(1.0, demi - 2.2)) & (t * sg < demi + 1.4); x = np.clip((np.asarray(q) / ln.length * len(s)).astype(int), 0, len(s) - 1)
