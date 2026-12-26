@@ -12,6 +12,7 @@ PLEIN = 0.35                                                    # sous cette hau
 RAMBARDE = 1.0
 RAS = 0.1                                                       # mur qui s'arrête au sol qu'il retient
 FALAISE = 4.0                                                   # au-delà, une clôture légère ne porte pas de soubassement : elle suit le rocher
+TALUS = 2.0                                                     # clôture en pente : au-delà, ce serait un mur au milieu d'une falaise
 APPUI = 12                                                      # teinte + 12 k : couleurs et variantes, tirées modulo 6 ou 4, ne changent pas
 PENTE, GAUCHE, RUE = 1, 2, 4                                    # k : 1, clôture en pente, au vrai sol ; 2 ou 3, le haut est à gauche ou à droite de a vers b ; 4 ou 5, de même, et c'est une rue
 SOUS_PIERRE = 4
@@ -80,7 +81,11 @@ def cale(ctx, M):
         s = 1 if g > d else -1; n = n * s; S, sol = _marche(ctx, P, n); S, r = float(np.median(S)), _rue(ctx, P, n)
         rue = np.isfinite(r).mean() > 0.5 and float(np.nanmedian(r)) - float(np.median(np.max(_sols(ctx, P, n, (1.2, 2.2)), axis=0))) < 0.7      # une rue plus haute, derrière un talus, a son propre bord
         if not rue and S < max(0.8, 0.55 * abs(g - d)):         # le sol descend en pente douce des deux côtés : la clôture suit le vrai sol
-            out[i] = [*m[:4], m[4] + APPUI * PENTE, *m[5:]]; K.append((i, L, False, m[3], True)); continue
+            teinte = m[4] + APPUI * PENTE
+            if float(np.median(appuis(ctx, P, teinte))) > TALUS:
+                continue
+            e, _ = _depasse(ctx, P, n, _sols(ctx, P, n, (0.0,))[0]); h = m[3] if m[2] == GRILLE or math.isnan(e) else min(m[3], max(0.4, e))
+            out[i] = [*m[:3], round(h, 2), teinte, *m[5:]]; K.append((i, L, False, h, True)); continue
         teinte = m[4] + APPUI * ((RUE if rue else GAUCHE) + (s < 0)); A = appuis(ctx, P, teinte); retient = float(np.median(A))
         if m[2] in (GRILLE, MURHAIE) and not rue and retient > FALAISE:
             continue
