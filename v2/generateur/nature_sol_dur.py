@@ -188,7 +188,7 @@ AVANT = {"CS1.1.1.1": (.28, .22, .18, .06, .26), "CS1.1.1.2": (.62, .15, .12, .0
          "CS2.2.1": (.05, .05, .10, .28, .52), "CS2.2.2": (.02, .02, .04, .10, .82)}
 SERRE = 0.25                                                     # part de bâti, à 40 m à la ronde, d'un centre-ville ou d'un coeur de village
 SANS_AVIS = (.10, .10, .14, .26, .40)
-BORD, DOUX, COUPE, BORD_DUR, LOIN, DLOIN = 0, 0, 0, 0, 30.0, 15.0             # ESSAI
+ROUTE, CAMPAGNE = (.20, .10, .14, .20, .36), 30.0                # emprise d'une route : l'OCS GE y compte ses bas-côtés, terre-pleins et talus. À plus de CAMPAGNE mètres d'un bâtiment, elle n'a plus d'avis (SANS_AVIS)
 PARKING = np.array([[5, .8, .8, .5, .55], [.5, 5, .8, .4, .5], [.35, .5, 4, 1.4, .5], [.3, .4, 1.5, 4, .6], [.4, .4, .8, 1, 4]], np.float32)      # une fois la matière du parking connue
 
 
@@ -204,12 +204,11 @@ def lecture(ctx):
     ombrieres(ctx); e = Lecture(); X, e.hm, e.nd, e.cl = mesures(ctx); e.pk = parkings(ctx); e.ids = valeurs([(g, i + 1) for i, (g, _) in enumerate(e.pk)]); P = probabilites(X); del X
     e.o, e.cles = ocsge(ctx); couv = [c.split("|")[0] for c in e.cles]
     e.bati = plaque([g for g, _ in ctx.couche("batiment")]); rue = (valeurs([(g, 1) for g, _ in ctx.couche("cadastre")]) == 0) & (ndi.uniform_filter(e.bati.astype(np.float32), 41) > SERRE)
-    A = np.array([AVANT.get(c, SANS_AVIS) for c in couv], np.float32)[e.o]; bord = bords(ctx, e, couv, rue); A[bord] = ((SANS_AVIS, (.20, .10, .14, .20, .36), (.31, .08, .06, .17, .38), (.28, .11, .09, .16, .36), (.38, .09, .07, .14, .32), (.24, .06, .05, .20, .45))[int(DOUX)]); A[rue] = AVANT["CS1.1.1.2"]; P = P * A; P /= P.sum(-1, keepdims=True); del A
+    bord = np.isin(e.o, [i for i, c in enumerate(e.cles) if c.startswith("CS1.1.1.2|US4.1.1")]) & (e.ids == 0) & ~rue; loin = ndi.distance_transform_edt(~e.bati) * 2 > CAMPAGNE
+    A = np.array([AVANT.get(c, SANS_AVIS) for c in couv], np.float32)[e.o]; A[bord] = ROUTE; A[bord & loin] = SANS_AVIS; A[rue] = AVANT["CS1.1.1.2"]; P = P * A; P /= P.sum(-1, keepdims=True); del A
     # rue ou place d'un centre serré (domaine public, sans parcelle) : les platanes y poussent dans un sol revêtu, l'OCS GE ne voit que leur feuillage
     e.dur = rue | np.isin(e.o, [i for i, c in enumerate(couv) if c == "CS1.1.1.2"]); e.art = rue | np.isin(e.o, [i for i, c in enumerate(couv) if c.startswith("CS1.1")])
-    e.bord = bord
-    if BORD_DUR != 1:
-        e.dur &= ~(bord & (e.dbat > (DLOIN if BORD_DUR == 2 else -1)))
+    e.sous = e.dur & ~bord                                        # là où un arbre pousse dans un sol revêtu ; au bord d'une route, il pousse dans l'herbe
     for g, p in osm(ctx):                                         # revêtement noté dans OpenStreetMap, hors parkings : il l'emporte
         s = SURFACES.get(p.get("surface"))
         if s is not None and p.get("genre") == "surface" and p.get("amenity") not in ("parking", "parking_space") and p.get("building") in (None, "no") and p.get("leisure") != "swimming_pool" and p.get("natural") is None:
@@ -233,7 +232,7 @@ def lecture(ctx):
         P[b] = np.where((e.ids[b] == i + 1)[..., None], P[b] * PARKING[e.matiere[i]], P[b])
     e.votes = None
     # un arbre, une ombrière ou une voiture cache le sol : on lit celui d'autour, et l'arbre reste un arbre posé dessus
-    cache = ((e.hm > 1.5) | (e.cl < 0.22)) & ((e.ids > 0) | e.dur)
+    cache = ((e.hm > 1.5) | (e.cl < 0.22)) & ((e.ids > 0) | e.sous)
     poids = ndi.uniform_filter((~cache).astype(np.float32), 9)
     S = np.stack([ndi.uniform_filter(np.where(cache, 0, P[..., k]), 9) for k in range(NB)], -1) / np.maximum(poids, 0.02)[..., None]
     P = np.where(cache[..., None], S, P); m = cache & (e.ids > 0); P[m] = (P[m] + 0.02) * PARKING[e.matiere[e.ids[m].astype(int) - 1]]; P /= P.sum(-1, keepdims=True) + 1e-9
@@ -247,23 +246,15 @@ def lecture(ctx):
             z = shapely.Polygon(np.array(r) - (ctx.XO, ctx.YO)); e.zones.setdefault(i, []).append((m, z)); q = plaque([z]) & (e.ids == i + 1) & (k != VEG); k[q] = m
     e.k = k; pk = e.ids > 0; Q = F.accorde(ctx, e, P, pk | rou)    # hors des parkings, déjà décidés d'un seul tenant : une matière par surface, pas par pixel
     q = Q.argmax(0).astype(np.int8); f = Q.max(0); q[(q == BIT) & (f < 0.42)] = GRA; q = F.cours(e, P, q); k = np.where(pk, k, q); fort = np.where(pk, fort, f); k[rou & ~pk] = BIT
-    libre = ~pk & ~rou & ~e.bati; k[e.bati & ~pk] = F.MUR; o = dict(garde=lambda k: prouve(e, k), change=libre, durs=(BIT, CLA, GRA), sur=P[..., :3].sum(-1), voie=rou, coupe=(None, rou & (e.dbat > LOIN), rou, rou & ndi.binary_dilation(bord, iterations=3))[int(COUPE)])
+    libre = ~pk & ~rou & ~e.bati; k[e.bati & ~pk] = F.MUR; o = dict(garde=lambda k: prouve(e, k), change=libre, durs=(BIT, CLA, GRA), sur=P[..., :3].sum(-1), voie=rou, coupe=rou & loin)
     k = F.sans_ilots(k, **o); k = np.where(libre, F.droit(k), k); k = F.sous_les_murs(F.sans_ilots(k, **o), k == F.MUR)
     e.k, e.P = k, fort; ctx._sol_dur = e
     return e
 
 
-def bords(ctx, e, couv, rue):
-    """ESSAI : pixels de sol imperméable de l'OCS GE où l'on ne sait pas : bords de route."""
-    from nature_outils import valeurs
-    us = [c.split("|")[-1] for c in e.cles]; m = np.isin(e.o, [i for i, c in enumerate(couv) if c == "CS1.1.1.2"]) & ~rue & (e.ids == 0); e.dbat = ndi.distance_transform_edt(~e.bati) * 2
-    e.public = valeurs([(g, 1) for g, _ in ctx.couche("cadastre")]) == 0; e.route = np.isin(e.o, [i for i, u in enumerate(us) if u.startswith("US4.1.1")]); loin = e.dbat > LOIN
-    return m & {0: False, 1: e.public, 2: loin, 3: e.public | loin, 4: e.route, 5: e.route & (e.public | loin), 6: e.route | loin, 7: e.route | e.public | loin}[int(BORD)]
-
-
 def plante(e):
-    """Vert au soleil dans l'infrarouge ; un arbre au-dessus d'un sol imperméable (OCS GE) ne prouve pas de terre à son pied."""
-    return (e.nd > 0.2) & (e.cl > 0.3 * e.ref) & ~(e.dur & (e.hm > 1.5))
+    """Vert au soleil dans l'infrarouge ; un arbre au-dessus d'un sol revêtu (OCS GE, hors bords de route) ne prouve pas de terre à son pied."""
+    return (e.nd > 0.2) & (e.cl > 0.3 * e.ref) & ~(e.sous & (e.hm > 1.5))
 
 
 def prouve(e, k):

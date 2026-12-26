@@ -92,21 +92,25 @@ def ombres(a, m):
     return a
 
 
-TACHES, T_CLARTE, T_VERT, T_BLEU, T_CLAIR, T_PLEIN, T_GRAND = 0, 0.06, 0.02, 0.03, 0.65, 0.8, 500           # ESSAI
+TACHE, ENTOUR = 1500, 6                                          # plus grande tache de terre mise en doute (6 000 m2), et largeur de ce qui l'entoure, en pixels de 2 m
+PAREIL = (0.06, 0.02, 0.03)                                      # écarts de clarté, de vert et de bleu sous lesquels la photo ne montre pas de limite
+CHAMP = ((150, 0.9), (500, 0.8))                                 # un champ remplit sa forme : pixels, et part de son enveloppe convexe
+CLAIRE = 0.65                                                    # clarté d'une terre nue et sèche
 
 
-def taches(ctx, I, a, libre):
-    """Une tache de terre que la photo ne distingue pas de l'herbe ou de la friche qui l'entoure n'est pas un labour : elle rejoint son entourage. Un champ déclaré, ou qui tranche, reste."""
-    lab, n = ndi.label((a == TERRE) & libre); aire = np.bincount(lab.ravel(), minlength=n + 1); k = 6; H, W = a.shape; r = a.copy(); ctx._taches = []; mes = np.stack([I["clarte"], I["vert"], I["bleu"]]); S = np.array([T_CLARTE, T_VERT, T_BLEU])[:, None]
-    for i, b in enumerate(ndi.find_objects(lab)):
-        if aire[i + 1] > 1500 or min(b[0].start, b[1].start) == 0 or b[0].stop == H or b[1].stop == W:
+def taches(I, a, libre):
+    """Une tache de terre que la photo ne distingue pas de l'herbe ou de la friche qui l'entoure n'est pas un labour : elle rejoint son entourage.
+    Restent un champ déclaré (hors de `libre`), ce qui tranche, une grande surface claire, et ce qui a la forme d'un champ."""
+    lab, n = ndi.label((a == TERRE) & libre); aire = np.bincount(lab.ravel(), minlength=n + 1); H, W = a.shape; r = a.copy(); M = np.stack([I["clarte"], I["vert"], I["bleu"]])
+    for i, b in enumerate(ndi.find_objects(lab), 1):
+        if aire[i] > TACHE or min(b[0].start, b[1].start) == 0 or b[0].stop == H or b[1].stop == W:
             continue
-        z = tuple(slice(max(0, w.start - k), w.stop + k) for w in b); t = lab[z] == i + 1; q = ndi.binary_dilation(t, iterations=k) & ~t & np.isin(a[z], (HERBE, GARRIGUE, PRAIRIE)); w = mes[(slice(None), *z)]
-        if q.sum() < 20:
+        z = tuple(slice(max(0, w.start - ENTOUR), w.stop + ENTOUR) for w in b); t = lab[z] == i; q = ndi.binary_dilation(t, iterations=ENTOUR) & ~t & np.isin(a[z], (HERBE, GARRIGUE, PRAIRIE)); m = M[(slice(None), *z)]
+        if q.sum() < 20 or (np.abs(np.median(m[:, t], 1) - np.median(m[:, q], 1)) >= PAREIL).any():
             continue
-        d = np.median(w[:, t], 1) - np.median(w[:, q], 1); bas = (np.abs(d) < S[:, 0]).all() and (aire[i + 1] <= T_GRAND or np.median(w[0][t]) < T_CLAIR and plein(t) < T_PLEIN); ctx._taches.append((b[0].start + int(np.nonzero(t)[0][0]), b[1].start + int(np.nonzero(t)[1][0]), int(aire[i + 1]), *d.round(3).tolist(), int(bas)))
-        if bas:
-            r[z][t] = np.bincount(a[z][q]).argmax()
+        if aire[i] <= CHAMP[1][0] or np.median(m[0][t]) < CLAIRE:
+            if not any(aire[i] > g and plein(t) >= p for g, p in CHAMP):
+                r[z][t] = np.bincount(a[z][q]).argmax()
     return r
 
 
@@ -141,8 +145,7 @@ def construire(ctx, eau):
     couvert = ndi.uniform_filter((I["haut"] > 2.2).astype(np.float32), 5) > 0.45
     sb = (foret & couvert) | (couvert & ~ctx._nature_ville & ~np.isin(a, (VERGER, VIGNE)))
     a[sb] = np.where((conif | (mixte & (z > 1100)) | (z > 1550))[sb], SB_RESINEUX, SB_FEUILLU)
-    if TACHES:
-        a = taches(ctx, I, a, rpg == 0)
+    a = taches(I, a, rpg == 0)
     e = nature_sol_dur.lecture(ctx); pk = e.ids > 0
     sb &= foret | ~e.art                                                               # des arbres au-dessus d'une cour ou d'une place : le sol d'à côté continue dessous
     libre = (rpg == 0) & ~vx & ~vg & (~sb | pk)                                        # un parking planté d'arbres reste un parking

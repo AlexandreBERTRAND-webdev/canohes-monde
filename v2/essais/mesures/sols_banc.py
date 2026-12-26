@@ -2,7 +2,7 @@
 releve : sols_banc.py releve <communs> <données> <sortie> ix_iy ...      (sur GitHub, champ commande de blocs.yml) range ce que nature_sol lit : <sortie>/<bloc>.pkl.gz, 15 Mo
 essaie : sols_banc.py essaie <communs> <relevés> <sortie> ix_iy ...      refait la nature du sol avec les règles du moment : <sortie>/<bloc>.sol, comme sols_livres.mjs
 regle  : REGLAGES="ACCORD=0.6 ALLEE=6,VUE=0.5" sols_banc.py regle <communs> <données> <sortie> ix_iy ...      (sur GitHub) relève, essaie chaque jeu de réglages de nature_sol_surfaces : <sortie>/<réglage>/<bloc>.sol
-variantes : REGLAGES="N.BORD=4 N.BORD=4,S.TACHES=1" sols_banc.py variantes <communs> <relevés> <sortie> ix_iy ...      essaie chaque jeu de réglages sur des relevés déjà faits (N : nature_sol_dur, S : nature_sol, F ou rien : nature_sol_surfaces) ; écrit aussi <sortie>/<bloc>.npz, ce qui a servi à lire le sol
+variantes : REGLAGES="S.TACHE=0 N.CAMPAGNE=20,F.ILOT=15" sols_banc.py variantes <communs> <relevés> <sortie> ix_iy ...      essaie chaque jeu de réglages sur des relevés déjà faits (N : nature_sol_dur, S : nature_sol, F ou rien : nature_sol_surfaces) ; écrit aussi <sortie>/<bloc>.npz, ce qui a servi à lire le sol
 Les relevés contiennent des objets Python : n'ouvrir que ceux qu'on a faits."""
 import gzip, os, pickle, subprocess, sys, time
 import numpy as np
@@ -68,7 +68,7 @@ def contexte(c, b):
     e = c._sol_dur; q = lambda a: coeur(a, 2.0); z = {}
     for n, t in (("actifs", ("Zone industrielle", "Centre commercial", "Marché", "Espace public", "Station-service")),):
         z[n] = q(nature_sol.plaque([g for g, p in c.couche("zone_d_activite_ou_d_interet", True) if p.get("nature") in t or p.get("categorie") in ("Industriel et commercial", "Santé", "Science et enseignement")]))
-    np.savez_compressed(f"{SOR}/{b}.npz", ocs=q(e.o), cles=np.array(e.cles), parking=q(e.ids).astype(np.uint16), bati=q(e.bati), dbat=np.minimum(q(getattr(e, "dbat", c._nature_dbat)), 250).astype(np.uint8), public=q(nature_sol.valeurs([(g, 1) for g, _ in c.couche("cadastre")]) == 0), nd=np.round(q(e.nd) * 100).astype(np.int8), cl=np.round(q(e.cl) * 200).astype(np.uint8), haut=np.round(np.clip(q(e.hm), 0, 25) * 10).astype(np.uint8), k=q(e.k), art=q(e.art), rpg=q(nature_sol.plaque([g for g, _ in c.couche("rpg")])), taches=np.array(getattr(c, "_taches", []), np.float32), **z)
+    np.savez_compressed(f"{SOR}/{b}.npz", ocs=q(e.o), cles=np.array(e.cles), parking=q(e.ids).astype(np.uint16), bati=q(e.bati), dbat=np.minimum(q(nature_sol.ndi.distance_transform_edt(~e.bati) * 2), 250).astype(np.uint8), public=q(nature_sol.valeurs([(g, 1) for g, _ in c.couche("cadastre")]) == 0), nd=np.round(q(e.nd) * 100).astype(np.int8), cl=np.round(q(e.cl) * 200).astype(np.uint8), haut=np.round(np.clip(q(e.hm), 0, 25) * 10).astype(np.uint8), k=q(e.k), art=q(e.art), rpg=q(nature_sol.plaque([g for g, _ in c.couche("rpg")])), **z)
 
 
 def variantes(b):
@@ -79,8 +79,6 @@ def variantes(b):
         t = time.time(); c = charge(b); a = c.sol.copy(); nature_sol.construire(c, c.eau); d = f"{SOR}/{v}"; os.makedirs(d, exist_ok=True); c.sol.astype(np.uint8).tofile(f"{d}/{b}.sol"); print("  ", b, v, f"{time.time() - t:.1f} s", flush=True); [setattr(m, n, x) for m, n, x in avant]
         if v == "base":
             contexte(c, b); os.makedirs(f"{SOR}/voirie", exist_ok=True); a.astype(np.uint8).tofile(f"{SOR}/voirie/{b}.sol")
-        elif "S.TACHES" in v:
-            np.save(f"{SOR}/{v}/{b}_taches.npy", np.array(c._taches, np.float32))
 
 
 if __name__ == "__main__":
