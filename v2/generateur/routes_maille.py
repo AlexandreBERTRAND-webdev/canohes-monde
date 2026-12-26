@@ -523,7 +523,8 @@ def _giratoire(ctx, q):
     if vert.is_empty:
         return
     sty, teinte = _sol_ilot(ctx, vert)
-    q["sol"] = 15 if sty == REV["herbe"] else 2 if teinte[0] - teinte[1] > 0.045 else 0      # nature du sol en dessous : jardin, terre nue ou herbe rase ; le jeu y prend le grain
+    # nature du sol en dessous, où le jeu prend le grain : jardin ; gravier, stabilisé ou béton (clair et presque gris) ; terre nue
+    q["sol"] = 15 if sty == REV["herbe"] else 9 if sum(teinte) > 1.98 and teinte[0] - teinte[2] < 0.13 else 2
     # plan moyen de l'anneau, puis butte arrondie
     c = g["c"]; b = np.array(p.exterior.coords)[:-1, :2]
     z = ctx.voirie.haut[0].z(b, 7.0, 0.0)
