@@ -69,16 +69,23 @@ def lignes(ctx):
         g_, d_ = loin(P, n), loin(P, -n); X = (P - n * np.minimum(d_ + 1, 6.5)[:, None]).T; W = lis(ctx, niv, *X, 2.0, 0); T = lis(ctx, e["T"], *X, 2.0, 0)
         z = np.stack([sol(P + n * d) for d in TERRE], 1); z0 = sol(P + n * 0.5); mur = (z[:, 3] - z[:, 0] > 1.2) & (z[:, 0] - z0 < 0.45) & (z0 - W > 0.55 * (z[:, 0] - W))         # un quai étroit au pied d'un rempart ou d'un rocher
         h = np.where(mur, z[:, 0], np.median(z, 1)) - W; mouillees = (d_ < 90) & (g_ > EAU[0]) & (d_ <= g_) & (W < 1.0) & (T != 2)
-        ok = mouillees & (h > HAUT[0]) & (h < HAUT[1]) & ~((z[:, 0] - W < 0.5 * h) & (z[:, 3] - z[:, 0] > 0.3))                  # sinon le sol descend vers l'eau : cale ou grève
-        ok = ndi.binary_opening(ndi.binary_closing(np.pad(ok, 6, mode="edge"), np.ones(11)), np.ones(5))[6:-6] & (h > 0.15) & (h < HAUT[1] + 1) & (d_ < 90)
+        roc = _enrochement(z, h, mur); court = 80 if roc.mean() > 0.3 else 4           # sur une digue, un bout plat de 20 m reste de la digue
+        ok = mouillees & ~roc & (h > HAUT[0]) & (h < HAUT[1]) & ~((z[:, 0] - W < 0.5 * h) & (z[:, 3] - z[:, 0] > 0.3))                  # sinon le sol descend vers l'eau : cale ou grève
+        ok = ndi.binary_opening(ndi.binary_closing(np.pad(ok, 6, mode="edge"), np.ones(11)), np.ones(5))[6:-6] & (h > 0.3) & (h < HAUT[1] + 1) & (d_ < 90)
         lab, k = ndi.label(ok)
         for i in range(1, k + 1):
             q = np.flatnonzero(lab == i)
-            if len(q) < 4:
+            if len(q) < court:
                 continue
             m = substring(ln, max(0.0, s[q[0]] - 0.5), min(ln.length, s[q[-1]] + 0.5)); hh = ndi.median_filter(h[q], 13, mode="nearest"); hh = ndi.gaussian_filter1d(hh, 3.0, mode="nearest")
             out.append(dict(l=m, s=s[q] - s[q[0]] + 0.5, P=P[q], n=n[q], h=hh + W[q], w=W[q]))
     longs = [q["l"] for q in out if q["l"].length >= 10]; return [q for q in out if q["l"].length >= 10 or longs and min(map(q["l"].distance, longs)) < 15]           # un bout isolé de quelques mètres n'est pas un quai
+
+
+def _enrochement(z, h, mur):
+    """Points d'une digue de blocs de pierre que la BD TOPO nomme « Quai » : sur 30 m, le laser y descend en travers, ou y est bas et bosselé. Un vrai quai est plat à 5 cm près."""
+    lisse = lambda a: ndi.uniform_filter1d(a, 31, axis=0, mode="nearest"); bosses = np.sqrt(lisse((z - ndi.median_filter(z, (7, 1), mode="nearest")) ** 2)).min(1)
+    pente = lisse(np.where(mur, 0.0, np.sort(np.abs(np.diff(z, axis=1)), 1)[:, :2].mean(1))); return (pente > 0.2) | (lisse(h) < 0.6) & (bosses > 0.02)
 
 
 def _bande(L, d):
