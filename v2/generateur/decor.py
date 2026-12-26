@@ -3,7 +3,8 @@ Tout est exporté sous forme de positions ; les objets eux-mêmes sont fabriqué
 
 Export : ctx.meta["decor"] = {
   "o": {type: [x, y, z, cap, paramètre, ...]}      objets posés (repère du bloc) ;
-  "clot": {"p": [x0, y0, x1, y1, ...] en 1/30 m, "g": [genre, hauteur en 1/20 m, teinte, marque, ...]}   murs, haies et grillages par segments (marque : decor_clotures.py) ;
+  "clot": {"p": [x0, y0, x1, y1, ...] en 1/30 m, "g": [genre, hauteur en 1/20 m, teinte, marque, ...], "a": [rang du segment, terre retenue au premier bout, au second, en 1/20 m, ...]}
+          murs, haies et grillages par segments (marque : decor_clotures.py ; a : segments au bord d'un vide seulement, decor_soutenement.py) ;
   "fils": [x0, y0, z0, x1, y1, z1, flèche, rayon en mm, ...]   câbles tendus ;
   "terrains": [[genre, x, y, cap, longueur, largeur], ...] ;
   "voitures": [x, y, z, cap, tirage, ...]   voitures garées ;
@@ -29,7 +30,7 @@ class Decor:
     def __init__(self, ctx):
         self.ctx, self.B = ctx, bords(ctx)
         self.o, self.fils, self.terrains, self.voitures, self.commerces = {}, [], [], [], []
-        self.clot, self.clot_g, self.cases_voitures = [], [], []
+        self.clot, self.clot_g, self.clot_a, self.cases_voitures = [], [], [], []
         self.totems, self.stations, self.totems_seuls, self.seuils = [], [], [], None      # voir decor_commerces.py
         self.osm = json.load(open(os.path.join(ctx.D, "osm.json"))) if os.path.exists(os.path.join(ctx.D, "osm.json")) else []
 
@@ -58,11 +59,13 @@ class Decor:
         self.voitures = [w for r, v in zip(retirees, V) if not r for w in v]; self.cases_voitures = [C for r, C in zip(retirees, self.cases_voitures) if not r]
         return len(V) - len(self.cases_voitures)
 
-    def cloture(self, a, b, genre, h, teinte=0, marque=0, vu=False):
+    def cloture(self, a, b, genre, h, teinte=0, marque=0, vu=False, appui=None):
         """Pose un morceau de clôture. Faux s'il est refusé : jamais devant les portes d'un magasin. marque : côté du jardin et pierre du pays (decor_clotures.marque) ; vu : muret relevé au laser au bord de la rue, permis sur le parvis."""
         if decor_commerces.devant_entree(self, a, b, vu):
             return False
         if self.ctx.dedans((a[0] + b[0]) / 2, (a[1] + b[1]) / 2):
+            if appui is not None:
+                self.clot_a += [len(self.clot) // 4, *(int(round(v * 20)) for v in appui)]
             self.clot += [a[0], a[1], b[0], b[1]]
             self.clot_g += [genre, min(255, int(h * 20)), teinte, marque]
         return True
@@ -74,6 +77,8 @@ class Decor:
                 d[cle] = getattr(self, cle)
         if self.clot:
             d["clot"] = dict(p=np.round((np.array(self.clot) + 20) * 30).clip(0, 65535).astype("<u2"), g=np.array(self.clot_g, "u1"))
+            if self.clot_a:
+                d["clot"]["a"] = np.array(self.clot_a, "<u4")
         for cle in ("fils", "voitures"):
             if getattr(self, cle):
                 d[cle] = np.array(getattr(self, cle), "<f4")

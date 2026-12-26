@@ -47,13 +47,15 @@ export function rangeClotures(b, T) {
   const C = b.meta.decor && b.meta.decor.clot;
   if (!C) return;
   const p = b.tab(C.p),
-    g = b.tab(C.g);
+    g = b.tab(C.g),
+    A = new Map(); // au bord d'un vide : terre retenue à chaque bout, au-dessus du relief (generateur/decor_soutenement.py)
+  if (C.a) for (let k = 0, a = b.tab(C.a); k < a.length; k += 3) A.set(a[k], [a[k + 1] / 20, a[k + 2] / 20]);
   for (let i = 0; i < p.length; i += 4) {
     const x0 = p[i] / 30 - 20,
       y0 = p[i + 1] / 30 - 20,
       x1 = p[i + 2] / 30 - 20,
       y1 = p[i + 3] / 30 - 20;
-    T.ranger(b, 'clot', (x0 + x1) / 2, (y0 + y1) / 2, [x0, y0, x1, y1, g[i], g[i + 1] / 20, g[i + 2], g[i + 3]]);
+    T.ranger(b, 'clot', (x0 + x1) / 2, (y0 + y1) / 2, [x0, y0, x1, y1, g[i], g[i + 1] / 20, g[i + 2], g[i + 3], ...(A.get(i / 4) || [])]);
   }
 }
 
@@ -61,13 +63,18 @@ export function* clotures(t, sol, lots) {
   const bouts = new Map(),
     cle = (x, y) => Math.round(x * 10) + '_' + Math.round(y * 10),
     L_ = t.elements('clot');
-  for (const [x0, y0, x1, y1] of L_) {
+  for (const [x0, y0, x1, y1, , h, , , g0 = 0, g1 = 0] of L_) {
     const d = Math.atan2(y1 - y0, x1 - x0);
-    for (const k of [cle(x0, y0), cle(x1, y1)]) bouts.has(k) ? bouts.get(k).push(d) : bouts.set(k, [d]);
+    for (const [k, H] of [
+      [cle(x0, y0), h + g0],
+      [cle(x1, y1), h + g1],
+    ])
+      bouts.has(k) ? bouts.get(k).push([d, H]) : bouts.set(k, [[d, H]]);
   }
-  const coin = (k, d) => bouts.get(k).some(e => Math.abs(Math.sin(e - d)) > 0.35); // une autre clôture part de là de biais
+  const coin = (k, d) => bouts.get(k).some(e => Math.abs(Math.sin(e[0] - d)) > 0.35), // une autre clôture part de là de biais
+    marche = (k, H) => bouts.get(k).some(e => e[1] < H - 0.12); // la voisine est plus basse : le bout se voit, on le ferme
   let n = 0;
-  for (const [x0, y0, x1, y1, genre, h, teinte, marque] of L_) {
+  for (const [x0, y0, x1, y1, genre, h, teinte, marque, g0 = 0, g1 = 0] of L_) {
     const L = Math.hypot(x1 - x0, y1 - y0);
     if (L < 0.2) continue;
     const s = {
@@ -77,6 +84,8 @@ export function* clotures(t, sol, lots) {
       y1: y1 - t.v0,
       z0: sol(t.b.x0 + x0, t.b.y0 + y0),
       z1: sol(t.b.x0 + x1, t.b.y0 + y1),
+      g0, // le dessus du mur est à h au-dessus de z + g, son pied reste à z
+      g1,
       L,
       ux: (x1 - x0) / L,
       uy: (y1 - y0) / L,
@@ -84,33 +93,37 @@ export function* clotures(t, sol, lots) {
       libre1: bouts.get(cle(x1, y1)).length < 2,
       coin0: coin(cle(x0, y0), Math.atan2(y1 - y0, x1 - x0)),
       coin1: coin(cle(x1, y1), Math.atan2(y1 - y0, x1 - x0)),
+      ferme0: marche(cle(x0, y0), h + g0),
+      ferme1: marche(cle(x1, y1), h + g1),
     };
     const enduit = ENDUITS[teinte % 6],
       vert = VERTS[teinte % 4],
       xm = (s.x0 + s.x1) / 2,
       ym = (s.y0 + s.y1) / 2,
       M = t.meubles,
+      appui = g0 > 0 || g1 > 0,
+      S0 = appui ? { ...s, z0: s.z0 + g0, z1: s.z1 + g1, g0: 0, g1: 0 } : s, // ce qui est posé sur le sol du haut : grille, haie
       // octet « marque » (generateur/decor_clotures.py) : côté du jardin (1 à gauche, 2 à droite), 4 soubassement de pierre, 8 montagne, pierre du pays x 16, 128 octet rempli
       su = marque & 128,
       cote = su ? [0, 1, -1, 0][marque & 3] : 0,
       deMontagne = su ? marque & 8 : s.z0 > MONTAGNE,
       dePierre = su ? marque & 4 : s.z0 > 300 || (s.z0 > MONTAGNE && teinte % 3 > 0),
       moellon = nuance(PIERRES[su ? ((marque >> 4) & 7) % 6 : teinte % 3], 0.95 + 0.05 * (teinte % 3)),
-      tete = deMontagne ? 'dalle' : TETES[teinte % 6], // un mur de montagne n'a pas de tuiles sur la tête
+      tete = deMontagne || (appui && h < 0.5) ? 'dalle' : TETES[teinte % 6], // un mur de montagne n'a pas de tuiles sur la tête
       // une face nette de loin, tout le détail de près
       droit = (h, ep, col, grain, tete) => M.morceau(xm, ym, () => mur(M, s, h, ep, col, grain, tete), () => murSimple(M, s, h, ep, col, grain, tete)),
       pierre = h => M.morceau(xm, ym, () => murPierre(M, s, h, 0.42, moellon), () => murSimple(M, s, h, 0.4, moellon, 'moellon', 'net')),
       plante = (bas, h, large, d = 0) => {
         // d : écart de la haie au trait, vers le jardin
-        const S = d ? { ...s, x0: s.x0 - s.uy * d, y0: s.y0 + s.ux * d, x1: s.x1 - s.uy * d, y1: s.y1 + s.ux * d } : s;
+        const S = d ? { ...S0, x0: s.x0 - s.uy * d, y0: s.y0 + s.ux * d, x1: s.x1 - s.uy * d, y1: s.y1 + s.ux * d } : S0;
         M.morceau(xm, ym, () => haie(M, S, bas, h, large, vert, PROFIL, 0.9), () => haie(M, S, bas, h, large, vert, PROFIL_LOIN, 4));
         if (lots) feuillage(t, S, bas, h, large, vert, lots);
       };
     if (genre === 0) dePierre ? pierre(h) : droit(h, 0.2, enduit, teinte % 2 ? 'gratte' : 'enduit', tete);
     else if (genre === 1) {
-      const bas = Math.min(0.75, h * 0.5);
+      const bas = appui && teinte >= 180 && h <= 1 ? 0.12 : Math.min(0.75, h * 0.5); // rambarde de rue : elle part du trottoir
       dePierre ? pierre(bas) : droit(bas, 0.2, enduit, 'gratte', teinte % 3 ? 'dalle' : 'rond');
-      bande(t.clotures, s, bas + 0.04, h, GRILLES[teinte % 6]);
+      bande(t.clotures, S0, bas + 0.04, h, GRILLES[teinte % 6]);
     } else if (genre === 2) {
       bande(t.clotures, s, 0.02, h, teinte % 3 ? 'rigide' : 'grillage');
       M.morceau(xm, ym, () => piquets(M, s, h), () => {});
@@ -151,7 +164,7 @@ function murSimple(T, s, h, ep, col, grain, tete) {
   const M = [235, 0, 0, GRAIN[grain]],
     haut = tete === 'dalle' ? DALLE : tete === 'tuile' ? TUILE : col,
     H = h + (tete === 'net' ? 0 : 0.05),
-    rang = (e, z, n, c) => ({ a: [s.x0 - s.uy * e, s.y0 + s.ux * e, s.z0 + z], b: [s.x1 - s.uy * e, s.y1 + s.ux * e, s.z1 + z], n, c }),
+    rang = (e, z, n, c) => ({ a: [s.x0 - s.uy * e, s.y0 + s.ux * e, s.z0 + z + (z > 0 ? s.g0 : 0)], b: [s.x1 - s.uy * e, s.y1 + s.ux * e, s.z1 + z + (z > 0 ? s.g1 : 0)], n, c }),
     pied = [col[0] * 0.72, col[1] * 0.69, col[2] * 0.64];
   for (const k of [1, -1]) nappe(T, [rang((ep / 2) * k, -0.3, [-s.uy * k, s.ux * k, 0], pied), rang((ep / 2) * k, H, [-s.uy * k, s.ux * k, 0], col)], M, k);
   nappe(T, [rang(ep / 2, H, [0, 0, 1], haut), rang(-ep / 2, H, [0, 0, 1], haut)], M, 1);
@@ -163,7 +176,8 @@ function mur(T, s, h, ep, col, grain, tete) {
     ny = s.ux,
     d0 = s.libre0 ? 0 : ep / 2, // on croise les murs dans les angles
     d1 = s.libre1 ? 0 : ep / 2,
-    P = (bout, e, z) => (bout ? [s.x1 + s.ux * d1 + nx * e, s.y1 + s.uy * d1 + ny * e, s.z1 + z] : [s.x0 - s.ux * d0 + nx * e, s.y0 - s.uy * d0 + ny * e, s.z0 + z]),
+    sali = Math.min(0.3, h * 0.4), // au-dessus de cette ligne, tout monte avec la terre retenue
+    P = (bout, e, z) => (bout ? [s.x1 + s.ux * d1 + nx * e, s.y1 + s.uy * d1 + ny * e, s.z1 + z + (z > sali ? s.g1 : 0)] : [s.x0 - s.ux * d0 + nx * e, s.y0 - s.uy * d0 + ny * e, s.z0 + z + (z > sali ? s.g0 : 0)]),
     M = [235, 0, 0, GRAIN[grain]],
     rang = (e, z, n, c) => ({ a: P(0, e, z), b: P(1, e, z), n, c, e }),
     plat = k => [nx * k * 0.12, ny * k * 0.12, 0.99], // presque droit : la normale dit encore de quel côté du mur on est
@@ -172,7 +186,7 @@ function mur(T, s, h, ep, col, grain, tete) {
   for (const k of [1, -1]) {
     const e = (ep / 2) * k,
       n = [nx * k, ny * k, 0],
-      R = [rang(e, -0.3, n, pied), rang(e, Math.min(0.3, h * 0.4), n, nuance(col, 0.97)), rang(e, h, n, col)];
+      R = [rang(e, -0.3, n, pied), rang(e, sali, n, nuance(col, 0.97)), rang(e, h, n, col)];
     if (tete === 'rond') {
       R.push(rang(e * 0.72, h + 0.055, [nx * k * 0.7, ny * k * 0.7, 0.7], col), rang(0, h + 0.08, [0, 0, 1], nuance(col, 0.93)));
       nappe(T, R, M, k);
@@ -195,8 +209,8 @@ function mur(T, s, h, ep, col, grain, tete) {
     }
   }
   for (const [bout, libre, k] of [
-    [0, s.libre0 || s.coin0, -1], // un angle aussi se ferme : les deux murs n'ont pas toujours la même hauteur
-    [1, s.libre1 || s.coin1, 1],
+    [0, s.libre0 || s.coin0 || s.ferme0, -1], // un angle aussi se ferme : les deux murs n'ont pas toujours la même hauteur
+    [1, s.libre1 || s.coin1 || s.ferme1, 1],
   ])
     if (libre) {
       const n = [s.ux * k, s.uy * k, 0],
@@ -234,12 +248,13 @@ function murPierre(T, s, h, ep, col) {
       d = i === 0 && s.coin0 ? -ep / 2 : i === n && s.coin1 ? ep / 2 : 0,
       x = s.x0 + (s.x1 - s.x0) * t + s.ux * d,
       y = s.y0 + (s.y1 - s.y0) * t + s.uy * d,
-      z = s.z0 + (s.z1 - s.z0) * t;
+      z = s.z0 + (s.z1 - s.z0) * t,
+      H = h + s.g0 + (s.g1 - s.g0) * t;
     PROFIL.forEach(([a, b, nz, f], j) => {
       const w = hasard(Math.round((x + j) * 4), Math.round((y - j) * 4)) - 0.5,
         e = a * ep * (1 + w * 0.14),
         q = Math.sqrt(1 - nz * nz) * Math.sign(a);
-      K.push(sommetAxe(T, [x + nx * e, y + ny * e, z + (b < 0 ? b : b * h + (b > 0.9 ? w * 0.13 : 0))], [nx * q, ny * q, nz], nuance(col, f * (0.94 + w * 0.14)), M, Math.abs(e)));
+      K.push(sommetAxe(T, [x + nx * e, y + ny * e, z + (b < 0 ? b : b * H + (b > 0.9 ? w * 0.13 : 0))], [nx * q, ny * q, nz], nuance(col, f * (0.94 + w * 0.14)), M, Math.abs(e)));
       ecart.push(e);
     });
   }
@@ -253,8 +268,8 @@ function murPierre(T, s, h, ep, col) {
       T.face(c, b, d);
     }
   for (const [o, libre, k] of [
-    [0, s.libre0 || s.coin0, 1],
-    [n * m, s.libre1 || s.coin1, -1],
+    [0, s.libre0 || s.coin0 || s.ferme0, 1],
+    [n * m, s.libre1 || s.coin1 || s.ferme1, -1],
   ])
     if (libre) {
       // bout du mur : sommets repris avec leur propre normale, sinon les pierres s'étirent
