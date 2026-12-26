@@ -8,7 +8,7 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString, Polygon
 from scipy.spatial import cKDTree
-import decor_clotures
+import decor_clotures, decor_soutenement
 import decor_parkings
 import roulable
 from batiments_limites import devant_ouvertures
@@ -63,7 +63,9 @@ def jardins(D):
         ctx.journal(f"clôtures retirées contre des portes et des fenêtres : {contre:.0f} m")
     M = decor_clotures.degage(D, M, _le_long); P = _recules(ctx, R["portails"]); libre = decor_clotures.Libre(D, P, genes[1], decor_clotures.parcelles(ctx)[0])
     M, seuls = _tenus(D, M, P, enceintes); M, P2 = _seuils(D, M, P, libre); M, suite = decor_clotures.prolonge(D, M, P2, libre, enceintes); M, double = decor_clotures.doubles(M); M, _ = decor_clotures.lisse(M)
-    M, P2, encore = decor_clotures.tiens(D, M, P2, enceintes); M = decor_clotures.marque(D, M)
+    M, P2, encore = decor_clotures.tiens(D, M, P2, enceintes)
+    M, bas, rampes = decor_soutenement.cale(ctx, M); M = decor_clotures.marque(D, M)
+    ctx.journal(f"murs au bord d'un vide, ramenés au sol du haut : {bas:.0f} m, dont {rampes:.0f} m de rambarde")
     retirees = _voitures(D, M, P2); pose = sum(_pose(D, *m[:5], *m[7:]) for m in M); n = _portails(D, P2, M)      # les voitures d'abord : leurs cases rendues, les murs posés à leur place les reprennent
     ctx.journal(f"clôtures relevées : {len(S)} ({lu / 1000:.1f} km), posées {pose / 1000:.1f} km, dont prolongées {suite / 1000:.2f} km, doubles retirés {double / 1000:.2f} km, bouts isolés retirés {seuls + encore}, "
                 f"portails {n} sur {len(P)}, voitures retirées {retirees}")
