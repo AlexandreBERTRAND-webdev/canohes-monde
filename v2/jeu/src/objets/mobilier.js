@@ -119,6 +119,13 @@ function entree(m, p, h, vantaux) {
   if (vantaux) m(g < 0.3 ? 'portail_plein' : g < 0.62 ? 'portail_barreaux' : g < 0.82 ? 'portail_fer' : 'portail_bois', { teinte: g >= 0.82 && h(5) < 0.6 ? [150, 108, 70] : laque });
   if (h(6) < 0.7) m('boite_lettres', { dx: 0.2, dy: 1.77, dz: 0.95, teinte: h(7) < 0.5 ? laque : [226, 224, 216] });
 }
+/** Portillon de jardin (generateur/decor_acces.py) : 1,15 m de passage. p : teinte du mur, plus 6 dans une clôture légère, qui n'a pas de piliers maçonnés. */
+function portillon(m, p, h) {
+  const pilier = h(1) < 0.6 ? 'pilier_dalle' : 'pilier_pointe';
+  if (p < 6) for (const dy of [-0.78, 0.78]) m(pilier, { dy, teinte: ENDUITS[(p | 0) % 6], e: [0.85, 0.9, 0.85] });
+  m(h(2) < 0.5 ? 'portail_barreaux' : h(2) < 0.75 ? 'portail_plein' : 'portail_fer', { e: [1, 0.95, 0.37], teinte: LAQUES[Math.floor(h(3) ** 1.4 * 6)] });
+  if (p < 6 && h(4) < 0.5) m('boite_lettres', { dx: 0.18, dy: 0.78, dz: 0.95, teinte: [226, 224, 216] });
+}
 function plage(m, p, h) {
   const t = pioche(TOILES, p);
   m('parasol_plage', { teinte: t, penche: (h(1) - 0.5) * 0.16, c: h(2) * 6 });
@@ -179,6 +186,7 @@ const GENRES = {
   },
   portail: (m, p, h) => entree(m, p, h, true),
   piliers: (m, p, h) => entree(m, p, h, false),
+  portillon,
   sculpture: (m, p) => m(['sculpture', 'sculpture_pierre', 'sculpture_acier', 'statue'][p | 0]),
   phare: (m, p) => m('phare_rond', { e: p / 21, teinte: [178, 44, 38] }),
   phare_carre: (m, p) => m('phare_bear', { e: p / 27 }),

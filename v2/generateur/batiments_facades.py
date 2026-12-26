@@ -188,12 +188,13 @@ def en_aval(w, z0):
     return w.face != "rue" and (w.hsol((w.s0 + w.s1) / 2, z0) > 0.9 or z0 - w.sol[1] > 2.3)
 
 
-def seuil(w, z0):
-    """Altitude du rez-de-chaussée de ce mur : celle du plancher, ou celle du trottoir si la rue passe nettement plus bas (sans loger un étage de plus)."""
+def seuil(w, z0, mini=0.9):
+    """Altitude du rez-de-chaussée de ce mur : celle du plancher, ou celle du trottoir si la rue passe nettement plus bas (sans loger un étage de plus). mini : écart à partir duquel on descend ; moins pour
+    un garage, une voiture ne monte pas de marche."""
     if w.face != "rue" or z0 - w.sol[1] > 2.3:
         return z0
     sol = float(np.mean(w.pente if w.sol[1] - w.sol[0] > 0.5 else w.sol))
-    if z0 - sol < 0.9:
+    if z0 - sol < mini:
         return z0
     if w.sol[1] - w.sol[0] <= 0.5:
         w.pente = (sol, sol)                                     # pied de mur réel, pour les salissures et les seuils
@@ -202,13 +203,15 @@ def seuil(w, z0):
 
 def au_sol(b, t, h, aval):
     """Ouverture t d'un rez-de-chaussée dont le plancher est à h au-dessus du terrain (négatif : enterré). Terrain plus haut que le seuil ou que l'appui : une fenêtre, puis un petit jour, puis rien ;
-    pas de porte dans le vide, pas de garde-corps au ras du sol."""
+    pas de porte dans le vide, pas de garage perché, pas de garde-corps au ras du sol."""
     if t == "AVEUGLE" or h < -1.15:
         return "AVEUGLE"
     if h < -0.75:
         return "PETITE"
     if t in PORTES and t != "VITRINE" and (h < -0.35 or h > 2.2 and not aval) or t == "VITRINE" and h < -0.35:
         return "PETITE" if b.gf in ("annexe", "abri") else b.fenetre
+    if t in VOITURES and h > 0.6 and not aval and b.gf not in ("annexe", "abri"):
+        return b.fenetre                                         # rue en pente : la voiture entre par la travée où le sol arrive au seuil
     return "BAIE" if t in ("PFV", "PFB") and not aval else t
 
 
@@ -238,6 +241,7 @@ def morceau(w, s0, s1):
 
 
 ENTREES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE")
+VOITURES = {"COCHERE", "GARAGE"}
 PORTES = ("PORTE_A", "PORTE_M", "HALL", "COCHERE", "GARAGE", "VITRINE", "PFV", "PFB", "BAIE")
 
 
@@ -372,7 +376,7 @@ def _facade(M, b, w, site, details, entiere=True):
     if k0 == 0:
         aval = en_aval(w, z0)
         types = libre(OU.rangee(b, w, n, 1, max(2, k1)), z0 + 0.5 * h) if aval else rangs[0]
-        zr = seuil(w, z0)                                        # rue en pente : la porte et la vitrine de ce mur s'ouvrent au ras de son trottoir
+        zr = seuil(w, z0, 0.45 if VOITURES & set(types) else 0.9)                                        # rue en pente : la porte et la vitrine de ce mur s'ouvrent au ras de son trottoir
         if z0 - w.sol[1] > 2.3 and b.type not in ("annexe", "abri"):        # façade aval d'une maison en pente : la rue passe un niveau plus bas
             if w.face == "rue":
                 dessous, types = types, libre(OU.rangee(b, w, n, 1, max(2, k1)), z0 + 0.5 * h)
@@ -501,6 +505,8 @@ def abords(b, w, types, cw, marge, z0, h, details):
     """Seuils et marches devant les portes, repères de vitrines, stores."""
     for k, t in enumerate(types):
         s = w.s0 + marge + (k + 0.5) * cw
+        if t in ENTREES:
+            b.abords.append((*map(float, w.p(s, 0)[:2]), float(w.n[0]), float(w.n[1]), t in VOITURES, w.face == "rue" or bool(w.vu)))       # relu par decor_acces : chaque entrée doit être accessible
         if t in ("PORTE_A", "PORTE_M", "HALL", "COCHERE"):
             details.append(("seuil", w, s, z0, 1.25 if t != "COCHERE" else 2.5))
     for t, i, j in groupes(types):

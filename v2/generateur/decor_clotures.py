@@ -25,6 +25,7 @@ VOISINES, LASER, TOPO, OSM = range(4)
 PORTEE = 6.0                                                    # m : au-delà, on ne sait plus si la clôture continuait
 COURT = 4.0                                                     # m : un tronçon plus court ne se pose pas seul
 ALTITUDE = 300.0                                                # m : les villages de pierre (même limite que batiments_styles.pays)
+HAUTE, RECENT = 450.0, 1960                                     # m : là-haut, tout mur est de pierre ; entre les deux, le mur d'une maison bâtie depuis 1960 est enduit (Prades, Céret, Ille)
 VANTAIL = 1.62                                                  # m, du milieu d'un portail au milieu d'un pilier
 # quatrième octet d'une clôture : côté du jardin (1 à gauche de a vers b, 2 à droite, 0 inconnu), soubassement de pierre, montagne (pas de tuiles), pierre du pays, octet rempli
 SOUS_PIERRE, MONTAGNE, REMPLI = 4, 8, 128
@@ -266,7 +267,8 @@ def tiens(D, M, P, enceintes):
 
 
 def marque(D, M):
-    """Quatrième octet de chaque morceau : côté du jardin, et pierre du pays. En montagne, un mur est de pierre : l'enduit de la maison ne dit rien de celui du jardin, et aucun relevé ne lit la matière d'un mur de clôture."""
+    """Quatrième octet de chaque morceau : côté du jardin, et pierre du pays. En montagne, un mur est de pierre : l'enduit de la maison ne dit rien de celui du jardin, et aucun relevé ne lit la matière d'un mur de clôture.
+    Entre ALTITUDE et HAUTE, la date de la maison la plus proche tranche : jugé sur 24 murs photographiés de la rue, 14 justes au lieu de 9."""
     if not M:
         return M
     import batiments_styles
@@ -285,11 +287,11 @@ def marque(D, M):
         q, d = T.query_nearest(pm, max_distance=40.0, return_distance=True, all_matches=False); pres[q[0]] = q[1]
     alt = np.asarray(ctx.z(mid), float); out = []
     for k, m in enumerate(M):
-        b = H[pres[k]] if pres[k] >= 0 else types.SimpleNamespace(x=mid[k, 0], y=mid[k, 1], insee="")
+        b = H[pres[k]] if pres[k] >= 0 else types.SimpleNamespace(x=mid[k, 0], y=mid[k, 1], insee=""); neuf = (getattr(b, "annee", None) or 0) >= RECENT
         if not hasattr(b, "alt"):
             b = types.SimpleNamespace(x=b.x, y=b.y, insee=getattr(b, "insee", ""), alt=alt[k])
         g = m[2]; q = REMPLI + int(cote[k]) + 16 * PAYS.index(batiments_styles.pays(ctx, b))
-        haut = alt[k] >= ALTITUDE or alt[k] >= 230 and m[4] % 3 > 0
+        haut = alt[k] >= HAUTE or alt[k] >= ALTITUDE and not neuf or 230 <= alt[k] < ALTITUDE and m[4] % 3 > 0
         if alt[k] >= 230:
             q |= MONTAGNE
         if haut:

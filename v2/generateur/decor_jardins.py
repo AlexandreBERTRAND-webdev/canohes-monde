@@ -8,7 +8,7 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString, Polygon
 from scipy.spatial import cKDTree
-import decor_clotures, decor_soutenement
+import decor_acces, decor_clotures, decor_soutenement
 import decor_parkings
 import roulable
 from batiments_limites import devant_ouvertures
@@ -64,11 +64,12 @@ def jardins(D):
     M = decor_clotures.degage(D, M, _le_long); P = _recules(ctx, R["portails"]); libre = decor_clotures.Libre(D, P, genes[1], decor_clotures.parcelles(ctx)[0])
     M, seuls = _tenus(D, M, P, enceintes); M, P2 = _seuils(D, M, P, libre); M, suite = decor_clotures.prolonge(D, M, P2, libre, enceintes); M, double = decor_clotures.doubles(M); M, _ = decor_clotures.lisse(M)
     M, P2, encore = decor_clotures.tiens(D, M, P2, enceintes)
+    M, P2, petits = decor_acces.ouvre(D, M, P2)
     M, bas, rampes = decor_soutenement.cale(ctx, M); M = decor_clotures.marque(D, M)
     ctx.journal(f"murs au bord d'un vide, ramenés au sol du haut : {bas:.0f} m, dont {rampes:.0f} m de rambarde")
-    retirees = _voitures(D, M, P2); pose = sum(_pose(D, *m[:5], *m[7:]) for m in M); n = _portails(D, P2, M)      # les voitures d'abord : leurs cases rendues, les murs posés à leur place les reprennent
+    retirees = _voitures(D, M, P2); pose = sum(_pose(D, *m[:5], *m[7:]) for m in M); n = _portails(D, P2, M, petits)      # les voitures d'abord : leurs cases rendues, les murs posés à leur place les reprennent
     ctx.journal(f"clôtures relevées : {len(S)} ({lu / 1000:.1f} km), posées {pose / 1000:.1f} km, dont prolongées {suite / 1000:.2f} km, doubles retirés {double / 1000:.2f} km, bouts isolés retirés {seuls + encore}, "
-                f"portails {n} sur {len(P)}, voitures retirées {retirees}")
+                f"portails {n} sur {len(R['portails'])}, dont sans rue {len(R['portails']) - len(P)}, voitures retirées {retirees}")
 
 
 def _noyees(G, bassins):
@@ -133,14 +134,27 @@ def _tenus(D, M, P, enceintes):
 
 
 def _recules(ctx, P):
-    """Portails (place, cap, sorte, tangente) ; la rue du jeu déborde un peu : le portail recule avec son mur. Ceux qui mordraient encore sur la chaussée sont écartés."""
+    """Portails (place, cap, sorte, tangente) ; la rue du jeu déborde un peu : le portail recule avec son mur. Ceux qui mordraient encore sur la chaussée sont écartés,
+    et ceux qui n'ouvrent sur rien."""
     out = []
     for x, y, cap, _, sorte in P:
+        if not _mene(ctx, x, y, cap):
+            continue
         for r in (0, 0.4, 0.8, 1.2, 1.6):
             q = (x - math.cos(cap) * r, y - math.sin(cap) * r)
             if not roulable.gene_portail(ctx, *q, cap):
                 out.append((np.array(q, float), float(cap), int(sorte), np.array([-math.sin(cap), math.cos(cap)]))); break
     return out
+
+
+def _mene(ctx, x, y, cap, loin=12.0):
+    """Un portail de voiture ouvre sur une chaussée ou un parking à moins de `loin` m, ou sur du goudron juste devant (la cour d'un lotissement). Sinon le relevé a pris pour lui un trou de haie au milieu des champs."""
+    if min(x, y, ctx.COTE - x, ctx.COTE - y) < loin:
+        return True                                             # la rue est peut-être dans le bloc voisin
+    p, pk = shapely.Point(x, y), getattr(ctx, "parkings_union", None)
+    if shapely.dwithin(roulable.surface(ctx), p, loin) or pk is not None and shapely.dwithin(pk, p, loin):
+        return True
+    return any(ctx.sol[int((ctx.COTE - y - math.sin(cap) * d) / 2), int((x + math.cos(cap) * d) / 2)] in GOUDRON for d in (2.0, 4.0))
 
 
 def _seuils(D, M, P, libre):
@@ -345,8 +359,8 @@ def _pose(D, a, b, genre, ha, teinte, vu=False, marque=0):
 _pose = decor_parkings.hors_parkings(_pose)                        # rien en plein parking
 
 
-def _portails(D, P, M):
-    """Portails relevés : dans les ouvertures vues par le laser, ou en face de l'allée du garage. Une voiture stationne parfois dans l'allée, jamais dans un mur, une haie ou un bassin."""
+def _portails(D, P, M, petits=()):
+    """Portails relevés : dans les ouvertures vues par le laser, ou en face de l'allée du garage ; petits : portillons (decor_acces). Une voiture stationne parfois dans l'allée, jamais dans un mur, une haie ou un bassin."""
     from decor_rue import _gare
     ctx, n = D.ctx, 0
     bu = shapely.STRtree(D.B.bati) if D.B.bati else None; T = _gene_voiture(D, M, P); G = shapely.STRtree(_gabarits(D.voitures)) if D.voitures else None
@@ -361,18 +375,20 @@ def _portails(D, P, M):
             if h.random() < 0.45 and ctx.dedans(*c) and not any(a is not None and len(a.query(r, predicate="intersects")) for a in (bu, T, G)) and not roulable.dedans(ctx, [c, c + v * 2.4], 0.5).any():
                 _gare(D, *c, ctx.z1(*c), cap + (math.pi if h.random() < 0.7 else 0), h)
                 break
+    for (x, y), cap, teinte, leger in petits:                   # p : teinte du mur, plus 6 si la clôture est légère (grillage, bois) : pas de piliers maçonnés
+        D.pose("portillon", x, y, None, cap, teinte % 6 + 6 * leger)
     _devant_portail(D)
     return n
 
 
 def _devant_portail(D):
-    """Un lampadaire ou des bacs semés le long de la rue cèdent la place au portail qu'ils boucheraient."""
-    V = np.reshape(D.o.get("portail", []), (-1, 5))
+    """Un lampadaire ou des bacs semés le long de la rue cèdent la place au portail ou au portillon qu'ils boucheraient."""
+    V = np.concatenate([np.reshape(D.o.get(k, []), (-1, 5)) for k in ("portail", "piliers", "portillon")]); demi = np.repeat([1.5, 1.5, 0.8], [len(D.o.get(k, [])) // 5 for k in ("portail", "piliers", "portillon")])
     for g in ("lamp_rue", "lamp_lot", "lamp_av", "bacs"):
         O = np.reshape(D.o.get(g, []), (-1, 5))
         if len(V) and len(O):
-            q = V[cKDTree(V[:, :2]).query(O[:, :2])[1]]; w = O[:, :2] - q[:, :2]; c, s = np.cos(q[:, 3]), np.sin(q[:, 3])
-            gene = (np.abs(w[:, 0] * c + w[:, 1] * s) < 0.8) & (np.abs(w[:, 1] * c - w[:, 0] * s) < 1.5)
+            k = cKDTree(V[:, :2]).query(O[:, :2])[1]; q = V[k]; w = O[:, :2] - q[:, :2]; c, s = np.cos(q[:, 3]), np.sin(q[:, 3])
+            gene = (np.abs(w[:, 0] * c + w[:, 1] * s) < 0.8) & (np.abs(w[:, 1] * c - w[:, 0] * s) < demi[k])
             if gene.any():
                 D.o[g] = O[~gene].ravel().tolist()
                 if not D.o[g]:
