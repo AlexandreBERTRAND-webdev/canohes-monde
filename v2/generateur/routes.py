@@ -38,4 +38,7 @@ def _sols(ctx):
         import shapely
         routes = routes.difference(shapely.union_all(chemins))
     ctx.peint_sol(routes, 10)
+    for q in vo.ilots:
+        if "sol" in q:
+            ctx.peint_sol(q["poly"].buffer(-0.7), q["sol"])
     ctx.peint_sol([routes_maille.LineString(v.P).buffer(v.l / 2 + 1.0) for v in ctx.reseau.voies if v.n == 7 and v.niv == 0], 17)

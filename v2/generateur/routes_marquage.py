@@ -77,8 +77,16 @@ def plan_bande(ctx, v, a, b):
     return k, code[k[:-1] - a]
 
 
+def relevee(v):
+    """Largeur de la chaussée dans la BD TOPO, avant tout élargissement par le jeu ; 0 si elle n'est pas connue."""
+    try:
+        return float(v.p.get("largeur_de_chaussee") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _axe(ctx, v, a, b):
-    """Code d'axe par petit intervalle."""
+    """Code d'axe par petit intervalle. Hors des villes, une route de moins de 5 m n'a pas de ligne au milieu : deux voitures s'y croisent au pas."""
     n = b - a
     if v.n == 4:
         return np.zeros(n, int)
@@ -92,6 +100,8 @@ def _axe(ctx, v, a, b):
         return np.zeros(n, int)
     if v.vo == 3 and v.l >= 8.5:
         return np.full(n, AXE["voies3"])
+    if not v.urb and 0 < relevee(v) < 5.0:
+        return np.zeros(n, int)
     s = (v.S[a:b] + v.S[a + 1:b + 1]) / 2
     pas = max(float(np.mean(np.diff(v.S[a:b + 1]))), 0.5)
     code = np.full(n, AXE["t1"])
@@ -111,11 +121,14 @@ def _axe(ctx, v, a, b):
 
 
 def _rives(ctx, v, a, b):
-    """Code de rive par petit intervalle ; la ligne s'interrompt devant les débouchés."""
+    """Code de rive par petit intervalle ; la ligne s'interrompt devant les débouchés. Sur une route ordinaire, il faut 6 m de chaussée dans la BD TOPO (5,5 m sur les grands axes) : en dessous,
+    la photo ne montre presque jamais de ligne au bord."""
     n = b - a
     champs = ~ctx.voirie.habite(v)[a:b]
     rapide = v.n == 2 or (v.sens and v.n == 1 and (v.vit >= 60 or champs.mean() > 0.5))
     trace = np.ones(n, bool) if rapide or v.n == 3 else champs & (v.l >= 4.9 if v.imp <= 4 and not v.num else v.l >= 3.9 and v.num != "")
+    if not rapide and v.n != 3 and not v.sens and relevee(v) < (5.5 if v.imp <= 2 else 6.0):
+        trace &= False
     if v.n == 4 or not trace.any():
         return np.zeros(n, int)
     E = ctx.voirie.E[v.niv]

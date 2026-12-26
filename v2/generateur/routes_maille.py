@@ -18,6 +18,7 @@ from nature_outils import lis
 PERIODE = 416.0                                                 # répétition des traits et des réparations de chaussée, en m
 REV = dict(bordure=0, trottoir=1, paves=2, herbe=3, gravier=4, terre=5, beton=6, bord=7, accotement=8, pierre=9, dalles=18)
 H_TROTTOIR = 0.14
+TERRE_ILOT = [0.60, 0.53, 0.44]                                 # terre sèche des ronds-points, en médiane sur les photos : quand un arbre ou une ombre la cache
 FIN = 1.3                                                       # longueur de la pente qui termine un trottoir
 
 
@@ -468,6 +469,23 @@ def _dessus_ilot(ctx, p):
     return REV["gravier"] if r + v + u > 1.62 else REV["accotement"]
 
 
+def _sol_ilot(ctx, p):
+    """Milieu d'un rond-point, d'après la photo : (style, couleur). De l'herbe seulement si le sol est vraiment vert ; sinon le sol du pays, terre, sable ou herbe sèche, d'une seule teinte : la médiane de ce que l'on voit
+    du sol, sans les arbres (le laser donne leur hauteur), les massifs ni les ombres. Tout sous les arbres : la même terre que les bas-côtés."""
+    coeur = p.buffer(-1.0)                                      # sans la bordure claire, qui déborde sur les pixels voisins
+    q = coeur if coeur.area > 12 else p; a, b, c, d = q.bounds
+    X, Y = (g.ravel() for g in np.meshgrid(np.arange(a + 0.5, c, 1.0), np.arange(b + 0.5, d, 1.0))); k = shapely.contains_xy(q, X, Y)
+    if k.sum() < 4:
+        return REV["accotement"], TERRE_ILOT
+    X, Y = X[k], Y[k]; m = 150; r, s = np.clip((ctx.COTE + m - Y).astype(int), 0, ctx.photo.shape[0] - 1), np.clip((X + m).astype(int), 0, ctx.photo.shape[1] - 1)
+    C = ctx.photo[r, s] / 255.0; h = ctx.mnh[np.clip(((ctx.COTE + m - Y) * 2).astype(int), 0, ctx.mnh.shape[0] - 1), np.clip(((X + m) * 2).astype(int), 0, ctx.mnh.shape[1] - 1)]
+    vert = C[:, 1] - (C[:, 0] + C[:, 2]) / 2 > 0.022; bas = h < 1.2; nuit = C.mean(1) < 0.27
+    pelouse = vert & bas & ~nuit; nu = bas & ~vert & ~nuit
+    if pelouse.sum() > 0.5 * len(C) and pelouse.sum() > nu.sum():
+        return REV["herbe"], [0.5, 0.5, 0.5]
+    return REV["accotement"], [float(v) for v in _terre(np.median(C[nu], 0))] if nu.sum() >= max(3, 0.08 * len(C)) else TERRE_ILOT
+
+
 def ilots(ctx):
     """Îlots de carrefour, terre-pleins et centres de giratoires."""
     vo = ctx.voirie
@@ -486,17 +504,19 @@ def ilots(ctx):
 
 
 def _giratoire(ctx, q):
-    """Îlot central : bordure, couronne franchissable pour les petits, butte plantée."""
+    """Îlot central : bordure, couronne de béton franchissable, butte de terre, de sable ou d'herbe comme sur la photo."""
     p, g = q["poly"], q["g"]
     if not q["plein"]:
-        _plateforme(ctx, p.difference(p.buffer(-3.0)), 0.16, REV["herbe"], jupe=False, fondu=2.5)
+        _plateforme(ctx, p.difference(p.buffer(-3.0)), 0.16, _sol_ilot(ctx, p)[0], jupe=False, fondu=2.5)
         return
     r = math.sqrt(p.area / math.pi)
     couronne = 1.3 if r > 5 else 0.7
     vert = p.buffer(-couronne, quad_segs=8)
-    _plateforme(ctx, p.difference(vert), 0.13, REV["paves"], jupe=False)
+    _plateforme(ctx, p.difference(vert), 0.13, REV["beton"], jupe=False)
     if vert.is_empty:
         return
+    sty, teinte = _sol_ilot(ctx, vert)
+    q["sol"] = 15 if sty == REV["herbe"] else 2 if teinte[0] - teinte[1] > 0.045 else 0      # nature du sol en dessous : jardin, terre nue ou herbe rase ; le jeu y prend le grain
     # plan moyen de l'anneau, puis butte arrondie
     c = g["c"]; b = np.array(p.exterior.coords)[:-1, :2]
     z = ctx.voirie.haut[0].z(b, 7.0, 0.0)
@@ -513,7 +533,7 @@ def _giratoire(ctx, q):
         T = delaunay(a.difference(b_))
         if len(T):
             d = np.full((len(T), 3), 3.0)
-            pose(ctx, "trottoir", leve(T, fz), np.dstack([d, np.zeros_like(d)]), [0.5, 0.5, 0.5], REV["herbe"])
+            pose(ctx, "trottoir", leve(T, fz), np.dstack([d, np.zeros_like(d)]), teinte, sty)
 
 
 def _jupes(ctx):

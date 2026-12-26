@@ -247,8 +247,20 @@ class Surfaces:
             v, bout = suiv if suiv else (None, 0)
         return np.concatenate(P), np.concatenate(N), np.concatenate(hw)
 
+    def _anneaux(self, niv):
+        """Milieu des ronds-points, d'après les seuls tronçons de rond-point de la BD TOPO (n = 4) : [(tour de l'anneau, vide laissé par sa chaussée)]. Reste juste là où
+        `giratoires` se tait : anneau ovale, coupé en deux par une rue, ou fait de tronçons de largeurs différentes."""
+        if not hasattr(self, "_tours"):
+            self._tours = {}
+        if niv not in self._tours:
+            V = [v for v in self.res.voies if v.n == 4 and v.niv == niv]
+            Q = list(shapely.get_parts(shapely.polygonize([LineString(v.P) for v in V]))) if V else []
+            bande = shapely.union_all([ruban(v.P, v.N, v.hw) for v in V]) if Q else Polygon()
+            self._tours[niv] = [(q, q.difference(bande)) for q in Q if q.area < 20000]
+        return self._tours[niv]
+
     def _carrefours(self, niv):
-        """Congés d'angle (fermeture morphologique entre deux branches voisines) et disque central des carrefours."""
+        """Congés d'angle (fermeture morphologique entre deux branches voisines) et disque central des carrefours. Ni l'un ni l'autre ne bouche le milieu d'un rond-point."""
         out = []
         for cle, q in self.res.noeuds.items():
             q = [(v, b) for v, b in q if v.niv == niv and v.n < PISTE]
@@ -284,6 +296,10 @@ class Surfaces:
                 for g in getattr(F, "geoms", [F]):
                     if g.geom_type == "Polygon" and g.area > 0.05 and g.distance(Point(c)) < 16 and Point(c).hausdorff_distance(g) < 30:
                         out.append(g.buffer(0.02, join_style="mitre"))
+        vide = shapely.union_all([v for _, v in self._anneaux(niv)] or [Polygon()])
+        if not vide.is_empty and out:
+            shapely.prepare(vide)
+            out = [q for g in out for q in (shapely.get_parts(g.difference(vide)) if shapely.intersects(vide, g) else (g,)) if q.geom_type == "Polygon" and q.area > 0.01]
         return out
 
     # ---- îlots ----
@@ -308,7 +324,7 @@ class Surfaces:
                 larg = 2 * t.area / t.length
                 if t.area > 9000 or (arbre is not None and len(arbre.query(t, predicate="intersects"))):
                     continue
-                gi = next((g for g in self.res.giratoires if t.contains(Point(g["c"]))), None)
+                gi = next((g for g in self.res.giratoires if t.contains(Point(g["c"]))), None) or self._petit_giratoire(t)
                 if gi is not None and t.area < math.pi * gi["r"] ** 2 * 1.1:
                     t = t.simplify(0.03); self.ilots.append(dict(poly=t, genre="giratoire", g=gi, plein=gi["r"] < 32))
                 elif larg < 9 and rapides is not None and t.distance(rapides) < 9 and t.length > 60:
@@ -322,6 +338,13 @@ class Surfaces:
         if not bouche.is_empty:                                 # les trous rebouchés rejoignent les raccords
             self.R[0] = shapely.union_all([self.R[0], bouche.buffer(0.01, join_style="mitre")]).difference(self.S[0])
             self.E0 = self.E[0] = shapely.union_all(pleins)
+
+    def _petit_giratoire(self, t):
+        """Rond-point qui n'est pas un cercle parfait : son milieu est un îlot central comme les autres. Sous 45 m2, c'est une pastille pavée, que les bus franchissent."""
+        if not 45 <= t.area <= 1500:
+            return None
+        q = next((q for q, _ in self._anneaux(0) if q.contains(t.representative_point()) and t.contains(q.centroid)), None)
+        return None if q is None else dict(c=np.array(q.centroid.coords[0]), r=math.sqrt(q.area / math.pi))
 
     # ---- trottoirs et bords de rue ----
     def _habite(self, v):
