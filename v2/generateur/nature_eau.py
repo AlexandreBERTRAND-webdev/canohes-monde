@@ -61,7 +61,7 @@ def surfaces(ctx, bas):
     n = bas.shape[0]
     W, T = np.full((n, n), np.nan, np.float32), np.zeros((n, n), np.uint8)
     m_mer = mer(ctx, bas); cote_mer = ndi.binary_dilation(m_mer, iterations=2)
-    courant, rares = np.zeros((n, n), bool), np.zeros((n, n), bool)
+    courant, rares, ouverts = (np.zeros((n, n), bool) for _ in range(3))
     for g, p in sorted(ctx.couche("surface_hydrographique", True), key=lambda o: -o[0].area):
         nat = p.get("nature") or ""
         if niveau(p) < 0 or not actif(p) or nat in SECS:
@@ -76,7 +76,7 @@ def surfaces(ctx, bas):
         elif p.get("persistance") != "Intermittent" and g.area > 60:
             W[k] = niveau_plan(ctx, g, bas); T[k] = LAC
             if (cote_mer & k).sum() > 20 and np.nanmax(W[k]) < 1.3:                    # un bassin ouvert sur la mer est à son niveau : le laser n'y a vu que pontons et bateaux
-                W[k] = 0.0
+                W[k] = 0.0; ouverts |= k
     courant &= ~np.isfinite(W) & ~m_mer
     if courant.any():                                                                  # niveau d'une rivière : laser lissé dans le lit seulement
         v = np.where(courant, bas, 0); p = courant.astype(np.float32)
@@ -84,7 +84,7 @@ def surfaces(ctx, bas):
         ec = np.sqrt(np.maximum(ndi.gaussian_filter(np.where(courant, (bas - s) ** 2, 0), 6) / np.maximum(ndi.gaussian_filter(p, 6), 1e-4), 0))
         W[courant] = np.maximum((s - 0.6 * np.minimum(ec, 0.8))[courant], 0.0); T[courant] = RIVIERE
     W[m_mer] = 0.0; T[m_mer] = MER
-    return W, T, rares & courant
+    return W, T, rares & courant, ouverts
 
 
 def bruit(ctx, res, taille, graine=0):
@@ -101,7 +101,7 @@ def bruit(ctx, res, taille, graine=0):
 def preparer(ctx):
     """Calcule l'eau et creuse le relief final sous elle, jamais sous une route au sol, une voie ferrée ou un bâtiment."""
     bas = ndi.zoom(ctx.mnt_s, 0.5, order=1, grid_mode=True, mode="nearest").astype(np.float32)
-    W, T, rares = surfaces(ctx, bas)
+    W, T, rares, ouverts = surfaces(ctx, bas)
     m = np.isfinite(W)
     e = dict(W=W, T=T, masque=m, rares=rares, bas=bas, sable=[], galets=np.zeros_like(m))
     ctx.eau = e
@@ -127,6 +127,7 @@ def preparer(ctx):
         e["Wp"] = Wp
         rehausse_rives(ctx, e, w, ~dedans & libre)
     natures(ctx, e)
+    T[ouverts] = MER                                                                   # la même eau que la mer : sans cela, des plaques vertes dans le port de Collioure
     return e
 
 

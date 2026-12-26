@@ -51,12 +51,28 @@ for (const cle of blocs) {
   const b = M.blocEn((i + 0.5) * 2000, (j + 0.5) * 2000);
   let P = points[cle];
   if (!P) {
-    const tous = bords(b),
-      pas = Math.max(1, tous.length / +opt('n', 120));
+    // la normale lue mètre par mètre n'a que huit directions : celle de la droite qui passe par les bords voisins est la bonne ; un coin n'est pas un endroit où rouler droit
+    const bruts = bords(b),
+      tous = [];
+    for (const [x, y, nx, ny] of bruts) {
+      const V9 = bruts.filter(p => Math.hypot(p[0] - x, p[1] - y) < 9);
+      let mx = 0,
+        my = 0,
+        xx = 0,
+        yy = 0,
+        xy = 0;
+      for (const p of V9) (mx += p[0] / V9.length), (my += p[1] / V9.length);
+      for (const p of V9) (xx += (p[0] - mx) ** 2), (yy += (p[1] - my) ** 2), (xy += (p[0] - mx) * (p[1] - my));
+      const a = 0.5 * Math.atan2(2 * xy, xx - yy),
+        s = -Math.sin(a) * nx + Math.cos(a) * ny > 0 ? 1 : -1,
+        ecart = Math.sqrt(V9.reduce((t, p) => t + ((p[1] - my) * Math.cos(a) - (p[0] - mx) * Math.sin(a)) ** 2, 0) / V9.length);
+      if (V9.length > 12 && ecart < 0.6) tous.push([x, y, -Math.sin(a) * s, Math.cos(a) * s]);
+    }
+    const pas = Math.max(1, tous.length / +opt('n', 120));
     P = [];
     for (let k = 0; k < tous.length; k += pas) P.push(tous[Math.floor(k)]);
     points[cle] = P;
-    console.log(cle, tous.length, 'm de bord');
+    console.log(cle, bruts.length, 'm de bord, dont', tous.length, 'en ligne droite');
   }
   const T = { n: P.length, pris: 0, long: 0, cale: 0, enfonce: 0, tombe: 0, retenue: 0, retour: 0, perdue: 0 },
     chute = [],
@@ -82,8 +98,11 @@ for (const cle of blocs) {
         continue;
       }
       let pire = 0;
+      J.joueur.v = 5;
       T.long++;
-      for (let k = 0; k < 180; k++) conduit(1 / 60, 0.6, () => !e.enLair && (pire = Math.max(pire, Math.abs(e.z - M.hauteurEn(e.x, e.y, e.z)))));
+      // une roue au-dessus du vide ne compte plus : la voiture tombe, c'est voulu
+      const plein = () => [0, 1, 2, 3].every(q => Math.abs(M.solEn(e.x + 1.3 * Math.cos(q * 1.571 + e.cap), e.y + 1.3 * Math.sin(q * 1.571 + e.cap)) - M.solEn(e.x, e.y)) < 0.8);
+      for (let k = 0; k < 180 && plein(); k++) conduit(1 / 60, 0.6, () => !e.enLair && plein() && (pire = Math.max(pire, Math.abs(e.z - M.hauteurEn(e.x, e.y, e.z)))));
       ecart.push(pire);
       const loin = Math.hypot(e.x - x + nx * 3, e.y - y + ny * 3);
       if (loin < 5) {
