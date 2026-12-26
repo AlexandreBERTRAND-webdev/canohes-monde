@@ -13,7 +13,7 @@ import json, os
 import numpy as np
 import roulable
 from panneaux import bords
-import decor_commerces, decor_jardins, decor_lieux, decor_monuments, decor_parkings, decor_rue, decor_vie
+import decor_commerces, decor_garees, decor_jardins, decor_lieux, decor_monuments, decor_parkings, decor_rue, decor_vie
 
 
 # mobilier de trottoir : jamais sur la surface roulable, même si OpenStreetMap l'y place à un mètre près
@@ -88,7 +88,7 @@ def preparer(ctx):
 
 def construire(ctx):
     D = Decor(ctx)
-    for m in (decor_parkings, decor_commerces, decor_rue, decor_vie, decor_jardins, decor_lieux, decor_monuments):
+    for m in (decor_parkings, decor_commerces, decor_rue, decor_vie, decor_jardins, decor_lieux, decor_monuments, decor_garees):      # les voitures des rues en dernier : elles évitent tout le reste
         for f in m.ETAPES:
             try:
                 f(D)

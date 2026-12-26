@@ -38,12 +38,14 @@ export function creePietons(J, hasard, vue, traversees) {
       arcs.push(arc);
       l += R.L[arc >> 1];
     }
-    return construitFil(R, arcs, {
+    const F = construitFil(R, arcs, {
       s0: sens ? R.L[p.e] : 0,
       s1: arc & 1 ? 0 : R.L[arc >> 1],
       gare: false,
       voie: (Q, c) => ({ dec: cote * (Q.larg[c >> 1] / 20 + 0.75), file: 1 }),
     });
+    if (F) F.cote = cote;
+    return F;
   }
   function personne() {
     const enfant = hasard() < 0.18,
@@ -109,6 +111,16 @@ export function creePietons(J, hasard, vue, traversees) {
     }
   }
 
+  /** Une voiture garée sur le trottoir, un poteau, un mur juste devant : il passe au bord de la chaussée, et remonte derrière. */
+  const ici = {};
+  function gene(o) {
+    for (const d of [-2, 0, 1.2, 2.4]) {
+      lit(o.F, o.s + d, ici);
+      if (J.monde.obstacleEn(ici.x, ici.y, o.z)) return true;
+    }
+    return false;
+  }
+
   // ── un pas : marche, petite pause, ou bond de côté devant une voiture ──
   function menace(o) {
     if (S.mode !== 'voiture' || Math.abs(S.v) < 1.5) return 0;
@@ -137,7 +149,8 @@ export function creePietons(J, hasard, vue, traversees) {
       o.saut = 1;
     } else {
       o.saut = Math.max(0, o.saut - dt * 1.5);
-      o.dep *= Math.exp(-dt * 0.5);
+      if (gene(o)) o.dep += Math.max(-1.3 * dt, Math.min(1.3 * dt, -0.95 * o.F.cote - o.dep));
+      else o.dep *= Math.exp(-dt * 0.8);
       o.repos -= dt;
       if (o.repos < 0 && !o.dehors) ((o.pause = 2 + hasard() * 5), (o.repos = 25 + hasard() * 40));
       o.pause = Math.max(0, o.pause - dt);
