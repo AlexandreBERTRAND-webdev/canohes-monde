@@ -190,8 +190,8 @@ def en_aval(w, z0):
 
 def seuil(w, z0, mini=0.9):
     """Altitude du rez-de-chaussée de ce mur : celle du plancher, ou celle du trottoir si la rue passe nettement plus bas (sans loger un étage de plus). mini : écart à partir duquel on descend ; moins pour
-    un garage, une voiture ne monte pas de marche."""
-    if w.face != "rue" or z0 - w.sol[1] > 2.3:
+    un garage, une voiture ne monte pas de marche, et aussi sur un mur de côté qui se montre de la rue."""
+    if w.face != "rue" and not (mini < 0.9 and w.vu) or z0 - w.sol[1] > 2.3:
         return z0
     sol = float(np.mean(w.pente if w.sol[1] - w.sol[0] > 0.5 else w.sol))
     if z0 - sol < mini:
@@ -210,7 +210,7 @@ def au_sol(b, t, h, aval):
         return "PETITE"
     if t in PORTES and t != "VITRINE" and (h < -0.35 or h > 2.2 and not aval) or t == "VITRINE" and h < -0.35:
         return "PETITE" if b.gf in ("annexe", "abri") else b.fenetre
-    if t in VOITURES and h > 0.6 and not aval and b.gf not in ("annexe", "abri"):
+    if t in VOITURES and h > 0.5 and not aval and b.gf not in ("annexe", "abri"):
         return b.fenetre                                         # rue en pente : la voiture entre par la travée où le sol arrive au seuil
     return "BAIE" if t in ("PFV", "PFB") and not aval else t
 

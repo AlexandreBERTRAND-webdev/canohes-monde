@@ -1,7 +1,7 @@
 """On entre dans chaque maison : un portail de voiture devant un garage muré par sa clôture, un portillon devant une porte murée. Appelé par decor_jardins.jardins, une fois les clôtures définitives.
 
 Le relevé laser ne voit pas une entrée fermée par un portail plein : il y lit un mur continu. Or un garage qui donne sur la rue a forcément une entrée en face. On ouvre donc la clôture, et seulement si tout le confirme :
-la porte est vraiment inaccessible (parcours depuis la chaussée, sur une grille de 0,5 m) ; elle regarde la rue ; la première clôture dans son axe est à moins de 12 m, du côté de la rue, en face (à 30 degrés près) et
+la porte est vraiment inaccessible (parcours depuis la chaussée, sur une grille de 0,5 m) ; elle regarde la rue ; la première clôture dans son axe est à moins de 16 m, du côté de la rue, en face (à 30 degrés près) et
 d'une seule venue ; derrière, la chaussée est à moins de 6 m sans maison ni autre clôture entre les deux ; le sol est de niveau des deux côtés (un mur qui retient un jardin ne s'ouvre pas) ; ce n'est ni une haie ni un mur
 de plus de 2,4 m ; la parcelle n'a pas déjà son entrée. Au moindre doute, la clôture reste comme le laser l'a vue."""
 import math
@@ -16,7 +16,7 @@ import roulable
 
 HAIE = 3
 PAS, BORD = 0.5, 24                                             # m : pas de la grille des parcours, et marge autour du bloc
-PORTEE, RUE = 12.0, 6.0                                         # m : de la porte à la clôture, de la clôture à la chaussée
+PORTEE, RUE = 16.0, 6.0                                         # m : de la porte à la clôture, de la clôture à la chaussée
 HAUT, MARCHE = 2.4, 0.6                                         # m : clôture la plus haute qu'on ouvre, dénivelé permis entre 2,5 m devant et 2,5 m derrière
 VOITURE, PIETON = decor_clotures.VANTAIL, 0.62                  # m : demi-largeur du passage, de l'axe au milieu du pilier (portail) ou à sa face (portillon)
 PRES = 4.0                                                      # m : garage plus près que cela de la clôture : deux piliers sans vantaux, la voiture entre droit dedans
@@ -55,7 +55,7 @@ class Parcours:
 
 
 def _bonne(m):
-    return m[6] and m[2] != HAIE and m[3] <= HAUT
+    return m[2] != HAIE and m[3] <= HAUT
 
 
 class _Terrain:
@@ -74,6 +74,13 @@ class _Terrain:
                 return {int(min(k, key=lambda i: self.parcelles.geometries[i].area))}
         return set()
 
+    def voisin(self, c, v, chez):
+        """La clôture n'est pas donnée pour une limite de rue (une rue de lotissement a souvent gardé son numéro de parcelle) : y a-t-il, juste devant elle, le jardin d'une autre maison ?"""
+        for k in self.parcelles.query(Point(c + v * 0.8), predicate="within"):
+            if int(k) not in chez and self.bati is not None and any(shapely.intersection(self.parcelles.geometries[k], self.bati.geometries[i]).area > 15 for i in self.bati.query(self.parcelles.geometries[k], predicate="intersects")):
+                return True
+        return False
+
     def non(self, pourquoi):
         self.raisons[pourquoi] = self.raisons.get(pourquoi, 0) + 1
 
@@ -88,7 +95,7 @@ class _Terrain:
         if k is None:
             return self.non("aucune clôture en face")
         m = self.M[k]; a, b = np.asarray(m[0], float), np.asarray(m[1], float); u = (b - a) / max(math.dist(a, b), 1e-6); v = np.array([-u[1], u[0]]); v = v if v @ n > 0 else -v
-        for faux, nom in ((e < 1.0, "clôture contre la porte"), (m[2] == HAIE, "haie"), (not m[6], "pas du côté de la rue"), (m[3] > HAUT, "mur trop haut"), (v @ n < 0.866, "de biais")):
+        for faux, nom in ((e < 1.0, "clôture contre la porte"), (m[2] == HAIE, "haie"), (m[3] > HAUT, "mur trop haut"), (v @ n < 0.866, "de biais")):
             if faux:
                 return self.non(nom)
         pourquoi = "passage encombré"
@@ -98,6 +105,8 @@ class _Terrain:
                 chez = self.chez(c, v)
                 if not chez:
                     return self.non("pas de parcelle derrière")
+                if not m[6] and self.voisin(c, v, chez):
+                    return self.non("un autre jardin devant")
                 if chez & self.ouvertes:
                     return self.non("parcelle déjà ouverte")
                 return c, math.atan2(v[1], v[0]), e, chez, m
