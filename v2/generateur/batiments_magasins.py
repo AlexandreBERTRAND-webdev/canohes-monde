@@ -481,19 +481,19 @@ def baies(M, b, w, types, z0, hb, zt, col, sou):
 
 
 def verriere(M, b, w, zt, z0, porte=False):
-    """Mur de verre d'une tour d'entrée : travées de 2,6 m du pied au sommet, un étage tous les 3,2 m, bandeaux lisses de la teinte du verre."""
+    """Mur de verre d'une tour d'entrée : travées de 2,6 m du pied au sommet, un étage tous les 3,2 m, verre du sol au plafond en petits carreaux (le dessin des serres : une vitrine montrerait des étagères à l'étage), rive lisse de la teinte du verre."""
     bas = w.zb if w.zb > z0 + 0.3 else z0                        # au-dessus du magasin voisin, le verre part de son toit
     L, h = w.s1 - w.s0, zt - 0.35 - bas
     if L < 0.8 or h < 1.6:
         plein(M, b, w, zt)
         return
     n, k = max(1, round(L / 2.6)), max(1, round(h / 3.2))
-    t, pied = ["VITRINE"] * n, w.zb if bas == z0 else None
+    t, pied = ["SERRE"] * n, w.zb if bas == z0 else None
     if porte:
         t[n // 2] = "HALL"
     FA.bande(M, b, w, bas, h / k, 1, t, L / n, 0.0, pied, int(pied is None), "beton", b.col)
     if k > 1:
-        FA.bande(M, b, w, bas + h / k, h / k, k - 1, ["VITRINE"] * n, L / n, 0.0, None, 1, "beton", b.col)
+        FA.bande(M, b, w, bas + h / k, h / k, k - 1, ["SERRE"] * n, L / n, 0.0, None, 1, "beton", b.col)
     FA.aveugle(M, b, w, w.s0, w.s1, bas + h, zt, "beton", b.col)
 
 

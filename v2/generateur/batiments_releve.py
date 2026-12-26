@@ -210,9 +210,10 @@ def ajuste(ctx, b, sl, lab, i, net):
             b.modeles = sans_mesure(ctx, b)
         else:
             z = np.maximum(z, b.sol + 1.2)
-            b.modeles = F.decoupe(P, z, b.g, S["particuliers"].get(b.p.get("cleabs"), {}).get("volumes") or int(min(max(24, b.g.area / 150), 1 + b.g.area / 35)))
+            peu = S["particuliers"].get(b.p.get("cleabs"), {}).get("volumes")      # fiche : nombre de volumes vu sur photo
+            b.modeles = F.decoupe(P, z, b.g, peu or int(min(max(24, b.g.area / 150), 1 + b.g.area / 35)))
             e = erreur_moyenne(b.modeles)
-            if b.monument or (e > 0.3 and b.g.area > 200):       # monument ou bâtiment biscornu : volumes de forme libre s'ils collent mieux
+            if b.monument or (e > 0.3 and b.g.area > 200 and not peu):       # monument ou bâtiment biscornu : volumes de forme libre s'ils collent mieux
                 libres = M.volumes(ctx, b, sl, m, np.maximum(net["z"][sl], b.sol + 1.2))
                 if libres and (b.monument or erreur_moyenne(libres) < 0.8 * e):
                     b.modeles, b.libre = libres, True
