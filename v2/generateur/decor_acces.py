@@ -2,7 +2,7 @@
 
 Le relevé laser ne voit pas une entrée fermée par un portail plein : il y lit un mur continu. Or un garage qui donne sur la rue a forcément une entrée en face. On ouvre donc la clôture, et seulement si tout le confirme :
 la porte est vraiment inaccessible (parcours depuis la chaussée, sur une grille de 0,5 m) ; elle regarde la rue ; la première clôture dans son axe est à moins de 16 m, du côté de la rue, en face (à 30 degrés près) et
-d'une seule venue ; derrière, la chaussée est à moins de 6 m sans maison ni autre clôture entre les deux ; le sol est de niveau des deux côtés (un mur qui retient un jardin ne s'ouvre pas) ; ce n'est ni une haie ni un mur
+d'une seule venue ; derrière, la chaussée est à moins de 6 m sans maison, arbre ni autre clôture entre les deux ; le sol est de niveau des deux côtés (un mur qui retient un jardin ne s'ouvre pas) ; ce n'est ni une haie ni un mur
 de plus de 2,4 m ; la parcelle n'a pas déjà son entrée. Au moindre doute, la clôture reste comme le laser l'a vue."""
 import math
 
@@ -64,6 +64,7 @@ class _Terrain:
     def __init__(self, D, M, P):
         ctx = self.ctx = D.ctx; self.M = M; self.G = decor_clotures._lignes(M); self.A = shapely.STRtree(self.G); self.bati = shapely.STRtree(D.B.bati) if D.B.bati else None
         self.parcelles = decor_clotures.parcelles(ctx)[0]; self.bassins = shapely.STRtree(list(getattr(ctx, "bassins", [])))
+        a = getattr(ctx, "meta", {}).get("arbres") or {}; self.arbres = shapely.STRtree(shapely.points(np.column_stack([a["x"], a["y"]]) / 8.0) if a.get("n") else [])
         self.centres = [(np.asarray(c, float), VOITURE) for c, _, _, _ in P]; self.ouvertes = set().union(*(self.chez(np.asarray(c, float), np.array([t[1], -t[0]])) for c, _, _, t in P)) if len(P) else set(); self.raisons = {}
 
     def chez(self, c, v):
@@ -136,6 +137,8 @@ class _Terrain:
             return "une maison dans le passage"
         if len(self.bassins.query(boite(-fond, 0.0, demi), predicate="intersects")):
             return "un bassin derrière"
+        if len(self.arbres.query(boite(-1.5, max(rue, 1.5), demi), predicate="intersects")):
+            return "un arbre dans le passage"
         if any(i not in fil for i in np.r_[self.A.query(boite(0.35, max(rue, 0.4), demi - 0.3), predicate="intersects"), self.A.query(boite(-fond, -0.35, demi - 0.3), predicate="intersects")]):
             return "une deuxième clôture"
         if roulable.dedans(ctx, c + u * np.linspace(-demi - 0.2, demi + 0.2, 5)[:, None], 0.3).any():
