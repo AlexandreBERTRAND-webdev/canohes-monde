@@ -188,6 +188,7 @@ AVANT = {"CS1.1.1.1": (.28, .22, .18, .06, .26), "CS1.1.1.2": (.62, .15, .12, .0
          "CS2.2.1": (.05, .05, .10, .28, .52), "CS2.2.2": (.02, .02, .04, .10, .82)}
 SERRE = 0.25                                                     # part de bâti, à 40 m à la ronde, d'un centre-ville ou d'un coeur de village
 SANS_AVIS = (.10, .10, .14, .26, .40)
+BORD, DOUX, COUPE, BORD_DUR, LOIN = 0, 0, 0, 0, 30.0             # ESSAI
 PARKING = np.array([[5, .8, .8, .5, .55], [.5, 5, .8, .4, .5], [.35, .5, 4, 1.4, .5], [.3, .4, 1.5, 4, .6], [.4, .4, .8, 1, 4]], np.float32)      # une fois la matière du parking connue
 
 
@@ -203,9 +204,12 @@ def lecture(ctx):
     ombrieres(ctx); e = Lecture(); X, e.hm, e.nd, e.cl = mesures(ctx); e.pk = parkings(ctx); e.ids = valeurs([(g, i + 1) for i, (g, _) in enumerate(e.pk)]); P = probabilites(X); del X
     e.o, e.cles = ocsge(ctx); couv = [c.split("|")[0] for c in e.cles]
     e.bati = plaque([g for g, _ in ctx.couche("batiment")]); rue = (valeurs([(g, 1) for g, _ in ctx.couche("cadastre")]) == 0) & (ndi.uniform_filter(e.bati.astype(np.float32), 41) > SERRE)
-    A = np.array([AVANT.get(c, SANS_AVIS) for c in couv], np.float32)[e.o]; A[rue] = AVANT["CS1.1.1.2"]; P = P * A; P /= P.sum(-1, keepdims=True); del A
+    A = np.array([AVANT.get(c, SANS_AVIS) for c in couv], np.float32)[e.o]; bord = bords(ctx, e, couv, rue); A[bord] = ((SANS_AVIS, (.20, .10, .14, .20, .36))[int(DOUX)]); A[rue] = AVANT["CS1.1.1.2"]; P = P * A; P /= P.sum(-1, keepdims=True); del A
     # rue ou place d'un centre serré (domaine public, sans parcelle) : les platanes y poussent dans un sol revêtu, l'OCS GE ne voit que leur feuillage
     e.dur = rue | np.isin(e.o, [i for i, c in enumerate(couv) if c == "CS1.1.1.2"]); e.art = rue | np.isin(e.o, [i for i, c in enumerate(couv) if c.startswith("CS1.1")])
+    e.bord = bord
+    if not BORD_DUR:
+        e.dur &= ~bord
     for g, p in osm(ctx):                                         # revêtement noté dans OpenStreetMap, hors parkings : il l'emporte
         s = SURFACES.get(p.get("surface"))
         if s is not None and p.get("genre") == "surface" and p.get("amenity") not in ("parking", "parking_space") and p.get("building") in (None, "no") and p.get("leisure") != "swimming_pool" and p.get("natural") is None:
@@ -243,10 +247,18 @@ def lecture(ctx):
             z = shapely.Polygon(np.array(r) - (ctx.XO, ctx.YO)); e.zones.setdefault(i, []).append((m, z)); q = plaque([z]) & (e.ids == i + 1) & (k != VEG); k[q] = m
     e.k = k; pk = e.ids > 0; Q = F.accorde(ctx, e, P, pk | rou)    # hors des parkings, déjà décidés d'un seul tenant : une matière par surface, pas par pixel
     q = Q.argmax(0).astype(np.int8); f = Q.max(0); q[(q == BIT) & (f < 0.42)] = GRA; q = F.cours(e, P, q); k = np.where(pk, k, q); fort = np.where(pk, fort, f); k[rou & ~pk] = BIT
-    libre = ~pk & ~rou & ~e.bati; k[e.bati & ~pk] = F.MUR; o = dict(garde=lambda k: prouve(e, k), change=libre, durs=(BIT, CLA, GRA), sur=P[..., :3].sum(-1), voie=rou)
+    libre = ~pk & ~rou & ~e.bati; k[e.bati & ~pk] = F.MUR; o = dict(garde=lambda k: prouve(e, k), change=libre, durs=(BIT, CLA, GRA), sur=P[..., :3].sum(-1), voie=rou, coupe=(None, rou & (e.dbat > LOIN), rou, rou & ndi.binary_dilation(bord, iterations=3))[int(COUPE)])
     k = F.sans_ilots(k, **o); k = np.where(libre, F.droit(k), k); k = F.sous_les_murs(F.sans_ilots(k, **o), k == F.MUR)
     e.k, e.P = k, fort; ctx._sol_dur = e
     return e
+
+
+def bords(ctx, e, couv, rue):
+    """ESSAI : pixels de sol imperméable de l'OCS GE où l'on ne sait pas : bords de route."""
+    from nature_outils import valeurs
+    us = [c.split("|")[-1] for c in e.cles]; m = np.isin(e.o, [i for i, c in enumerate(couv) if c == "CS1.1.1.2"]) & ~rue & (e.ids == 0); e.dbat = ndi.distance_transform_edt(~e.bati) * 2
+    e.public = valeurs([(g, 1) for g, _ in ctx.couche("cadastre")]) == 0; e.route = np.isin(e.o, [i for i, u in enumerate(us) if u.startswith("US4.1.1")]); loin = e.dbat > LOIN
+    return m & {0: False, 1: e.public, 2: loin, 3: e.public | loin, 4: e.route, 5: e.route & (e.public | loin), 6: e.route | loin, 7: e.route | e.public | loin}[int(BORD)]
 
 
 def plante(e):

@@ -20,6 +20,7 @@ DURS, PARENTS = 3, 0.8                                           # les trois pre
 TOURS = 6                                                        # passages de l'accord ; au-delà, plus rien ne bouge
 VOIE = 0.15                                                      # accord avec une voie ou un parking déjà décidés : la rue ne décide pas du jardin qui la borde
 HUIT = np.ones((3, 3), bool)
+VOIE_SEULE, ILE = 60, 0                                          # ESSAI
 MUR = 40                                                         # pixel sous un bâtiment, le temps d'effacer les îlots : ni matière, ni voisin
 
 
@@ -85,13 +86,13 @@ def cours(e, P, q):
     return np.where(bon[lab], k[lab], q).astype(q.dtype)
 
 
-def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4, durs=(), sur=None, voie=None):
+def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4, durs=(), sur=None, voie=None, coupe=None):
     """Rend chaque îlot de moins de `taille` pixels à la matière qui le borde le plus. `garde(k)` : pixels d'îlots prouvés ; `change` : là où on a le droit de toucher.
     Une terrasse ou une allée de maison (matière de `durs`, au moins ALLEE pixels, sol tendre autour) reste quand la photo la montre bien (`sur`, de 0 à 1).
     `voie` : une chaussée compte peu comme voisine, sinon la bande d'herbe qui la borde deviendrait du goudron."""
     k = k.copy(); H, W = k.shape
     for _ in range(tours):
-        lab, n = _regions(k); aire = np.bincount(lab.ravel(), minlength=n + 1); petit = aire < taille; petit[np.unique(lab[k == MUR])] = False
+        lab, n = _regions(k if coupe is None else np.where(coupe & (k == 0), VOIE_SEULE, k)); aire = np.bincount(lab.ravel(), minlength=n + 1); petit = aire < taille; petit[np.unique(lab[k == MUR])] = False
         if change is not None:
             petit &= np.bincount(lab.ravel(), change.ravel(), n + 1) > 0.99 * aire
         if garde is not None:
@@ -104,6 +105,12 @@ def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4, durs=(), sur=No
             for p, q in ((a, b), (b, a)):
                 m = (lab[p] != lab[q]) & petit[lab[p]] & (k[q] != MUR); g, w = lab[q][m], k[q][m].astype(int); f = np.where(petit[g], 0.1, 1.0 if voie is None else np.where(voie[q][m], 0.25, 1.0)); V += np.bincount(lab[p][m] * nk + w, f, (n + 1) * nk).reshape(n + 1, nk)
         m = petit & (V.sum(1) > 0); nv = V.argmax(1)
+        if voie is not None and ILE:
+            W_ = np.zeros(n + 1)
+            for a, b in (((slice(0, H - 1), slice(None)), (slice(1, H), slice(None))), ((slice(None), slice(0, W - 1)), (slice(None), slice(1, W)))):
+                for p, q in ((a, b), (b, a)):
+                    z = (lab[p] != lab[q]) & petit[lab[p]] & voie[q]; W_ += np.bincount(lab[p][z], minlength=n + 1) * 0.25
+            v = np.zeros(n + 1, int); v[lab.ravel()] = k.ravel(); m &= ~((aire >= ILE) & (W_ > 0.8 * V.sum(1)) & ~np.isin(v, durs))
         if len(durs):
             v = np.zeros(n + 1, int); v[lab.ravel()] = k.ravel(); p = 1.0 if sur is None else np.bincount(lab.ravel(), sur.ravel(), n + 1) / np.maximum(aire, 1)
             m &= ~(np.isin(v, durs) & (aire >= ALLEE) & (p > VUE) & (V[:, [d for d in durs if d < V.shape[1]]].sum(1) < 0.4 * V.sum(1)))
