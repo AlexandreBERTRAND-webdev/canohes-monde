@@ -27,6 +27,7 @@ PAS = 0.6                                                        # places essay�
 ENTRE = 5.3                                                      # d'une voiture à la suivante, de milieu à milieu
 CARREFOUR, PASSAGE, ARRET = 9.0, 9.0, 13.0                       # distances du milieu de la voiture
 ETROITE = 5.0                                                    # sous cette largeur de chaussée, on ne se gare que d'un côté
+VIRAGE, COUDE = 12.0, 25.0                                       # degrés tournés sur 24 m, dans une rue étroite : rien à l'intérieur d'un virage, rien du tout dans un coude (la voiture du joueur y déborde de 30 cm)
 TERRE_PLEIN = 4.0                                                # une autre chaussée à moins de 4 m derrière la voiture : c'est un terre-plein entre deux voies, personne ne s'y gare
 NETTE, FILE = 0.66, 0.08                                         # note d'une voiture seule ; chaque voisine de la même file (18 m, trois au plus) en apporte un peu : on se gare rarement seul
 VOISINE, MANQUE = 14.0, 0.5                                      # la photo ne livre qu'une voiture sur deux dans une file (compté à l'oeil) : une place libre à moins de 14 m d'une voiture vue est prise une fois sur deux
@@ -53,6 +54,7 @@ def garees_au_trottoir(D):
         return
     C, u = (np.concatenate([q[k] for q in L for _ in (1, -1)]) for k in (4, 5)); sg = np.concatenate([np.full(len(q[3]), v) for q in L for v in (1, -1)]); demi = np.concatenate([np.full(2 * len(q[3]), q[1]["l"] / 2) for q in L])
     ok = P.libres(C, u, np.column_stack([u[:, 1], -u[:, 0]]) * sg[:, None], demi); a = 0
+    tour = np.concatenate([_tourne(q[2], q[3]) for q in L for _ in (1, -1)]); ok &= (demi > 3.2) | (tour * sg > -VIRAGE) & (np.abs(tour) < COUDE)
     for q in L:                                                  # 1 : à droite dans le sens du tracé, -1 : à gauche
         n = len(q[3]); libres = {1: ok[a:a + n], -1: ok[a + n:a + 2 * n]}; a += 2 * n
         if libres[1].any() or libres[-1].any():
@@ -105,6 +107,13 @@ def _reperes(ln, s):
     f = lambda q: shapely.get_coordinates(shapely.line_interpolate_point(ln, np.clip(q, 0, ln.length)))
     u = f(s + 1.5) - f(s - 1.5)
     return f(s), u / (np.hypot(*u.T)[:, None] + 1e-9)
+
+
+def _tourne(ln, s):
+    """Degrés dont la rue tourne entre 12 m avant et 12 m après les abscisses s ; positif à gauche."""
+    f = lambda q: shapely.get_coordinates(shapely.line_interpolate_point(ln, q)); a, b = np.maximum(s - 12, 0), np.minimum(s + 12, ln.length)
+    u, v = f(a + 4) - f(a), f(b) - f(b - 4)
+    return np.degrees(np.arctan2(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0], (u * v).sum(1)))
 
 
 def _range(s, libre, pris, pose=None):
