@@ -121,7 +121,7 @@ export function* clotures(t, sol, lots) {
       };
     if (genre === 0) dePierre ? pierre(h) : droit(h, 0.2, enduit, teinte % 2 ? 'gratte' : 'enduit', tete);
     else if (genre === 1) {
-      const bas = appui && teinte >= 180 && h <= 1 ? 0.12 : Math.min(0.75, h * 0.5); // rambarde de rue : elle part du trottoir
+      const bas = appui && teinte >= 48 && h <= 1 ? 0.12 : Math.min(0.75, h * 0.5); // rambarde de rue : elle part du trottoir
       dePierre ? pierre(bas) : droit(bas, 0.2, enduit, 'gratte', teinte % 3 ? 'dalle' : 'rond');
       bande(t.clotures, S0, bas + 0.04, h, GRILLES[teinte % 6]);
     } else if (genre === 2) {

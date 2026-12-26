@@ -1,7 +1,7 @@
 """Murs au bord d'un vide. Les bases de données donnent un mur de soutènement avec sa hauteur vue d'en bas ; posé au ras de la route ou du jardin qu'il retient, il montait d'autant au-dessus :
 trois à quatre mètres de pierre à la place d'une rambarde (Amélie-les-Bains, avenue du Vallespir). Et le relief du jeu, un point tous les 5 m, fait un talus au bord du vide : un petit mur posé dessus
 monte et descend en tas. Ici le mur est « appuyé » : son dessus suit le sol qu'il retient, son pied va jusqu'au relief, et il ne dépasse que de ce que le laser a vu (parapet), ou porte une rambarde.
-Un morceau appuyé porte sa consigne dans sa teinte (un multiple de 60 en plus : couleurs et variantes, tirées modulo 6, ne changent pas) ; decor_jardins._pose en tire la hauteur retenue à chaque bout."""
+Un morceau appuyé porte sa consigne dans sa teinte (un multiple de 12 en plus) ; decor_jardins._pose en tire la hauteur retenue à chaque bout."""
 import math
 import numpy as np
 import roulable
@@ -11,31 +11,47 @@ CHUTE = 1.0                                                     # le sol tombe d
 PLEIN = 0.35                                                    # sous cette hauteur, le laser n'a pas vu de parapet
 RAMBARDE = 1.0
 RAS = 0.1                                                       # mur qui s'arrête au sol qu'il retient
-APPUI = 60                                                      # teinte + 60 : le haut est à gauche de a vers b ; + 120 : à droite ; 120 de plus : une rue passe en haut
+FALAISE = 4.0                                                   # au-delà, une clôture légère ne porte pas de soubassement : elle suit le rocher
+APPUI = 12                                                      # teinte + 12 k : couleurs et variantes, tirées modulo 6 ou 4, ne changent pas
+PENTE, GAUCHE, RUE = 1, 2, 4                                    # k : 1, clôture en pente, au vrai sol ; 2 ou 3, le haut est à gauche ou à droite de a vers b ; 4 ou 5, de même, et c'est une rue
 SOUS_PIERRE = 4
 
 
-def consigne(teinte):
-    """(côté du haut : 1 à gauche de a vers b, -1 à droite, 0 mur ordinaire ; vrai si une rue passe en haut)."""
-    k = teinte // APPUI
-    return (0 if k == 0 else 1 if k % 2 else -1), k > 2
+def _sols(ctx, P, n, D):
+    return np.stack([ctx._ech(ctx.mnt, P + n * d, 1.0) for d in D])
 
 
-def retenu(ctx, P, n, rue):
-    """Altitude du sol que le mur retient, aux points P ; n : vers le haut. Le vrai sol au ras du mur, jamais plus bas que celui du jeu."""
-    vrai = np.min([ctx._ech(ctx.mnt, P + n * d, 1.0) for d in (1.2, 2.2)], axis=0); jeu = np.max([ctx.z(P + n * d) for d in ((0.8, 1.6, 2.4) if rue else (0.8, 1.6))], axis=0)
-    return np.maximum(vrai, jeu) + (0.12 if rue else 0.0)       # la chaussée et le trottoir dessinés passent un peu au-dessus du relief
+def _marche(ctx, P, n):
+    """La marche du vrai sol au plus près du mur (le trait est à un mètre près) : (hauteur de la marche, sol juste au-dessus) en chaque point. n : vers le haut."""
+    E = (-1.0, -0.5, 0.0, 0.5, 1.0); H = _sols(ctx, P, n, [e + 1.0 for e in E]); S = H - _sols(ctx, P, n, [e - 1.0 for e in E]); k = np.argmax(S, axis=0); q = np.arange(len(P))
+    return S[k, q], np.minimum(H, _sols(ctx, P, n, [e + 1.8 for e in E]))[k, q]
 
 
-def appuis(ctx, P, n, rue):
-    """Hauteur de terre retenue à chaque point de P, au-dessus du relief du jeu. Médiane sur 1,5 m le long du mur : une grille ou une marche du sol ne fait pas de dent."""
-    u = np.array([n[1], -n[0]]); H = np.median([retenu(ctx, P + u * s, n, rue) for s in (-0.75, 0.0, 0.75)], axis=0)
-    return np.clip(H - ctx.z(P), 0.0, 12.0)
+def _rue(ctx, P, n):
+    """Altitude de la rue qui passe en haut, à moins de 5 m du mur ; nan s'il n'y en a pas."""
+    r = np.full(len(P), np.nan); D = np.array([1.0, 1.8, 2.6, 3.4, 4.2, 5.0]); Q = P[None] + n * D[:, None, None]
+    K = roulable.dedans(ctx, Q.reshape(-1, 2), 0.0).reshape(len(D), -1); k = np.flatnonzero(K.any(axis=0))
+    if len(k):
+        r[k] = roulable.altitude(ctx, P[k] + n * (D[K[:, k].argmax(axis=0)] + 0.3)[:, None])      # la plus proche
+    return r
 
 
-def _depasse(ctx, P, n):
+def appuis(ctx, P, teinte):
+    """Terre retenue à chaque point de P (le long du mur, dans l'ordre), au-dessus du relief du jeu ; None pour une clôture ordinaire. Médiane sur 1,5 m le long du mur : une marche du sol ne fait pas de dent."""
+    k = int(teinte) // APPUI
+    if k == 0:
+        return None
+    u = (P[-1] - P[0]) / max(math.dist(P[0], P[-1]), 1e-6); n = np.array([-u[1], u[0]]) * (-1.0 if k in (3, 5) else 1.0); T = [P + u * s for s in (-0.75, 0.0, 0.75)]; z = ctx.z(P)
+    if k == PENTE:
+        return np.clip(np.median([ctx._ech(ctx.mnt, q, 1.0) for q in T], axis=0) - z, 0.0, 12.0)
+    H = np.maximum(np.median([_marche(ctx, q, n)[1] for q in T], axis=0), np.max([ctx.z(P + n * d) for d in (0.8, 1.6)], axis=0))
+    if k >= RUE:
+        r = _rue(ctx, P, n); H = np.where(np.isnan(r), H, np.maximum(r, np.minimum(H, r + 0.4))) + 0.14      # le trottoir
+    return np.clip(H - z, 0.0, 12.0)
+
+
+def _depasse(ctx, P, n, sol):
     """Hauteur du mur au-dessus du vrai sol d'en haut, le long des points P, et part de la longueur où un parapet plein se voit. (nan, 0) sous un arbre."""
-    sol = np.min([ctx._ech(ctx.mnt, P + n * d, 1.0) for d in (1.5, 2.5)], axis=0)
     top = np.max([ctx._ech(ctx.mns, P + n * d, 0.5, 0) for d in (-0.6, -0.3, 0.0, 0.3, 0.6)], axis=0)
     e = np.clip(top - sol, 0, None); m = float(np.median(e))
     if m > 1.5 and float(np.percentile(e, 80) - np.percentile(e, 20)) > 0.5:       # une couronne ou un toit au-dessus, pas l'arête nette d'un mur
@@ -58,18 +74,23 @@ def cale(ctx, M):
         if L < 0.3:
             continue
         u = (b - a) / L; n = np.array([-u[1], u[0]]); P = a + u * np.linspace(0.1 * L, 0.9 * L, max(3, int(L / 0.5)))[:, None]
-        g, d = (float(np.median(np.mean([ctx._ech(ctx.mnt, P + n * s * k, 1.0) for k in (2.0, 3.0)], axis=0))) for s in (1.0, -1.0))
+        g, d = (float(np.median(_sols(ctx, P, n * s, (2.0, 3.0)).mean(axis=0))) for s in (1.0, -1.0))
         if abs(g - d) < CHUTE:
             continue
-        s = 1 if g > d else -1; n = n * s; c = (a + b) / 2; e, part = _depasse(ctx, P, n)
-        rue = bool(roulable.dedans(ctx, [c + n * k for k in (1.0, 2.0, 3.0, 4.0, 5.0)], 0.0).any())
-        reste = m[3] - float(np.median(appuis(ctx, P, n, rue)))  # ce qui dépassait jusqu'ici
+        s = 1 if g > d else -1; n = n * s; S, sol = _marche(ctx, P, n); S, r = float(np.median(S)), _rue(ctx, P, n)
+        rue = np.isfinite(r).mean() > 0.5 and float(np.nanmedian(r)) - float(np.median(np.max(_sols(ctx, P, n, (1.2, 2.2)), axis=0))) < 0.7      # une rue plus haute, derrière un talus, a son propre bord
+        if not rue and S < max(0.8, 0.55 * abs(g - d)):         # le sol descend en pente douce des deux côtés : la clôture suit le vrai sol
+            out[i] = [*m[:4], m[4] + APPUI * PENTE, *m[5:]]; K.append((i, L, False, m[3], True)); continue
+        teinte = m[4] + APPUI * ((RUE if rue else GAUCHE) + (s < 0)); A = appuis(ctx, P, teinte); retient = float(np.median(A))
+        if m[2] in (GRILLE, MURHAIE) and not rue and retient > FALAISE:
+            continue
+        e, part = _depasse(ctx, P, n, sol)
         vu = not math.isnan(e) and e >= PLEIN and part >= 0.7
         if math.isnan(e):
-            e = min(0.9, reste)
+            e = min(0.9, m[3] - retient)                        # sous un arbre : ce qui dépassait déjà, 90 cm au plus
         h = m[3] if m[2] == GRILLE else max(RAS, min(e, m[3]))
         K.append((i, L, rue, h, vu or m[2] == GRILLE or part == 0.0 and h > PLEIN))
-        out[i] = [*m[:3], round(h, 2), m[4] + APPUI * ((1 if s > 0 else 2) + 2 * rue), *m[5:]]
+        out[i] = [*m[:3], round(h, 2), teinte, *m[5:]]
     # au bord d'une rue, un seul ouvrage d'un bout à l'autre : parapet si on l'a vu sur la moitié de la longueur, sinon rambarde. Une rue au-dessus d'un vide n'est jamais sans rien.
     R = [k for k in K if k[2]]; rampes = 0.0
     if R:
