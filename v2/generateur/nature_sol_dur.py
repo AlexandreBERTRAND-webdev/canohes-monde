@@ -188,7 +188,7 @@ AVANT = {"CS1.1.1.1": (.28, .22, .18, .06, .26), "CS1.1.1.2": (.62, .15, .12, .0
          "CS2.2.1": (.05, .05, .10, .28, .52), "CS2.2.2": (.02, .02, .04, .10, .82)}
 SERRE = 0.25                                                     # part de bâti, à 40 m à la ronde, d'un centre-ville ou d'un coeur de village
 SANS_AVIS = (.10, .10, .14, .26, .40)
-BORD, DOUX, COUPE, BORD_DUR, LOIN = 0, 0, 0, 0, 30.0             # ESSAI
+BORD, DOUX, COUPE, BORD_DUR, LOIN, DLOIN = 0, 0, 0, 0, 30.0, 15.0             # ESSAI
 PARKING = np.array([[5, .8, .8, .5, .55], [.5, 5, .8, .4, .5], [.35, .5, 4, 1.4, .5], [.3, .4, 1.5, 4, .6], [.4, .4, .8, 1, 4]], np.float32)      # une fois la matière du parking connue
 
 
@@ -208,8 +208,8 @@ def lecture(ctx):
     # rue ou place d'un centre serré (domaine public, sans parcelle) : les platanes y poussent dans un sol revêtu, l'OCS GE ne voit que leur feuillage
     e.dur = rue | np.isin(e.o, [i for i, c in enumerate(couv) if c == "CS1.1.1.2"]); e.art = rue | np.isin(e.o, [i for i, c in enumerate(couv) if c.startswith("CS1.1")])
     e.bord = bord
-    if not BORD_DUR:
-        e.dur &= ~bord
+    if BORD_DUR != 1:
+        e.dur &= ~(bord & (e.dbat > (DLOIN if BORD_DUR == 2 else -1)))
     for g, p in osm(ctx):                                         # revêtement noté dans OpenStreetMap, hors parkings : il l'emporte
         s = SURFACES.get(p.get("surface"))
         if s is not None and p.get("genre") == "surface" and p.get("amenity") not in ("parking", "parking_space") and p.get("building") in (None, "no") and p.get("leisure") != "swimming_pool" and p.get("natural") is None:
