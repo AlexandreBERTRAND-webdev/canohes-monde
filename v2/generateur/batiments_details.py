@@ -46,7 +46,7 @@ def fait_balcon(M, b, site, ctx, w, s0, s1, z, petit=0):
     M.quad("details", a, e, e + h, a + h, (0, 0), (prof, 0), (prof, .18), (0, .18), col, uni)
     M.quad("details", d, c, c + h, d + h, (0, 0), (prof, 0), (prof, .18), (0, .18), col, uni)
     if b.garde_corps == "plein" and not bois and not petit:                    # garde-corps maçonné : le balcon courant des immeubles des années 1960 à 1990
-        t, H, mat, col = o(0, prof - 0.12, 0) - o(0, prof, 0), np.array([0, 0, 1.0]), T["UNI"] + 32 * MUR["enduit"], np.clip(b.col * 0.7 + 0.27, 0, 1)
+        t, H, mat, col = o(0, prof - 0.12, 0) - o(0, prof, 0), np.array([0, 0, 1.0]), T["UNI"] + 32 * MUR["enduit"], np.clip(b.col * 0.7 + 0.27, 0, 1) if getattr(b, "garde", None) is None else b.garde
         e, d, a, c = e + h, d + h, a + h, c + h
         for p, q, l in ((e, d, L), (a, e, prof), (d, c, prof), (d + t, e + t, L)):
             M.quad("details", p, q, q + H, p + H, (0, 0), (l, 0), (l, 1), (0, 1), col, mat)
