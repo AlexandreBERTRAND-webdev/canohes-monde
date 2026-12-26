@@ -134,6 +134,7 @@ class Place:
         self.E += [(_ouvertures(ctx, PORTES[0]), 0.7, 3.6), (_ouvertures(ctx, PORTES[1]), 0.4, 9.0)]
         self.E += [(np.array([[c[0] - math.sin(c[3]) * c[4] / 2, c[1] + math.cos(c[3]) * c[4] / 2, c[0] + math.sin(c[3]) * c[4] / 2, c[1] - math.cos(c[3]) * c[4] / 2] for c in D.commerces]).reshape(-1, 4), 0.5, 3.6)]
         self.E += [(np.array([[e[0], e[1], e[0], e[1]] for e in ctx.meta.get("bati", {}).get("entrees", [])]).reshape(-1, 4), 4.0, 14.0)]
+        self.posees = []
         self.loin = [(np.array([c["p"] for c in getattr(ctx, "passages", [])]).reshape(-1, 2), PASSAGE), (np.array([(x, y) for x, y, t in D.osm if t.get("highway") == "bus_stop"]).reshape(-1, 2), ARRET)]
 
     @staticmethod
@@ -165,7 +166,7 @@ class Place:
             if len(E):
                 i, j = shapely.STRtree(shapely.linestrings(E.reshape(-1, 2, 2))).query(P, predicate="dwithin", distance=fond + LONG)
                 a, b = (((E[j, c:c + 2] - m[i]) * u[k][i]).sum(1) for c in (0, 2)); r = (((E[j, :2] + E[j, 2:]) / 2 - m[i]) * n[k][i]).sum(1) - LARGE / 2
-                seul[i[(np.minimum(a, b) - marge < LONG / 2) & (np.maximum(a, b) + marge > -LONG / 2) & (r > -0.6) & (r < fond)]] = False
+                seul[i[(np.minimum(a, b) - marge < LONG / 2) & (np.maximum(a, b) + marge > -LONG / 2) & (r > -LARGE - 0.3) & (r < fond)]] = False
         ok[k[seul]] = True
         return ok
 
@@ -174,8 +175,10 @@ class Place:
         D, ctx = self.D, self.D.ctx; n = np.array([u[1], -u[0]]) * sg; h = ctx.alea(*(c + n * 3), 11); m = c + n * (r["l"] / 2 + RETRAIT + LARGE / 2)
         cap = math.atan2(u[1], u[0]); inverse = r["s"] < 0 or not r["s"] and (sg < 0) == (h.random() < 0.8)      # dans le sens de la file la plus proche, presque toujours
         x, y = (float(v) for v in m); rue = roulable.cases(ctx, 0.2)
-        if devant_porte(D, x, y):
+        moi = self._emprises(np.array([[x, y, 0.0, cap]]), 0.3)[0]
+        if devant_porte(D, x, y) or any(shapely.intersects(moi, g) for a, b, g in self.posees if abs(a - x) + abs(b - y) < 9):      # deux rues qui se longent partagent leur trottoir
             return 0
+        self.posees.append((x, y, moi))
         W = [(int(ctx.COTE - 1 - q[1] // 1), int(q[0])) for q in (m + u * a + n * b for a in np.arange(-1.8, 1.9, 0.9) for b in (-0.4, 0.5)) if ctx.dedans(*q)]
         t = decor_parkings.tirage(7 if teinte is None else teinte, h.random())
         D.gare(x, y, D.B.zroute(i, s) + 0.16, cap + (math.pi if inverse else 0.0) + h.normal(0, 0.012), t, [w for w in W if not rue[w]])
