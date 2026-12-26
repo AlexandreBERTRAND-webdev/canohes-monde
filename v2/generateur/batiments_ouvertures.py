@@ -173,7 +173,7 @@ def jours(b, w, n, k):
     return ["PETITE" if i in c else "AVEUGLE" for i in range(n)]
 
 
-MOTIF = {".": "AVEUGLE", "I": "IMM", "V": "VITRINE", "H": "HALL", "P": "PORTE_M", "E": "ECOLE", "b": "PETITE"}
+MOTIF = {".": "AVEUGLE", "I": "IMM", "V": "VITRINE", "H": "HALL", "P": "PORTE_M", "E": "ECOLE", "b": "PETITE", "G": "GARAGE"}
 
 
 def motif(b, w, n, k):

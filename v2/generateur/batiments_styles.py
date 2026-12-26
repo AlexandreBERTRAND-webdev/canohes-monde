@@ -398,7 +398,7 @@ def habille(ctx, b):
         n = 1
     elif b.type == "public" and b.public == "salle" and b.haut < 10:             # gymnase, salle des fêtes : un grand volume, des fenêtres hautes
         n = 1 if b.haut < 4.6 else 2
-    b.niv = n
+    b.niv = seul and seul.get("niveaux") or n
     b.socle = bool(b.type in ("ville_ancien", "mas", "ecole", "public", "immeuble", "montagne_enduit") and b.mur in ("enduit", "rustique") and r.random() < 0.5)
     if vrai and vrai.soubassement is not None and b.mur in ("enduit", "rustique"):
         b.socle = vrai.soubassement
