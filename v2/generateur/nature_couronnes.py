@@ -140,7 +140,7 @@ def jeunes(ctx, nd, pir, jeune, M, F, d):
 
 def decrits(ctx, T, nd, pir, vif, F):
     """Arbres décrits un par un dans OpenStreetMap : ils donnent leur essence à la couronne qui les porte. Un arbre décrit que le laser n'a pas vu est planté si la photo montre du vert à sa place."""
-    T = np.column_stack([T, np.full(len(T), -1.0)]); O = [o for o in releves(ctx) if (np.abs(np.array(o[:2]) - COTE / 2) < COTE / 2 + 12).all()]; plus = []
+    T = np.column_stack([T, np.full(len(T), -1.0)]); T, plus = palmiers(ctx, T, nd, pir, F); O = [o for o in releves(ctx) if (np.abs(np.array(o[:2]) - COTE / 2) < COTE / 2 + 12).all()]
     for x, y, e in O:
         if len(T):
             d = np.minimum(np.hypot(T[:, 0] - x, T[:, 1] - y), np.hypot(T[:, 2] - x, T[:, 3] - y)); k = int(np.argmin(d))
@@ -151,6 +151,27 @@ def decrits(ctx, T, nd, pir, vif, F):
         if vif[w].max() > 0 and not F[r, c] and e not in (LAURIER,):
             h = float(np.clip(ctx.mnh[w].max(), 3.5, 9.0)); plus.append((x, y, x, y, h, 0.7 * h, nd[r, c], pir[r, c], 1.0, 0.0, e))
     return np.concatenate([T, np.array(plus).reshape(-1, 11)])
+
+
+def palmiers(ctx, T, nd, pir, F):
+    """Palmiers pointés un par un sur la photo aérienne (donnees66/palmiers_vus.json) : le laser n'attrape qu'une partie de ces troncs minces. La couronne la plus proche, à moins de 3 m, devient un palmier ; sinon il est planté, à la hauteur que le laser lit autour,
+    au point permis le plus proche, et pas du tout si la chaussée ou un toit le repousse de plus de 1,6 m. Renvoie les couronnes et les palmiers ajoutés."""
+    f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "donnees66", "palmiers_vus.json"); d = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}
+    P = np.array([p for k, L in d.items() if k[0] != "_" for p in L], float).reshape(-1, 2) - (ctx.XO, ctx.YO); P = P[(np.abs(P - COTE / 2) < COTE / 2 + 12).all(1)]; plus, pris = [], 0
+    if not len(P):
+        return T, plus
+    r, c = ((COTE + MARGE - P[:, 1]) / R).astype(int), ((P[:, 0] + MARGE) / R).astype(int); r1, c1, loin = plus_proche(F, r, c)
+    for i, (x, y) in enumerate(P):
+        g = np.where((T[:, 10] < 0) & (T[:, 4] > 2.4), np.minimum(np.hypot(T[:, 0] - x, T[:, 1] - y), np.hypot(T[:, 2] - x, T[:, 3] - y)), 99.0); k = int(np.argmin(g)) if len(g) else -1
+        if k >= 0 and g[k] < 3.0:
+            T[k, 10] = 8; pris += 1
+        elif loin[i] * R <= 1.6 and (loin[i] > 0 or not F[r[i], c[i]]):
+            if loin[i] > 0:
+                x, y = (c1[i] + 0.5) * R - MARGE, COTE + MARGE - (r1[i] + 0.5) * R
+            m = float(ctx.mnh[r[i] - 4:r[i] + 5, c[i] - 4:c[i] + 5].max()); h = float(np.clip(m, 5.0, 13.0)) if m > 3.5 else 7.0
+            plus.append((x, y, x, y, h, 4.2, nd[r[i], c[i]], pir[r[i], c[i]], 1.0, 0.0, 8))
+    ctx.journal(f"nature : {len(P)} palmiers pointés sur photo, dont {pris} que le laser avait vus et {len(plus)} plantés")
+    return T, plus
 
 
 def resineux(K):
