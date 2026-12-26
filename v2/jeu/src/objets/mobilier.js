@@ -5,7 +5,7 @@ import { Tas } from './tuiles.js';
 import { charge, geometrie } from './atelier.js';
 import { lots } from './lots.js';
 import { affiche } from './enseignes.js';
-import { clotures, rangeClotures, ECART } from './clotures.js';
+import { clotures, rangeClotures, seuil, ECART } from './clotures.js';
 import { traces, equipe } from './terrains.js';
 import { garees } from './garees.js';
 import { lumieres } from './lumieres.js';
@@ -308,6 +308,7 @@ export async function init(J) {
     let n = 0;
     for (const [g, x, y, z, cap, p] of t.elements('mob')) {
       pose(L, t, g, t.b.x0 + x, t.b.y0 + y, z, cap, p);
+      if (g === 'portail') seuil(t, J.monde, x, y, z, cap);
       if (g === 'sucette' || g === 'morris') affiches(t, g, x - t.u0, y - t.v0, z, cap);
       if (++n % 60 === 0) yield;
     }

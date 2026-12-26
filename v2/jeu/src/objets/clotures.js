@@ -73,6 +73,48 @@ export function monteDe(monde, x, y, z, ux, uy) {
   return hausse(e);
 }
 
+/**
+ * Seuil de béton sous un portail monté au niveau du trottoir : le relief reste plus bas, et l'on voyait le jour sous les vantaux. Il part du trottoir, passe sous le portail et redescend dans la cour en un mètre.
+ * Rien si le portail est déjà au ras du relief, ou si le trottoir dessiné continue derrière lui. (x, y) dans le bloc, z : pied du portail, cap : vers la rue.
+ */
+export function seuil(t, monde, x, y, z, cap) {
+  const c = Math.cos(cap),
+    s = Math.sin(cap),
+    X = t.b.x0 + x,
+    Y = t.b.y0 + y,
+    ici = (u, v) => [X + c * u - s * v, Y + s * u + c * v],
+    lit = (u, v) => monde.basCote?.(...ici(u, v), z);
+  if (z - monde.solEn(X, Y) < 0.08 || lit(-0.6, 0) > z - 0.1) return false;
+  const W = 1.62, // jusqu'au milieu des piliers
+    P = (u, v, h) => [x - t.u0 + c * u - s * v, y - t.v0 + s * u + c * v, h],
+    bas = (u, v) => monde.solEn(...ici(u, v)),
+    R = [[-0.15, z - 0.02, z - 0.02], [-1.15, ...[-W, W].map(v => Math.max(bas(-1.15, v) - 0.03, z - 0.7))]]; // rangées de la rue vers la cour : distance au portail, dessus à droite et à gauche
+  // le bord du trottoir le plus proche du portail, sur toute sa largeur : le seuil passe juste dessous, et ne va jamais plus loin
+  for (const u of [0.1, 0.3, 0.5, 0.7, ECART]) {
+    const h = [-W, 0, W].map(v => lit(u, v));
+    if (!h.every(q => Math.abs(q - z) < 0.6)) continue;
+    R.unshift([u, h[0] - 0.015, h[2] - 0.015]);
+    break;
+  }
+  if (R.length < 3) R[0][0] = 0.1;
+  const C = [176, 169, 158],
+    CB = [128, 121, 111],
+    M = [235, 0, 0, GRAIN.beton],
+    fond = (u, v, h) => Math.min(h, bas(u, v)) - 0.1;
+  for (let i = 0; i + 1 < R.length; i++) {
+    const [u0, d0, g0] = R[i],
+      [u1, d1, g1] = R[i + 1],
+      k = (d0 + g0 - d1 - g1) / 2 / (u0 - u1), // pente vers la rue
+      n = 1 / Math.hypot(k, 1);
+    t.meubles.quad(P(u0, -W, d0), P(u0, W, g0), P(u1, W, g1), P(u1, -W, d1), [-c * k * n, -s * k * n, n], null, C, M);
+    t.meubles.quad(P(u0, W, fond(u0, W, g0)), P(u1, W, fond(u1, W, g1)), P(u1, W, g1), P(u0, W, g0), [-s, c, 0], null, CB, M);
+    t.meubles.quad(P(u1, -W, fond(u1, -W, d1)), P(u0, -W, fond(u0, -W, d0)), P(u0, -W, d0), P(u1, -W, d1), [s, -c, 0], null, CB, M);
+  }
+  const [u, d, g] = R[R.length - 1];
+  t.meubles.quad(P(u, W, fond(u, W, g)), P(u, -W, fond(u, -W, d)), P(u, -W, d), P(u, W, g), [-c, -s, 0], null, CB, M);
+  return true;
+}
+
 export function* clotures(t, monde, lots) {
   const sol = monde.solEn;
   const bouts = new Map(),
