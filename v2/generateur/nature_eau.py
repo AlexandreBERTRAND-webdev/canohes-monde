@@ -9,6 +9,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 from contexte import COTE, MARGE, N, PAS, quads, triangule
+import quais
 from nature_outils import L, actif, coeur, lis, niveau, plaque, routes
 
 MER, LAC, RIVIERE, PISCINE, CANAL = range(5)
@@ -37,7 +38,11 @@ def mer(ctx, bas):
     # le trait de côte des communes date un peu : on suit le laser, la mer mouille tout ce qui est sous 12 cm près d'elle
     pres = ndi.distance_transform_edt(~grand) * 2 < 45
     m = grand & (bas < 0.45) | (pres & (bas < 0.12))
-    return ndi.binary_opening(ndi.binary_closing(m, iterations=2), iterations=2) | (grand & (ndi.distance_transform_edt(grand) > 10))
+    m = ndi.binary_opening(ndi.binary_closing(m, iterations=2), iterations=2) | (grand & (ndi.distance_transform_edt(grand) > 10)); b = quais.bateaux(ctx, terre, bas) & ~m
+    if b.any():                                                                        # un port plein de bateaux : ceux qui touchent la mer
+        lab, n = ndi.label(m | b); b &= np.isin(lab, np.unique(lab[m])); m |= b
+        lab, n = ndi.label(~m); t = ndi.sum(~m, lab, range(n + 1)); m |= (t < 15)[lab] & ndi.binary_dilation(b, iterations=2)       # un mât isolé
+    return m
 
 
 def niveau_plan(ctx, g, bas):

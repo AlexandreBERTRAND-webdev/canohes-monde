@@ -41,6 +41,29 @@ def _echantillons(ln, pas=1.0):
     return s, P, np.column_stack([-d[:, 1], d[:, 0]])
 
 
+def bateaux(ctx, terre, bas):
+    """Plaques de 2 m hors des communes que le laser croit au sec : des bateaux le long d'un quai (15 m) ou autour d'un ponton (30 m). Dans un port, c'est l'eau du bassin ; un enrochement reste au sec."""
+    from nature_outils import actif, plaque
+    quais, pontons, digues, sol = [], [], [], lambda Q: ctx._ech(ctx.mnt, Q, 1.0)
+    for g, p in ctx.couche("construction_lineaire", True):
+        if p.get("nature") != "Quai" or not actif(p):
+            continue
+        g = shapely.force_2d(g).intersection(ctx.cadre_m); detail = p.get("nature_detaillee")
+        if detail:
+            (pontons if detail == "Ponton" else digues).append(g); continue
+        for ln in shapely.get_parts(g):
+            if ln.geom_type != "LineString" or ln.length < 3:
+                continue
+            _, P, n = _echantillons(ln); cote = lambda t: ctx._ech(terre.astype(np.float32), P + n * t, 2.0) > 0.5
+            g_, d_ = cote(4.0), cote(-4.0); n = np.where((g_ & ~d_)[:, None], n, -n); z = np.stack([sol(P + n * d) for d in TERRE], 1); ok = (g_ != d_) & ~_enrochement(z, np.median(z, 1), np.zeros(len(P), bool))
+            quais += [shapely.MultiPoint(P[ok])] if ok.any() else []; digues += [shapely.MultiPoint(P[~ok])] if (~ok).any() else []
+    if not quais and not pontons:
+        return np.zeros(terre.shape, bool)
+    port = plaque([g.buffer(15) for g in quais] + [g.buffer(30) for g in pontons]); large = ndi.binary_opening(terre, np.ones((3, 3)), iterations=2)            # les communes comptent les pontons, larges de 2 à 4 m, comme de la terre
+    m = port & (~terre | ~large & plaque([g.buffer(5) for g in pontons])) & (bas < 2.4)
+    return m & ~plaque([g.buffer(12) for g in digues]) if digues else m
+
+
 def lignes(ctx):
     """Bords de quai : [dict(l = ligne, la terre à gauche ; s, P, n = points tous les mètres et direction de la terre ; h = hauteur ; w = niveau de l'eau)]."""
     from nature_outils import actif, lis
@@ -69,7 +92,7 @@ def lignes(ctx):
         g_, d_ = loin(P, n), loin(P, -n); X = (P - n * np.minimum(d_ + 1, 6.5)[:, None]).T; W = lis(ctx, niv, *X, 2.0, 0); T = lis(ctx, e["T"], *X, 2.0, 0)
         z = np.stack([sol(P + n * d) for d in TERRE], 1); z0 = sol(P + n * 0.5); mur = (z[:, 3] - z[:, 0] > 1.2) & (z[:, 0] - z0 < 0.45) & (z0 - W > 0.55 * (z[:, 0] - W))         # un quai étroit au pied d'un rempart ou d'un rocher
         h = np.where(mur, z[:, 0], np.median(z, 1)) - W; mouillees = (d_ < 90) & (g_ > EAU[0]) & (d_ <= g_) & (W < 1.0) & (T != 2)
-        roc = _enrochement(z, h, mur); court = 80 if roc.mean() > 0.3 else 4           # sur une digue, un bout plat de 20 m reste de la digue
+        roc = _enrochement(z, h, mur) | _talus(sol(P - n * 1.5) - W, h); court = 80 if roc.mean() > 0.3 else 4           # sur une digue, un bout plat de 20 m reste de la digue
         ok = mouillees & ~roc & (h > HAUT[0]) & (h < HAUT[1]) & ~((z[:, 0] - W < 0.5 * h) & (z[:, 3] - z[:, 0] > 0.3))                  # sinon le sol descend vers l'eau : cale ou grève
         ok = ndi.binary_opening(ndi.binary_closing(np.pad(ok, 6, mode="edge"), np.ones(11)), np.ones(5))[6:-6] & (h > 0.3) & (h < HAUT[1] + 1) & (d_ < 90)
         lab, k = ndi.label(ok)
@@ -86,6 +109,11 @@ def _enrochement(z, h, mur):
     """Points d'une digue de blocs de pierre que la BD TOPO nomme « Quai » : sur 30 m, le laser y descend en travers, ou y est bas et bosselé. Un vrai quai est plat à 5 cm près."""
     lisse = lambda a: ndi.uniform_filter1d(a, 31, axis=0, mode="nearest"); bosses = np.sqrt(lisse((z - ndi.median_filter(z, (7, 1), mode="nearest")) ** 2)).min(1)
     pente = lisse(np.where(mur, 0.0, np.sort(np.abs(np.diff(z, axis=1)), 1)[:, :2].mean(1))); return (pente > 0.2) | (lisse(h) < 0.6) & (bosses > 0.02)
+
+
+def _talus(z, h):
+    """Points d'une digue plate dont les blocs commencent au bord même : à 1,5 m de la ligne, côté eau, le laser est encore haut sur 30 m. Devant un mur il tombe ; un bateau à quai y monte à 1,2 m au plus."""
+    p = lambda a: ndi.percentile_filter(a, 30, size=31, mode="nearest"); return (p(z) > 1.6) & (p(z / np.maximum(h, 0.3)) > 0.55)
 
 
 def _bande(L, d):
@@ -117,6 +145,7 @@ def preparer(ctx):
     if bas.any():
         S = S.difference(_contour(bas, 0.8).buffer(0.3))
     S = _poly(shapely.union_all([_poly(S.buffer(-0.2, **MITRE).buffer(0.2, **MITRE), 3.0), _bande(L, 2.5).difference(pres_eau)]))
+    S = _poly(shapely.union_all([S, S.buffer(0.7, **MITRE).buffer(-0.7, **MITRE).intersection(_bande(L, LARGE)).difference(pres_eau)])); S = _poly(shapely.union_all([S, *[Polygon(t).difference(pres_eau) for g in shapely.get_parts(S) for t in g.interiors if Polygon(t).area < 15]]))          # ni fente ni petit trou
     # --- sa hauteur aux noeuds de 5 m : moyenne locale du laser, sans le vide ni ce qui monte derrière
     G = np.zeros(ctx.mnt.shape, np.float32); bon = (np.abs(z - h[i]) < 0.35) & (d > 1.0) & (((xy - P[i]) * n[i]).sum(1) > 0.8); G[r[bon], c[bon]] = 1; f = lambda a: ndi.gaussian_filter(a, 3.0, truncate=4.0)
     s = f(G); v = f(np.where(G > 0, ctx.mnt, 0).astype(np.float32)); dn, k = A.query(pts); H = np.where(dn < 40, h[k], 0.0)
@@ -263,7 +292,13 @@ def construire(D):
     if not k:
         return
     L, S, dessin = k["L"], k["S"], k["dessin"]; ctx.Zloin = ctx.Z; ctx.Z = np.where(k["bas"], np.minimum(ctx.Z, k["zbas"]), ctx.Z); shapely.prepare(S)
-    _sols(ctx, L); haut = lambda w: K.hauteur(ctx, w, k["q"]); vieux = float(np.percentile(ctx.mnt[::8, ::8], 90)) > 25                          # côte rocheuse : pierre ; ports de plaine : béton
+    K.hauteur(ctx, k["P"][:1], k["q"]); c = k["q"].get("contact")
+    if c is not None:                                             # bords de chaussée en morceaux de 3 m : réunis, la distance se calcule cinq fois plus vite
+        k["q"]["contact"] = shapely.simplify(shapely.line_merge(c), 0.01)
+
+    def haut(w):                                                  # un sommet sert à six triangles
+        u, i = np.unique(np.round(np.asarray(w, float).reshape(-1, 2) * 1000).astype(np.int64), axis=0, return_inverse=True); return K.hauteur(ctx, u / 1000.0, k["q"])[i.ravel()]
+    _sols(ctx, L); vieux = float(np.percentile(ctx.mnt[::8, ::8], 90)) > 25                          # côte rocheuse : pierre ; ports de plaine : béton
     # --- un morceau de sol par segment droit, pour que joints et margelle suivent le bord
     M = {0: [], 1: [], 2: []}; marges, pris = [], []; tri = 0; faits = []
     for q in L:
@@ -348,7 +383,6 @@ def _releve(ctx, k):
     """Le quai s'ajoute au relevé des parkings : une seule table pour le jeu, dans l'ordre des carreaux."""
     import decor_parkings as K
     avant = getattr(ctx, "parkings", None) or [], getattr(ctx, "parkings_union", None); S = k["S"] if not avant[0] else _poly(k["S"].difference(avant[1]), 0.05)
-    K.hauteur(ctx, k["P"][:1], k["q"])
     ctx.parkings = [*avant[0], *[dict(S=g, plan=k["plan"], contact=k["q"].get("contact")) for g in shapely.get_parts(S) if g.geom_type == "Polygon" and g.area > 0.05]]; ctx.parkings_union = S if not avant[0] else shapely.union_all([avant[1], S]); shapely.prepare(ctx.parkings_union)
     try:
         K._releve(ctx)
