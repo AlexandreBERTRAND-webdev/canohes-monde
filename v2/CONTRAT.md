@@ -266,5 +266,5 @@ Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les t
 - `J.monde.basCote` est créé par `objets/tuiles.js`, avant les indexeurs d'objets. Restent sur le relief : ce qui se voit de loin (poteaux, pylônes : leurs câbles ont des altitudes absolues), les arbres, les terrains de sport.
 - Une clôture remonte par ses deux bouts (`monteDe`), sa fondation et la terre de sa haie restent sur le relief : pas de marche entre deux morceaux alignés, pas de jour côté jardin. Mesure : `node v2/essais/mesures/pieds_sur_trottoir.mjs <dossier de blocs> ix_iy`.
 - Un portail remonté pose sur un seuil de béton (`clotures.js`, `seuil`) : du bord du trottoir au portail, puis un mètre de pente jusqu'au relief de la cour. Sans lui, on voyait le jour sous les vantaux.
-- Rochers (`semis.js`) : aucun sur l'herbe, la friche ou le sous-bois sous 150 m d'altitude quand la pente est de moins de 10 %.
+- Rochers (`semis.js`) : aucun sur l'herbe, la friche ou le sous-bois sous 150 m d'altitude quand la pente, lue sur 40 m, est de moins de 10 % : une butte dans un champ ne compte pas.
 - Sol (`terrain.js`, `sol()`) : le motif fin de 4 à 5 m s'efface quand un pixel couvre plus de 5 cm dans les deux sens (vue d'avion), jamais devant la voiture, où un pixel est long et étroit.

@@ -156,7 +156,7 @@ function herbe(J, c, T, al, G) {
 const FRICHE = new Set([0, 1, 5, 6]);
 function plaine(m, x, y, z) {
   const b = m.blocEn(x, y),
-    d = 6;
+    d = 20; // sur 40 m : une butte de terre ou un fossé dans un champ ne fait pas un versant
   if (z > 150 || !b) return false;
   const X = Math.max(b.x0 + d, Math.min(b.x0 + 1999 - d, x)), // sans sortir du bloc : le voisin n'est peut-être pas encore là
     Y = Math.max(b.y0 + d, Math.min(b.y0 + 1999 - d, y));
@@ -181,7 +181,10 @@ const brousse = rochers => (J, c, T, al, G) => {
       if ((r && r.d - r.r.l / 2 < 2.2) || m.obstacleEn(x, y)) continue;
       const z = m.solEn(x, y);
       if (n === 2) {
-        if (FRICHE.has(nat) && plaine(m, x, y, z)) continue;
+        if (FRICHE.has(nat) && plaine(m, x, y, z)) {
+          al(), al(); // les deux tirages de la pose : les autres rochers de la cellule ne bougent pas
+          continue;
+        }
         const h = nat === 13 ? 0.15 + 0.35 * s * s : 0.2 + 1.0 * s * s * s;
         pose(G, c.t, x, y, z - h * 0.22, a, h, h * (1.3 + al()), 130 + ((s * 5) | 0) * 16 + 4, choix(G.petits.rocher.lignes, al()));
       } else {

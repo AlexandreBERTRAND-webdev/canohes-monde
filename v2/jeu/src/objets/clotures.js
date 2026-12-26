@@ -97,8 +97,8 @@ export function seuil(t, monde, x, y, z, cap) {
     break;
   }
   if (R.length < 3) R[0][0] = 0.1;
-  const C = [176, 169, 158],
-    CB = [128, 121, 111],
+  const C = [150, 146, 139], // le gris du trottoir
+    CB = [116, 112, 106],
     M = [235, 0, 0, GRAIN.beton],
     fond = (u, v, h) => Math.min(h, bas(u, v)) - 0.1;
   for (let i = 0; i + 1 < R.length; i++) {
