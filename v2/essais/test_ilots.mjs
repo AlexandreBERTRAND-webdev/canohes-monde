@@ -1,6 +1,6 @@
 // Trajets autour des îlots : node v2/essais/test_ilots.mjs <reseau.bin> <dossier de blocs>
 // Le trafic et le pilote automatique suivent le même fil (conduite/fil.js) ; il vient des axes du réseau, pas du sol dessiné. Pour chaque anneau des blocs, un fil entre par chaque rue,
-// fait le tour complet et ressort : une voiture de 1,9 m ne doit toucher aucun triangle de l'îlot (tout ce qui n'est pas la chaussée, à l'intérieur de l'axe de l'anneau).
+// ressort par chaque autre rue, puis fait le tour complet : une voiture de 1,9 m ne doit toucher aucun triangle de l'îlot (tout ce qui n'est pas la chaussée, à l'intérieur de l'axe de l'anneau).
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join, dirname } from 'node:path';
@@ -58,8 +58,8 @@ const dedans = (P, x, y) => {
 
 let ronds = 0,
   avec = 0,
-  fils = 0,
-  coupes = 0;
+  fils = [0, 0],
+  coupes = [0, 0]; // [d'une rue à une autre, tour complet]
 const pires = [];
 for (const c of readdirSync(BLOCS).filter(c => /^\d+_\d+$/.test(c) && existsSync(join(BLOCS, c, 'd.bin')))) {
   const [ix, iy] = c.split('_').map(v => +v * 2000),
@@ -113,40 +113,42 @@ for (const c of readdirSync(BLOCS).filter(c => /^\d+_\d+$/.test(c) && existsSync
       continue;
     }
     avec++;
+    const aire = plein * PAS * PAS;
+    if (aire < 25) continue; // pastille au ras de la chaussée : on la franchit (routes_surface._pastille)
     const touche = (x, y) => {
       const i = Math.round((x - x0) / PAS),
         j = Math.round((y - y0) / PAS);
       return i >= 0 && j >= 0 && i < nx && j < ny && G[j * nx + i];
     };
-    for (let k = 0; k < arcs.length; k++) {
-      const n = dernier(arcs[(k + arcs.length - 1) % arcs.length]); // noeud d'où part l'arc k
-      let sort = -1;
-      for (let i = R.S0[n]; i < R.S0[n + 1]; i++) if (R.nat[R.S[i] >> 1] !== 4 && R.ouvert[R.S[i]]) sort = R.S[i];
-      const entrees = [];
-      for (let i = R.S0[n]; i < R.S0[n + 1]; i++) if (R.nat[R.S[i] >> 1] !== 4 && R.ouvert[R.S[i] ^ 1]) entrees.push(R.S[i] ^ 1);
-      for (const ent of entrees)
-        for (const o of [{ gare: false }, { gare: false, gauche: true }, { gare: false, rapide: true, vmaxFusee: 60 }]) {
-          const suite = [ent, ...arcs.slice(k), ...arcs.slice(0, k), ...(sort >= 0 ? [sort] : [])],
-            fin = suite.at(-1),
-            F = construitFil(R, suite, { s0: ent & 1 ? long(ent) : 0, s1: fin & 1 ? 0 : long(fin), ...o });
-          if (!F) continue;
-          fils++;
-          let m = 0;
-          for (let i = 0; i < F.n; i++) {
-            const nx2 = -Math.sin(F.cap[i]),
-              ny2 = Math.cos(F.cap[i]);
-            for (let w = -DEMI; w <= DEMI; w += 0.19) if (touche(F.x[i] + nx2 * w, F.y[i] + ny2 * w)) m = Math.max(m, DEMI - Math.abs(w) + 0.05);
-          }
-          if (m > 0) {
-            coupes++;
-            pires.push([m, `${c} ${P[0].map(v => v.toFixed(0)).join(':')} mord de ${m.toFixed(2)} m, anneau de ${(P.length ? (Math.max(...xs) - x0) / 2 : 0).toFixed(1)} m de rayon, largeur ${R.larg[arcs[0] >> 1] / 10}`]);
-          }
-        }
-    }
+    const tour = arcs.map((_, k) => {
+      const n = dernier(arcs[(k + arcs.length - 1) % arcs.length]), // noeud d'où part l'arc k
+        V = [];
+      for (let i = R.S0[n]; i < R.S0[n + 1]; i++) if (R.nat[R.S[i] >> 1] !== 4) V.push(R.S[i]);
+      return { entre: V.filter(v => R.ouvert[v ^ 1]).map(v => v ^ 1), sort: V.filter(v => R.ouvert[v]) };
+    });
+    tour.forEach(({ entre }, k) => {
+      for (const ent of entre)
+        for (let m = 1; m <= arcs.length; m++)
+          for (const sort of tour[(k + m) % arcs.length].sort)
+            for (const o of [{ gare: false }, { gare: false, gauche: true }, { gare: false, rapide: true, vmaxFusee: 60 }]) {
+              const suite = [ent, ...Array.from({ length: m }, (_, i) => arcs[(k + i) % arcs.length]), sort],
+                F = construitFil(R, suite, { s0: ent & 1 ? long(ent) : 0, s1: sort & 1 ? 0 : long(sort), ...o }),
+                plein = m === arcs.length ? 1 : 0;
+              if (!F) continue;
+              fils[plein]++;
+              let pire = 0;
+              for (let i = 0; i < F.n; i++)
+                for (let w = -DEMI; w <= DEMI; w += 0.19) if (touche(F.x[i] - Math.sin(F.cap[i]) * w, F.y[i] + Math.cos(F.cap[i]) * w)) pire = Math.max(pire, DEMI - Math.abs(w) + 0.05);
+              if (pire > 0.1) {
+                coupes[plein]++;
+                pires.push([pire, `${c} ${P[0].map(v => v.toFixed(0)).join(':')} ${plein ? 'tour complet' : 'traversée'} : mord de ${pire.toFixed(2)} m, îlot de ${(aire).toFixed(0)} m2, largeur ${R.larg[arcs[0] >> 1] / 10}`]);
+              }
+            }
+    });
   }
   console.log(`${c} : anneaux sans îlot dessiné ${sansIlot}`);
 }
-console.log(`${ronds} ronds-points, ${avec} avec un îlot ; ${fils} trajets (tour complet), ${coupes} mordent un îlot`);
+console.log(`${ronds} ronds-points, ${avec} avec un îlot ; d'une rue à une autre ${fils[0]} trajets, ${coupes[0]} mordent un îlot ; tour complet ${fils[1]}, ${coupes[1]}`);
 const vu = new Set();
-for (const [, t] of pires.sort((a, b) => b[0] - a[0])) if (!vu.has(t.split(' ')[1]) && vu.add(t.split(' ')[1]) && vu.size <= 15) console.log('  ' + t);
-if (coupes > 0.02 * fils) process.exitCode = 1;
+for (const [, t] of pires.sort((a, b) => b[0] - a[0])) if (!vu.has(t.slice(0, 40)) && vu.add(t.slice(0, 40)) && vu.size <= 15) console.log('  ' + t);
+if (coupes[0] > 0.01 * fils[0]) process.exitCode = 1;

@@ -330,7 +330,7 @@ class Surfaces:
                 elif larg < 9 and rapides is not None and t.distance(rapides) < 9 and t.length > 60:
                     self.ilots.append(dict(poly=t, genre="separateur", plein=larg < 4.5))
                 elif t.area < 160 or (larg < 2.6 and t.area < 2500):
-                    self.ilots.append(dict(poly=t, genre="ilot", plein=True))
+                    self.ilots.append(dict(poly=t, genre="ilot", plein=True, ras=self._pastille(t)))
                 elif t.area < 700 or larg < 7:
                     self.ilots.append(dict(poly=t, genre="terreplein", plein=False))
             pleins.append(Polygon(q.exterior, trous))
@@ -339,12 +339,18 @@ class Surfaces:
             self.R[0] = shapely.union_all([self.R[0], bouche.buffer(0.01, join_style="mitre")]).difference(self.S[0])
             self.E0 = self.E[0] = shapely.union_all(pleins)
 
+    def _anneau_de(self, t):
+        return next((q for q, _ in self._anneaux(0) if q.contains(t.representative_point()) and t.contains(q.centroid)), None)
+
     def _petit_giratoire(self, t):
-        """Rond-point qui n'est pas un cercle parfait : son milieu est un îlot central comme les autres. Sous 45 m2, c'est une pastille pavée, que les bus franchissent."""
-        if not 45 <= t.area <= 1500:
-            return None
-        q = next((q for q, _ in self._anneaux(0) if q.contains(t.representative_point()) and t.contains(q.centroid)), None)
+        """Rond-point qui n'est pas un cercle parfait : son milieu est un îlot central comme les autres."""
+        q = self._anneau_de(t) if 45 <= t.area <= 1500 else None
         return None if q is None else dict(c=np.array(q.centroid.coords[0]), r=math.sqrt(q.area / math.pi))
+
+    def _pastille(self, t):
+        """Mini rond-point dont l'axe tourne à moins de 5,6 m : aucune voiture n'en fait le tour sans mordre au milieu. Son centre est une pastille de béton au ras de la chaussée, que l'on franchit."""
+        q = self._anneau_de(t) if t.area < 45 else None
+        return q is not None and q.area < math.pi * 5.6 ** 2
 
     # ---- trottoirs et bords de rue ----
     def _habite(self, v):

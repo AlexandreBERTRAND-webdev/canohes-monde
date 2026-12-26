@@ -500,6 +500,8 @@ def ilots(ctx):
             continue                                            # voies rapides : voir routes_ouvrages (muret béton, enrobé)
         if q["genre"] == "giratoire":
             _giratoire(ctx, q)
+        elif q.get("ras"):
+            _plateforme(ctx, p, 0.03, REV["beton"], jupe=False)
         elif q["plein"]:
             dessus = _dessus_ilot(ctx, p) if p.area > 45 else REV["paves"]
             _plateforme(ctx, p, 0.16, dessus, jupe=False)

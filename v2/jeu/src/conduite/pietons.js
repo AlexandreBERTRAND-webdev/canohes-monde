@@ -111,7 +111,7 @@ export function creePietons(J, hasard, vue, traversees) {
     }
   }
 
-  /** Une voiture garée sur le trottoir, un poteau, un mur juste devant : il passe au bord de la chaussée, et remonte derrière. */
+  /** Une voiture garée sur le trottoir, un poteau, un mur juste devant : il passe au ras de la chaussée, sans gêner les voitures (elles attendent qui marche dessus), et remonte derrière. */
   const ici = {};
   function gene(o) {
     for (const d of [-2, 0, 1.2, 2.4]) {
@@ -149,7 +149,7 @@ export function creePietons(J, hasard, vue, traversees) {
       o.saut = 1;
     } else {
       o.saut = Math.max(0, o.saut - dt * 1.5);
-      if (gene(o)) o.dep += Math.max(-1.3 * dt, Math.min(1.3 * dt, -0.95 * o.F.cote - o.dep));
+      if (gene(o)) o.dep += Math.max(-1.3 * dt, Math.min(1.3 * dt, 0.78 * o.F.cote - o.dep));
       else o.dep *= Math.exp(-dt * 0.8);
       o.repos -= dt;
       if (o.repos < 0 && !o.dehors) ((o.pause = 2 + hasard() * 5), (o.repos = 25 + hasard() * 40));
