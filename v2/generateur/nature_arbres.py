@@ -164,19 +164,32 @@ def rues(ctx, x, y):
     return v[STRtree([g for g, _ in T]).nearest(points(np.column_stack([x, y])))]
 
 
-# rangées de palmiers vues sur une photo (de rue ou aérienne : étoile à l'ombre longue et fine) et absentes d'OpenStreetMap : bouts de l'axe de la rangée, Lambert-93. Aucune règle de forme ne les sépare des jeunes platanes et des cyprès :
-# sur 24 arbres minces de rue regardés hors de la côte, 3 palmiers, tous à Amélie. Candidats : essais/mesures/palmiers_cherche.py
+# rangées de palmiers VUES une par une sur une photo (de rue ou aérienne : étoile à l'ombre en éventail) et que ni OpenStreetMap ni les règles de forme ne donnent : deux bouts de l'axe, Lambert-93, et la distance à l'axe. Hors du littoral aucune
+# règle ne les sépare des jeunes platanes et des cyprès (3 palmiers sur 24 arbres minces regardés) ; sur le littoral la règle tire au sort par rue. Candidats : essais/mesures/palmiers_cherche.py, puis la photo.
 PALMERAIES = [
-    ((673188, 6152698), (673246, 6152752)),                      # Amélie-les-Bains, avenue du Vallespir
+    ((673188, 6152698), (673246, 6152752), 6),                   # Amélie-les-Bains, avenue Général-Leclerc
+    ((685229, 6169253), (685257, 6169345), 6), ((685169, 6169269), (685204, 6169252), 6),      # Ponteilla, avenue des Palmiers et sa rue
+    ((690787, 6177667), (690823, 6177679), 6), ((690799, 6177625), (690832, 6177642), 6),      # Perpignan, place de Catalogne
+    ((691148, 6177647), (691158, 6177661), 5), ((691178, 6177670), (691183, 6177674), 4),      # Perpignan, place Arago
+    ((702805, 6175625), (702816, 6175800), 12), ((702816, 6175800), (702830, 6176040), 12), ((702830, 6176040), (702845, 6176270), 12), ((702845, 6176270), (702859, 6176440), 10),      # Canet, front de mer
+    ((702650, 6175609), (702775, 6175603), 9), ((702770, 6175584), (702815, 6175592), 14),     # Canet, avenue et place de la Méditerranée
+    ((702478, 6178020), (702499, 6178050), 5), ((702508, 6178085), (702515, 6178115), 5), ((701336, 6178164), (701338, 6178138), 9),      # Canet, voie Florence-Arthaud et entrée du port
+    ((703001, 6188555), (703007, 6188690), 8), ((703009, 6188763), (703018, 6188900), 8), ((702998, 6188534), (703004, 6188534), 17), ((702991, 6188480), (702997, 6188516), 8),      # Port Barcarès, avenue et rond-point
+    ((702477, 6160665), (702575, 6160713), 5),                   # Argelès-sur-Mer, avenue de la plage
+    ((703631, 6159673), (703651, 6159643), 7),                   # Argelès-sur-Mer, allée d'un mas
+    ((698876, 6167423), (698891, 6167400), 7), ((698891, 6167400), (698914, 6167385), 7), ((698914, 6167385), (698960, 6167361), 7.5),    # Elne, allée d'une villa, route de Latour
+    ((698632, 6168094), (698649, 6168086), 5),                   # Elne, impasse El Moli
+    ((695656, 6170135), (695625, 6170095), 6), ((695624, 6170115), (695617, 6170105), 4),      # Théza, l'Anell de l'Hort
+    ((710642, 6153610), (710659, 6153576), 4.5), ((710663, 6153569), (710704, 6153506), 4.5),  # Banyuls-sur-Mer, front de mer
 ]
 
 
-def palmeraie(X, Y, large=6.0):
-    """Vrai pour un arbre à moins de 6 m de l'axe d'une rangée de PALMERAIES."""
+def palmeraie(X, Y):
+    """Vrai pour un arbre assez proche de l'axe d'une rangée de PALMERAIES."""
     v = np.zeros(len(X), bool)
-    for a, b in np.array(PALMERAIES, float):
-        t = np.clip(((X - a[0]) * (b - a)[0] + (Y - a[1]) * (b - a)[1]) / ((b - a) ** 2).sum(), 0, 1)
-        v |= np.hypot(X - a[0] - t * (b - a)[0], Y - a[1] - t * (b - a)[1]) < large
+    for a, b, large in PALMERAIES:
+        a = np.array(a, float); d = np.array(b, float) - a; t = np.clip(((X - a[0]) * d[0] + (Y - a[1]) * d[1]) / (d ** 2).sum(), 0, 1)
+        v |= np.hypot(X - a[0] - t * d[0], Y - a[1] - t * d[1]) < large
     return v
 
 
@@ -234,7 +247,10 @@ def en_ville(ctx, x, y, h, l, K, d, e, u):
     haie, peuplier = haies_hautes(x, y, h, l, nature_couronnes.resineux(K) & lu); haie, peuplier = ((q & bas & (e != PALMIER)) for q in (haie, peuplier))
     ctx.journal(f"nature : rangées de cyprès {int(haie.sum())} arbres (dont {int((haie & (e != CYPRES)).sum())} pris pour autre chose), de peupliers {int(peuplier.sum())}")
     e = np.where(haie, CYPRES, np.where(peuplier, PEUPLIER, e))
-    e = np.where(palmeraie(X, y + ctx.YO) & (h > 5), PALMIER, e)
+    vus = palmeraie(X, y + ctx.YO) & (h > 4) & (e != PALMIER)
+    if vus.any():
+        ctx.journal(f"nature : {int(vus.sum())} palmiers vus sur photo (PALMERAIES)")
+    e = np.where(vus, PALMIER, e)
     return np.where(K[:, 10] >= 0, K[:, 10], e).astype(np.uint8)
 
 
