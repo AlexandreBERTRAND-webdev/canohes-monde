@@ -6,6 +6,17 @@ const PAS = 10,
   BORDURE = 0,
   PARKING = 192; // premier style des parkings dans la couche « chaussee »
 
+// Le générateur pose le mobilier et les clôtures sur le relief, qui passe 27 cm environ sous le trottoir dessiné : sans ces deux règles, les gens assis avaient les pieds dans le béton.
+/** Altitude du sol dessiné sous un objet posé en (x, y, z) : celle du trottoir s'il passe au-dessus du relief, z sinon. */
+export const surTrottoir = (monde, x, y, z) => {
+  const h = monde.basCote?.(x, y, z);
+  return h > z ? h : z;
+};
+const HAUSSE = 0.4;
+/** De combien monte une clôture ou un portail dont le trottoir voisin passe e mètres au-dessus de son pied. Jamais plus de 40 cm : au pied d'une rue plus haute, sa hauteur compte déjà ce que le mur retient
+ *  (decor_soutenement.py). La hausse s'éteint entre 80 cm et un mètre, là où basCote ne voit plus rien : pas de marche d'un morceau à l'autre. */
+export const hausse = e => (e > 0 ? Math.min(e, HAUSSE) * Math.min(1, Math.max(0, (1 - e) / 0.2)) : 0);
+
 export function creeBasCote(monde) {
   const index = new WeakMap(); // bloc → { deb, liste, T }
   function* range(b) {

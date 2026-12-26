@@ -152,6 +152,16 @@ function herbe(J, c, T, al, G) {
   }
 }
 
+/** Plaine : sous 150 m et presque plate. La garrigue y est une friche ou un pré sec, sans rochers ; sur les versants des Corbières, des Aspres ou de la côte, elle est vraiment rocheuse. */
+const FRICHE = new Set([0, 1, 5, 6]);
+function plaine(m, x, y, z) {
+  const b = m.blocEn(x, y),
+    d = 6;
+  if (z > 150 || !b) return false;
+  const X = Math.max(b.x0 + d, Math.min(b.x0 + 1999 - d, x)), // sans sortir du bloc : le voisin n'est peut-être pas encore là
+    Y = Math.max(b.y0 + d, Math.min(b.y0 + 1999 - d, y));
+  return Math.hypot(m.solEn(X + d, Y) - m.solEn(X - d, Y), m.solEn(X, Y + d) - m.solEn(X, Y - d)) < 0.1 * 2 * d;
+}
 /** Garrigue : [buissons, genêts, rochers par are] par nature de sol. */
 const BROUSSE = { 0: [0.25, 0.03, 0.04], 1: [3.4, 0.35, 0.5], 5: [0.6, 0, 0.25], 6: [0.4, 0, 0.35], 7: [0.2, 0.02, 1.9], 11: [0.4, 0.05, 0.6], 13: [0, 0, 2.6] };
 const brousse = rochers => (J, c, T, al, G) => {
@@ -171,6 +181,7 @@ const brousse = rochers => (J, c, T, al, G) => {
       if ((r && r.d - r.r.l / 2 < 2.2) || m.obstacleEn(x, y)) continue;
       const z = m.solEn(x, y);
       if (n === 2) {
+        if (FRICHE.has(nat) && plaine(m, x, y, z)) continue;
         const h = nat === 13 ? 0.15 + 0.35 * s * s : 0.2 + 1.0 * s * s * s;
         pose(G, c.t, x, y, z - h * 0.22, a, h, h * (1.3 + al()), 130 + ((s * 5) | 0) * 16 + 4, choix(G.petits.rocher.lignes, al()));
       } else {

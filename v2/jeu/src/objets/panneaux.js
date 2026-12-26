@@ -3,6 +3,7 @@
 import { chargeSignes, signes, plaqueRue } from './signes.js';
 import { tuiles } from './tuiles.js';
 import { forme, tube, tour, fil, boite, latte } from './formes.js';
+import { surTrottoir } from '../vehicules/bas_cote.js';
 
 const F = {};
 /** Supports et balises, fabriqués une fois. */
@@ -84,12 +85,13 @@ export async function init(J) {
   T.indexeur(b => {
     const P = b.meta.panneaux;
     if (!P) return;
-    for (const v of P.s) T.ranger(b, 'panneaux', v[0], v[1], v);
-    for (const v of P.rues) T.ranger(b, 'rues', v[0], v[1], v);
+    const pied = v => (v[2] = surTrottoir(J.monde, b.x0 + v[0], b.y0 + v[1], v[2])); // le poteau part du trottoir dessiné
+    for (const v of P.s) pied(v), T.ranger(b, 'panneaux', v[0], v[1], v);
+    for (const v of P.rues) v[5] || pied(v), T.ranger(b, 'rues', v[0], v[1], v); // v[5] : plaque fixée à un mur
     for (const cle of ['j1', 'j6'])
       if (P[cle]) {
         const a = b.tab(P[cle]);
-        for (let i = 0; i < a.length; i += 4) T.ranger(b, cle, a[i], a[i + 1], [a[i], a[i + 1], a[i + 2], a[i + 3]]);
+        for (let i = 0; i < a.length; i += 4) T.ranger(b, cle, a[i], a[i + 1], [a[i], a[i + 1], surTrottoir(J.monde, b.x0 + a[i], b.y0 + a[i + 1], a[i + 2]), a[i + 3]]);
       }
   });
   T.batisseur(function* (t) {

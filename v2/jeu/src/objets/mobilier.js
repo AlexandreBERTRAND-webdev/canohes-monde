@@ -5,11 +5,12 @@ import { Tas } from './tuiles.js';
 import { charge, geometrie } from './atelier.js';
 import { lots } from './lots.js';
 import { affiche } from './enseignes.js';
-import { clotures, rangeClotures } from './clotures.js';
+import { clotures, rangeClotures, ECART } from './clotures.js';
 import { traces, equipe } from './terrains.js';
 import { garees } from './garees.js';
 import { lumieres } from './lumieres.js';
 import { GENRES_PARKING, prepare as piecesParking } from './parkings.js';
+import { hausse, surTrottoir } from '../vehicules/bas_cote.js';
 
 // visibles de loin : posés dès que le bloc est chargé, les autres avec leur tuile de 250 m
 const LOIN = new Set(
@@ -210,6 +211,12 @@ function pose(L, cle, g, x, y, z, cap, p) {
   else m(g);
 }
 
+/** Altitude où poser un objet du générateur : sur le trottoir dessiné. Un portail, au ras du trottoir, monte comme la clôture qui le touche : il regarde la rue, on lit le trottoir devant lui. */
+export function piedDessine(M, g, x, y, z, cap) {
+  if (g !== 'portail' && g !== 'piliers') return surTrottoir(M, x, y, z);
+  return z + hausse(M.basCote?.(x + Math.cos(cap) * ECART, y + Math.sin(cap) * ECART, z) - z);
+}
+
 export async function init(J) {
   const T = J.objets && J.objets.tuiles;
   if (!T) return;
@@ -247,7 +254,9 @@ export async function init(J) {
           if (g === 'eolienne') E.push(o);
           if (++n % 60 === 0) yield;
         } else {
+          o[3] = piedDessine(J.monde, g, b.x0 + o[1], b.y0 + o[2], o[3], o[4]); // avant les halos et les lanternes, qui lisent le même tableau
           T.ranger(b, 'mob', o[1], o[2], o);
+          if (++n % 200 === 0) yield;
           if (lampe) lampes.push(o);
           if (g === 'feu') J.objets.lumieres.feu(b, o);
         }
@@ -295,7 +304,7 @@ export async function init(J) {
   T.surRetrait(t => L.retire(t));
 
   T.batisseur(function* (t) {
-    yield* clotures(t, sol, J.qualite.niveau ? L : null);
+    yield* clotures(t, J.monde, J.qualite.niveau ? L : null);
     let n = 0;
     for (const [g, x, y, z, cap, p] of t.elements('mob')) {
       pose(L, t, g, t.b.x0 + x, t.b.y0 + y, z, cap, p);
