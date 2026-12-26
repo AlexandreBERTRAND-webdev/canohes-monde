@@ -66,7 +66,7 @@ def couronnes(ctx):
     """Une ligne par couronne : cx, cy centre ; x, y pied possible ; h hauteur, l diamètre (m), nd indice de végétation, pir proche infrarouge, rond part d'un disque plein, loin du pied au centre, essence relevée (-1 inconnue).
     Rend aussi le feuillage découpé et la zone traitée, pour que les sommets du laser n'y replantent rien."""
     from skimage.segmentation import watershed
-    nd, pir = feuillage(ctx); d = nature_sol_dur.lecture(ctx)
+    nd, pir = ctx._nature_feuillage = feuillage(ctx); d = nature_sol_dur.lecture(ctx)      # repris par nature_arbres pour les arbres des champs
     vif, jeune = vivant(ctx, nd, d)
     H = np.where(plaque([g.buffer(1.2) for g, _ in ctx.couche("batiment")], R) | sans_arbre(ctx), 0, ctx.mnh)      # un toit déborde du plan : sa rive ferait de faux cyprès
     zo = zone(ctx)

@@ -37,15 +37,16 @@ def sommets(ctx):
 
 
 def largeurs(H, r, c, h):
-    """Rayon moyen de la couronne : distance où la hauteur tombe, ou remonte vers l'arbre voisin, dans 12 directions."""
+    """Diamètre moyen de la couronne : distance où la hauteur tombe, ou remonte vers l'arbre voisin, dans 12 directions. Puis son petit et son grand diamètre : un arbre de brise-vent est étroit en travers de la rangée et soudé à ses voisins le long d'elle."""
     a = np.arange(12) * np.pi / 6; k = np.arange(1, 17)
     n = len(r); R = np.full((n, 12), 16.0, np.float32); fini = np.zeros((n, 12), bool); av = np.repeat(h[:, None], 12, 1)
     for q in k:
         v = H[np.clip(r[:, None] + np.round(q * np.sin(a)).astype(int), 0, H.shape[0] - 1), np.clip(c[:, None] + np.round(q * np.cos(a)).astype(int), 0, H.shape[1] - 1)]
         stop = ~fini & ((v < 0.38 * h[:, None]) | (v > av + 0.5))
         R[stop] = q; fini |= stop; av = np.minimum(av, v)
+    D = (R[:, :6] + R[:, 6:]) * 0.5
     R = np.sort(R, 1)[:, 2:10]                                                        # on ignore les directions extrêmes
-    return R.mean(1) * 0.5 * 2                                                        # diamètre en m
+    return R.mean(1) * 0.5 * 2, D.min(1), D.max(1)                                    # diamètres en m
 
 
 def eclaircit(x, y, h, l, dr):
@@ -255,13 +256,31 @@ def en_ville(ctx, x, y, h, l, K, d, e, u):
     return e
 
 
-def serre_haies(ctx, seul, x, y, h, l, e, c, dr):
-    """Un brise-vent est planté tous les mètres et demi : une couronne découpée au laser y couvre deux ou trois cyprès. Elle est rendue par autant de fuseaux, le long de la rangée."""
-    m, axe = ctx._brise_vent; i = np.flatnonzero(seul)[m]
+def infrarouge_sommets(ctx, r, c):
+    """Indice de végétation et proche infrarouge moyens sur 2,5 m autour des sommets du laser (déjà lissés sur 1,5 m par nature_couronnes.feuillage)."""
+    q = ctx.__dict__.pop("_nature_feuillage", None); k = (np.arange(5) - 2) if q is not None else ()
+    return [sum(a[np.clip(r + i, 0, a.shape[0] - 1), np.clip(c + j, 0, a.shape[1] - 1)] for i in k for j in k) / 25 for a in q] if q is not None and len(r) else np.full((2, len(r)), -1.0)
+
+
+def brise_vent(ctx, seul, x, y, h, K, z):
+    """Tous les arbres de brise-vent de cyprès du bloc et l'axe de leur rangée : ceux de la ville, trouvés par en_ville, et ceux des champs, pris au sommet du laser (haies_hautes avec leur largeur en travers). Le troisième tableau dit lesquels sont aux champs."""
+    n = len(x); haie, axe, champ = np.zeros(n, bool), np.zeros(n), np.zeros(n, bool)
+    if seul.any():
+        haie[seul], axe[seul] = ctx._brise_vent
+    k = np.flatnonzero(~seul & (h > 4) & (z < 700))
+    if len(k) > 3:
+        q, _, a = haies_hautes(x[k], y[k], h[k], K[k, 9], nature_couronnes.resineux(K[k]) & (K[k, 6] >= 0.10)); champ[k] = q; axe[k] = np.where(q, a, axe[k]); haie |= champ
+        ctx.journal(f"nature : brise-vent des champs {int(champ.sum())} arbres")
+    return haie, axe, champ
+
+
+def serre_haies(ctx, haie, axe, x, y, h, l, e, c, dr):
+    """Un brise-vent est planté tous les mètres et demi : une couronne découpée au laser y couvre deux ou trois cyprès, un sommet du laser jusqu'à cinq. Elle est rendue par autant de fuseaux, le long de la rangée."""
+    i = np.flatnonzero(haie & (e == CYPRES)); axe = axe[i]
     if not len(i):
         return x, y, h, l, e, c, dr
-    n = np.clip(np.ceil(l[i] / (0.24 * h[i]) - 0.3), 1, 3).astype(int); k = np.repeat(np.arange(len(i)), n); j = np.arange(len(k)) - np.repeat(np.cumsum(n) - n, n)
-    t = (j - (n[k] - 1) / 2) * l[i][k] / n[k]; X, Y = x[i][k] + t * np.cos(axe[m][k]), y[i][k] + t * np.sin(axe[m][k])
+    n = np.clip(np.ceil(l[i] / (0.24 * h[i]) - 0.3), 1, 5).astype(int); k = np.repeat(np.arange(len(i)), n); j = np.arange(len(k)) - np.repeat(np.cumsum(n) - n, n)
+    t = (j - (n[k] - 1) / 2) * l[i][k] / n[k]; X, Y = x[i][k] + t * np.cos(axe[k]), y[i][k] + t * np.sin(axe[k])
     ok = (X >= 0) & (X < COTE) & (Y >= 0) & (Y < COTE) & (lis(ctx, nature_couronnes.interdits(ctx).astype(np.uint8), X, Y, nature_couronnes.R, 0) == 0); ok |= n[k] == 1
     reste = np.ones(len(x), bool); reste[i[np.bincount(k, ok, len(i)) > 0]] = False      # si aucun fuseau ne trouve sa place, l'arbre reste où il était
     o = i[k][ok]; f = 0.94 + 0.12 * hasard(np.round((X[ok] + ctx.XO) * 2).astype(np.int64), np.round((Y[ok] + ctx.YO) * 2).astype(np.int64), 4)
@@ -339,8 +358,9 @@ def construire(ctx):
     H, r, c, x, y, h = sommets(ctx)
     T, pris, ou = nature_couronnes.couronnes(ctx)                                          # colonnes : centre, pied, hauteur, diamètre, végétation, infrarouge, rondeur, écart du pied, essence relevée
     libre = ~pris[r, c] & ~(ou[r, c] & (h >= nature_couronnes.BAS)); r, c, x, y, h = r[libre], c[libre], x[libre], y[libre], h[libre]
-    l = largeurs(H, r, c, h) if len(x) else np.zeros(0)
+    l, etroit, long_ = largeurs(H, r, c, h) if len(x) else np.zeros((3, 0))
     ns = len(x); K = np.concatenate([np.full((ns, T.shape[1]), -1.0), T]); seul = np.arange(len(K)) >= ns
+    K[:ns, 6:10] = np.column_stack([*infrarouge_sommets(ctx, r, c), long_, etroit])     # pour les arbres pris au sommet : infrarouge, grand et petit diamètre
     x, y, h, l = (np.concatenate(q) for q in ((x, T[:, 0]), (y, T[:, 1]), (h, T[:, 4]), (l, T[:, 5])))
     d_route = ndi.distance_transform_edt(~plaque(routes(ctx))) * 2
     if not len(x):
@@ -365,14 +385,15 @@ def construire(ctx):
     e = np.where(mouille & (h < 6), CANNE, e).astype(np.uint8); e, l = arbres_de_parking(ctx, x, y, h, l, e, u)
     if seul.any():
         e[seul] = en_ville(ctx, x[seul], y[seul], h[seul], l[seul], K[seul], {k: v[seul] for k, v in d.items()}, e[seul], u[seul])
+    haie, axe, champ = brise_vent(ctx, seul, x, y, h, K, d["z"]); e = np.where(champ, CYPRES, e).astype(np.uint8)
     espace = np.clip((dr - 45) / 150, 0, 1) * 0.8 * serre + serre                      # là où l'on a éclairci, les arbres gardés remplissent le vide
     bois = d["conif"] | d["feuil"] | d["mixte"]
     l = np.clip(l * np.where(bois, np.minimum(1.0 + 0.8 * (espace - 1), 1.9), 1.0) * 1.08, FORME[e, 0] * h, np.where(seul & (e == CYPRES), 0.66, FORME[e, 1]) * h * np.where(bois, 1.25, 1.0))      # cyprès de ville : la largeur mesurée, que serre_haies partage et que fuseau ramène
     l = np.where(h < 5, np.minimum(l, 2 * (np.maximum(dr, 0) + 1.2)), l)                # une couronne basse ne déborde pas sur la chaussée
     l = np.where(seul, np.minimum(l, 2 * (np.maximum(dr, 0) + np.interp(FUT[e] * h, [1.0, 2.2, 3.2], [0.8, 2.0, 9.0]))), l)      # ni une branche plus basse que le regard du conducteur
     l = np.where(e == PALMIER, np.clip(l, 3.2, 5.5), l); h = np.where(e == CANNE, np.clip(h, 2.2, 5), h)
-    if seul.any():
-        x, y, h, l, e, teinte, dr = serre_haies(ctx, seul, x, y, h, l, e, teinte, dr)
+    l = np.where(champ, np.clip(K[:, 8], 0.24 * h, 1.3 * h), l)
+    x, y, h, l, e, teinte, dr = serre_haies(ctx, haie, axe, x, y, h, l, e, teinte, dr)
     exporte(ctx, x, y, h, l, e, teinte)
     troncs(ctx, x, y, h, dr)
     n = np.bincount(e, minlength=19)
