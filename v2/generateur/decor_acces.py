@@ -1,7 +1,7 @@
 """On entre dans chaque maison : un portail de voiture devant un garage muré par sa clôture, un portillon devant une porte murée. Appelé par decor_jardins.jardins, une fois les clôtures définitives.
 
 Le relevé laser ne voit pas une entrée fermée par un portail plein : il y lit un mur continu. Or un garage qui donne sur la rue a forcément une entrée en face. On ouvre donc la clôture, et seulement si tout le confirme :
-la porte est vraiment inaccessible (parcours depuis la chaussée, sur une grille de 0,5 m) ; elle regarde la rue ; la première clôture dans son axe est à moins de 16 m, du côté de la rue, en face (à 30 degrés près) et
+la porte est vraiment inaccessible (parcours depuis la chaussée, sur une grille de 0,5 m) ; elle regarde la rue ; la première clôture dans son axe est à moins de 12 m, du côté de la rue, en face (à 30 degrés près) et
 d'une seule venue ; derrière, la chaussée est à moins de 6 m sans maison, arbre ni autre clôture entre les deux ; le sol est de niveau des deux côtés (un mur qui retient un jardin ne s'ouvre pas) ; ce n'est ni une haie ni un mur
 de plus de 2,4 m ; la parcelle n'a pas déjà son entrée. Au moindre doute, la clôture reste comme le laser l'a vue."""
 import math
@@ -16,10 +16,10 @@ import roulable
 
 HAIE = 3
 PAS, BORD = 0.5, 24                                             # m : pas de la grille des parcours, et marge autour du bloc
-PORTEE, RUE = 16.0, 6.0                                         # m : de la porte à la clôture, de la clôture à la chaussée
+PORTEE, RUE = 12.0, 6.0                                         # m : de la porte à la clôture, de la clôture à la chaussée
 HAUT, MARCHE = 2.4, 0.6                                         # m : clôture la plus haute qu'on ouvre, dénivelé permis entre 2,5 m devant et 2,5 m derrière
 VOITURE, PIETON = decor_clotures.VANTAIL, 0.62                  # m : demi-largeur du passage, de l'axe au milieu du pilier (portail) ou à sa face (portillon)
-PRES = 4.0                                                      # m : garage plus près que cela de la clôture : deux piliers sans vantaux, la voiture entre droit dedans
+PRES = 2.5                                                      # m : garage plus près que cela de la clôture : deux piliers sans vantaux, la voiture entre droit dedans
 
 
 class Parcours:
