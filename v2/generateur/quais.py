@@ -155,8 +155,21 @@ def preparer(ctx):
         dur = shapely.union_all([dur, pk.intersection(S.buffer(2))])
     dessin = _poly(S.difference(dur), 0.05); plan = (0, 0, H)
     ctx.quais = dict(L=L, S=S, dessin=dessin, dur=dur, plan=plan, bas=basn, zbas=np.maximum(W.reshape(N, N) - CREUX, H - 4.9), q=dict(S=dessin, plan=plan), arbre=A, P=P, n=n)
+    ctx.z = _sol_porte(ctx, ctx.z, _prete(S), plan)
     e["quai_noeuds"] = _noeuds(ctx, shapely.MultiLineString([q["l"] for q in L])); lg = sum(q["l"].length for q in L)
     ctx.journal(f"quais : {lg:.0f} m en {len(L)} morceaux, {h.min() - 0:.1f} à {h.max():.1f} m, sol {dessin.area:.0f} m2, {int(basn.sum())} noeuds cachés, chaussée au-dessus de l'eau {0 if vo is None else vo.E0.intersection(_bande(L, -4.0)).area:.0f} m2")
+
+
+def _sol_porte(ctx, terrain, S, plan):
+    """ctx.z rend désormais le dessus du quai : un lampadaire, un banc ou le pied d'une maison s'y posent, pas sur le terrain qui plonge dessous."""
+    from decor_terrasses import plan_en
+
+    def z(P):
+        P = np.atleast_2d(np.asarray(P, float)); r = terrain(P); m = shapely.contains_xy(S, *P.T)
+        if m.any():
+            r[m] = plan_en(ctx, plan, P[m])
+        return r
+    return z
 
 
 def _pixels(ctx, g):
