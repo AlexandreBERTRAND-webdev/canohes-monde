@@ -350,7 +350,7 @@ class Surfaces:
     def _pastille(self, t):
         """Mini rond-point dont l'axe tourne à moins de 5,6 m : aucune voiture n'en fait le tour sans mordre au milieu. Son centre est une pastille de béton au ras de la chaussée, que l'on franchit."""
         q = self._anneau_de(t) if t.area < 45 else None
-        return q is not None and q.area < math.pi * 5.6 ** 2
+        return None if q is None else q.area < math.pi * 5.6 ** 2      # None : ce n'est pas un rond-point
 
     # ---- trottoirs et bords de rue ----
     def _habite(self, v):
