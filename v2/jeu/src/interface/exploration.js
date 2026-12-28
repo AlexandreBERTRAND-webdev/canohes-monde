@@ -43,7 +43,7 @@ const STYLE = `
 #explore .ex-b { width: 48px; height: 48px; border-radius: 14px; border: 3px solid #1d2b4f; background: rgba(255,253,247,.93); color: #1d2b4f; font: 800 20px "Baloo 2", system-ui, sans-serif; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
 #explore .ex-b:active { background: #f7c42d; }
 #explore .ex-boussole span { display: block; line-height: 1; font-size: 15px; text-align: center; }
-#explore .ex-bas { position: absolute; left: 8px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); display: flex; flex-wrap: wrap; gap: 7px; max-width: calc(100vw - 16px); }
+#explore .ex-bas { position: absolute; left: 8px; bottom: calc(36px + env(safe-area-inset-bottom, 0px)); display: flex; flex-wrap: wrap; gap: 7px; max-width: calc(100vw - 16px); }
 #explore .ex-bas button { font: 800 15px "Baloo 2", system-ui, sans-serif; padding: 9px 14px; border: 3px solid #1d2b4f; border-radius: 14px; background: rgba(255,253,247,.93); color: #1d2b4f; cursor: pointer; }
 #explore .ex-credit { position: absolute; left: 8px; bottom: calc(3px + env(safe-area-inset-bottom, 0px)); font-size: 10px; background: rgba(255,253,247,.7); padding: 0 6px; border-radius: 6px; pointer-events: none; }
 #explore .ex-pin { position: absolute; transform: translate(-50%, -100%); font-size: 34px; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
