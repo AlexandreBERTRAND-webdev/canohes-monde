@@ -60,7 +60,7 @@ export function creeVoiture(monde) {
     vCible: 0,
   };
   const profil = creeSolLisse(monde),
-    basCote = (monde.basCote = creeBasCote(monde)), // les piétons s'en servent aussi
+    basCote = (monde.basCote ||= creeBasCote(monde)), // déjà créé par objets/tuiles.js : le mobilier, les clôtures et les piétons s'en servent aussi
     murs = creeMurs(monde),
     sain = { x: 0, y: 0, cap: 0 }, // dernière place sûre, hors des murs
     tient = { x: 0, y: 0, cap: 0 }, // dernière place où elle tient, contre un mur ou non

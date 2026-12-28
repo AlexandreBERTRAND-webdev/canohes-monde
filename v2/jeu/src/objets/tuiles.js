@@ -6,6 +6,7 @@ import { matieres } from './matieres.js';
 import { Planche } from './planche.js';
 import { finTranche, compte } from '../noyau/tranche.js';
 import { decoupe } from '../rendu/plages.js';
+import { creeBasCote } from '../vehicules/bas_cote.js';
 
 export const COTE = 250;
 const PAR_BLOC = 8,
@@ -274,6 +275,7 @@ export function tuiles(J) {
     if (!L) R.set(k, (L = {}));
     (L[cle] ||= []).push(e);
   }
+  J.monde.basCote ||= creeBasCote(J.monde); // avant les indexeurs : les objets se posent sur les trottoirs dessinés du bloc
   J.monde.surBloc(function* (b) {
     for (const f of indexeurs) {
       const it = f(b);

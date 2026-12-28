@@ -136,6 +136,8 @@ vec4 sol(int k, vec2 p, vec2 dx, vec2 dy, vec3 floue) {
   float lf = dot(floue, vec3(.3, .59, .11)), lt = dot(dir, vec3(.3, .59, .11));
   vec3 t = mix(dir, floue * clamp(mix(lt / max(lf, .01), 1., .55), .6, 1.7), m.z);
   float net = k == 10 ? .34 : k == 18 ? .5 : k == 5 || k == 6 ? .55 : .92;    // litière des bois : moins contrastée, sinon elle fourmille en pente ; enrobé : presque uni, sinon on dirait du gravier
+  // Vu de haut, le motif de 4 ou 5 m se répétait en quadrillage : il s'efface dès que ses pixels grandissent des deux côtés à la fois. Au ras du sol, un pixel est long et étroit : devant la voiture, rien ne change.
+  float ex = length(dx), ey = length(dy), fin = min(ex, ey); net *= 1. - .75 * smoothstep(.08, .25, fin) * smoothstep(.06, .2, fin / max(max(ex, ey), 1e-6));
   return vec4(mix(vec3(1.), a.rgb * 4., net) * mix(vec3(1.), b.rgb * 4., k == 10 ? .3 : .5) * t, a.a * .7 + b.a * .3);
 }
 vec3 rocheTri(vec3 p, vec3 n, vec3 dxp, vec3 dyp) {
