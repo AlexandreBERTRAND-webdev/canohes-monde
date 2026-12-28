@@ -191,7 +191,7 @@ export function creePietons(J, hasard, vue, traversees) {
     },
     maj(dt, t) {
       if (!places) return;
-      const but = J.options.trafic === false || S.v > 45 || (S.mode === 'avion' && S.hauteurSol > 120) ? 0 : places;
+      const but = J.options.trafic === false || S.v > 45 || ((S.mode === 'avion' || S.mode === 'exploration') && S.hauteurSol > 120) ? 0 : places;
       for (let i = L.length - 1; i >= 0; i--) {
         const o = L[i];
         if (!but || (o.F && o.s > o.F.longueur - 2) || Math.hypot(o.x - S.x, o.y - S.y) > 190) {

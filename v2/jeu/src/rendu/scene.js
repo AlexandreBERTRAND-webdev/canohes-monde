@@ -317,7 +317,7 @@ function plans(J, c) {
   const S = J.joueur,
     interieur = J.vue && /interieur|cockpit|capot/.test(J.vue.nom),
     recul = J.renderer.capabilities.reversedDepthBuffer ? 1 : 2.2;
-  const pres = interieur ? 0.12 : recul * (S.mode === 'avion' && S.hauteurSol > 30 ? 1.5 : 0.4);
+  const pres = interieur ? 0.12 : recul * ((S.mode === 'avion' || S.mode === 'exploration') && S.hauteurSol > 30 ? 1.5 : 0.4);
   if (c.near !== pres) {
     c.near = pres;
     c.updateProjectionMatrix();

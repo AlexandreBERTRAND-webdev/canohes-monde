@@ -117,6 +117,7 @@ export function maj(J, dt) {
   const S = J.joueur,
     f = J.parc.fiche,
     z = S.z ?? 0;
+  if (S.mode === 'exploration') return; // interface/exploration.js place la caméra
   // image très lente : on suit le temps réel, sinon la caméra reste loin derrière (avion hors du cadre)
   if (J.dtReel > dt) dt = Math.min(0.25, J.dtReel);
   if (Math.abs(z - E.z) > SAUT) E.cap = null;

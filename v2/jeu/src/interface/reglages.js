@@ -119,6 +119,18 @@ export function ouvrePause(J) {
         ),
         el(
           'button',
+          { class: 'simple', on: { click: () => J.explore.entre(J.joueur.x, J.joueur.y) } },
+          el('span', { class: 'mini-icone', html: dessin('ou') }),
+          el('span', {}, 'Exploration (comme Google Earth)'),
+        ),
+        el(
+          'button',
+          { class: 'simple', on: { click: () => location.assign(location.pathname) } },
+          el('span', { class: 'mini-icone', html: dessin('maison') }),
+          el('span', {}, 'Changer d’adresse de départ'),
+        ),
+        el(
+          'button',
           {
             class: 'simple',
             on: {

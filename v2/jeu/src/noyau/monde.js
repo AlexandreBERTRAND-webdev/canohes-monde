@@ -125,7 +125,7 @@ export async function init(J) {
   globalThis.addEventListener?.('online', () => { for (const m of manque.values()) m.t = 0; for (const b of blocs.values()) if (b.pres === 'raté') b.pres = null; });
   const PRES = [180, 240, 340, 480]; // distance au bloc (m) où n.bin est demandé, par niveau de qualité : un peu plus que la portée d'affichage des détails
   function planifie() {
-    const S = J.joueur, R = J.qualite.rayon * (S.mode === 'avion' && S.hauteurSol > 400 ? 0.6 : 1), RL = J.qualite.rayonLeger, hx = Math.cos(S.cap), hy = Math.sin(S.cap), av = Math.min(1500, Math.abs(S.v) * 12), px = S.x + hx * av, py = S.y + hy * av, t = performance.now();
+    const S = J.joueur, R = J.qualite.rayon * ((S.mode === 'avion' || S.mode === 'exploration') && S.hauteurSol > 400 ? 0.6 : 1), RL = J.qualite.rayonLeger, hx = Math.cos(S.cap), hy = Math.sin(S.cap), av = Math.min(1500, Math.abs(S.v) * 12), px = S.x + hx * av, py = S.y + hy * av, t = performance.now();
     // pilote automatique : J.monde.vise = [[x, y], ...] donne les points du trajet à charger d'avance (du plus proche au plus lointain), à la place du « tout droit devant »
     const vise = J.monde.vise && J.monde.vise.length ? trajet(S, J.monde.vise) : null, prevus = c => { const q = lisCle(c); if (!vise) return ecart(q, px, py) + 60; let m = 1e9; for (const v of vise) m = Math.min(m, ecart(q, v[0], v[1]) + 60 + 90 * v[2]); return m; };
     // à grande vitesse, les blocs que la route traverse passent avant ceux qu'elle longe
@@ -140,7 +140,7 @@ export async function init(J) {
     const D = vd.filter(pas).sort(tri); for (const q of D) { if (nbD >= (J.qualite.tactile ? 1 : 2)) break; nbD++; charge(q[1], false).finally(() => nbD--); }
     for (const q of vl.filter(pas).sort(tri)) { if (nbL >= 3) break; nbL++; charge(q[1], true).finally(() => nbL--); }
     // le détail de près après tout le reste, sauf pour le bloc où l'on est
-    if (S.mode !== 'avion' || (S.hauteurSol || 0) < 250) { const rn = PRES[J.qualite.niveau], L = []; for (const b of blocs.values()) if (portePres(b) && !b.pres) { const d = dist(b.cle, S.x, S.y); if (d < rn && (!d || !(vite && (nbD || D.length)))) L.push([d, b]); } L.sort(tri); for (const [, b] of L) { if (nbN >= (J.qualite.tactile ? 1 : 2)) break; chargePres(b); } }
+    if ((S.mode !== 'avion' && S.mode !== 'exploration') || (S.hauteurSol || 0) < 250) { const rn = PRES[J.qualite.niveau], L = []; for (const b of blocs.values()) if (portePres(b) && !b.pres) { const d = dist(b.cle, S.x, S.y); if (d < rn && (!d || !(vite && (nbD || D.length)))) L.push([d, b]); } L.sort(tri); for (const [, b] of L) { if (nbN >= (J.qualite.tactile ? 1 : 2)) break; chargePres(b); } }
   }
   /** Points du trajet, resserrés : entre deux points donnés par le pilote (jusqu'à 600 m), aucun bloc ne doit être oublié. Troisième valeur : rang, du plus proche au plus lointain. */
   function trajet(S, V) { const T = []; let a = [S.x, S.y]; V.forEach((v, k) => { for (let i = 1; i <= 4; i++) T.push([a[0] + ((v[0] - a[0]) * i) / 4, a[1] + ((v[1] - a[1]) * i) / 4, k - 1 + i / 4]); a = v; }); return T; }

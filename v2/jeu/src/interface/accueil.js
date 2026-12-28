@@ -19,6 +19,8 @@ let J,
   ecran = null,
   t0 = 0;
 export const visible = () => !!ecran;
+/** Pour partir sans montrer l'accueil (mode déjà choisi à l'écran d'entrée). */
+export const prepare = jeu => (J = jeu);
 
 /** Lance la partie selon le choix : conduis, auto, vite, fusee ou vol. `allure` : le pilote part aussi, à cette allure (utile avec vol). */
 export async function pars(choix, allure = PILOTE[choix]) {

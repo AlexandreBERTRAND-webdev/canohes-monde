@@ -214,6 +214,7 @@ export function creeModes(J, { V, C, A }) {
   /** Passe de la voiture à l'avion et inversement. L'avion décolle tout seul depuis la route si elle est droite et dégagée ; sinon (rue, village, forêt)
    *  il est déjà en vol au-dessus des toits. La voiture se pose sur la route la plus proche. */
   function changeMode(mode) {
+    if (S.mode === 'exploration') return S.mode;
     if (mode !== 'avion' && mode !== 'voiture') mode = S.mode === 'avion' ? 'voiture' : 'avion';
     if (mode === S.mode) return S.mode;
     if (J.auto.actif) J.auto.arrete?.();

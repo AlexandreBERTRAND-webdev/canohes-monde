@@ -85,7 +85,7 @@ export function creeNaissances(J, V, vue, hasard = Math.random) {
   const rayon = () => (ambiance.ville && S.mode !== 'avion' ? portee * 0.6 : portee);
   function nombre() {
     if (J.options.trafic === false) return 0;
-    if (S.mode === 'avion' && S.hauteurSol > 700) return 0;
+    if ((S.mode === 'avion' || S.mode === 'exploration') && S.hauteurSol > 700) return 0;
     return Math.round(base * ambiance.nombre * (J.options.trafic === 'beaucoup' ? 3 : 1) * (J.auto.actif && J.auto.rapide ? 0.75 : 1));
   }
   function regarde(t) {

@@ -28,8 +28,11 @@ import * as menus from './interface/menus.js';
 import * as carte from './interface/carte.js';
 import * as comptes from './interface/comptes.js';
 import * as voix from './interface/voix.js';
+import * as exploration from './interface/exploration.js';
+import { demandeDepart, departAChoisir } from './interface/depart.js';
 const APRES_SCENE = [ciel], APRES_MONDE = [lointain, terrain, eau, vegetation, routes, batiments, panneaux, commerces, monuments, mobilier, reseau],
-  JEU = [commandes, autopilote, modeles, voiture, avion, trafic, camera, sons, voix, hud, menus, carte, comptes];
+  JEU = [commandes, autopilote, modeles, voiture, avion, trafic, camera, sons, voix, hud, menus, carte, comptes,
+    exploration]; // en dernier : en exploration, c'est elle qui place la caméra
 
 const MONDE = [ciel, lointain, terrain, eau, vegetation, routes, batiments, panneaux, commerces, monuments, mobilier], // ce qui se construit autour du joueur
   FIGURANTS = [voiture, trafic, camera];
@@ -223,6 +226,10 @@ function demarre() {
 }
 
 try {
+  if (departAChoisir(prm)) {
+    J.choix = await demandeDepart(); // adresse puis mode, avant de charger le monde autour
+    Object.assign(J.joueur, { x: J.choix.x, y: J.choix.y });
+  }
   marque('programme');
   for (const m of APRES_MONDE) m.lisAvance?.(J); // images décodées à côté, pendant que la scène se prépare
   scene.init(J);
@@ -237,7 +244,7 @@ try {
   marque('modules initiés');
   await attendLeBloc();
   marque('bloc du joueur');
-  if (!prm.has('libre')) poseSurRoute();
+  if (!prm.has('libre') && J.choix?.mode !== 'exploration') poseSurRoute();
   J.joueur.z = J.monde.hauteurEn(J.joueur.x, J.joueur.y);
   J.depart = { ...J.joueur };
   await installe();

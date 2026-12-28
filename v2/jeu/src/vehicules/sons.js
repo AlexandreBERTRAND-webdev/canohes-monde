@@ -242,7 +242,7 @@ const MOTEURS = {
 export function maj(J, dt) {
   const O = J.options,
     S = J.joueur,
-    muet = coupe || O.son === false;
+    muet = coupe || O.son === false || S.mode === 'exploration';
   J.sirene = Math.max(0, (J.sirene || 0) - dt);
   gererKlaxon(J, dt, muet);
   if (!X || !N) return;

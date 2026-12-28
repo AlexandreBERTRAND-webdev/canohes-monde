@@ -23,6 +23,13 @@ function departDirect(p) {
   return p.has('essai') && !p.has('accueil') ? ['conduis'] : null;
 }
 function demarre() {
+  // venu de l'écran d'entrée : le mode est déjà choisi
+  if (J.choix) {
+    document.getElementById('chargement')?.remove();
+    if (J.choix.mode === 'exploration') J.explore.entre(J.choix.x, J.choix.y, { marque: true });
+    else accueil.pars(J.choix.mode === 'avion' ? 'vol' : 'conduis');
+    return;
+  }
   accueil.montre(J);
   const d = departDirect(J.prm);
   if (d) accueil.pars(...d);
@@ -45,6 +52,7 @@ function gardeRetour() {
 export async function init(jeu) {
   J = jeu;
   await charge(J);
+  accueil.prepare(J);
   Object.assign(J.ui, {
     commenceSiBesoin: () => {
       if (!J.ui.enJeu) commence();
