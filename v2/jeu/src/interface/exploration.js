@@ -124,9 +124,9 @@ function avanceVol(dt) {
   V.e = de.e + (a.e - de.e) * u;
   if (t >= 1) vol = null;
 }
-function allerA(l) {
-  repere = { x: l.x, y: l.y };
-  vole({ x: l.x, y: l.y, a: NORD });
+function allerA({ x, y, cx = x, cy = y }) {
+  repere = { x: cx, y: cy }; // la vraie place : le sommet du Canigou, pas la route la plus proche
+  vole({ x: cx, y: cy, a: NORD });
 }
 
 // ── gestes sur l'image ──

@@ -26,7 +26,7 @@ function demarre() {
   // venu de l'écran d'entrée : le mode est déjà choisi
   if (J.choix) {
     document.getElementById('chargement')?.remove();
-    if (J.choix.mode === 'exploration') J.explore.entre(J.choix.x, J.choix.y, { marque: true });
+    if (J.choix.mode === 'exploration') J.explore.entre(J.choix.cx ?? J.choix.x, J.choix.cy ?? J.choix.y, { marque: true });
     else accueil.pars(J.choix.mode === 'avion' ? 'vol' : 'conduis');
     return;
   }
