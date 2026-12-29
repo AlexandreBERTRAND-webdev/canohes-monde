@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Les Pyrénées-Orientales en 3D</title>
+<meta name="description" content="Le département 66 en 3D : Risques 66 pour simuler incendies, inondations et séismes, et le jeu pour rouler et voler partout. Projet personnel non officiel.">
+<meta name="theme-color" content="#cdeefb">
+<script>
+// Avant le 29/12/2026 le jeu était ici : un lien ou un favori qui porte un lieu ou un réglage du jeu continue d'y mener.
+if (/[?&](x|y|cap|essai|accueil|depart|libre|reprise|vehicule|mode|auto|rapide|allure|q)(=|&|$)/.test(location.search)) location.replace('jeu/' + location.search + location.hash);
+</script>
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<link rel="preload" href="polices/baloo2.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: 'Baloo 2'; src: url(polices/baloo2.woff2) format('woff2'); font-weight: 400 800; font-display: swap; }
+:root { --encre: #1d2b4f; --papier: #fffdf7; --or: #f7c42d; --sang: #d5232f; --gris: #4d566c; color-scheme: light; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; justify-content: center; background: linear-gradient(#cdeefb, #eef6df) no-repeat #eef6df; color: var(--encre);
+  font: 500 17px/1.4 'Baloo 2', ui-rounded, system-ui, sans-serif; padding: max(20px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
+main { width: min(1240px, 100%); display: flex; flex-direction: column; gap: 20px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(28px, 4vw, 44px); line-height: 1.1; font-weight: 800; text-wrap: balance; }
+.volets { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; flex: 1; }
+.carte { display: flex; flex-direction: column; overflow: hidden; background: var(--papier); color: inherit; text-decoration: none; border: 3px solid var(--encre); border-radius: 22px; }
+a.carte { box-shadow: 0 7px 0 rgba(29, 43, 79, .28); transition: transform .15s, box-shadow .15s; }
+a.carte:hover { transform: translateY(-3px); box-shadow: 0 10px 0 rgba(29, 43, 79, .28); }
+a.carte:active { transform: translateY(4px); box-shadow: 0 3px 0 rgba(29, 43, 79, .28); }
+a.carte:focus-visible { outline: 4px solid var(--sang); outline-offset: 4px; }
+.carte img { display: block; width: 100%; height: auto; object-fit: cover; background: #a9c6d3; }
+.volets img { flex: 1 1 0; min-height: 210px; aspect-ratio: 16 / 9; border-bottom: 3px solid var(--encre); }
+.texte { padding: 16px 20px 20px; display: grid; gap: 8px; grid-template-rows: auto auto 1fr auto; }
+.volets .texte { min-height: 262px; }
+.nom { font-weight: 700; font-size: 18px; color: var(--sang); }
+h2 { font-size: clamp(22px, 2.1vw, 28px); line-height: 1.15; font-weight: 800; text-wrap: balance; }
+.note { font-size: 15px; color: var(--gris); }
+.bouton { justify-self: start; margin-top: 4px; padding: 9px 22px; border: 3px solid var(--encre); border-radius: 14px; background: var(--or); font-weight: 800; font-size: 19px; }
+.gps { flex-direction: row; align-items: center; border-style: dashed; background: #eceee9; color: var(--gris); }
+.gps img { width: 190px; height: 92px; filter: grayscale(1); opacity: .6; }
+.gps div { padding: 10px 20px; }
+.gps h2 { font-size: 22px; }
+footer { font-size: 14px; color: var(--gris); display: grid; gap: 2px; }
+@media (max-width: 760px) {
+  .volets { grid-template-columns: 1fr; }
+  .volets img { flex: none; min-height: 0; }
+  .volets .texte { min-height: 0; }
+  .gps img { width: 84px; height: 84px; }
+  .gps div { padding: 10px 14px; }
+  .gps h2 { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) { a.carte { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Les Pyrénées-Orientales en 3D</h1>
+  <div class="volets">
+    <a class="carte" href="risques/" data-avance="__AVANCE_RISQUES__">
+      <img src="accueil/risques.webp" srcset="accueil/risques-petit.webp 640w, accueil/risques.webp 920w" sizes="(max-width: 760px) 100vw, 600px" width="920" height="517" alt="Canet-en-Roussillon vu du ciel pendant une tempête simulée : l'eau entre par le port et les routes coupées sont en rouge">
+      <div class="texte">
+        <span class="nom">Risques 66</span>
+        <h2>Clone 3D des Pyrénées-Orientales pour la gestion des risques</h2>
+        <div>
+          <p>Incendies, inondations, séismes, plans d'évacuation…</p>
+          <p class="note">Pensé pour la préfecture et les communes.</p>
+        </div>
+        <span class="bouton">Ouvrir Risques 66</span>
+      </div>
+    </a>
+    <a class="carte" href="jeu/" data-avance="__AVANCE_JEU__">
+      <img src="accueil/jeu.webp" srcset="accueil/jeu-petit.webp 640w, accueil/jeu.webp 1200w" sizes="(max-width: 760px) 100vw, 600px" width="1200" height="675" alt="Le petit avion du jeu survole Collioure : le village, la baie et les collines">
+      <div class="texte">
+        <span class="nom">Le jeu</span>
+        <h2>Les Pyrénées-Orientales en 3D : chaque village, chaque route, chaque maison</h2>
+        <div><p>En voiture, en avion ou en survol, au départ de l'adresse de votre choix.</p></div>
+        <span class="bouton">Jouer</span>
+      </div>
+    </a>
+  </div>
+  <section class="carte gps">
+    <img src="accueil/gps.webp" width="380" height="184" alt="" loading="lazy">
+    <div><h2>Version GPS&nbsp;·&nbsp;à&nbsp;venir</h2></div>
+  </section>
+  <footer>
+    <p>Projet personnel non officiel créé par Alexandre BERTRAND. Risques 66 est une simulation : en cas de danger réel, appelez le 18 ou le 112.</p>
+    <p>Données : IGN, RPG, cadastre, Copernicus, Sentinel-2 cloudless par EOX, © contributeurs OpenStreetMap.</p>
+  </footer>
+</main>
+<script>
+// Le doigt ou la souris arrive sur une carte : son programme commence à se télécharger. Rien avant.
+for (const carte of document.querySelectorAll('a[data-avance]')) {
+  let fait = false;
+  const avance = () => {
+    if (!fait) for (const f of carte.dataset.avance.split(' ')) document.head.append(Object.assign(document.createElement('link'), { rel: 'prefetch', href: f }));
+    fait = true;
+  };
+  for (const e of ['pointerenter', 'focus']) carte.addEventListener(e, avance);
+}
+</script>
+</body>
+</html>
