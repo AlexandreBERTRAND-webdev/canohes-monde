@@ -532,6 +532,74 @@ def adoucis(ctx, L, lab, zones, net, plan):
     return n
 
 
+def tient(m, U, z):
+    """Part des points du laser à moins de 25 cm du toit m."""
+    return float((np.abs(z - m.z(U)) < 0.25).mean())
+
+
+def confronte(ctx, L, lab, zones, net, plan, pentes):
+    """Pan très raide que le laser dément : une marche entre deux toits, le bord d'une terrasse ou le mur d'un voisin, pris pour une pente. Sur 30 pans raides tirés au hasard et regardés sur la photo et le relief laser, 21 sont
+    faux et 8 vrais ; la pente médiane des fenêtres planes du laser (pentes_laser) les sépare : elle vaut plus de 0,75 fois la pente du pan quand il est vrai. Le pan démenti prend cette pente-là (celle de la maison s'il n'a
+    pas de fenêtre plane) : un pan ou deux, dans le sens et à la hauteur qui collent au plus de points. Renvoie (volumes changés, part des points à moins de 25 cm du toit avant, après)."""
+    n, part = 0, np.zeros(2)
+    for i, b in enumerate(L):
+        if not b.mesure or b.monument or zones[i] is None or b.p.get("nature") in INTOUCHABLES + ("Eglise", "Chapelle") or b.p.get("cleabs") in S["particuliers"] or b.p.get("cleabs") in S["hauteurs"]:
+            continue
+        raides = [(k, float(np.hypot(m.plans[:, 0], m.plans[:, 1]).max())) for k, m in enumerate(b.modeles) if m.genre in ("pan", "deux", "croupe") and m.n]
+        raides = [(k, s) for k, s in raides if s > RAIDE]
+        if not raides:
+            continue
+        X, r, c = R.points(ctx, zones[i], (lab[zones[i]] == i + 1) & net["dedans"][zones[i]])
+        if len(X) < 8:
+            continue
+        v, p, zl = plan[r, c], pentes[r, c], net["z"][r, c].astype(float)
+        maison = float(np.clip(np.median(p[v]), 0.1, 0.45)) if v.sum() >= 12 else 0.32
+        avant, change, note = list(b.modeles), 0, []
+        for k, s in raides:
+            m = b.modeles[k]
+            d = shapely.contains_xy(F.tourne_poly(m.Q, -m.ang), X[:, 0], X[:, 1])
+            if d.sum() < 8:
+                continue
+            f = p[d & v]
+            if len(f) >= 4 and np.median(f) >= 0.75 * s:
+                continue
+            U, z = F.tourne(X[d], m.ang), zl[d]
+            t = float(np.clip(np.median(f), 0.05, RAIDE)) if len(f) >= 4 else maison
+            mieux, a0 = None, tient(m, U, z)
+            for axe in (0, 1):
+                u = U[:, axe]
+                e = [0.0, 0.0]
+                for q in (t, -t):
+                    e[axe] = q
+                    mieux = max(mieux or (-1,), (soutien(z - q * u, 0.25)[0], "pan", [[*e, soutien(z - q * u)[1]]]))
+                for u0 in np.quantile(u, (0.25, 0.375, 0.5, 0.625, 0.75)):
+                    h = z + t * np.abs(u - u0)
+                    g = soutien(h, 0.25)[0] - 0.05               # deux pans plutôt qu'un seul : il faut que cela serve
+                    if g > mieux[0]:
+                        z0, e = soutien(h)[1], [0.0, 0.0]
+                        e[axe] = t
+                        mieux = (g, "deux", [[*e, z0 - t * u0], [-e[0], -e[1], z0 + t * u0]])
+            q = modele(mieux[1], mieux[2], m, int(d.sum()))
+            q.plans[:, 2] += max(0.0, b.sol + 1.8 - float(q.z(np.asarray(m.Q.exterior.coords)[:-1, :2]).min()))
+            a1 = tient(q, U, z)
+            if a1 < a0 - 0.02:
+                continue
+            q.err = ecart(q, U, z) ** 2
+            b.modeles[k] = q
+            note.append((d.sum() * a0, d.sum() * a1, d.sum()))
+        if note:
+            try:
+                R.forme(ctx, b)
+                n += len(note)
+                part += np.sum(note, 0)[:2]
+                change = sum(v[2] for v in note)
+            except (ValueError, shapely.errors.GEOSException):
+                b.modeles = avant
+                R.forme(ctx, b)
+        ctx._raides = getattr(ctx, "_raides", 0) + change
+    return n, *(part / max(1, getattr(ctx, "_raides", 0))).round(2).tolist()
+
+
 def prouve(ctx, L, lab):
     """Couleurs, puis forme de tous les toits du bloc. Appelé juste après batiments_releve.releve."""
     global _G
@@ -554,6 +622,7 @@ def prouve(ctx, L, lab):
     bas = rabaisse(ctx, L, lab, zones, net, plan)
     Q = Quartier(L)
     flous = adoucis(ctx, L, lab, zones, net, plan)
+    dementis = confronte(ctx, L, lab, zones, net, plan, pentes)
     _G = (ctx, L, lab, photo, net, pentes, plan, zones, Q)
     compte, change = {}, []
     for i, r in _partout("decide", [i for i in ordre if any(m.genre == "plat" for m in L[i].modeles)]):
@@ -576,4 +645,4 @@ def prouve(ctx, L, lab):
     _G = (ctx, L, lab, photo)
     colore(ctx, L, [i for i in change if len(L[i].modeles) > 1])          # un volume agrandi d'une lamelle a changé d'emprise
     _G = None
-    ctx.journal("toits : photo corrigée de (a*, b*) =", ctx.blancs.round(1).tolist(), "; clarté en trop :", round(ctx.expo, 1), "; hauteurs ramenées à la BD TOPO :", bas, "; pans raides sans preuve :", flous, "; décisions :", dict(sorted(compte.items(), key=lambda t: -t[1])))
+    ctx.journal("toits : photo corrigée de (a*, b*) =", ctx.blancs.round(1).tolist(), "; clarté en trop :", round(ctx.expo, 1), "; hauteurs ramenées à la BD TOPO :", bas, "; pans raides sans preuve :", flous, "; démentis par le laser (volumes, part des points à moins de 25 cm du toit avant et après) :", dementis, "; décisions :", dict(sorted(compte.items(), key=lambda t: -t[1])))

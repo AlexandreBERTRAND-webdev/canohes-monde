@@ -199,7 +199,7 @@ def _parvis(D):
 def degage(D):
     """Portails et piliers posés sur un parvis de magasin ou de station : retirés, comme les clôtures (voir decor.Decor.cloture)."""
     n = 0
-    for k in ("portail", "piliers"):
+    for k in ("portail", "piliers", "portillon"):
         P = [D.o[k][i:i + 5] for i in range(0, len(D.o.get(k, [])), 5)]
         G = [p for p in P if not devant_entree(D, (p[0] - 0.5, p[1]), (p[0] + 0.5, p[1]))]
         if len(G) < len(P):

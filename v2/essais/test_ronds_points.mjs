@@ -56,7 +56,10 @@ for (const cle of blocs) {
         dans = t;
         tourne += e.r / 60;
       }
-      mur ||= e.contact > 0.3;
+      if (e.contact > 0.3 && !mur) {
+        mur = true;
+        exemples.push(`mur touché en ${e.x.toFixed(1)}:${e.y.toFixed(1)}, ${dans < 0 ? 'avant le rond-point' : 'dans le rond-point ou à la sortie'}`);
+      }
       hors = q ? 0 : hors + 1;
       if (hors > 6 || (dans >= 0 && t - dans > 1.5)) {
         fin = hors > 6 ? 'hors' : 'sortie';

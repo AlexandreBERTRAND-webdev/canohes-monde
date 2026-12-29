@@ -358,7 +358,7 @@ def batit(ctx, b, site):
     """Maillage complet d'un bâtiment : {couche: (positions, uv, couleurs, styles)}."""
     M = Maille()
     FA.reglages(b)
-    b.vitrines, b.objets, b.rangs, b.poses = [], [], [], []
+    b.vitrines, b.objets, b.rangs, b.poses, b.abords = [], [], [], [], []
     b.fronts, b.enseignes, b.saillies, b.libres = {}, [], [], []
     niveau(ctx, b, site)
     b.ouvert = auvent(b)
@@ -392,7 +392,7 @@ def _paquet(a):
             if os.environ.get("BATI_STRICT"):
                 raise
             d = dict(souci=f"{b.p.get('cleabs')} {e!r}")
-        res.append((i, d, {k: getattr(b, k, v) for k, v in dict(vitrines=[], enseignes=[], saillies=[], rue=None, z0=None, ouvert=False, compte={}, objets=[], rangs=[], poses=[]).items()}))
+        res.append((i, d, {k: getattr(b, k, v) for k, v in dict(vitrines=[], enseignes=[], saillies=[], rue=None, z0=None, ouvert=False, compte={}, objets=[], rangs=[], poses=[], abords=[]).items()}))
     return res
 
 
@@ -462,9 +462,11 @@ def construire(ctx):
     site.limites.garages(tous)
     _G = (ctx, tous, site)
     vitrines, entrees, occ, soucis, pieces = [], [], [], [], []
-    ouvrages, ctx._enseignes = {}, []
+    ouvrages, ctx._enseignes, ctx._portes = {}, [], []            # _portes : (x, y, normale, pour une voiture, vue de la rue), marge comprise, pour decor_acces
     for i, d, suite in en_parallele(R.processus(), len(tous), _paquet):
         b = tous[i]
+        if not b.efface:
+            ctx._portes += suite["abords"]
         if not ctx.dedans(b.x, b.y) or b.efface:
             continue
         L.append(b)

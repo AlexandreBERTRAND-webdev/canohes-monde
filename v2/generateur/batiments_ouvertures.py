@@ -6,7 +6,7 @@ dans les diagnostics et sur les photos de rue pour le même genre de maison (v2/
 import json, os
 import numpy as np
 from batiments_styles import S
-from contexte import RACINE
+from contexte import RACINE, hexa
 from reels import muets
 
 VILLAGE, MAISONS, IMMEUBLES = ("ville_ancien", "mas", "montagne_ancien"), ("villa", "pavillon", "contemporain", "montagne_enduit", "chalet"), ("immeuble", "hlm")
@@ -92,7 +92,7 @@ def reglages(b):
     if g in ("maison", "village", "ville", "annexe"):
         b.fenetre = "FVR" if roulants or b.type == "contemporain" else "PIERRE" if b.type == "montagne_ancien" else "FVB"
     else:
-        b.fenetre = {"immeuble": "IMM", "public": "FVB" if b.epoque == "ancien" else "IMM", "ecole": "IMM" if b.epoque == "ancien" else "ECOLE"}.get(g, "PIERRE")
+        b.fenetre = {"immeuble": "IMM", "public": "FVB" if b.epoque == "ancien" else "IMM", "ecole": "IMM" if b.epoque == "ancien" or getattr(b, "facades", None) else "ECOLE"}.get(g, "PIERRE")
     if b.fenetre != "FVB":                                       # pas de volets battants : portes, cadres et coffres prennent la couleur des menuiseries
         b.volets = getattr(b, "menuiserie", b.volets)
     # balcon ou garde-corps
@@ -117,6 +117,9 @@ def reglages(b):
     b.gardes = g == "immeuble" and not b.balcon and x[1] > 1 - FENETRE_GARDEE        # pas de balcon, mais des portes-fenêtres à garde-corps
     y = np.random.default_rng([R.groupe if R and R.groupe and R.collectif else b.graine & 0xFFFFFF, 83]).random()
     b.garde_corps = filant or next(k for k, p in (GARDE_CORPS_MER if b.insee in LITTORAL else habitude(GARDE_CORPS, b.annee)).items() if y < p)
+    seul = S["particuliers"].get(b.p.get("cleabs"), {})
+    if seul.get("balcons"):                                      # balcons relevés sur photo : (pas, décalage, largeur) en travées et couleur du garde-corps plein
+        b.balcon, b.loggias, b.gardes, b.colonnes, b.garde_corps, b.garde = True, False, False, tuple(seul["balcons"]), "plein", hexa(seul["garde"])
     b.face_balcon = "rue" if x[5] < (0.95 if g in ("village", "ville") else 0.9) else "jardin"
     # garage au rez-de-chaussée. Chances tirées avant de savoir si la façade a la place : réglées pour retrouver, sur les mêmes murs, ce que montrent les photos (vieilles rues 22 % et 12 % de portes cochères,
     # maisons depuis 1949 54 %, immeubles 33 % ; le jeu en avait 16, 2, 25 et 6)
@@ -170,8 +173,24 @@ def jours(b, w, n, k):
     return ["PETITE" if i in c else "AVEUGLE" for i in range(n)]
 
 
+MOTIF = {".": "AVEUGLE", "I": "IMM", "V": "VITRINE", "H": "HALL", "P": "PORTE_M", "E": "ECOLE", "b": "PETITE", "G": "GARAGE"}
+
+
+def motif(b, w, n, k):
+    """Façade décrite d'après photo (« facades » d'une fiche de styles/batiments.json) : un dessin par côté (N, E, S, O) pour le rez-de-chaussée et pour les étages, une lettre par travée, de gauche à droite vue du dehors."""
+    f = getattr(b, "facades", None)
+    m = f and f.get(max((w.n[1], "N"), (w.n[0], "E"), (-w.n[1], "S"), (-w.n[0], "O"))[1])
+    if not m:
+        return None
+    t = m[min(k, 1)]
+    return [MOTIF[t[min(len(t) - 1, int((w.s0 + (i + 0.5) * (w.s1 - w.s0) / n) / w.L * len(t)))]] for i in range(n)]
+
+
 def rangee(b, w, n, k, K):
     """Types des n travées de l'étage k (0 = rez-de-chaussée) d'une façade de K étages."""
+    t = motif(b, w, n, k)
+    if t:
+        return t
     if w.jour:
         return jours(b, w, n, k)
     f = globals()[("rez_" if k == 0 else "etage_") + {"village": "village", "ville": "village", "maison": "maison", "immeuble": "immeuble", "public": "public", "ecole": "public",

@@ -77,9 +77,10 @@ export function monteDe(monde, x, y, z, ux, uy) {
 
 /**
  * Seuil de béton sous un portail monté au niveau du trottoir : le relief reste plus bas, et l'on voyait le jour sous les vantaux. Il part du trottoir, passe sous le portail et redescend dans la cour en un mètre.
+ * W : de l'axe au milieu d'un pilier, moins pour un portillon.
  * Rien si le portail est déjà au ras du relief, ou si le trottoir dessiné continue derrière lui. (x, y) dans le bloc, z : pied du portail, cap : vers la rue.
  */
-export function seuil(t, monde, x, y, z, cap) {
+export function seuil(t, monde, x, y, z, cap, W = 1.62) {
   const c = Math.cos(cap),
     s = Math.sin(cap),
     X = t.b.x0 + x,
@@ -87,8 +88,7 @@ export function seuil(t, monde, x, y, z, cap) {
     ici = (u, v) => [X + c * u - s * v, Y + s * u + c * v],
     lit = (u, v) => monde.basCote?.(...ici(u, v), z);
   if (z - monde.solEn(X, Y) < 0.08 || lit(-0.6, 0) > z - 0.1) return false;
-  const W = 1.62, // jusqu'au milieu des piliers
-    P = (u, v, h) => [x - t.u0 + c * u - s * v, y - t.v0 + s * u + c * v, h],
+  const P = (u, v, h) => [x - t.u0 + c * u - s * v, y - t.v0 + s * u + c * v, h],
     bas = (u, v) => monde.solEn(...ici(u, v)),
     R = [[-0.15, z - 0.02, z - 0.02], [-1.15, ...[-W, W].map(v => Math.max(bas(-1.15, v) - 0.03, z - 0.7))]]; // rangées de la rue vers la cour : distance au portail, dessus à droite et à gauche
   // le bord du trottoir le plus proche du portail, sur toute sa largeur : le seuil passe juste dessous, et ne va jamais plus loin
@@ -132,14 +132,17 @@ export function* clotures(t, monde, lots) {
   }
   const coin = (k, d) => bouts.get(k).some(e => Math.abs(Math.sin(e[0] - d)) > 0.35), // une autre clôture part de là de biais
     marche = (k, H) => bouts.get(k).some(e => e[1] < H - 0.12); // la voisine est plus basse : le bout se voit, on le ferme
+  // un bout posé sur le bord du bloc se lit dans le relief de ce bloc : celui du voisin, pas encore chargé, serait grossier, et le mur se dressait en grande pointe (Villefranche-de-Conflent)
+  const bord = v => Math.min(1999.99, Math.max(0, v)),
+    pied = (x, y) => sol(t.b.x0 + bord(x), t.b.y0 + bord(y));
   let n = 0;
   for (const [x0, y0, x1, y1, genre, h, teinte, marque, g0 = 0, g1 = 0] of L_) {
     const L = Math.hypot(x1 - x0, y1 - y0);
     if (L < 0.2) continue;
     const ux = (x1 - x0) / L,
       uy = (y1 - y0) / L,
-      r0 = sol(t.b.x0 + x0, t.b.y0 + y0),
-      r1 = sol(t.b.x0 + x1, t.b.y0 + y1),
+      r0 = pied(x0, y0),
+      r1 = pied(x1, y1),
       m0 = monteDe(monde, t.b.x0 + x0, t.b.y0 + y0, r0, ux, uy),
       m1 = monteDe(monde, t.b.x0 + x1, t.b.y0 + y1, r1, ux, uy);
     const s = {

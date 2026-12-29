@@ -5,6 +5,7 @@ x, y en huitièmes de mètre depuis l'angle sud-ouest du bloc ; h hauteur et l l
 import numpy as np
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
+from shapely import contains_xy
 from contexte import COTE, MARGE, TS
 import nature_couronnes, nature_sol_dur
 from nature_outils import lis, niveau, plaque, plus_proche, routes
@@ -37,15 +38,16 @@ def sommets(ctx):
 
 
 def largeurs(H, r, c, h):
-    """Rayon moyen de la couronne : distance où la hauteur tombe, ou remonte vers l'arbre voisin, dans 12 directions."""
+    """Diamètre moyen de la couronne : distance où la hauteur tombe, ou remonte vers l'arbre voisin, dans 12 directions. Puis son petit et son grand diamètre : un arbre de brise-vent est étroit en travers de la rangée et soudé à ses voisins le long d'elle."""
     a = np.arange(12) * np.pi / 6; k = np.arange(1, 17)
     n = len(r); R = np.full((n, 12), 16.0, np.float32); fini = np.zeros((n, 12), bool); av = np.repeat(h[:, None], 12, 1)
     for q in k:
         v = H[np.clip(r[:, None] + np.round(q * np.sin(a)).astype(int), 0, H.shape[0] - 1), np.clip(c[:, None] + np.round(q * np.cos(a)).astype(int), 0, H.shape[1] - 1)]
         stop = ~fini & ((v < 0.38 * h[:, None]) | (v > av + 0.5))
         R[stop] = q; fini |= stop; av = np.minimum(av, v)
+    D = (R[:, :6] + R[:, 6:]) * 0.5
     R = np.sort(R, 1)[:, 2:10]                                                        # on ignore les directions extrêmes
-    return R.mean(1) * 0.5 * 2                                                        # diamètre en m
+    return R.mean(1) * 0.5 * 2, D.min(1), D.max(1)                                    # diamètres en m
 
 
 def eclaircit(x, y, h, l, dr):
@@ -164,6 +166,58 @@ def rues(ctx, x, y):
     return v[STRtree([g for g, _ in T]).nearest(points(np.column_stack([x, y])))]
 
 
+# rangées de palmiers VUES une par une sur une photo (de rue ou aérienne : étoile à l'ombre en éventail) et que ni OpenStreetMap ni les règles de forme ne donnent : deux bouts de l'axe, Lambert-93, et la distance à l'axe. Hors du littoral aucune
+# règle ne les sépare des jeunes platanes et des cyprès (3 palmiers sur 24 arbres minces regardés) ; sur le littoral la règle tire au sort par rue. Candidats : essais/mesures/palmiers_cherche.py, puis la photo.
+PALMERAIES = [
+    ((673188, 6152698), (673246, 6152752), 6),                   # Amélie-les-Bains, avenue Général-Leclerc
+    ((685229, 6169253), (685257, 6169345), 6), ((685169, 6169269), (685204, 6169252), 6),      # Ponteilla, avenue des Palmiers et sa rue
+    ((690787, 6177667), (690823, 6177679), 6), ((690799, 6177625), (690832, 6177642), 6),      # Perpignan, place de Catalogne
+    ((691148, 6177647), (691158, 6177661), 5), ((691178, 6177670), (691183, 6177674), 4),      # Perpignan, place Arago
+    ((702805, 6175625), (702816, 6175800), 12), ((702816, 6175800), (702830, 6176040), 12), ((702830, 6176040), (702845, 6176270), 12), ((702845, 6176270), (702859, 6176440), 10),      # Canet, front de mer
+    ((702650, 6175609), (702775, 6175603), 9), ((702770, 6175584), (702815, 6175592), 14),     # Canet, avenue et place de la Méditerranée
+    ((702478, 6178020), (702499, 6178050), 5), ((702508, 6178085), (702515, 6178115), 5), ((701336, 6178164), (701338, 6178138), 9),      # Canet, voie Florence-Arthaud et entrée du port
+    ((703001, 6188555), (703007, 6188690), 8), ((703009, 6188763), (703018, 6188900), 8), ((702998, 6188534), (703004, 6188534), 17), ((702991, 6188480), (702997, 6188516), 8),      # Port Barcarès, avenue et rond-point
+    ((702477, 6160665), (702575, 6160713), 5),                   # Argelès-sur-Mer, avenue de la plage
+    ((703631, 6159673), (703651, 6159643), 7),                   # Argelès-sur-Mer, allée d'un mas
+    ((698876, 6167423), (698891, 6167400), 7), ((698891, 6167400), (698914, 6167385), 7), ((698914, 6167385), (698960, 6167361), 7.5),    # Elne, allée d'une villa, route de Latour
+    ((698632, 6168094), (698649, 6168086), 5),                   # Elne, impasse El Moli
+    ((695656, 6170135), (695625, 6170095), 6), ((695624, 6170115), (695617, 6170105), 4),      # Théza, l'Anell de l'Hort
+    ((710642, 6153610), (710659, 6153576), 4.5), ((710663, 6153569), (710704, 6153506), 4.5),  # Banyuls-sur-Mer, front de mer
+]
+
+
+def palmeraie(X, Y):
+    """Vrai pour un arbre assez proche de l'axe d'une rangée de PALMERAIES."""
+    v = np.zeros(len(X), bool)
+    for a, b, large in PALMERAIES:
+        a = np.array(a, float); d = np.array(b, float) - a; t = np.clip(((X - a[0]) * d[0] + (Y - a[1]) * d[1]) / (d ** 2).sum(), 0, 1)
+        v |= np.hypot(X - a[0] - t * d[0], Y - a[1] - t * d[1]) < large
+    return v
+
+
+def haies_hautes(x, y, h, l, f):
+    """Rangées droites d'arbres étroits et serrés, seules sur leur ligne : renvoie (haie de cyprès, rangée de peupliers, axe de la rangée en radians). Le brise-vent de cyprès est partout dans la plaine, et ses houppiers soudés ne sont pas assez minces un par un
+    pour la règle du cyprès isolé : le jeu en faisait des pins et des platanes. Sur 162 de ces rangées vues d'avion et 25 depuis la rue, celles que l'infrarouge dit résineuses sont des cyprès (deux fois sur trois au moins, jamais des palmiers) ;
+    les autres, quand elles dépassent 12 m, sont des peupliers. f : résineux d'après l'infrarouge."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+    n, rien = len(x), np.zeros(len(x), bool)
+    k = np.flatnonzero(h > 4)                                    # un rang de verger ou une haie basse à côté n'empêche rien
+    if len(k) < 4:
+        return rien, rien, np.zeros(len(x))
+    P = np.column_stack([x, y])[k]; g, j = cKDTree(P).query(P, k=min(9, len(k)), distance_upper_bound=14.0); v = np.isfinite(g); m = v.sum(1)
+    Q = np.where(v[..., None], P[np.where(v, j, 0)], 0.0); c = Q.sum(1) / m[:, None]; D = (Q - c[:, None]) * v[..., None]
+    a, b, w = ((D[..., p] * D[..., q]).sum(1) / m for p, q in ((0, 0), (1, 1), (0, 1))); r = np.sqrt(((a - b) / 2) ** 2 + w ** 2); large, long_ = np.maximum((a + b) / 2 - r, 0), (a + b) / 2 + r
+    ok = (m >= 3) & (large < 1.0) & (long_ > 12 * large) & (h[k] >= 5) & (l[k] <= 6.5) & (h[k] >= 1.4 * l[k])
+    i, q = np.nonzero(v & ok[:, None]); q = j[i, q]; t = ok[q]; i, q = i[t], q[t]
+    _, s = connected_components(coo_matrix((np.ones(len(i)), (i, q)), shape=(len(k), len(k))), directed=False)
+    n = np.bincount(s, ok); part = np.bincount(s, ok & f[k]) / np.maximum(n, 1); haut = np.bincount(s, np.where(ok, h[k], 0)) / np.maximum(n, 1); fin = np.bincount(s, np.where(ok, h[k] / np.maximum(l[k], 0.5), 0)) / np.maximum(n, 1)
+    R = [rien.copy(), rien.copy(), np.zeros(len(x))]; R[2][k] = np.arctan2(w, (a - b) / 2) / 2
+    R[0][k] = ok & (n[s] >= 4) & (part[s] >= 0.5); R[1][k] = ok & (n[s] >= 4) & (part[s] < 0.25) & (haut[s] >= 12) & (fin[s] >= 2)
+    return R
+
+
 def en_ville(ctx, x, y, h, l, K, d, e, u):
     """Essence des arbres de rue, de place, de parking et de jardin : la forme et l'infrarouge d'abord, puis une même essence par rue ou par parking."""
     X = x + ctx.XO; elance = h / np.maximum(l, 0.5); f = nature_couronnes.resineux(K); mince = (elance > 2.7) & (h > 4.5)
@@ -192,7 +246,52 @@ def en_ville(ctx, x, y, h, l, K, d, e, u):
     pres = g < (l[:, None] + l[j]) / 2 + 2; part = (pres & mince[j]).sum(1) / np.maximum(pres.sum(1), 1); isole = pres.sum(1) == 0
     cyp = np.where(public, f | (isole & (u < 0.5)), f | isole | (part >= 0.6))
     e = np.where(bas & mince & (e != PALMIER) & cyp, np.where(f | (u < 0.8), CYPRES, PEUPLIER), e)
-    return np.where(K[:, 10] >= 0, K[:, 10], e).astype(np.uint8)
+    haie, peuplier, axe = haies_hautes(x, y, h, l, nature_couronnes.resineux(K) & lu); haie, peuplier = ((q & bas & (e != PALMIER)) for q in (haie, peuplier))
+    ctx.journal(f"nature : rangées de cyprès {int(haie.sum())} arbres (dont {int((haie & (e != CYPRES)).sum())} pris pour autre chose), de peupliers {int(peuplier.sum())}")
+    e = np.where(haie, CYPRES, np.where(peuplier, PEUPLIER, e))
+    vus = palmeraie(X, y + ctx.YO) & (h > 4) & (e != PALMIER)
+    if vus.any():
+        ctx.journal(f"nature : {int(vus.sum())} palmiers vus sur photo (PALMERAIES)")
+    e = np.where(vus, PALMIER, e); e = np.where(K[:, 10] >= 0, K[:, 10], e).astype(np.uint8)
+    ctx._brise_vent = haie & (e == CYPRES), axe
+    return e
+
+
+def infrarouge_sommets(ctx, r, c):
+    """Indice de végétation et proche infrarouge moyens sur 2,5 m autour des sommets du laser (déjà lissés sur 1,5 m par nature_couronnes.feuillage)."""
+    q = ctx.__dict__.pop("_nature_feuillage", None); k = (np.arange(5) - 2) if q is not None else ()
+    return [sum(a[np.clip(r + i, 0, a.shape[0] - 1), np.clip(c + j, 0, a.shape[1] - 1)] for i in k for j in k) / 25 for a in q] if q is not None and len(r) else np.full((2, len(r)), -1.0)
+
+
+def brise_vent(ctx, seul, x, y, h, K, z):
+    """Tous les arbres de brise-vent de cyprès du bloc et l'axe de leur rangée : ceux de la ville, trouvés par en_ville, et ceux des champs, pris au sommet du laser (haies_hautes avec leur largeur en travers). Le troisième tableau dit lesquels sont aux champs."""
+    n = len(x); haie, axe, champ = np.zeros(n, bool), np.zeros(n), np.zeros(n, bool)
+    if seul.any():
+        haie[seul], axe[seul] = ctx._brise_vent
+    k = np.flatnonzero(~seul & (h > 4) & (z < 700))
+    if len(k) > 3:
+        q, _, a = haies_hautes(x[k], y[k], h[k], K[k, 9], nature_couronnes.resineux(K[k]) & (K[k, 6] >= 0.10)); champ[k] = q; axe[k] = np.where(q, a, axe[k]); haie |= champ
+        ctx.journal(f"nature : brise-vent des champs {int(champ.sum())} arbres")
+    return haie, axe, champ
+
+
+def serre_haies(ctx, haie, axe, x, y, h, l, e, c, dr):
+    """Un brise-vent est planté tous les mètres et demi : une couronne découpée au laser y couvre deux ou trois cyprès, un sommet du laser jusqu'à cinq. Elle est rendue par autant de fuseaux, le long de la rangée."""
+    i = np.flatnonzero(haie & (e == CYPRES)); axe = axe[i]
+    if not len(i):
+        return x, y, h, l, e, c, dr
+    n = np.clip(np.ceil(l[i] / (0.24 * h[i]) - 0.3), 1, 5).astype(int); k = np.repeat(np.arange(len(i)), n); j = np.arange(len(k)) - np.repeat(np.cumsum(n) - n, n)
+    t = (j - (n[k] - 1) / 2) * l[i][k] / n[k]; X, Y = x[i][k] + t * np.cos(axe[k]), y[i][k] + t * np.sin(axe[k])
+    ok = (X >= 0) & (X < COTE) & (Y >= 0) & (Y < COTE) & (lis(ctx, nature_couronnes.interdits(ctx).astype(np.uint8), X, Y, nature_couronnes.R, 0) == 0); ok |= n[k] == 1
+    reste = np.ones(len(x), bool); reste[i[np.bincount(k, ok, len(i)) > 0]] = False      # si aucun fuseau ne trouve sa place, l'arbre reste où il était
+    o = i[k][ok]; f = 0.94 + 0.12 * hasard(np.round((X[ok] + ctx.XO) * 2).astype(np.int64), np.round((Y[ok] + ctx.YO) * 2).astype(np.int64), 4)
+    return tuple(np.concatenate([a[reste], b]) for a, b in ((x, X[ok]), (y, Y[ok]), (h, h[o] * f), (l, 0.24 * h[o] * f), (e, e[o]), (c, c[o]), (dr, dr[o])))
+
+
+def fuseau(e, h, l):
+    """Largeur écrite (dixièmes de mètre) d'un cyprès ou d'un peuplier : le jeu dessine en feuillu tout cyprès plus large que 0,24 fois sa hauteur et tout peuplier de plus de 0,6 (rendu/vegetation.js, lisArbres). Le générateur allait
+    jusqu'à 0,3 : neuf cyprès sur dix étaient des feuillus à l'écran."""
+    return np.minimum(l, np.where(e == CYPRES, np.floor(h * 0.48), np.where(e == PEUPLIER, np.floor(h * 1.2), 255)))
 
 
 def vegetal(ctx, x, y, h, l, d):
@@ -260,8 +359,9 @@ def construire(ctx):
     H, r, c, x, y, h = sommets(ctx)
     T, pris, ou = nature_couronnes.couronnes(ctx)                                          # colonnes : centre, pied, hauteur, diamètre, végétation, infrarouge, rondeur, écart du pied, essence relevée
     libre = ~pris[r, c] & ~(ou[r, c] & (h >= nature_couronnes.BAS)); r, c, x, y, h = r[libre], c[libre], x[libre], y[libre], h[libre]
-    l = largeurs(H, r, c, h) if len(x) else np.zeros(0)
+    l, etroit, long_ = largeurs(H, r, c, h) if len(x) else np.zeros((3, 0))
     ns = len(x); K = np.concatenate([np.full((ns, T.shape[1]), -1.0), T]); seul = np.arange(len(K)) >= ns
+    K[:ns, 6:10] = np.column_stack([*infrarouge_sommets(ctx, r, c), long_, etroit])     # pour les arbres pris au sommet : infrarouge, grand et petit diamètre
     x, y, h, l = (np.concatenate(q) for q in ((x, T[:, 0]), (y, T[:, 1]), (h, T[:, 4]), (l, T[:, 5])))
     d_route = ndi.distance_transform_edt(~plaque(routes(ctx))) * 2
     if not len(x):
@@ -273,6 +373,8 @@ def construire(ctx):
     x, y = ecarte_des_routes(ctx, x, y); x, y = np.where(seul, K[:, 2], x), np.where(seul, K[:, 3], y)
     if getattr(ctx, "bassins", None):
         ok &= seul | ~(lis(ctx, plaque([g.buffer(0.6) for g in ctx.bassins], 0.5).astype(np.uint8), x, y, 0.5, 0) > 0)
+    if getattr(ctx, "quais", None):                                                     # dans le bassin, au pied d'un quai : un mât, pas un arbre
+        ok &= ~contains_xy(ctx.quais["devant"], x, y)
     ok &= seul | (lis(ctx, ctx._nature_dbat, x, y, 2.0) > 0.7)                                  # rue trop étroite pour un arbre
     dr = lis(ctx, d_route, x, y, 2.0)
     i = np.flatnonzero(ok & (h > 1.25))
@@ -286,12 +388,15 @@ def construire(ctx):
     e = np.where(mouille & (h < 6), CANNE, e).astype(np.uint8); e, l = arbres_de_parking(ctx, x, y, h, l, e, u)
     if seul.any():
         e[seul] = en_ville(ctx, x[seul], y[seul], h[seul], l[seul], K[seul], {k: v[seul] for k, v in d.items()}, e[seul], u[seul])
+    haie, axe, champ = brise_vent(ctx, seul, x, y, h, K, d["z"]); e = np.where(champ, CYPRES, e).astype(np.uint8)
     espace = np.clip((dr - 45) / 150, 0, 1) * 0.8 * serre + serre                      # là où l'on a éclairci, les arbres gardés remplissent le vide
     bois = d["conif"] | d["feuil"] | d["mixte"]
-    l = np.clip(l * np.where(bois, np.minimum(1.0 + 0.8 * (espace - 1), 1.9), 1.0) * 1.08, FORME[e, 0] * h, FORME[e, 1] * h * np.where(bois, 1.25, 1.0))
+    l = np.clip(l * np.where(bois, np.minimum(1.0 + 0.8 * (espace - 1), 1.9), 1.0) * 1.08, FORME[e, 0] * h, np.where(seul & (e == CYPRES), 0.66, FORME[e, 1]) * h * np.where(bois, 1.25, 1.0))      # cyprès de ville : la largeur mesurée, que serre_haies partage et que fuseau ramène
     l = np.where(h < 5, np.minimum(l, 2 * (np.maximum(dr, 0) + 1.2)), l)                # une couronne basse ne déborde pas sur la chaussée
     l = np.where(seul, np.minimum(l, 2 * (np.maximum(dr, 0) + np.interp(FUT[e] * h, [1.0, 2.2, 3.2], [0.8, 2.0, 9.0]))), l)      # ni une branche plus basse que le regard du conducteur
     l = np.where(e == PALMIER, np.clip(l, 3.2, 5.5), l); h = np.where(e == CANNE, np.clip(h, 2.2, 5), h)
+    l = np.where(champ, np.clip(K[:, 8], 0.24 * h, 1.3 * h), l)
+    x, y, h, l, e, teinte, dr = serre_haies(ctx, haie, axe, x, y, h, l, e, teinte, dr)
     exporte(ctx, x, y, h, l, e, teinte)
     troncs(ctx, x, y, h, dr)
     n = np.bincount(e, minlength=19)
@@ -308,15 +413,16 @@ def exporte(ctx, x, y, h, l, e, c):
     t = np.minimum(x // TS, 3).astype(int) * 4 + np.minimum(y // TS, 3).astype(int)
     o = np.lexsort((np.round(y, 1), t))
     q = lambda a, k, m: np.clip(np.round(a[o] * k), 0, m)
+    h5, l10 = q(h, 5, 255), q(l, 10, 255)
     ctx.meta["arbres"] = dict(n=len(x), t=np.searchsorted(t[o], np.arange(17)).tolist(), x=q(x, 8, 15999).astype("u2"), y=q(y, 8, 15999).astype("u2"),
-                              h=q(h, 5, 255).astype("u1"), l=q(l, 10, 255).astype("u1"), e=e[o], c=c[o])
+                              h=h5.astype("u1"), l=fuseau(e[o], h5, l10).astype("u1"), e=e[o], c=c[o])
     # échantillon clairsemé pour la version lointaine : les plus hauts d'abord, élargis pour tenir la place des absents
     n = min(len(x), 1500)
     s = np.argsort(-(h * 0.6 + l) * (0.55 + 0.45 * hasard(np.round(x * 7).astype(np.int64), np.round(y * 7).astype(np.int64), 3)))[:n]; s = s[np.argsort(y[s])]
     k = float(np.clip(np.sqrt(len(x) / max(1, n)) * 0.6, 1.0, 2.6))
-    q = lambda a, f, m: np.clip(np.round(a[s] * f), 0, m)
+    q = lambda a, f, m: np.clip(np.round(a[s] * f), 0, m); h5, l10 = q(h, 5, 255), q(l, 10 * k, 255)
     ctx.leger["arbres"] = dict(n=n, k=k, x=q(x, 8, 15999).astype("u2"), y=q(y, 8, 15999).astype("u2"),
-                               h=q(h, 5, 255).astype("u1"), l=q(l, 10 * k, 255).astype("u1"), e=e[s], c=c[s])
+                               h=h5.astype("u1"), l=fuseau(e[s], h5, l10).astype("u1"), e=e[s], c=c[s])
 
 
 def troncs(ctx, x, y, h, dr):

@@ -164,7 +164,7 @@ def ecrire(ctx, dest):
         ent[k] = a
     b, z = conteneur(ent, os.path.join(dest, "d.bin"), True)
     bn, zn = conteneur(pres, os.path.join(dest, "n.bin"), True)
-    leg = dict(v=2, bloc=[ctx.ix, ctx.iy], ter=dict(n=101, pas=20, **grille(ctx.Z[::4, ::4], 0.02)), **ctx.leger)
+    leg = dict(v=2, bloc=[ctx.ix, ctx.iy], ter=dict(n=101, pas=20, **grille(getattr(ctx, "Zloin", ctx.Z)[::4, ::4], 0.02)), **ctx.leger)
     _, zl = conteneur(leg, os.path.join(dest, "l.bin"), True)
     from PIL import Image
     m = ctx.MARGE
