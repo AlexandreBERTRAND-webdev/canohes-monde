@@ -331,6 +331,7 @@ def construire(D):
     if not reste.is_empty:
         s = max((0, 1), key=lambda s: sum(p.area for p, v in pris if v == s))
         T, _ = K._maille(ctx, [reste]); tri += len(T); rm.pose(ctx, "chaussee", rm.leve(T, haut), np.zeros((len(T), 3, 2)), [0.55, 1.0, 0.0], K.FAMILLE + 8 * s); pris.append((reste, s))
+    ctx.peint_sol(_bande(L, -0.6), 18, partout=True)              # le relevé dépasse le bord de 55 cm : là, le sable du fond faisait pousser des touffes à la hauteur du quai
     for sorte in (0, 1, 2):
         g = [p for p, s in pris if s == sorte]
         if g:
