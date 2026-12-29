@@ -28,7 +28,7 @@ async function ouvre() {
   p = await ctx.newPage();
   p.on('pageerror', e => alertes.push('page: ' + e.message.slice(0, 200)));
   p.on('console', m => (m.type() === 'error' || m.type() === 'warning') && alertes.push(m.text().slice(0, 200)));
-  await p.goto(`${url}?essai=1&q=${Q}`, { waitUntil: 'load', timeout: 120000 });
+  await p.goto(`${url}jeu/?essai=1&q=${Q}`, { waitUntil: 'load', timeout: 120000 });
   await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 240000 });
   await p.evaluate(() => { window.__J.options.voix = false; });
 }

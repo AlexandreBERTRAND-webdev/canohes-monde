@@ -42,7 +42,7 @@ const attend = async (p, f, delai = 30000, arg = null) => {
 async function ouvre(ctx, parametres) {
   const p = await ctx.newPage();
   p.on('pageerror', e => verifie('erreur de page', false, e.message));
-  await p.goto(`${adresse}?${DEPART}&${parametres}`, { waitUntil: 'load', timeout: 120000 });
+  await p.goto(`${adresse}jeu/?${DEPART}&${parametres}`, { waitUntil: 'load', timeout: 120000 });
   await pret(p);
   await p.evaluate(() => window.__J.renderer.setPixelRatio(0.35));
   await attend(p, () => !document.querySelector('#accueil.part'), 60000); // l'accueil s'efface en 0,4 s (bien plus sans carte graphique) : un bouton pressé avant ne reçoit rien
@@ -83,7 +83,7 @@ for (const [nom, l, h] of [
       await new Promise(r => setTimeout(r, 6000));
       await route.continue().catch(() => {});
     });
-    await p.goto(`${adresse}?${DEPART}&accueil=1`, { waitUntil: 'load' });
+    await p.goto(`${adresse}jeu/?${DEPART}&accueil=1`, { waitUntil: 'load' });
     await p.waitForTimeout(3500);
     await image(p, 'chargement-' + nom);
     const part = await p.evaluate(() => +document.getElementById('progres')?.getAttribute('aria-valuenow'));
@@ -500,7 +500,7 @@ await etape('écran d’entrée', async () => {
   const c = await contexte(390, 844),
     p = await c.newPage();
   p.on('pageerror', e => verifie('erreur de page', false, e.message));
-  await p.goto(`${adresse}?q=0`, { waitUntil: 'load', timeout: 120000 });
+  await p.goto(`${adresse}jeu/?q=0`, { waitUntil: 'load', timeout: 120000 });
   for (const [demande, attendu] of [
     ['Canigou', 'Le Canigou'],
     ['Canet plage', 'Plage de Canet'],

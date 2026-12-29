@@ -6,9 +6,9 @@ on:
       run_blocs:
         description: "Numéros des calculs « Blocs » (séparés par des espaces, du plus ancien au plus récent), ou « ligne » : tout le département, lu sur le site d'essai ; « ligne 123 » : le département en ligne avec les blocs du calcul 123 à la place des siens (avec compare, l'avant garde ceux du site) ; vide si url"
         default: ""
-      url: { description: "Adresse du jeu en ligne à tester à la place", default: "" }
+      url: { description: "Adresse du site en ligne à tester à la place (l'accueil, avec « / » à la fin)", default: "" }
       vues:
-        description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs), ou « controle [formats] [écrans] » (v2/essais/chevauchements.mjs), ou « comptes », ou « parcours », ou « libre [tablette ordinateur] » (v2/essais/test_libre_navigateur.mjs), ou « solidite [stockage reseau coupures image arrivees appareil longue] » (v2/essais/test_solidite.mjs), ou « villages [--exige-tout] », ou « memoire [minutes] [q=N] » (v2/essais/memoire.mjs), ou « voile », ou « trafic [minutes=N] [q=N] », ou « yetre Village_a Village_b »"
+        description: "Vues nom:x:y:cap[:actions] séparées par des espaces, ou « temoins » (voir v2/essais/captures.mjs), ou « controle [formats] [écrans] » (v2/essais/chevauchements.mjs), ou « accueil », ou « comptes », ou « parcours », ou « libre [tablette ordinateur] » (v2/essais/test_libre_navigateur.mjs), ou « solidite [stockage reseau coupures image arrivees appareil longue] » (v2/essais/test_solidite.mjs), ou « villages [--exige-tout] », ou « memoire [minutes] [q=N] » (v2/essais/memoire.mjs), ou « voile », ou « trafic [minutes=N] [q=N] », ou « yetre Village_a Village_b »"
         default: "temoins"
       avec:
         description: "Branches d'autres domaines à réunir le temps de l'essai, séparées par des espaces (rien n'est poussé)"
@@ -60,13 +60,18 @@ jobs:
           if [ -n "$COMPARE" ]; then
             git fetch -q origin "$COMPARE" && git worktree add -q --detach avant FETCH_HEAD && avant="$ici"; [ ! -d ligne ] || avant="$ici/ligne"; (cd avant/v2/jeu && assemble "$ici/site_avant" "$avant")
             [ -f zones.json ] || ln -s ../site/blocs site_avant/blocs
+            # avant le 29/12/2026 le jeu était à la racine : on lui donne sa page /jeu/, celle qu'ouvrent les essais
+            [ -d site_avant/jeu ] || { mkdir site_avant/jeu && sed 's#<meta charset="utf-8">#&<base href="../">#' site_avant/index.html > site_avant/jeu/index.html; }
           fi
         env: { COMPARE: "${{ inputs.compare }}", LIGNE: "https://alexandrebertrand-webdev.github.io/canohes-monde-essai",  RUNS: "${{ inputs.run_blocs }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", LISIBLE: "${{ contains(inputs.perf, 'coupe') && '1' || '' }}" } # « coupe » : profil par fonction, noms gardés
       - run: mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.66 --no-audit --no-fund && npx playwright install --with-deps chromium
       - run: |
           mkdir -p captures
           if [ -z "$URL" ]; then (cd site && python3 -m http.server 8000 >/dev/null 2>&1 &); sleep 2; URL=http://127.0.0.1:8000/; fi
+          curl -sfo /dev/null "${URL}jeu/" || { echo "RATÉ : pas de page ${URL}jeu/ (l'adresse finit par « / », et le site date d'après le 29/12/2026)"; exit 1; }
           export PLAYWRIGHT=/tmp/pw/node_modules/playwright
+          # « accueil » : la page d'accueil, ses deux portes et les anciens liens du jeu (v2/essais/test_accueil.mjs)
+          case "$VUES" in accueil*) set -o pipefail; node v2/essais/test_accueil.mjs "$URL" captures | tee captures/rapport.txt; exit;; esac
           # « controle [formats] [écrans] » : contrôle de l'interface (chevauchements, cibles, textes coupés) au lieu des vues du monde
           if [ "${VUES%% *}" = controle ]; then node v2/essais/chevauchements.mjs "$URL" captures ${VUES#controle} | tee captures/rapport.txt; exit; fi
           # « villages » : arrivée dans chacun des villages et des lieux, sans rendu (v2/essais/test_villages.mjs)

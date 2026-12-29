@@ -58,7 +58,7 @@ const surRoute = () =>
   });
 
 const t0 = Date.now();
-await p.goto(`${url}?x=686576&y=6172664&cap=0.6&essai=1&q=${q}`, { waitUntil: 'load', timeout: 120000 });
+await p.goto(`${url}jeu/?x=686576&y=6172664&cap=0.6&essai=1&q=${q}`, { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 });
 dit('démarrage', await p.evaluate(() => !!window.__pret), `${((Date.now() - t0) / 1000).toFixed(1)} s`);
 await p.waitForTimeout(500);

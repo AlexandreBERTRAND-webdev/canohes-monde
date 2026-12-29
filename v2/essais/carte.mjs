@@ -152,7 +152,7 @@ async function partie(ctx, texte) {
   p.on('pageerror', e => err.push(e.message));
   p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') err.push(m.text().slice(0, 300)); });
   await p.addInitScript(espion, { gl: A.includes('gl') });
-  await p.goto(`${url}?x=${x}&y=${y}&cap=${cap || 0}${A.includes('vrai') ? '' : '&essai=1'}${q ? '&q=' + q : ''}`, { waitUntil: 'load', timeout: 120000 });
+  await p.goto(`${url}jeu/?x=${x}&y=${y}&cap=${cap || 0}${A.includes('vrai') ? '' : '&essai=1'}${q ? '&q=' + q : ''}`, { waitUntil: 'load', timeout: 120000 });
   await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 120000 });
   const depart = (Date.now() - t0) / 1000;
   await p.waitForFunction(() => window.__J.monde.enAttente() === 0, null, { timeout: 60000 }).catch(() => {});
