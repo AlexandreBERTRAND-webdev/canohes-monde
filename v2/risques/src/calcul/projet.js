@@ -92,5 +92,7 @@ export function niveaux(R) {
   n.incendie = f?.atteint === 2 && V.brule50 > 0.25 && V.bois200 > 0.1 ? 3 : f?.atteint || V.bois50 > 0.1 ? 2 : V.bois200 > 0 ? 1 : 0;
   n.seisme = R.seisme['1428'] >= 7 ? 2 : 1;
   if (R.acces) n.route = R.acces.coupe || R.acces.hopital === null || R.acces.pompiers === null ? 3 : R.acces.hopital > 1800 || R.acces.pompiers > 900 ? 2 : R.acces.hopital > 1200 ? 1 : 0;
+  const p = R.acces?.pendant; // la crue allonge le trajet sans le couper
+  if (p && R.acces.hopital !== null && p.hopital !== null) n.route = Math.max(n.route, p.hopital > 1800 && p.hopital > R.acces.hopital + 300 ? 2 : p.hopital > R.acces.hopital + 300 ? 1 : 0);
   return n;
 }

@@ -59,8 +59,8 @@ export function verdict(P) {
   if (!R || !n) return L;
   const O = R.officiel.classes, r = R.riviere, h = R.mer?.h, f = R.feu, V = R.vegetation, A = R.acces;
   { let t;
-    if (R.crue?.h > 0.1) t = `Dans une grande crue, l’eau monte à environ ${dec(R.crue.h)} m sur le terrain.`;
-    else if (O['01_01FOR'] || O['01_02MOY']) t = `Zone inondable de l’État : ${HAUTEUR[O['01_02MOY'] || O['01_01FOR']]} d’eau en grande crue.`;
+    if (R.crue?.h > 0.1) t = `Dans une grande crue, jusqu’à ${dec(R.crue.h)} m d’eau sur le terrain.`;
+    else if (O['01_01FOR'] || O['01_02MOY']) t = `Zone inondable de l’État : ${HAUTEUR[O['01_02MOY'] || O['01_01FOR']]} d’eau en grande crue${O['01_01FOR'] ? ', et déjà de l’eau dans une crue fréquente' : ''}.`;
     else if (O['01_04FAI']) t = 'Sous l’eau seulement dans la crue extrême de l’État.';
     else if (r && r.distance <= 500 && r.au < 5) t = `Cours d’eau à ${loin(r.distance)}, ${r.au < 1 ? 'au même niveau' : Math.round(r.au) + ' m plus bas'}.`;
     else t = r ? `Le cours d’eau le plus proche est à ${loin(r.distance)}, ${Math.max(0, Math.round(r.au))} m plus bas.` : 'Aucun cours d’eau important à moins de 1,5 km.';

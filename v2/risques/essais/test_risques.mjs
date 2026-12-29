@@ -49,6 +49,7 @@ async function lisible(p, nom) {
       if (b.width && (b.left < -1 || b.right > innerWidth + 1)) D.push('sort de l’écran : ' + (e.className || e.tagName) + ' ' + e.textContent.slice(0, 30));
       if (e.tagName === 'BUTTON' && b.height < 34) D.push('bouton trop bas : ' + e.textContent);
     }
+    if (/\[object|undefined|NaN|Infinity/.test(document.querySelector('#r66').textContent)) D.push('texte cassé');
     const B = ['.r-panneau', '.r-temps', '.r-pastille'].map(s => document.querySelector('#r66 ' + s)).filter(e => e && vu(e)), autres = [...document.querySelectorAll('#explore .ex-haut form, #explore .ex-haut input, #explore .ex-b, #explore .ex-bas button, #boutons .bouton, #mini, #cadran, #plaque')].filter(vu);
     const croise = (a, b) => { const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); return Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2; };
     B.forEach((a, i) => { for (const b of [...B.slice(i + 1), ...autres]) if (croise(a, b)) D.push(`${a.className} recouvre ${b.id || b.className || b.textContent || b.tagName}`); });

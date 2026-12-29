@@ -26,6 +26,7 @@ function matieres() {
     simple: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }),
     sol: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
     trait: new THREE.MeshBasicMaterial({ color: '#f7c42d', side: THREE.DoubleSide, fog: true }),
+    fil: new THREE.MeshBasicMaterial({ color: '#f7c42d', side: THREE.DoubleSide, fog: true, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false }), // se voit à travers les maisons
   };
   for (const m of Object.values(M)) m.userData.partage = true;
   return M;
@@ -101,12 +102,13 @@ export function fabrique(P, sol) {
   if (TYPES[P.type].trace) {
     const R = [], pts = P.trace; for (let i = 0; i < pts.length - 1; i++) { const [a, b] = pts[i], [d, e] = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(d - a, e - b) / 6)); for (let k = i ? 1 : 0; k <= n; k++) R.push([a + ((d - a) * k) / n, b + ((e - b) * k) / n]); }
     const ruban = (demi, h, m, couleur) => { const X = [], U = []; let v = 0; const bord = R.map(([x, y], i) => { const a = R[Math.max(0, i - 1)], b = R[Math.min(R.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L; if (i) v += Math.hypot(x - R[i - 1][0], y - R[i - 1][1]); const z = Math.max(sol(x, y), sol(x + nx * demi, y + ny * demi), sol(x - nx * demi, y - ny * demi)) - z0 + h; return { g: [x + nx * demi - P.x, z, -(y + ny * demi - P.y)], d: [x - nx * demi - P.x, z, -(y - ny * demi - P.y)], v }; }); for (let i = 1; i < bord.length; i++) { const a = bord[i - 1], b = bord[i]; X.push(...a.d, ...b.d, ...b.g, ...a.d, ...b.g, ...a.g); U.push(1, a.v, 1, b.v, 0, b.v, 1, a.v, 0, b.v, 0, a.v); } met(m, couleur ? forme(X, null, couleur) : forme(X, U)); };
-    ruban(4.6, 0.2, T.sol, '#b9ad94'); ruban(3.4, 0.32, T.route);
+    ruban(4.6, 0.2, T.sol, '#b9ad94'); ruban(3.4, 0.32, T.route); ruban(0.9, 0.8, T.fil);
+    for (const [x, y] of [pts[0], pts.at(-1)]) { const z = sol(x, y) - z0; met(T.simple, rond(0.35, 0.35, 26, x - P.x, z + 13, -(y - P.y), '#1d2b4f', 10)); const b = new THREE.SphereGeometry(3, 18, 12).toNonIndexed(); b.translate(x - P.x, z + 27, -(y - P.y)); met(T.simple, colore(b, '#f7c42d')); }
   } else { // liseré doré : on voit ce qui est projet et ce qui existe
     const a = l / 2 + 8, b = p / 2 + 8, X = [], coins = [[-a, -b], [a, -b], [a, b], [-a, b]]; for (let i = 0; i < 4; i++) { const [u0, v0] = coins[i], [u1, v1] = coins[(i + 1) % 4], L = Math.hypot(u1 - u0, v1 - v0), n = Math.ceil(L / 4), nx = (-(v1 - v0) / L) * 0.45, ny = ((u1 - u0) / L) * 0.45; for (let k = 0; k < n; k++) { const f = q => { const u = u0 + ((u1 - u0) * q) / n, v = v0 + ((v1 - v0) * q) / n, y = alt(u, v) + 0.45; return [[u + nx, y, -(v + ny)], [u - nx, y, -(v - ny)]]; }, [A, B] = f(k), [D, E] = f(k + 1); X.push(...A, ...B, ...E, ...A, ...E, ...D); } }
     met(T.trait, forme(X));
   }
-  for (const [m, L] of lots) { const g = mergeGeometries(L); if (!g) continue; g.computeBoundingSphere(); const o = new THREE.Mesh(g, m); o.castShadow = m !== T.sol && m !== T.trait && m !== T.route; o.receiveShadow = m !== T.trait; o.renderOrder = m === T.sol ? 1 : 0; G.add(o); }
+  for (const [m, L] of lots) { const g = mergeGeometries(L); if (!g) continue; g.computeBoundingSphere(); const o = new THREE.Mesh(g, m); o.castShadow = m !== T.sol && m !== T.trait && m !== T.route && m !== T.fil; o.receiveShadow = m !== T.trait; o.renderOrder = m === T.fil ? 9 : m === T.sol ? 1 : 0; G.add(o); }
   if (!TYPES[P.type].trace) G.rotation.y = P.cap;
   G.userData.z0 = z0;
   return G;

@@ -54,7 +54,7 @@ function dessine(force) {
   const memeEcran = cle.split('|').slice(0, 5).join() === ecran.split('|').slice(0, 5).join(), haut = H.corps.scrollTop;
   ecran = cle;
   const X = (risque ? (!E.risque ? choixRisque : E.etat === 'repos' ? reglages : E.etat === 'calcul' ? calcul : resultat) : !P.actif ? choixProjet : P.etape === 'pose' ? pose : avis)();
-  H.corps.replaceChildren(...X.flat().filter(Boolean));
+  H.corps.replaceChildren(...X.flat(3).filter(Boolean));
   H.corps.scrollTop = memeEcran ? haut : 0;
 }
 function minis() {
