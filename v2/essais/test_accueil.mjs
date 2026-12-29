@@ -53,7 +53,7 @@ async function ouvre(suite, fait) {
 for (const [carte, dossierPage, titre] of [[0, 'risques/', 'Risques 66 : les Pyrénées-Orientales en 3D'], [1, 'jeu/', 'Les Pyrénées-Orientales en 3D']])
   await ouvre('', async p => {
     await p.locator('.volets > a').nth(carte).click();
-    const h = await p.waitForSelector('#depart h1', { timeout: 60000 }).then(e => e.textContent()).catch(() => 'rien');
+    const h = await p.waitForSelector('#depart h1', { timeout: 60000 }).then(async e => (await e.textContent()).replaceAll('\u00a0', ' ')).catch(() => 'rien');
     verifie(`la carte ${carte + 1} ouvre /${dossierPage}`, new URL(p.url()).pathname.endsWith('/' + dossierPage) && h === titre, h);
     await p.screenshot({ path: `${dossier}/porte-${dossierPage.slice(0, -1)}.png` });
     await p.goBack({ waitUntil: 'load' });
