@@ -106,7 +106,7 @@ def _rend(ctx, vo, e):
         return
     A = shapely.STRtree(P); gardes, n = [], 0
     for q in vo.ilots:
-        t = q["poly"]; pres = [P[k] for k in A.query(t, predicate="intersects")] if q["genre"] in ("ilot", "terreplein") else []
+        t = q["poly"]; pres = [P[k] for k in A.query(t, predicate="intersects")] if q["genre"] in ("ilot", "terreplein") and q.get("ras") is None else []      # le centre d'un mini rond-point reste au milieu du parking
         if pres and shapely.union_all(pres).intersection(t).area > 0.8 * t.area:
             x0, y0, x1, y1 = t.bounds; x, y = (v.ravel() for v in np.meshgrid(np.arange(x0 + 0.5, x1, 1.0), np.arange(y0 + 0.5, y1, 1.0))); m = shapely.contains_xy(t, x, y); k = lis(ctx, e.k, x[m], y[m], 2.0, 0)
             if len(k) and np.mean(k == N.VEG) < 0.5 and (t.area > 160 or np.mean(k == N.BIT) > 0.5):

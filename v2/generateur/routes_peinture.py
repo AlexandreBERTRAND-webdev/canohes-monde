@@ -205,7 +205,7 @@ def _fleches_rabattement(ctx):
 
 
 def _stationnement(ctx):
-    """Places le long des rues larges : à droite des sens uniques à une voie, des deux côtés des très larges."""
+    """Places le long des rues larges : à droite des sens uniques à une voie, des deux côtés des très larges. Mêmes seuils que les voitures (decor_rue.garees_en_rue) : pas de places peintes sans voiture."""
     vo, out = ctx.voirie, []
     if vo.trottoirs.is_empty:
         return out
@@ -214,7 +214,7 @@ def _stationnement(ctx):
     for v, a, b in vo.bandes.get(0, []):
         if v.n != 0 or not v.urb or v.imp < 4:
             continue
-        cotes = [-float(v.sens)] if v.sens and 5.6 <= v.l <= 8.0 and (v.vo or 1) <= 1 else [1.0, -1.0] if not v.sens and v.l >= 10.4 else []
+        cotes = [-float(v.sens)] if v.sens and 6.3 <= v.l <= 8.0 and (v.vo or 1) <= 1 else [1.0, -1.0] if not v.sens and v.l >= 10.4 else []
         s0, s1 = float(v.S[a]) + (7.0 if a else 9.0), float(v.S[b]) - (7.0 if b < len(v.S) - 1 else 9.0)
         n = int((s1 - s0) / 5.2)
         if not cotes or n < 3:
