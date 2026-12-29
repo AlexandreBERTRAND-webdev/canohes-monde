@@ -24,7 +24,7 @@ async function page(q, taille = { width: 1440, height: 810 }, o = {}) {
   await p.goto(`${url}risques/?${q}`, { waitUntil: 'domcontentloaded' });
   return p;
 }
-const prete = async p => { await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 }).catch(() => p.err.push('la page ne démarre pas')); await p.evaluate(() => { window.__gel = true; }); };
+const prete = async p => { await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000, polling: 500 }).catch(() => p.err.push('la page ne démarre pas')); await p.evaluate(() => { window.__gel = true; }); };
 /** Avance le monde sans dessiner jusqu'à ce que les blocs soient là, dessine quelques images, arrête, photographie. */
 async function photo(p, nom, { u = null, pas = 60 } = {}) {
   const reste = await p.evaluate(async ([u, pas]) => {
@@ -59,7 +59,7 @@ async function lisible(p, nom) {
 const fin = async (p, nom) => { dit(!p.err.length, `${nom} : aucune erreur de page ${[...new Set(p.err)].slice(0, 4).join(' ;; ').slice(0, 900)}`); await p.close(); };
 const calcule = async (p, nom) => {
   const t0 = Date.now(); await p.click('.r-go');
-  await p.waitForFunction(() => window.__R.etat === 'fini' && (window.__R.routes || ['seisme', 'route'].includes(window.__R.risque.id)), null, { timeout: 600000 }).catch(async () => p.err.push('le calcul ne finit pas : ' + (await p.evaluate(() => window.__R.message))));
+  await p.waitForFunction(() => window.__R.etat === 'fini' && (window.__R.routes || ['seisme', 'route'].includes(window.__R.risque.id)), null, { timeout: 600000, polling: 500 }).catch(async () => p.err.push('le calcul ne finit pas : ' + (await p.evaluate(() => window.__R.message))));
   console.log(nom, 'calcul fini en', ((Date.now() - t0) / 1000).toFixed(0), 's');
 };
 
@@ -86,10 +86,10 @@ if (veut('projet')) {
     if (nom === 'ecole') { await photo(p, 'projet_0_choix', { pas: 40 }); await lisible(p, 'choix du projet'); }
     await p.click(`[data-projet=${type}]`); await photo(p, `projet_${nom}_1_pose`); await lisible(p, `pose ${nom}`);
     { const avant = await p.evaluate(() => [window.__P.actif.x, window.__P.actif.y]); await p.evaluate(() => { const q = window.__P.actif; window.__J.bus.emet('toucher', { x: q.x + 12, y: q.y + 8 }); }); dit(await p.evaluate(a => window.__P.actif.x !== a[0], avant), `${nom} : toucher le sol déplace le projet`); await p.evaluate(a => { if (!window.__P.actif.trace) window.__J.bus.emet('toucher', { x: a[0], y: a[1] }); }, avant); }
-    await p.click('.r-go'); await p.waitForFunction(() => window.__P.etape === 'fini', null, { timeout: 600000 }).catch(() => p.err.push('l’analyse ne finit pas'));
+    await p.click('.r-go'); await p.waitForFunction(() => window.__P.etape === 'fini', null, { timeout: 600000, polling: 500 }).catch(() => p.err.push('l’analyse ne finit pas'));
     const N = await p.evaluate(() => window.__P.niveaux); dit(attendu(N || {}), `${nom} : verdict plausible ${JSON.stringify(N)}`); console.log('    ' + (await texte(p)).slice(0, 1100));
     await photo(p, `projet_${nom}_2_verdict`); await lisible(p, `verdict ${nom}`);
-    if (nom === 'ecole') { await p.click('[data-v=crue] .r-lien'); await p.waitForFunction(() => window.__R.etat === 'fini', null, { timeout: 600000 }).catch(() => p.err.push('la crue autour du projet ne finit pas')); await photo(p, 'projet_ecole_3_crue', { u: 0.55 }); await p.getByRole('button', { name: 'Retour au projet' }).click(); dit(!!(await p.$('.r-verdict')), 'retour au verdict'); }
+    if (nom === 'ecole') { await p.click('[data-v=crue] .r-lien'); await p.waitForFunction(() => window.__R.etat === 'fini', null, { timeout: 600000, polling: 500 }).catch(() => p.err.push('la crue autour du projet ne finit pas')); await photo(p, 'projet_ecole_3_crue', { u: 0.55 }); await p.getByRole('button', { name: 'Retour au projet' }).click(); dit(!!(await p.$('.r-verdict')), 'retour au verdict'); }
     await fin(p, 'projet ' + nom);
   }
 }
@@ -111,7 +111,7 @@ if (veut('telephone')) {
   const tel = [{ width: 390, height: 844 }, { hasTouch: true, isMobile: true }];
   { const p = await page('essai&q=0&suite=risques&x=690700&y=6177900', ...tel); await prete(p); await photo(p, 'tel_1_choix', { pas: 40 }); await lisible(p, 'téléphone, choix'); await p.click('[data-risque=crue]'); await photo(p, 'tel_2_reglages', { pas: 5 }); await lisible(p, 'téléphone, réglages'); await calcule(p, 'téléphone, crue'); await photo(p, 'tel_3_crue', { u: 0.55 }); await lisible(p, 'téléphone, crue'); await p.click('.r-plie'); await photo(p, 'tel_4_replie', { u: 0.55, pas: 5 }); await lisible(p, 'téléphone, panneau réduit'); await fin(p, 'téléphone, crue'); }
   { const p = await page('essai&q=0&suite=risques&x=660071&y=6179012', ...tel); await prete(p); await p.click('[data-risque=incendie]'); await calcule(p, 'téléphone, feu'); await photo(p, 'tel_5_feu', { u: 0.5 }); await fin(p, 'téléphone, feu'); }
-  { const p = await page('essai&q=0&suite=projet&x=702500&y=6177000', ...tel); await prete(p); await p.click('[data-projet=camping]'); await photo(p, 'tel_6_pose'); await lisible(p, 'téléphone, pose'); await p.click('.r-go'); await p.waitForFunction(() => window.__P.etape === 'fini', null, { timeout: 600000 }).catch(() => p.err.push('l’analyse ne finit pas')); await photo(p, 'tel_7_verdict', { pas: 5 }); await lisible(p, 'téléphone, verdict'); await fin(p, 'téléphone, projet'); }
+  { const p = await page('essai&q=0&suite=projet&x=702500&y=6177000', ...tel); await prete(p); await p.click('[data-projet=camping]'); await photo(p, 'tel_6_pose'); await lisible(p, 'téléphone, pose'); await p.click('.r-go'); await p.waitForFunction(() => window.__P.etape === 'fini', null, { timeout: 600000, polling: 500 }).catch(() => p.err.push('l’analyse ne finit pas')); await photo(p, 'tel_7_verdict', { pas: 5 }); await lisible(p, 'téléphone, verdict'); await fin(p, 'téléphone, projet'); }
   { const p = await page('essai&q=0&suite=risques&x=690700&y=6177900', { width: 844, height: 390 }, tel[1]); await prete(p); await photo(p, 'tel_8_couche', { pas: 40 }); await lisible(p, 'téléphone couché'); await fin(p, 'téléphone couché'); }
 }
 await nav.close();
