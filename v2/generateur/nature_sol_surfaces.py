@@ -20,6 +20,7 @@ DURS, PARENTS = 3, 0.8                                           # les trois pre
 TOURS = 6                                                        # passages de l'accord ; au-delà, plus rien ne bouge
 VOIE = 0.15                                                      # accord avec une voie ou un parking déjà décidés : la rue ne décide pas du jardin qui la borde
 HUIT = np.ones((3, 3), bool)
+SEULE = 41                                                       # chaussée de campagne : une surface à elle seule, le temps de compter celles qui la bordent
 MUR = 40                                                         # pixel sous un bâtiment, le temps d'effacer les îlots : ni matière, ni voisin
 
 
@@ -29,7 +30,7 @@ def confiance(e):
     w = np.clip((e.cl / e.ref - 0.42) / 0.2, 0.05, 1.0).astype(np.float32)      # à l'ombre, le bitume, la terre et l'herbe se ressemblent
     w[pied] *= 0.25; w[haut & ~feuille] = 0; w[e.bati] = 0
     bois = ndi.uniform_filter(feuille.astype(np.float32), 9)      # un arbre seul se pose sur le sol d'à côté ; un bosquet, un parc, un jardin planté ont leur propre sol
-    w[feuille] = (np.maximum(w, 0.5) * np.where(e.dur, 0.1, np.clip(0.25 + 1.2 * (bois - 0.25), 0.25, 0.9)))[feuille]      # sol imperméable selon l'OCS GE : l'arbre pousse dans le goudron
+    w[feuille] = (np.maximum(w, 0.5) * np.where(e.sous, 0.1, np.clip(0.25 + 1.2 * (bois - 0.25), 0.25, 0.9)))[feuille]      # sol revêtu selon l'OCS GE : l'arbre pousse dans le goudron
     return w
 
 
@@ -85,13 +86,14 @@ def cours(e, P, q):
     return np.where(bon[lab], k[lab], q).astype(q.dtype)
 
 
-def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4, durs=(), sur=None, voie=None):
+def sans_ilots(k, garde=None, change=None, taille=ILOT, tours=4, durs=(), sur=None, voie=None, coupe=None):
     """Rend chaque îlot de moins de `taille` pixels à la matière qui le borde le plus. `garde(k)` : pixels d'îlots prouvés ; `change` : là où on a le droit de toucher.
     Une terrasse ou une allée de maison (matière de `durs`, au moins ALLEE pixels, sol tendre autour) reste quand la photo la montre bien (`sur`, de 0 à 1).
-    `voie` : une chaussée compte peu comme voisine, sinon la bande d'herbe qui la borde deviendrait du goudron."""
+    `voie` : une chaussée compte peu comme voisine, sinon la bande d'herbe qui la borde deviendrait du goudron.
+    `coupe` : chaussées qui séparent ce qui les borde ; sans cela, une miette de goudron au bord d'une route passe pour un bout de la route et reste."""
     k = k.copy(); H, W = k.shape
     for _ in range(tours):
-        lab, n = _regions(k); aire = np.bincount(lab.ravel(), minlength=n + 1); petit = aire < taille; petit[np.unique(lab[k == MUR])] = False
+        lab, n = _regions(k if coupe is None else np.where(coupe & (k == 0), SEULE, k)); aire = np.bincount(lab.ravel(), minlength=n + 1); petit = aire < taille; petit[np.unique(lab[k == MUR])] = False
         if change is not None:
             petit &= np.bincount(lab.ravel(), change.ravel(), n + 1) > 0.99 * aire
         if garde is not None:
