@@ -7,7 +7,10 @@ Retour d'alex du 29/12 à 12 h 01 : « Mais le risque 66 devait être 100% la m�
 - « Planification de projet » : lecture retenue, aucune trace plus précise dans la demande d'origine. Poser un bâtiment, un lotissement, une route, un équipement ou un événement, et voir à quels risques il est exposé avec les données de l'étude.
 - Retirés avec l'ancienne page : quatre angles à la fois, enregistrement vidéo, fiche à imprimer.
 - Essai : workflow « Essai du jeu », vues « risques [crue submersion tsunami incendie seisme route projet conduite accueil telephone] ».
-- Pas publié : il faut un nouveau GO d'alex.
+- SHA prêt : 6d04d7f7e280e1161f579fd650b8bbddcce91a3d. Pas publié : il faut un nouveau GO d'alex. Publication : ref = ce SHA, runs=51867703067, sites=6. Retour arrière : ref=bf14c88e1b8f656a4c8d6e5af97b37ff080b6080, mêmes runs et sites.
+- Essais sur ce SHA, « Tout est bon » : crue et mer 52522237046 ; tsunami, incendie, séisme, route 52522250154 ; projets 52522262791 ; conduite, accueil, téléphone 52522274913 ; parcours du jeu 52522288152 ; calculs test_eau, test_feu, test_feu2, test_projet. Conduite libre : ratée une fois (52522300898, trottoir sur tablette), bonne sur 52515898290 et 52525190223 avec le même fichier du jeu (jeu-d283c62f79) ; essai instable, pas une régression démontrée.
+- Piège : l'essai fige l'affichage pendant le calcul ; `waitForFunction` doit avoir `polling`, sinon il attend une image qui ne vient pas.
+- Reste : vrai téléphone ; relecture par un sismologue, la DDTM et le SDIS avant une mairie.
 
 ## Version refusée (bf14c88, encore en ligne)
 29/12/2026, reprise après la coupure (tâche c97d178e, fil R-a0cbcf).
