@@ -186,7 +186,7 @@ for (const format of Object.keys(FORMATS).filter(f => !choix.length || choix.inc
     p = await ctx.newPage(),
     dit = (nom, ok, detail) => verifie(`${format} : ${nom}`, ok, detail);
   p.on('pageerror', e => dit('erreur de page', false, e.message.slice(0, 200)));
-  await p.goto(`${adresse}?${DEPART}`, { waitUntil: 'load', timeout: 120000 });
+  await p.goto(`${adresse}jeu/?${DEPART}`, { waitUntil: 'load', timeout: 120000 });
   await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000, polling: 300 });
   await p.evaluate(() => window.__J.renderer.setPixelRatio(0.5));
   await p.evaluate(outils);

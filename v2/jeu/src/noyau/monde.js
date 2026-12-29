@@ -23,8 +23,8 @@ export async function init(J) {
   const travailleur = i => { if (trav[i]) return trav[i]; const w = (trav[i] = new Worker(__TRAVAILLEUR__)); w.onmessage = ({ data }) => { const p = promesses.get(data.id); if (!p) return; promesses.delete(data.id); data.erreur ? p.non(new Error(data.erreur)) : p.oui(data); };
     w.onerror = e => { e.preventDefault?.(); w.terminate?.(); trav[i] = null; for (const [id, p] of [...promesses]) if (p.i === i) { promesses.delete(id); p.non(new Error('travailleur tombé')); } }; return w; };
   for (let i = 0; i < nbT; i++) travailleur(i);
-  // demande : objet qui retient le téléchargement en cours, pour pouvoir l'annuler
-  const lit = (url, cel, demande) => new Promise((oui, non) => { const id = ++suiv, i = tour++ % nbT, w = travailleur(i); promesses.set(id, { oui, non, i }); demande.arrete = () => w.postMessage({ annule: id }); w.postMessage({ id, url: new URL(url, location.href).href, cel, encore: demande.encore }); });
+  // demande : objet qui retient le téléchargement en cours, pour pouvoir l'annuler. Adresse prise depuis la base de la page (/jeu/ et /risques/ ont la racine du site pour base).
+  const lit = (url, cel, demande) => new Promise((oui, non) => { const id = ++suiv, i = tour++ % nbT, w = travailleur(i); promesses.set(id, { oui, non, i }); demande.arrete = () => w.postMessage({ annule: id }); w.postMessage({ id, url: new URL(url, globalThis.document?.baseURI || location.href).href, cel, encore: demande.encore }); });
 
   // ── index partagés du relief : un tampon d'indices par niveau de détail ──
   const indices = new Map();

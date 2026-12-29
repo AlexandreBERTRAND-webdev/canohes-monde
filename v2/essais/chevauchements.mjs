@@ -343,7 +343,7 @@ for (const nom of formats) {
   p.on('console', m => {
     if (m.type() === 'error') alertes.add('console : ' + m.text().slice(0, 200));
   });
-  await p.goto(`${adresse}?${LIEU}&essai=1&accueil=1&q=0`, { waitUntil: 'load', timeout: 120000 });
+  await p.goto(`${adresse}jeu/?${LIEU}&essai=1&accueil=1&q=0`, { waitUntil: 'load', timeout: 120000 });
   await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 240000 });
   // sans carte graphique le monde est lent à dessiner : image réduite, seule l'interface nous intéresse ici (FIN=1 pour tout garder)
   if (!process.env.FIN) await p.evaluate(() => window.__J.renderer.setPixelRatio(0.25));
