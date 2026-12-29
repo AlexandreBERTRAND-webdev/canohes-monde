@@ -233,7 +233,12 @@ export function creeConducteur(monde, voiture) {
       etat.epuise = false;
       if (auto || entrees.gaz <= 0.3) etat.manoeuvre = null;
     }
-    if (!auto) degagement(dt, e, F, entrees);
+    if (!auto) {
+      degagement(dt, e, F, entrees);
+      // Vélo, tracteur : trop mous, guidon braqué, pour s'arracher d'un mur ; ils y retombaient et la manoeuvre recommençait sans fin.
+      // Près du mur et au pas, ils ont l'élan d'une voiture. Le volant reste au joueur.
+      if (F.toutTerrain && !cmd.recule && e.v < 4 && (e.touche > 0 || etat.manoeuvre)) cmd.elan = true;
+    }
     etat.propose = !auto && galere(dt, e, entrees);
     etat.coince = e.bloque > 3 || !!etat.epuise;
     // clignotant : virage annoncé par le guide, ou volant bien tourné à petite vitesse
