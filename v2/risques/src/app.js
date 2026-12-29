@@ -44,7 +44,8 @@ const RECOIT = {
   domaine(m) {
     E.D = m.D; E.lit = m.lit; E.duree = m.duree; E.niveaux = m.niveaux || null; E.suivi = m.suivi; E.t = 0;
     Object.assign(camera.lieu, { x: m.D.x0 + (m.D.nx * m.D.dx) / 2, y: m.D.y0 + (m.D.ny * m.D.dx) / 2, taille: Math.min(16000, Math.max(m.D.nx, m.D.ny) * m.D.dx) });
-    if (['crue', 'submersion', 'tsunami'].includes(E.risque.id)) nappe.ouvre(J, E.D, { mer: E.risque.id === 'crue' ? 0 : 0.75 });
+    if (E.risque.id === 'route') Object.assign(camera.lieu, { x: E.point[0], y: E.point[1], taille: 5000 });
+    if (['crue', 'submersion', 'tsunami'].includes(E.risque.id)) nappe.ouvre(J, E.D, { mer: { crue: 0, submersion: 0.75, tsunami: 1 }[E.risque.id] });
     E.lecture = true;
     ui.rafraichis();
   },
@@ -75,7 +76,7 @@ const eauDe = id => ['crue', 'submersion', 'tsunami'].includes(id);
 /** Chaque mode : { nom, titre, classes: [[texte, couleur]], pour(risque), lis(k) → classe, nappe: 0..2 } */
 export const MODES = {
   reel: { nom: 'Aspect réel', si: r => eauDe(r) || r === 'incendie' },
-  hauteur: { nom: 'Hauteur d’eau, à l’instant', titre: 'Hauteur d’eau', si: eauDe, nappe: 1, seuils: [0.5, 1, 2, 4], c: BLEUS, textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', '2 à 4 m', 'plus de 4 m'] },
+  hauteur: { nom: 'Hauteur d’eau, à l’instant', titre: 'Hauteur d’eau', note: r => (r === 'tsunami' ? 'En mer : clair, niveau au-dessus de la normale ; foncé, au-dessous.' : ''), si: eauDe, nappe: 1, seuils: [0.5, 1, 2, 4], c: BLEUS, textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', '2 à 4 m', 'plus de 4 m'] },
   vitesse: { nom: 'Vitesse, à l’instant', titre: 'Vitesse de l’eau', si: r => eauDe(r) && E.demande?.methode !== 'statique', nappe: 2, seuils: [0.2, 0.5, 1, 2], c: ORANGES, textes: ['moins de 0,2 m/s, lente', '0,2 à 0,5 m/s, moyenne', '0,5 à 1 m/s, rapide', '1 à 2 m/s', 'plus de 2 m/s'] },
   max: { nom: 'Hauteur maximale', titre: 'Hauteur maximale atteinte', si: r => eauDe(r) && E.max, c: BLEUS, textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', '2 à 4 m', 'plus de 4 m'], lis: k => { const h = sec(k); return h < 0.1 ? 0 : h < 0.5 ? 1 : h < 1 ? 2 : h < 2 ? 3 : h < 4 ? 4 : 5; } },
   danger: { nom: 'Danger pour les personnes', titre: 'Danger (hauteur et vitesse)', si: r => eauDe(r) && E.max && E.demande?.methode !== 'statique', c: ORANGES.slice(0, 4), textes: ['gênant', 'enfants et voitures emportés', 'adultes emportés', 'bâtiments menacés'], lis: k => (sec(k) < 0.1 ? 0 : danger(sec(k), E.max.dv[k])) },
@@ -220,6 +221,8 @@ async function demarre() {
   Object.assign(J.joueur, { x: E.commune.x, y: E.commune.y });
   for (const m of [lointain, terrain, eau, vegetation, routes, batiments]) m.lisAvance?.(J);
   scene.init(J);
+  J.camera.far = 90000; // on regarde de bien plus haut que le jeu
+  J.camera.updateProjectionMatrix();
   await ciel.init(J);
   await monde.init(J);
   J.monde.recale(J.joueur.x, J.joueur.y);
@@ -248,5 +251,5 @@ async function demarre() {
   if (prm.has('auto')) lance();
 }
 // ce dont les essais et le tournage des films se servent
-Object.assign(E, { prepareFiche: ui.prepareFiche, lance, regle, image, dessine, habille, camera, reprend() { E.film = false; }, change });
+Object.assign(E, { prepareFiche: ui.prepareFiche, texteHeure: ui.texteHeure, lance, regle, image, dessine, habille, camera, reprend() { E.film = false; }, change });
 demarre().catch(e => { console.error(e); window.__erreur = String(e); ui.etape(/webgl/i.test(e.message) ? 'Cet appareil ne peut pas afficher la 3D (WebGL 2 manque).' : 'Chargement impossible : ' + e.message + '. Rechargez la page.', 100); });

@@ -50,9 +50,11 @@ void main() {
     float q = uAnalyse > 1.5 ? v : d; int k = 0;
     for (int i = 0; i < 5; i++) if (q >= uSeuils[i]) k = i + 1;
     c = uPal[k].rgb * (.75 + .35 * dot(n, uSoleil)); o = uPal[k].a;
+    // sur la mer elle-même, la profondeur ne dit rien : on montre son niveau pour un tsunami, rien pour une tempête
+    if (uMer > 0. && vEau.r - d < -.4) { if (uMer < .9) discard; c = mix(vec3(.01, .05, .13), vec3(.8, .93, 1.), smoothstep(-.7, .7, vEau.r - .2)); o = .85 * smoothstep(0., 12., min(min(vXy.x, uTaille.x * uPas - vXy.x), min(vXy.y, uTaille.y * uPas - vXy.y)) / uPas); }
   }
   vec2 au = min(vXy, uTaille * uPas - vXy) / uPas; float large = smoothstep(0., 12., min(au.x, au.y)); // le bord du calcul s'efface
-  if (uAnalyse < .5) o *= large * (1. - uMer / .75 * smoothstep(2., 7., d) * (1. - smoothstep(.25, .8, v)));
+  if (uAnalyse < .5) o *= large * (1. - min(1., uMer / .75) * smoothstep(2., 7., d) * (1. - smoothstep(.25, .8, v)));
   gl_FragColor = vec4(c, o * smoothstep(.3, .6, vEau.a + .3));
   #ifdef USE_FOG
     gl_FragColor.rgb = metBrume(gl_FragColor.rgb);

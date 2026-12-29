@@ -153,9 +153,10 @@ function fiche() { prepareFiche(); const i = document.querySelector('#fiche img'
 export function legende() {
   const M = MODES[E.mode], T = M && (typeof M.textes === 'function' ? M.textes() : M.textes);
   H.legende.hidden = !T || !E.D;
-  if (T) H.legende.replaceChildren($('b', {}, M.titre), ...T.map((t, i) => (t ? $('div', {}, $('i', { style: { background: M.c[i][0] } }), t) : '')).filter(Boolean));
+  if (T) H.legende.replaceChildren($('b', {}, M.titre), ...T.map((t, i) => (t ? $('div', {}, $('i', { style: { background: M.c[i][0] } }), t) : '')).filter(Boolean), M.note?.(E.risque.id) ? $('small', {}, M.note(E.risque.id)) : '');
 }
 const temps = t => (E.niveaux ? `Mer à ${dec(E.niveaux[0] + ((E.niveaux[1] - E.niveaux[0]) * t) / E.duree, 2)} m` : duree(t));
+export const texteHeure = () => temps(E.t);
 export function frise() {
   const S = E.serie; if (!S.length || !E.duree) return H.graphe.replaceChildren();
   const m = Math.max(0.01, ...S.map(s => s[1])), pts = S.map(([t, v]) => `${((t / E.duree) * 1000).toFixed(1)},${(98 - (v / m) * 92).toFixed(1)}`), x1 = (S.at(-1)[0] / E.duree) * 1000;

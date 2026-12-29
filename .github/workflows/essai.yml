@@ -81,6 +81,8 @@ jobs:
           case "$VUES" in enfant*) set -o pipefail; node v2/essais/test_enfant.mjs "$URL" captures ${VUES#enfant} | tee captures/rapport.txt; exit;; esac
           # « risques [crue submersion tsunami incendie seisme route] » : l'outil de simulation des risques (v2/risques/essais/test_risques.mjs)
           case "$VUES" in risques*) set -o pipefail; node v2/risques/essais/test_risques.mjs "$URL" captures ${VUES#risques} | tee captures/rapport.txt; exit;; esac
+          # « film crue|submersion|tsunami|incendie|seisme [images] » : la simulation sous quatre angles, image par image (v2/risques/essais/film.mjs)
+          case "$VUES" in film*) set -e -- $VUES; which ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -qy ffmpeg) >/dev/null; node v2/risques/essais/film.mjs "$URL" captures $2 ${3:-200} | tee captures/rapport.txt; bash v2/risques/essais/montage.sh captures $2; exit;; esac
           # « comptes » et « parcours » : essais de l'interface de bout en bout
           case "$VUES" in comptes|parcours) node "v2/essais/test_$VUES.mjs" "$URL" captures | tee captures/rapport.txt; exit;; esac
           # « voile [x:y:cap] » : le voile des changements de lieu tombe toujours (v2/essais/test_voile.mjs) ; « trafic [minutes=N] [q=N] [lieux] » : nombre de voitures en dix minutes et choix du menu
