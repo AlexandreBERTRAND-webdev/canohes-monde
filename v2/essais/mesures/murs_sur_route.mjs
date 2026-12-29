@@ -253,12 +253,12 @@ async function mesure(cle) {
       if (st.bitume_m - avantCe > 1) surBitume.push([Math.round(X0 + (x0 + x1) / 2), Math.round(Y0 + (y0 + y1) / 2), G, +(st.bitume_m - avantCe).toFixed(1)]);
     }
   }
-  for (const g of ['portail', 'piliers'])
+  for (const [g, demi] of [['portail', 1.6], ['piliers', 1.6], ['portillon', 0.6]]) // prettier-ignore
     if (D.o && D.o[g]) {
       const o = d.tab(D.o[g]);
       st[g] = o.length / 5;
       for (let i = 0; i < o.length; i += 5)
-        for (let t = -1.6; t <= 1.6; t += 0.4) touche('portail', g, o[i] - Math.sin(o[i + 3]) * t, o[i + 1] + Math.cos(o[i + 3]) * t, zsol(o[i], o[i + 1]), 0.4);
+        for (let t = -demi; t <= demi + 0.01; t += demi / 4) touche('portail', g, o[i] - Math.sin(o[i + 3]) * t, o[i + 1] + Math.cos(o[i + 3]) * t, zsol(o[i], o[i + 1]), 0.4);
     }
   // 2. maillages : ce qui monte de plus de 25 cm au-dessus de l'enrobé, et commence à moins de 1,9 m
   const faces = { murs: new Cases(3), ouvrage: new Cases(3) };
