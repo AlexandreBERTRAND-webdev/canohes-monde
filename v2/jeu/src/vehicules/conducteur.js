@@ -145,7 +145,7 @@ export function creeConducteur(monde, voiture) {
           m.t = 0;
         }
       } else if (Math.abs(dir) >= 0.06 && dir * m.cote < 0 && (m.essais < 2 || Math.abs(dir - m.dir0) > 0.5)) m.phase = 0; // il tourne de l'autre côté : à lui ; mais au deuxième essai, s'il n'a pas changé de geste, on finit de le sortir de là
-      else if (reste > 0.97 || m.t > 1.9) m.phase = 0;
+      else if ((reste > 0.97 && !(F.toutTerrain && m.essais > 1 && Math.hypot(e.x - m.xE, e.y - m.yE) < 3)) || m.t > 1.9) m.phase = 0; // vélo, tracteur, deuxième essai : trois mètres d'abord, sinon ils retournent dans le même recoin
       else if (m.t > 0.8 && e.v < 0.3 && e.contact > 0.6) m.phase = 0; // elle n'a pas la place de tourner ici
       if (m.phase) {
         cmd.recule = m.phase < 0;
@@ -233,7 +233,13 @@ export function creeConducteur(monde, voiture) {
       etat.epuise = false;
       if (auto || entrees.gaz <= 0.3) etat.manoeuvre = null;
     }
-    if (!auto) degagement(dt, e, F, entrees);
+    if (!auto) {
+      if (F.toutTerrain && e.v > 0.9) e.bloque = 0; // leur départ est lent : dès qu'ils avancent, ils ne sont plus bloqués
+      degagement(dt, e, F, entrees);
+      // Vélo, tracteur : trop mous, guidon braqué, pour s'arracher d'un mur ; ils y retombaient et la manoeuvre recommençait sans fin.
+      // Près du mur et au pas, ils ont l'élan d'une voiture. Le volant reste au joueur.
+      if (F.toutTerrain && !cmd.recule && e.v < 4 && (e.touche > 0 || etat.manoeuvre)) cmd.elan = true;
+    }
     etat.propose = !auto && galere(dt, e, entrees);
     etat.coince = e.bloque > 3 || !!etat.epuise;
     // clignotant : virage annoncé par le guide, ou volant bien tourné à petite vitesse

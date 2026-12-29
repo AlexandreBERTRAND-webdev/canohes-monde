@@ -1,7 +1,7 @@
 // Parcours d'un enfant, de bout en bout, avec les vrais boutons : chargement, accueil, conduite automatique, conduite libre et bouton « Route », « Où aller ? »,
-// avion, maison, départs directs.
+// avion, maison, départs directs, écran d'entrée et sa recherche.
 // node v2/essais/test_parcours.mjs <adresse du jeu> <dossier des captures>
-// À lancer avec le code des domaines Véhicules et Conduite (essai.yml, entrée « avec »). Aucun appel réseau : ?essai=1.
+// À lancer avec le code des domaines Véhicules et Conduite (essai.yml, entrée « avec »). Aucun appel réseau (?essai=1), sauf la recherche de l'écran d'entrée.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -493,6 +493,33 @@ await etape('sans compte', async () => {
     await q.keyboard.press('Escape');
     await q.waitForFunction(i => !document.getElementById('f-' + i), id, { timeout: 20000 });
   }
+  await c.close();
+});
+// 9. écran d'entrée : un nom de lieu courant, puis le jeu de voiture à cet endroit
+await etape('écran d’entrée', async () => {
+  const c = await contexte(390, 844),
+    p = await c.newPage();
+  p.on('pageerror', e => verifie('erreur de page', false, e.message));
+  await p.goto(`${adresse}?q=0`, { waitUntil: 'load', timeout: 120000 });
+  for (const [demande, attendu] of [
+    ['Canigou', 'Le Canigou'],
+    ['Canet plage', 'Plage de Canet'],
+  ]) {
+    await p.fill('.adr-champ', demande);
+    await p.waitForSelector('.adr-liste button', { timeout: 30000 });
+    const L = await p.locator('.adr-liste button').allTextContents();
+    verifie(`écran d’entrée : « ${demande} »`, L[0] === attendu, L.join(' | '));
+    await image(p, 'parcours-entree-' + demande.replace(' ', '-'));
+  }
+  await p.locator('.adr-liste button').first().click();
+  await p.click('.dep-mode[data-mode=voiture]');
+  await pret(p);
+  const l = await p.evaluate(async () => {
+    const but = (await (await fetch('donnees/lieux.json')).json()).find(l => l.id === 'canet'),
+      S = window.__J.depart;
+    return { d: Math.round(Math.hypot(S.x - but.x, S.y - but.y)), route: !!window.__J.monde.routeEn(S.x, S.y, S.z, 1) };
+  });
+  verifie('écran d’entrée : la voiture démarre sur la route, à la plage', l.d < 60 && l.route, JSON.stringify(l));
   await c.close();
 });
 await nav.close();

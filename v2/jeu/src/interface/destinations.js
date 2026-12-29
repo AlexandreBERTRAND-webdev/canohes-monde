@@ -2,6 +2,7 @@
 import { el, cleRecherche, memoire, attends } from './dom.js';
 import { dessin } from './dessins.js';
 import { vignette } from './vignettes.js';
+import { cherche, lieuxConnus } from './adresses.js';
 import { D, versCommune, communeEn, maison, metsMaison } from './donnees.js';
 import { ouvre, fermeTout, gros } from './fenetres.js';
 import { aEtoile } from './collection.js';
@@ -206,15 +207,14 @@ const carteMission = (J, m) =>
   );
 
 // ── recherche ──
-const DEP66 = f => String(f.properties.citycode || f.properties.postcode || '').startsWith('66');
 const essai = new URLSearchParams(location.search).has('essai');
 let demande = 0;
 async function adresses(q) {
   if (essai) return []; // aucun appel réseau pendant les essais
   const n = ++demande,
-    r = await fetch('https://data.geopf.fr/geocodage/search?limit=12&lat=42.63&lon=2.65&q=' + encodeURIComponent(q)),
-    j = await r.json();
-  return n === demande ? (j.features || []).filter(DEP66).slice(0, 8) : null;
+    { lieux } = await cherche(q),
+    deja = new Set([...D.lieux.map(l => l.nom), ...D.communes.map(c => c.n)]); // déjà dans la liste, avec leur fiche
+  return n === demande ? lieux.filter(l => !deja.has(l.nom)) : null;
 }
 const ligne = (icone, nom, sous, action) =>
   el(
@@ -261,12 +261,14 @@ function panneauRecherche(J) {
       liste.replaceChildren(...alphabet());
       return;
     }
-    const parNom = D.lieux.filter(l => (' ' + cleRecherche(l.nom)).includes(' ' + q)),
-      lieux = (parNom.length ? parNom : D.lieux.filter(l => (' ' + cleRecherche(l.enfant)).includes(' ' + q))).slice(0, 5),
-      cs = communes.filter(c => (' ' + c.cle).includes(' ' + q)).slice(0, 8);
+    // les mots dans l'ordre où il les tape, puis dans n'importe quel ordre (« canet plage »), puis dans la phrase du lieu
+    const tous = l => (' ' + cleRecherche(l)).includes(' ' + q),
+      parNom = [...new Set([...D.lieux.filter(l => tous(l.nom)), ...lieuxConnus(q, D.lieux, []).map(l => l.source)])],
+      lieux = (parNom.length ? parNom : D.lieux.filter(l => tous(l.enfant))).slice(0, 5),
+      cs = [...new Set([...communes.filter(c => tous(c.n)), ...lieuxConnus(q, [], communes).map(l => l.source)])].slice(0, 8);
     liste.replaceChildren(...lieux.map(l => ligne('ou', l.nom, 'À voir', () => fiche(J, l))), ...cs.map(c => ligneCommune(c, 'Village ou ville')));
   };
-  const cherche = async () => {
+  const lance = async () => {
     const q = champ.value.trim();
     if (q.length < 3) return;
     message.textContent = 'Je cherche…';
@@ -274,22 +276,20 @@ function panneauRecherche(J) {
       const f = await adresses(q);
       if (!f) return;
       message.textContent = f.length || liste.children.length ? '' : 'Je ne trouve pas cette adresse dans les Pyrénées-Orientales.';
-      for (const a of f) {
-        const p = a.properties;
+      for (const p of f)
         liste.append(
-          ligne('maison', p.label, 'Adresse', () =>
+          ligne('maison', p.nom, 'Adresse ou lieu', () =>
             fiche(J, {
               id: 'adresse',
-              nom: p.label,
+              nom: p.nom,
               x: p.x,
               y: p.y,
               icone: 'adresse',
-              enfant: p.label + '. On y va ?',
+              enfant: p.nom + '. On y va ?',
               texte: communeEn(p.x, p.y)?.n || '',
             }),
           ),
         );
-      }
     } catch {
       message.textContent = 'La recherche d’adresse ne répond pas. Les villages et les lieux marchent quand même.';
     }
@@ -298,7 +298,7 @@ function panneauRecherche(J) {
   champ.addEventListener('input', () => {
     tape();
     clearTimeout(minuterie);
-    if (champ.value.trim().length > 4) minuterie = setTimeout(cherche, 700);
+    if (champ.value.trim().length > 4) minuterie = setTimeout(lance, 700);
   });
   tape();
   return el(
@@ -312,7 +312,7 @@ function panneauRecherche(J) {
             e.preventDefault();
             clearTimeout(minuterie);
             tape();
-            cherche();
+            lance();
           },
         },
       },
