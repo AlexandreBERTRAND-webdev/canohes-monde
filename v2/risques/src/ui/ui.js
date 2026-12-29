@@ -100,13 +100,13 @@ function acces(R) {
   return [
     $('h3', {}, 'Routes et secours'),
     R.troncons !== undefined ? $('p', {}, `${rond(R.km)} km de voies coupées${R.principales.length ? ', dont ' + R.principales.slice(0, 6).join(', ') : ''}.`) : '',
-    $('table', {}, $('thead', {}, $('tr', {}, $('th', {}, 'Accès depuis'), $('th', { class: 'n' }, 'Habitants coupés'), $('th', { class: 'n' }, '+ de 5 min'), $('th', { class: 'n' }, 'Trajet moyen (min)'))), $('tbody', {}, l('la caserne', R.secours), l('l’hôpital', R.hopital))),
-    R.troncons !== undefined ? $('p', { class: 'note' }, 'Une voie est comptée coupée dès que le danger la touche, à n’importe quel moment (eau : plus de 30 cm). Les ponts ne sont pas jugés.') : '',
+    $('table', {}, $('thead', {}, $('tr', {}, $('th', {}, 'Accès depuis'), $('th', { class: 'n' }, 'Coupés'), $('th', { class: 'n' }, '+ 5 min et plus'), $('th', { class: 'n' }, 'Trajet, min'))), $('tbody', {}, l('la caserne', R.secours), l('l’hôpital', R.hopital))),
+    R.troncons !== undefined ? $('p', { class: 'note' }, 'Coupés, + 5 min et plus : nombre d’habitants. Une voie est comptée coupée dès que le danger la touche, à n’importe quel moment (eau : plus de 30 cm). Les ponts ne sont pas jugés.') : '',
   ];
 }
 function droite() {
   const r = E.risque.id, B = E.bilan, X = [];
-  const prudence = $('p', { class: 'note' }, 'Habitants et logements : estimation par bâtiment à partir des chiffres de l’INSEE, arrondie.');
+  const prudence = $('p', { class: 'note' }, 'Habitants : carreaux de 200 m de l’INSEE, partagés entre les logements et recalés sur la commune, comme le fait l’État. Écart courant : 10 % sur 100 à 300 habitants, bien plus sur un petit nombre. Ni vacanciers, ni élèves, ni salariés.');
   if (E.etat === 'repos' && !B && !E.seisme && !E.chantier) return H.droite.replaceChildren($('h2', {}, E.commune?.n || ''), $('p', {}, `${NF.format(E.commune?.h || 0)} habitants.`), $('p', {}, 'Choisissez un risque et un scénario, puis lancez la simulation. Le bilan s’affichera ici.'));
   if (!B && !E.seisme && !E.chantier) return H.droite.replaceChildren($('h2', {}, 'Calcul en cours'), $('p', {}, (H.part = $('span', {}, '0 %'))), $('p', { class: 'note' }, 'L’animation suit le calcul. Le bilan arrive à la fin.'));
   if (['crue', 'submersion', 'tsunami'].includes(r)) {
@@ -131,9 +131,25 @@ function droite() {
   const L = B && publics(B.etablissements);
   if (L) { X.push($('h3', {}, `Établissements touchés (${L.length})`)); if (L.length) X.push($('table', {}, $('tbody', {}, ...L.slice(0, 25).map(e => $('tr', {}, $('td', {}, lieu(e)), $('td', { class: 'n' }, e.h ? dec(e.h) + ' m' : duree(e.t))))))); if (L.length > 25) X.push($('p', { class: 'note' }, `et ${L.length - 25} autres.`)); }
   X.push(prudence);
+  X.push($('button', { type: 'button', class: 'fiche-bouton', on: { click: fiche } }, 'Fiche à imprimer ou en PDF'));
   if (E.D?.horsCarte > 100) X.push($('p', { class: 'fort' }, 'Une partie du cadre est hors du département : le calcul s’arrête à cette limite.'));
   H.droite.replaceChildren(...X.filter(Boolean));
 }
+/** Fiche d'une à deux pages : le scénario, l'image du moment, le bilan, les limites et les sources. */
+export function prepareFiche() {
+  E.dessine(0); // le tampon de l'image 3D ne se lit que juste après le dessin
+  const s = E.J.renderer.domElement, c = document.createElement('canvas'), g = c.getContext('2d'), k = Math.min(1, 1600 / s.width); c.width = s.width * k; c.height = s.height * k; g.drawImage(s, 0, 0, c.width, c.height);
+  const r = E.risque, V = E.valeurs[r.id], M = MODES[E.mode], bilan = H.droite.cloneNode(true), leg = H.legende.hidden ? null : H.legende.cloneNode(true);
+  bilan.querySelectorAll('.fiche-bouton').forEach(b => b.remove()); bilan.className = 'corps'; leg?.removeAttribute('class');
+  const regl = r.champs.filter(q => !q.si || q.si(V)).map(q => `${q.nom} : ${q.type === 'choix' ? q.choix.find(o => o[0] === V[q.id])?.[1] : q.type === 'case' ? (V[q.id] ? 'oui' : 'non') : NF.format(V[q.id]) + ' ' + q.unite}`);
+  document.getElementById('fiche')?.remove();
+  document.body.append($('article', { id: 'fiche' },
+    $('h1', {}, `${r.titre} : ${E.commune.n}`), $('p', { class: 'fort' }, 'Simulation d’étude, pas une prévision. Ne pas utiliser pour décider d’une alerte ou d’une évacuation. Document non officiel.'),
+    $('p', {}, regl.join(' · ')), $('img', { src: c.toDataURL('image/jpeg', 0.85), alt: `Vue du scénario, ${temps(E.t)}` }), $('p', { class: 'note' }, r.id === 'route' ? M.titre : `${M.nom}. Moment montré : ${temps(E.t)}.`), leg || '', bilan,
+    $('h3', {}, 'Méthode et limites'), $('ul', {}, ...r.methode.map(t => $('li', {}, t))), $('p', {}, $('b', {}, 'Contrôle. '), r.controle), $('h3', {}, 'Sources'), $('ul', {}, ...r.sources.map(q => $('li', {}, `${q.t}. ${q.u}`))),
+    $('p', { class: 'note' }, `Risques 66, fiche du ${new Date().toLocaleDateString('fr-FR')}. Données : IGN, Géorisques, INSEE, EMODnet, Copernicus, Sentinel-2 cloudless par EOX, © OpenStreetMap.`)));
+}
+function fiche() { prepareFiche(); const i = document.querySelector('#fiche img'); (i.decode?.() || Promise.resolve()).finally(() => window.print()); }
 export function legende() {
   const M = MODES[E.mode], T = M && (typeof M.textes === 'function' ? M.textes() : M.textes);
   H.legende.hidden = !T || !E.D;

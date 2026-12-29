@@ -22,7 +22,7 @@ import * as ui from './ui/ui.js';
 
 const prm = new URLSearchParams(location.search), tactile = matchMedia('(pointer: coarse)').matches, niveau = scene.niveauDepart(prm, tactile), N = scene.NIVEAUX;
 const J = (window.__J = {
-  prm, bus: bus(), options: { heure: 10.5, tramontane: true }, charge: true, pause: false, etapes: [], entrees: {}, auto: { actif: false }, objets: {},
+  prm, bus: bus(), patience: 90000, options: { heure: 10.5, tramontane: true }, charge: true, pause: false, etapes: [], entrees: {}, auto: { actif: false }, objets: {},
   qualite: { niveau, tactile, ombres: niveau > 0, pixel: Math.min(devicePixelRatio || 1, N.pixel[niveau]), rayon: N.rayon[niveau], rayonLeger: N.rayonLeger[niveau] },
   joueur: { mode: 'exploration', x: 690600, y: 6177600, z: 30, cap: Math.PI / 2, v: 0, dir: 0, tangage: 0, roulis: 0, hauteurSol: 3000, auSol: false },
 });
@@ -32,7 +32,7 @@ window.fetch = (a, o) => (o || typeof a !== 'string' || /^\w+:/.test(a) || (!J.c
 
 const MODULES = [ciel, lointain, terrain, eau, vegetation, routes, batiments, monuments];
 /** L'état du scénario affiché. */
-export const E = { J, risque: RISQUES[0], commune: null, communes: [], point: null, id: 0, D: null, lit: null, images: [], duree: 0, t: 0, lecture: false, vitesse: 3600, max: null, feu: null, bilan: null, routes: null, seisme: null, chantier: null, mode: 'reel', etat: 'repos', part: 0, serie: [], quatre: false, vent: [0, 320], suivi: null, demande: null };
+export const E = { J, risque: RISQUES[0], commune: null, communes: [], point: null, id: 0, D: null, lit: null, images: [], duree: 0, t: 0, lecture: false, vitesse: 3600, max: null, feu: null, bilan: null, routes: null, seisme: null, chantier: null, mode: 'hauteur', etat: 'repos', part: 0, serie: [], quatre: false, vent: [0, 320], suivi: null, demande: null };
 window.__R = E;
 
 const W = new Worker(__TRAVAILLEUR_RISQUES__);
@@ -54,6 +54,7 @@ const RECOIT = {
     E.images.push({ t: m.t, h: m.h, v: m.v }); E.serie.push([m.t, (n * E.D.dx * E.D.dx) / 1e6]); E.part = m.part;
     ui.frise();
   },
+  rue(m) { camera.lieu.rue = m.rue; },
   fin(m) { E.max = m.max; E.bilan = m.bilan; E.part = 1; E.etat = 'fini'; habille(); ui.rafraichis(); },
   feu(m) {
     E.feu = m; E.bilan = m.bilan; E.part = 1; E.etat = 'fini'; E.duree = m.duree;
@@ -112,6 +113,14 @@ export function choisisCommune(c, vole = true) {
   if (vole) camera.va(c.x, c.y, 5200);
   ui.rafraichis();
 }
+/** Commune qui contient un point (parité des croisements, tous contours confondus). */
+export function communeEn(x, y) {
+  return E.communes.find(c => {
+    let dedans = false;
+    for (const q of c.c) { let ax = q[0], ay = q[1]; const x0 = ax, y0 = ay; for (let i = 2; i <= q.length; i += 2) { const bx = i < q.length ? ax + q[i] : x0, by = i < q.length ? ay + q[i + 1] : y0; if (ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) dedans = !dedans; ax = bx; ay = by; } }
+    return dedans;
+  });
+}
 /** Rectangle du calcul : la commune et ses abords, borné pour rester rapide. */
 function cadre() {
   const r = E.risque.id, p = E.limite.p; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -126,6 +135,7 @@ function cadre() {
 export const cotiere = c => c && c.x > 693500 && c.y > 6146000 && ['66017', '66021', '66037', '66168', '66171', '66180', '66182', '66212', '66008', '66016', '66048', '66053', '66148', '66002', '66172', '66189', '66065'].includes(c.i);
 export function nettoie() {
   nappe.ferme(J); feu3d.ferme(J); surcouche.efface(); for (const n of ['coupees', 'chantier', 'detour']) traces.enleve(J, n);
+  camera.lieu.rue = null;
   Object.assign(E, { D: null, lit: null, images: [], serie: [], max: null, feu: null, bilan: null, routes: null, seisme: null, chantier: null, t: 0, part: 0, lecture: false, etat: 'repos', suivi: null, niveaux: null });
 }
 export function lance() {
@@ -135,7 +145,7 @@ export function lance() {
   nettoie();
   E.demande = r.demande(f, E); E.vitesse = r.id === 'tsunami' ? 120 : r.vitesse; E.etat = 'calcul'; E.id++;
   if (r.id === 'incendie') E.vent = [f.vent, +f.vient];
-  if (!MODES[E.mode]?.si(r.id)) E.mode = 'reel';
+  if (!MODES[E.mode]?.si(r.id)) E.mode = eauDe(r.id) ? 'hauteur' : 'reel';
   W.postMessage({ type: 'calcule', risque: r.id, cadre: cadre(), ...E.demande });
   ui.message(''); ui.rafraichis();
 }
@@ -178,6 +188,7 @@ function avance(dt, t) {
   surcouche.heure(E.seisme ? E.t : E.t / 3600);
   surcouche.maj(J);
   traces.maj(J);
+  traces.cache(!E.quatre && camera.V.plan === 'sol');
 }
 const VUES = ['ensemble', 'verticale', 'front', 'sol'], cadres = [];
 let tourVue = 0;
@@ -217,7 +228,7 @@ async function demarre() {
   for (const m of MODULES.slice(1)) try { await m.init?.(J); } catch (e) { console.error(e); MODULES.splice(MODULES.indexOf(m), 1); }
   // pas de nuages : ils passeraient entre l'œil et la carte
   for (const S of new Set([J.scene, J.lointain, ...Object.values(J).filter(o => o?.isScene)])) S?.traverse?.(o => { if (o.geometry?.getAttribute?.('lieu') && o.geometry.getAttribute('forme')) o.material.visible = false; });
-  camera.init(J, { clic(p, e) { if (E.risque.point || E.risque.besoinPoint?.(E.valeurs[E.risque.id])) { E.point = [p.x, p.y]; ui.message(''); ui.rafraichis(); } } });
+  camera.init(J, { clic(p, e) { if (E.risque.point || E.risque.besoinPoint?.(E.valeurs[E.risque.id])) { const c = communeEn(p.x, p.y); if (c && c !== E.commune) choisisCommune(c, false); E.point = [p.x, p.y]; ui.message(''); ui.rafraichis(); } } });
   J.bus.ecoute('plan', () => ui.rafraichis());
   ui.construit();
   const t0 = performance.now();
@@ -237,5 +248,5 @@ async function demarre() {
   if (prm.has('auto')) lance();
 }
 // ce dont les essais et le tournage des films se servent
-Object.assign(E, { lance, regle, image, dessine, habille, camera, reprend() { E.film = false; }, change });
+Object.assign(E, { prepareFiche: ui.prepareFiche, lance, regle, image, dessine, habille, camera, reprend() { E.film = false; }, change });
 demarre().catch(e => { console.error(e); window.__erreur = String(e); ui.etape(/webgl/i.test(e.message) ? 'Cet appareil ne peut pas afficher la 3D (WebGL 2 manque).' : 'Chargement impossible : ' + e.message + '. Rechargez la page.', 100); });

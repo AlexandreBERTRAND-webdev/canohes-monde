@@ -29,5 +29,7 @@ export function pose(J, nom, traces, couleur, largeur = 4) {
 }
 export function enleve(J, nom) { const l = lots.get(nom); if (!l) return; J.scene.remove(l.m); l.m.geometry.dispose(); l.m.material.dispose(); lots.delete(nom); }
 export const montre = (nom, oui) => { const l = lots.get(nom); if (l) l.m.visible = oui; };
+/** De près, un ruban passerait devant les yeux. */
+export const cache = oui => { for (const { m } of lots.values()) m.material.visible = !oui; };
 export function vide(J) { for (const n of [...lots.keys()]) enleve(J, n); }
 export function maj(J) { const h = (2 * Math.tan((J.camera.fov * Math.PI) / 360)) / innerHeight; for (const { m, x0, y0 } of lots.values()) { J.monde.versScene(x0, y0, 0, m.position); m.material.uniforms.uH.value = h; } }

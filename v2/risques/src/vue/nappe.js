@@ -23,7 +23,7 @@ const FS = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
 #include <tonemapping_pars_fragment>
-uniform float uTemps, uAnalyse, uMer; uniform vec3 uSoleil, uClair; uniform vec4 uPal[6]; uniform float uSeuils[5];
+uniform float uTemps, uAnalyse, uMer, uPas; uniform vec2 uTaille; uniform vec3 uSoleil, uClair; uniform vec4 uPal[6]; uniform float uSeuils[5];
 varying vec4 vEau; varying vec2 vXy;
 float bruit(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   #define HA(q) fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5)
@@ -51,6 +51,8 @@ void main() {
     for (int i = 0; i < 5; i++) if (q >= uSeuils[i]) k = i + 1;
     c = uPal[k].rgb * (.75 + .35 * dot(n, uSoleil)); o = uPal[k].a;
   }
+  vec2 au = min(vXy, uTaille * uPas - vXy) / uPas; float large = smoothstep(0., 12., min(au.x, au.y)); // le bord du calcul s'efface
+  if (uAnalyse < .5) o *= large * (1. - uMer / .75 * smoothstep(2., 7., d) * (1. - smoothstep(.25, .8, v)));
   gl_FragColor = vec4(c, o * smoothstep(.3, .6, vEau.a + .3));
   #ifdef USE_FOG
     gl_FragColor.rgb = metBrume(gl_FragColor.rgb);

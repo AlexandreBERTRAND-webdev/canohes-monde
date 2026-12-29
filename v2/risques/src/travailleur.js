@@ -21,6 +21,24 @@ const noeuds = types => carte.index.etablissements.filter(e => types.includes(e[
 /** Tracés à dessiner : arêtes → tableaux de points Lambert-93 et altitudes. */
 const traces = L => L.map(e => { const p = new Float32Array((R.D[e + 1] - R.D[e]) * 2), a = R.PX[R.D[e]], b = R.PY[R.D[e]]; for (let i = 0; i < p.length / 2; i++) { p[2 * i] = R.PX[R.D[e] + i] - a; p[2 * i + 1] = R.PY[R.D[e] + i] - b; } return { x: a, y: b, p, l: R.L[e], nom: R.noms[R.nom[e]] || R.nums[R.num[e]] || '', imp: R.imp[e] }; });
 
+/** Une chaussée près du lieu le plus touché, et son axe : la vue du sol s'y place, loin des murs. vise : point à regarder, sinon l'axe de la rue. */
+async function rue(id, x, y, vise = null, dit = null) {
+  await reseau();
+  let m = null, note = 1e9;
+  for (let e = 0; e < R.ne; e++) {
+    if (R.imp[e] > 5 || R.niv[e] !== 0) continue;
+    const i0 = R.D[e], i1 = R.D[e + 1]; if (Math.abs(R.PX[i0] - x) > 1500 || Math.abs(R.PY[i0] - y) > 1500) continue;
+    for (let i = i0; i < i1 - 1; i++) {
+      const px = (R.PX[i] + R.PX[i + 1]) / 2, py = (R.PY[i] + R.PY[i + 1]) / 2, l = Math.hypot(R.PX[i + 1] - R.PX[i], R.PY[i + 1] - R.PY[i]), d = Math.hypot(px - x, py - y);
+      const n = d + Math.max(0, 60 - l) * 2 + (dit && !dit(px, py) ? 600 : 0);
+      if (n < note) { note = n; m = { x: px, y: py, a: Math.atan2(R.PY[i + 1] - R.PY[i], R.PX[i + 1] - R.PX[i]) }; }
+    }
+  }
+  if (!m) return;
+  if (vise) m.a = Math.atan2(vise[1] - m.y, vise[0] - m.x);
+  if (id === tour) envoie('rue', { id, rue: m });
+}
+
 async function routesCoupees(D, dit, dehors = null) {
   await reseau();
   const L = routes.touches(R, D, dit), coupe = new Uint8Array(R.ne);
@@ -51,6 +69,8 @@ async function niveau(id, P) {
   for (let k = 0; k < N; k++) if (D.mer[k] || D.veg[k] === 103 || depart.h[k] > 0.05) deja[k] = 1;
   const bilan = bilanEau(D, D, lit, h, zero, zero, ta, deja, carte.index, P.tri);
   envoie('fin', { id, max: { h, v: zero, dv: zero, ta }, bilan });
+  const ici = (x, y) => { const k = Math.floor((y - D.y0) / D.dx) * D.nx + Math.floor((x - D.x0) / D.dx); return h[k] > 0.3 && !deja[k]; };
+  if (bilan.foyer) await rue(id, bilan.foyer.x, bilan.foyer.y, null, ici);
   const r = await routesCoupees(D, k => h[k] > 0.3 && !deja[k]);
   if (id === tour) envoie('routes', { id, ...r });
 }
@@ -87,6 +107,7 @@ async function eau(id, P) {
   const bilan = bilanEau(D, F, S.lit, hm, vm, dv, ta, deja, carte.index, P.tri);
   dernier = { D, hm, ta };
   envoie('fin', { id, max: { h: hm, v: vm, dv, ta }, bilan, controle: { entre: E.entre, sorti: E.sorti, pas: E.pas } });
+  if (bilan.foyer) await rue(id, bilan.foyer.x, bilan.foyer.y, null, (x, y) => { const k = Math.floor((y - D.y0) / D.dx) * D.nx + Math.floor((x - D.x0) / D.dx); return hm[k] > 0.3 && !deja[k]; });
   try { const r = await routesCoupees(D, k => hm[k] > 0.3 && !deja[k]); if (id === tour) envoie('routes', { id, ...r }); } catch (e) { envoie('routes', { id, erreur: e.message }); }
 }
 
@@ -109,6 +130,11 @@ async function feu(id, P) {
   const bilan = { ...bilanFeu(D, C, duree, carte.index), prudent: bilanFeu(D, A, duree, carte.index), severe: bilanFeu(D, B, duree, carte.index) };
   dernier = { D, feu: C.t };
   envoie('feu', { id, t: C.t, I: C.I, L: C.L, ftype: C.type, autre: P.jeu === 'severe' ? A.t : B.t, duree, bilan });
+  { // au sol : une route que le feu atteint vers la moitié du scénario, regard vers le départ
+    const a = ((P.vents[0].vient + 180) * Math.PI) / 180; let m = -1, note = Infinity;
+    for (let q = 0; q < C.t.length; q++) { const e = Math.abs(C.t[q] - duree * 0.55); if (e < duree * 0.03) { const s = -(((q % D.nx) * D.dx + D.x0 - P.depart[0]) * Math.sin(a) + ((((q / D.nx) | 0) * D.dx + D.y0 - P.depart[1]) * Math.cos(a))); if (s < note) { note = s; m = q; } } }
+    if (m >= 0) await rue(id, D.x0 + (m % D.nx) * D.dx, D.y0 + ((m / D.nx) | 0) * D.dx, P.depart);
+  }
   const r = await routesCoupees(D, q => C.t[q] < Infinity);
   if (id === tour) envoie('routes', { id, ...r });
 }
@@ -148,6 +174,7 @@ async function route(id, P) {
   for (const [n] of H) { const d = h.t1[n] === Infinity ? 1e9 : h.t1[n] - h.t0[n], u = Math.floor((R.X[n] - D.x0) / D.dx), v = Math.floor((R.Y[n] - D.y0) / D.dx), c = d > 1e8 ? 5 : d > 900 ? 4 : d > 300 ? 3 : d > 60 ? 2 : 0; if (!c || h.t0[n] === Infinity) continue; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const x = u + i, y = v + j; if (x >= 0 && y >= 0 && x < D.nx && y < D.ny && i * i + j * j <= 10) allonge[y * D.nx + x] = Math.max(allonge[y * D.nx + x], c); } }
   if (id !== tour) return;
   envoie('domaine', { id, D: { x0: D.x0, y0: D.y0, nx: D.nx, ny: D.ny, dx: D.dx, z: D.z, mer: D.mer, horsCarte: D.horsCarte }, duree: 0 });
+  { const i = i0; envoie('rue', { id, rue: { x: R.PX[i], y: R.PY[i], a: Math.atan2(R.PY[i + 1] - R.PY[i], R.PX[i + 1] - R.PX[i]) } }); }
   envoie('chantier', { id, voie: nom(e0) || 'voie sans nom', regime: P.regime, longueur: [...pris].reduce((q, e) => q + R.L[e], 0), traces: traces([...pris]), detour: apres && P.regime === 'ferme' ? { m: apres.m, s: apres.s, m0: avant?.m || 0, s0: avant?.s || 0, traces: traces(apres.arcs.map(q => q >> 1)) } : null, sansIssue: !apres, secours: net(s), hopital: net(h), allonge });
 }
 

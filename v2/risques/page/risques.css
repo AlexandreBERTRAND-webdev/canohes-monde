@@ -48,3 +48,7 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } td, th { text
 @media (min-width: 1001px) { .mobile { display: none !important; } }
 .film .gauche, .film .droite, .film .haut, .film .plans, .film .affichage, .film .temps button, .film .temps select { display: none; } .film#ui { grid-template-columns: 0 1fr 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+#fiche { display: none; } .fiche-bouton { margin-top: 12px; }
+@media print { @page { size: A4; margin: 14mm; } html, body { height: auto; overflow: visible; background: #fff; } body > *:not(#fiche) { display: none !important; }
+  #fiche { display: block; font-size: 10.5pt; } #fiche h1 { font-size: 18pt; margin: 0 0 4px; } #fiche img { width: 100%; display: block; } #fiche h2 { display: none; } #fiche tr, #fiche li, #fiche .chiffres div { break-inside: avoid; } #fiche h3 { break-after: avoid; }
+  #fiche .corps { columns: 2; column-gap: 8mm; } #fiche .chiffres { break-inside: avoid; } #fiche i { display: inline-block; width: 14px; height: 10px; margin-right: 6px; border: 1px solid #777; } #fiche * { print-color-adjust: exact; -webkit-print-color-adjust: exact; } #fiche a, #fiche td button { color: inherit; text-decoration: none; } }

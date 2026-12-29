@@ -94,7 +94,7 @@ export async function init(J) {
   // sans tarder. Douze tours au moins : sur une machine très lente, la photo est là mais son tour n'est pas encore venu.
   async function attendPhoto(b, T, n) {
     if (!T) return;
-    for (let k = 0, t0 = performance.now(); T.length === n && !b.mort; k++) { if (k > 12 && performance.now() - t0 > (b.leger ? 25000 : dist(b.cle, J.joueur.x, J.joueur.y) ? 12000 : 4000)) { if (b.leger) throw new Error('photo absente'); return; } await new Promise(f => setTimeout(f, 25)); }
+    for (let k = 0, t0 = performance.now(); T.length === n && !b.mort; k++) { if (k > 12 && performance.now() - t0 > (b.leger ? 25000 : dist(b.cle, J.joueur.x, J.joueur.y) ? J.patience || 12000 : J.patience || 4000)) { if (b.leger) throw new Error('photo absente'); return; } await new Promise(f => setTimeout(f, 25)); }
   }
   // Les premiers blocs arrivent pendant que les modules se préparent : attendre que Nature ait déclaré sa matière du sol (au plus tard au premier tour de jeu)
   let solDeclare; const sol = new Promise(f => { solDeclare = f; });

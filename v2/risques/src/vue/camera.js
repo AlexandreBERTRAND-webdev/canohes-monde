@@ -12,13 +12,13 @@ export const lieu = { x: 0, y: 0, taille: 8000, sujet: null };
 
 /** Où doit être la caméra pour un plan donné. */
 export function plan(nom, tSec = 0) {
-  const s = lieu.sujet?.() || lieu, a = s.a ?? NORD;
+  const s = lieu.sujet?.() || lieu, a = s.a ?? NORD, r = lieu.rue;
   return {
     ensemble: { x: lieu.x, y: lieu.y, d: lieu.taille * 1.05, a: NORD, e: rad(48) },
     verticale: { x: lieu.x, y: lieu.y, d: lieu.taille * 1.0, a: NORD, e: rad(88) },
     oblique: { x: s.x, y: s.y, d: 2600, a: a + 0.7, e: rad(32) },
     rasante: { x: s.x, y: s.y, d: 900, a, e: rad(11) },
-    sol: { x: s.x, y: s.y, d: 70, a: a + 2.2, e: rad(5), oeil: 2.6 },
+    sol: r ? { x: r.x + Math.cos(r.a) * 60, y: r.y + Math.sin(r.a) * 60, d: 60, a: r.a, e: rad(5), oeil: 3.2 } : { x: s.x, y: s.y, d: 70, a: a + 2.2, e: rad(5), oeil: 3.2 },
     front: { x: s.x, y: s.y, d: 1500, a: a + 0.25, e: rad(24) },
     orbite: { x: s.x, y: s.y, d: 2200, a: NORD + tSec * 0.12, e: rad(30) },
   }[nom];
@@ -109,7 +109,7 @@ export function maj(dt, eau) {
   }
   const sol = Math.max(0, J.monde.solEn(V.x, V.y) || 0);
   V.z = V.z === null ? sol : V.z + (sol - V.z) * (1 - Math.exp(-3 * dt));
-  const r = place({ ...V, oeil: V.plan === 'sol' && !vol ? 2.6 : 0 }, eau);
+  const r = place({ ...V, oeil: V.plan === 'sol' && !vol ? 3.2 : 0 }, eau);
   Object.assign(J.joueur, { x: V.x, y: V.y, z: r.sol, cap: V.a, hauteurSol: r.h });
 }
 export const temps = () => phase;

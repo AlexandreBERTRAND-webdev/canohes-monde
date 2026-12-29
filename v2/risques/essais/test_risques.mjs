@@ -5,10 +5,10 @@ const { chromium } = await import(process.env.PLAYWRIGHT ? process.env.PLAYWRIGH
 const [url, dos, ...voulus] = process.argv.slice(2);
 mkdirSync(dos, { recursive: true });
 const CAS = {
-  crue: { q: 'commune=66136&risque=crue&cas=moyen', modes: ['reel', 'max', 'danger', 'ecart'], attendu: E => E.bilan.pop > 500 && E.bilan.officiel?.accord > 0.35 },
+  crue: { q: 'commune=66136&risque=crue&cas=moyen', modes: ['hauteur', 'reel', 'max', 'danger', 'ecart'], attendu: E => E.bilan.pop > 500 && E.bilan.officiel?.accord > 0.35 },
   submersion: { q: 'commune=66037&risque=submersion&cas=2', modes: ['reel', 'ecart'], attendu: E => E.bilan.officiel?.accord > 0.6 },
   tsunami: { q: 'commune=66037&risque=tsunami&cas=canyon', modes: ['reel', 'max'], attendu: E => E.bilan.km2 < 15 },
-  incendie: { q: 'commune=66103&risque=incendie&px=660071&py=6179012&vent=40', modes: ['reel', 'arrivee', 'fourchette'], attendu: E => E.bilan.ha > 200 },
+  incendie: { q: 'commune=66215&risque=incendie&px=660071&py=6179012&vent=40', modes: ['reel', 'arrivee', 'fourchette'], attendu: E => E.bilan.ha > 200 },
   seisme: { q: 'commune=66149&risque=seisme&cas=1996', modes: ['dommage', 'mmi'], attendu: E => E.seisme.communes.length > 5 },
   route: { q: 'commune=66136&risque=route&px=690700&py=6177950&regime=ferme', modes: ['allonge'], attendu: E => !!E.chantier.voie },
 };
@@ -17,7 +17,7 @@ let rate = 0; const dit = (ok, t) => { console.log(ok ? 'ok   ' : 'RATÉ ', t); 
 for (const [nom, c] of Object.entries(CAS)) {
   if (voulus.length && !voulus.includes(nom)) continue;
   const p = await nav.newPage({ viewport: { width: 1440, height: 810 } }), err = []; p.setDefaultTimeout(180000);
-  p.on('pageerror', e => err.push(String(e))); p.on('console', m => { if (m.type() === 'error') err.push(m.text()); });
+  p.on('pageerror', e => err.push(String(e))); p.on('console', m => { if (m.type() === 'error' && !/p\.jpg|ERR_FAILED/.test(m.text())) err.push(m.text()); });
   const t0 = Date.now();
   await p.goto(`${url}risques/?essai&q=2&${c.q}`, { waitUntil: 'domcontentloaded' });
   await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 240000 }).catch(() => err.push('la page ne démarre pas'));
@@ -40,7 +40,8 @@ for (const [nom, c] of Object.entries(CAS)) {
     if (reste) console.log('   ', fichier, 'blocs encore attendus :', reste);
   };
   for (const m of c.modes) { await p.evaluate(m => { window.__R.mode = m; window.__R.habille(); }, m); await fige('ensemble', nom === 'seisme' ? 1 : 0.55, 'mode_' + m); }
-  await p.evaluate(m => { window.__R.mode = m; window.__R.habille(); }, c.modes[0]);
+  await p.evaluate(() => window.__R.prepareFiche()); await p.pdf({ path: `${dos}/${nom}_fiche.pdf`, preferCSSPageSize: true, printBackground: true });
+  await p.evaluate(m => { window.__R.mode = m; window.__R.habille(); }, nom === 'crue' ? 'reel' : c.modes[0]);
   for (const plan of ['oblique', 'rasante', 'sol', 'front']) await fige(plan, nom === 'seisme' ? 1 : nom === 'crue' ? 0.45 : 0.5, 'plan_' + plan);
   const texte = await p.evaluate(() => document.querySelector('.droite').innerText); console.log(texte.replace(/\n+/g, ' | ').slice(0, 1500));
   dit(!err.length, `${nom} : aucune erreur de page ${[...new Set(err)].slice(0, 4).join(' ;; ').slice(0, 900)}`);

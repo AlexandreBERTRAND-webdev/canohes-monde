@@ -24,20 +24,15 @@ C.fog_pars_fragment = C.fog_pars_fragment.replace(
   uniform vec4 uCalque[${3 + NC}];
   uniform highp sampler2D uDonnees;`,
 ) .replace(/#endif\s*$/, `
+  bool caseCalque(out vec2 p) {
+    p = ((vec4(vBrume, 0.) * viewMatrix).xz + cameraPosition.xz - uCalque[0].xy) * uCalque[0].zw;
+    return p.x > 0. && p.y > 0. && p.x < 1. && p.y < 1.;
+  }
+  // terrain brûlé : dans la matière, donc sous la brume
   vec3 metCalque(vec3 c) {
-    if (uCalque[1].w < .5) return c;
-    vec2 p = ((vec4(vBrume, 0.) * viewMatrix).xz + cameraPosition.xz - uCalque[0].xy) * uCalque[0].zw;
-    if (p.x <= 0. || p.y <= 0. || p.x >= 1. || p.y >= 1.) return c;
-    vec4 d = texture2D(uDonnees, p);
-    if (uCalque[1].w < 1.5 || uCalque[1].w > 2.5) {
-      if (uCalque[1].w > 2.5 && d.r > uCalque[2].x) return c; // l'onde n'est pas encore passée
-      int k = int(texelFetch(uDonnees, ivec2(p * uCalque[1].xy), 0).b + .5);
-      if (k <= 0 || k >= ${NC}) return c;
-      vec4 q = uCalque[3 + k];
-      float l = dot(c, vec3(.2126, .7152, .0722));
-      return mix(c, q.rgb * (.55 + .9 * sqrt(max(l, 0.))), q.a * uCalque[1].z);
-    }
-    // feu : r = heure d'arrivée (h), g = intensité (0 à 1)
+    vec2 p;
+    if (abs(uCalque[1].w - 2.) > .5 || !caseCalque(p)) return c;
+    vec4 d = texture2D(uDonnees, p); // r = heure d'arrivée (h), g = intensité (0 à 1)
     vec2 bruit = (vec4(vBrume, 0.) * viewMatrix).xz + cameraPosition.xz;
     float age = uCalque[2].x - d.r + .02 * sin(bruit.x * .31) * sin(bruit.y * .27);
     if (d.a < .5 || age < 0.) return c;
@@ -45,11 +40,23 @@ C.fog_pars_fragment = C.fog_pars_fragment.replace(
     vec3 brule = mix(vec3(.018, .016, .015), vec3(.09, .08, .075), clamp(l * 2., 0., 1.));
     c = mix(c, brule, smoothstep(0., .03, age) * .93);
     float grain = .5 + .5 * sin(bruit.x * 1.7 + sin(bruit.y * .9) * 2.) * sin(bruit.y * 1.3);
-    return c + vec3(3.2, .75, .08) * braise * braise * (.25 + .75 * grain) * (.35 + d.g);
+    grain = mix(grain * grain, .4, smoothstep(150., 900., length(vBrume)));
+    return c + vec3(3.2, .75, .08) * braise * braise * (.25 + .75 * grain) * (.35 + d.g) * mix(.35, 1., smoothstep(100., 900., length(vBrume)));
+  }
+  // classes : par-dessus la brume, pour que la couleur de la carte reste celle de la légende
+  vec3 metClasse(vec3 c) {
+    vec2 p;
+    if (uCalque[1].w < .5 || abs(uCalque[1].w - 2.) < .5 || !caseCalque(p)) return c;
+    vec4 d = texelFetch(uDonnees, ivec2(p * uCalque[1].xy), 0);
+    if (uCalque[1].w > 2.5 && d.r > uCalque[2].x) return c; // l'onde n'est pas encore passée
+    int k = int(d.b + .5);
+    if (k <= 0 || k >= ${NC}) return c;
+    vec4 q = uCalque[3 + k];
+    return mix(c, q.rgb * (.6 + .8 * sqrt(max(dot(c, vec3(.2126, .7152, .0722)), 0.))), q.a * uCalque[1].z);
   }
 #endif
 `);
-C.tonemapping_fragment = C.tonemapping_fragment.replace('gl_FragColor.rgb = metBrume(borneEclat(gl_FragColor.rgb));', 'gl_FragColor.rgb = metBrume(borneEclat(metCalque(gl_FragColor.rgb)));');
+C.tonemapping_fragment = C.tonemapping_fragment.replace('gl_FragColor.rgb = metBrume(borneEclat(gl_FragColor.rgb));', 'gl_FragColor.rgb = metClasse(metBrume(borneEclat(metCalque(gl_FragColor.rgb))));');
 
 let cadre = null;
 /** D : domaine { x0, y0, nx, ny, dx } ; remplis(sortie Float32 RGBA, k) écrit chaque case. */

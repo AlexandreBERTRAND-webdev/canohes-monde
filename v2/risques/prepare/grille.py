@@ -61,7 +61,7 @@ B = np.load(f"{R}/bati.npz")
 bx, by = B["x"], B["y"]
 an, log = B["an"], B["log"]
 
-# ── population : habitants de la commune (INSEE, donnée du jeu) partagés entre ses logements ──
+# ── population : carreaux INSEE de 200 m, voir population.py ──
 from shapely import STRtree, points
 from shapely.geometry import Polygon
 
@@ -76,11 +76,10 @@ arbre = STRtree(pol)
 pt, po = arbre.query(points(bx, by), predicate="within")
 cb = np.full(len(bx), -1)
 cb[pt] = np.array(qui)[po]
-habitable = np.where(log > 0, log, 0)
-tot = np.bincount(cb[cb >= 0], weights=habitable[cb >= 0], minlength=len(com))
-pop = np.zeros(len(bx))
+from population import repartit
+
 o = cb >= 0
-pop[o] = habitable[o] / np.maximum(tot[cb[o]], 1) * np.array([q["h"] or 0 for q in com])[cb[o]]
+pop = repartit(R, B, cb, np.array([q["h"] or 0 for q in com], "f8"))
 print("population répartie :", int(pop.sum()), "sur", sum(q["h"] or 0 for q in com), "; bâtiments du 66 :", int(o.sum()))
 garde = o & (B["aire"] >= 15)
 

@@ -36,7 +36,7 @@ uniform float uT, uJour; varying vec2 vU; varying float vA, vG; ${BRUIT}`;
 const FF = `${TETE} void main() { vec2 p = vU; float n = br(vec2(p.x * 3. + vG * 40., p.y * 2.6 - uT * 2.4 + vG * 9.)) * .6 + br(vec2(p.x * 7. + vG * 9., p.y * 6. - uT * 4.)) * .4;
   float f = (1. - abs(p.x - .5) * 2. * (.8 + p.y)) * (1.15 - p.y) * 1.5 - n * (.35 + p.y); if (f < .06) discard; f = clamp(f, 0., 1.);
   gl_FragColor = vec4(mix(vec3(1.9, .32, .03), vec3(4.5, 2.4, .7), f * f) , smoothstep(.06, .4, f));${FIN}`;
-const FS = `${TETE} void main() { vec2 p = vU - .5; float n = br(vU * 3.2 + vG * 30.) * .6 + br(vU * 7. + vG * 11.) * .4, r = length(p) * 2. + (n - .5) * .7; float a = smoothstep(1., .25, r) * vA * .5; if (a < .004) discard;
+const FS = `${TETE} void main() { vec2 p = vU - .5; float n = br(vU * 3.2 + vG * 30.) * .6 + br(vU * 7. + vG * 11.) * .4, r = length(p) * 2. + (n - .5) * .7; float a = (1. - smoothstep(.25, 1., r)) * vA * .5; if (a < .004) discard;
   gl_FragColor = vec4(mix(vec3(.05, .045, .04), vec3(.42, .37, .33), clamp(n * .9 + vA * .1, 0., 1.)) * uJour, a);${FIN}`;
 
 function lot(n, fumee, u) {
