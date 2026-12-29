@@ -89,7 +89,7 @@ JSON de `l.bin` : `{ v:2, bloc, ter:{ n:101, pas:20, h, z0, dz }, tuiles:{ "0_0"
 
 ### Les pages du site (alex, 29/12/2026)
 - `/` : l'accueil (`v2/accueil/`), sans mot de passe. À gauche Risques 66, à droite le jeu, dessous la version GPS grisée « à venir », qui ne se clique pas. Pas de three.js, pas de bloc, moins de 500 ko images comprises. Les images sont de vraies captures du monde. On écrit « pensé pour la préfecture et les communes », jamais rien qui laisse croire à une commande ou à un accord de la préfecture.
-- `/jeu/` : le jeu. `/risques/` : Risques 66. Les deux pages viennent de `v2/jeu/index.html` et portent `<base href="../">` : leurs fichiers restent à la racine, et tout chemin s'écrit depuis la racine du site.
+- `/jeu/` : le jeu. `/risques/` : Risques 66. Les deux pages viennent de `v2/jeu/index.html` et portent `<base href="../">` : leurs fichiers restent à la racine, et tout chemin s'écrit depuis la racine du site. Dans le programme, une adresse se complète avec `document.baseURI`, jamais avec `location.href` : les blocs en ligne (`../canohes-v2-k/`) seraient cherchés au mauvais endroit.
 - Un ancien lien du jeu (`/?x=...&y=...`, `?mode=avion`...) est envoyé de l'accueil vers `/jeu/` avec ses réglages. Un nouveau réglage d'adresse qu'on veut partager s'ouvre par `/jeu/?...`.
 - Les essais reçoivent l'adresse du site (sa racine) et ouvrent eux-mêmes `jeu/?...` ou `risques/?...`. Essai de l'accueil : vues « accueil » (`v2/essais/test_accueil.mjs`).
 

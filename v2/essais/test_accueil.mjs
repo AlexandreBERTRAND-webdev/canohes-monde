@@ -67,12 +67,28 @@ for (const ancien of ['?x=686576&y=6172664&cap=0.6&q=0', '?mode=avion', '?depart
     await p.waitForFunction(() => window.__J, null, { timeout: 60000 }).catch(() => verifie('le programme du jeu démarre', false));
   });
 await ouvre('?utm_source=mail', async p => { await p.waitForTimeout(1000); verifie('un lien suivi depuis un mail reste sur l’accueil', await p.locator('.volets').isVisible()); });
-// une partie de bout en bout depuis /jeu/ : les fichiers rangés à la racine sont trouvés
-await ouvre('jeu/?x=686576&y=6172664&cap=0.6&essai=1&q=0', async p => {
+// Une partie de bout en bout depuis chaque page. En ligne, les sites de blocs sont écrits par rapport à la racine (« ../canohes-v2-1/... ») : ici aussi, sinon une page rangée
+// dans un sous-dossier passerait l'essai et ne trouverait aucun bloc une fois publiée.
+for (const page of ['jeu/', 'risques/']) {
+  const p = await nav.newPage({ viewport: { width: 1280, height: 800 } }), manque = [];
+  let bases = [];
+  p.on('response', r => { if (r.status() === 404) manque.push(r.url()); });
+  await p.route('**/blocs.json', async route => {
+    const t = await (await route.fetch()).json();
+    bases = t.bases.map(b => new URL(b, adresse).href);
+    await route.fulfill({ json: { ...t, bases: bases.map((_, k) => `relais${k}/`) } });
+  });
+  await p.route(u => u.href.startsWith(adresse + 'relais'), async route => {
+    const [, k, suite] = route.request().url().match(/relais(\d+)\/(.*)$/);
+    await route.fulfill({ response: await route.fetch({ url: bases[k] + suite }) }).catch(() => {});
+  });
+  await p.goto(`${adresse}${page}?x=686576&y=6172664&cap=0.6&essai=1&q=0`, { waitUntil: 'load' });
   await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000, polling: 500 }).catch(() => {});
-  const v = await p.evaluate(() => ({ pret: !!window.__pret, erreur: window.__erreur || '', etapes: window.__J?.etapes, pannes: window.__J?.pannes.size }));
-  verifie('le monde s’ouvre depuis /jeu/', v.pret && !v.pannes, JSON.stringify(v));
-});
+  const v = await p.evaluate(() => { const J = window.__J, S = J?.joueur; return { pret: !!window.__pret, erreur: window.__erreur || '', bloc: !!J?.monde?.blocEn(S.x, S.y), route: !!J?.monde?.routeEn(S.x, S.y, S.z, 3), pannes: J?.pannes.size, etapes: J?.etapes }; });
+  verifie(`le monde s’ouvre depuis /${page}, sur une route`, v.pret && !v.pannes && v.bloc && v.route, JSON.stringify(v));
+  verifie(`/${page} : aucun fichier absent`, !manque.length, manque.slice(0, 3).join(' '));
+  await p.close();
+}
 await nav.close();
 console.log(echecs ? `RATÉ : ${echecs}` : 'Tout est bon');
 process.exit(echecs ? 1 : 0);
