@@ -119,12 +119,13 @@ export function lance({ sansVol = false, lieu = null } = {}) {
   E.commune = communeEn(ou.x, ou.y) || (r.id === 'tsunami' || r.id === 'submersion' ? communeEn(ou.x - 1500, ou.y) : null);
   if (!E.commune) { E.message = 'Ce lieu est hors du département. Déplace la vue, puis relance.'; return dit(); }
   if ((r.id === 'submersion' || r.id === 'tsunami') && !(E.commune.x > 693500 && COTE.includes(E.commune.i))) { E.message = `${E.commune.n} ne touche pas la mer. Va sur la côte, puis relance.`; return dit(); }
-  E.demande = r.demande(f, E); E.vitesse = r.id === 'tsunami' ? 120 : r.vitesse; E.etat = 'calcul'; E.id++; E.mode = 'reel';
+  E.demande = r.demande(f, E); E.vitesse = r.id === 'tsunami' ? 120 : r.vitesse; E.etat = 'calcul'; E.lance = true; E.id++; E.mode = 'reel';
   if (r.id === 'incendie') E.vent = [f.vent, +f.vient];
   (envoie ||= travailleur(recoit))({ type: 'calcule', risque: r.id, cadre: cadre(), id: 0, ...E.demande });
   dit();
 }
-export function arrete() { if (E.etat === 'calcul') { E.id++; envoie?.({ type: 'arrete' }); } nettoie(); dit(); }
+/** Les routes coupées arrivent après le bilan : on arrête aussi un calcul dont l'image est déjà finie. */
+export function arrete() { if (E.lance) { E.lance = false; E.id++; envoie?.({ type: 'arrete' }); } nettoie(); dit(); }
 export const regle = t => { E.t = Math.min(E.duree, Math.max(0, t)); };
 export function lecture(oui = !E.lecture) { if (oui && E.t >= E.duree) E.t = 0; E.lecture = oui; dit(); }
 
