@@ -231,12 +231,24 @@ def _gene_voiture(D, M, P):
 
 
 def _voitures(D, M, P):
-    """Retire les voitures déjà garées qu'une clôture ou un bassin traverse."""
+    """Retire les voitures déjà garées qu'une clôture ou un bassin traverse, et celles d'une place peinte devant un portail de voiture : on ne se gare pas devant une entrée."""
     T = _gene_voiture(D, M, P)
     if T is None or not D.voitures:
         return 0
-    m = np.zeros(len(D.voitures) // 5, bool); m[T.query(_gabarits(D.voitures, -0.1), predicate="intersects")[0]] = True
+    V = _gabarits(D.voitures, -0.1); m = np.zeros(len(V), bool); m[T.query(V, predicate="intersects")[0]] = True; S = _sorties(D.ctx, P)
+    if S:
+        m[shapely.STRtree(S).query(V, predicate="intersects")[0]] = True
     return D.degare(m)
+
+
+def _sorties(ctx, P):
+    """Passage d'une voiture de chaque portail jusqu'au premier mètre et demi de la chaussée, à moins de 6 m : au-delà, c'est la file d'en face."""
+    out, d = [], np.arange(0.0, 6.1, 0.4)
+    for c, cap, _, t in P:
+        v = np.array([math.cos(cap), math.sin(cap)]); k = np.flatnonzero(roulable.dedans(ctx, c + v * d[:, None], 0.0))
+        if len(k):
+            out.append(Polygon([c + v * a + t * b for a, b in ((0.3, -1.3), (d[k[0]] + 1.5, -1.3), (d[k[0]] + 1.5, 1.3), (0.3, 1.3))]))
+    return out
 
 
 def _teintes(D, G):

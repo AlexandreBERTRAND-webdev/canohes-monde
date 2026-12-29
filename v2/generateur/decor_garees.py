@@ -136,7 +136,7 @@ class Place:
         from rasterio.transform import from_origin
         self.trottoir = ctx.voirie.trottoirs; self.rue = roulable.surface(ctx); shapely.prepare([self.trottoir, self.rue])
         n = ctx.COTE * 2; self.t = features.rasterize([(self.trottoir, 1)], out_shape=(n, n), transform=from_origin(0, ctx.COTE, 0.5, 0.5), fill=0, dtype="uint8") > 0
-        O = [(q[0], q[1], ENCOMBRE.get(g, 0.45)) for g, v in D.o.items() if g not in EN_HAUT and g not in ("portail", "piliers") for q in np.reshape(v, (-1, 5))]
+        O = [(q[0], q[1], ENCOMBRE.get(g, 0.45)) for g, v in D.o.items() if g not in EN_HAUT and g not in ("portail", "piliers", "portillon") for q in np.reshape(v, (-1, 5))]
         O += [(x, y, 0.4) for L in D.B.grille.values() for x, y in L]
         self.O = np.array(O).reshape(-1, 3); self.arbre_o = shapely.STRtree(shapely.points(self.O[:, :2])) if len(O) else None
         G = [shapely.linestrings(np.reshape(D.clot, (-1, 2, 2)))] if D.clot else []
@@ -146,6 +146,7 @@ class Place:
         self.murs = shapely.STRtree(np.concatenate(G))
         V = np.concatenate([np.reshape(D.o.get(g, []), (-1, 5)) for g in ("portail", "piliers")])
         self.E = [(np.column_stack([V[:, :2], V[:, :2]]), 1.7, 9.0)]                      # ouvertures : [segments], marge le long de la rue, profondeur
+        P = np.reshape(D.o.get("portillon", []), (-1, 5)); self.E += [(np.column_stack([P[:, :2], P[:, :2]]), 0.7, 3.6)]
         self.E += [(_ouvertures(ctx, PORTES[0]), 0.7, 3.6), (_ouvertures(ctx, PORTES[1]), 0.4, 9.0)]
         self.E += [(np.array([[c[0] - math.sin(c[3]) * c[4] / 2, c[1] + math.cos(c[3]) * c[4] / 2, c[0] + math.sin(c[3]) * c[4] / 2, c[1] - math.cos(c[3]) * c[4] / 2] for c in D.commerces]).reshape(-1, 4), 0.5, 3.6)]
         self.E += [(np.array([[e[0], e[1], e[0], e[1]] for e in ctx.meta.get("bati", {}).get("entrees", [])]).reshape(-1, 4), 4.0, 14.0)]
