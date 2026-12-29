@@ -5,6 +5,7 @@ x, y en huitièmes de mètre depuis l'angle sud-ouest du bloc ; h hauteur et l l
 import numpy as np
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
+from shapely import contains_xy
 from contexte import COTE, MARGE, TS
 import nature_couronnes, nature_sol_dur
 from nature_outils import lis, niveau, plaque, plus_proche, routes
@@ -372,6 +373,8 @@ def construire(ctx):
     x, y = ecarte_des_routes(ctx, x, y); x, y = np.where(seul, K[:, 2], x), np.where(seul, K[:, 3], y)
     if getattr(ctx, "bassins", None):
         ok &= seul | ~(lis(ctx, plaque([g.buffer(0.6) for g in ctx.bassins], 0.5).astype(np.uint8), x, y, 0.5, 0) > 0)
+    if getattr(ctx, "quais", None):                                                     # dans le bassin, au pied d'un quai : un mât, pas un arbre
+        ok &= ~contains_xy(ctx.quais["devant"], x, y)
     ok &= seul | (lis(ctx, ctx._nature_dbat, x, y, 2.0) > 0.7)                                  # rue trop étroite pour un arbre
     dr = lis(ctx, d_route, x, y, 2.0)
     i = np.flatnonzero(ok & (h > 1.25))

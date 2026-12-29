@@ -183,7 +183,7 @@ def preparer(ctx):
     if pk is not None and getattr(ctx, "parkings", None):
         dur = shapely.union_all([dur, pk.intersection(S.buffer(2))])
     dessin = _poly(S.difference(dur), 0.05); plan = (0, 0, H)
-    ctx.quais = dict(L=L, S=S, dessin=dessin, dur=dur, plan=plan, bas=basn, zbas=np.maximum(W.reshape(N, N) - CREUX, H - 4.9), q=dict(S=dessin, plan=plan), arbre=A, P=P, n=n)
+    ctx.quais = dict(L=L, S=S, devant=_poly(devant.difference(S)), dessin=dessin, dur=dur, plan=plan, bas=basn, zbas=np.maximum(W.reshape(N, N) - CREUX, H - 4.9), q=dict(S=dessin, plan=plan), arbre=A, P=P, n=n)
     ctx.z = _sol_porte(ctx, ctx.z, _prete(S), plan)
     e["quai_noeuds"] = _noeuds(ctx, shapely.MultiLineString([q["l"] for q in L])); lg = sum(q["l"].length for q in L)
     ctx.journal(f"quais : {lg:.0f} m en {len(L)} morceaux, {h.min() - 0:.1f} à {h.max():.1f} m, sol {dessin.area:.0f} m2, {int(basn.sum())} noeuds cachés, chaussée au-dessus de l'eau {0 if vo is None else vo.E0.intersection(_bande(L, -4.0)).area:.0f} m2")

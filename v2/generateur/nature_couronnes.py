@@ -3,6 +3,7 @@ Un platane couvre la chaussée et sa voûte est bosselée : on découpe donc des
 Les bois, eux, restent aux sommets du laser (nature_arbres.sommets)."""
 import json, os
 import numpy as np
+import shapely
 from scipy import ndimage as ndi
 from contexte import COTE, MARGE
 import nature_sol_dur
@@ -53,6 +54,8 @@ def interdits(ctx):
     f |= plaque([g.buffer(0.6) for g in getattr(ctx, "bassins", [])], R)
     if ctx.eau["masque"].any():
         f |= ctx.eau["masque"].repeat(4, 0).repeat(4, 1)
+    if getattr(ctx, "quais", None):                              # le bassin commence au mur du quai, le masque de l'eau parfois quelques mètres plus loin
+        f |= plaque(list(shapely.get_parts(ctx.quais["devant"])), R)
     return f
 
 
