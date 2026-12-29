@@ -303,4 +303,5 @@ Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les t
 - Un arbre ne se plante pas dans un bassin : l'eau commence au mur du quai (`ctx.quais["devant"]`, lu par `nature_couronnes.interdits` et `nature_arbres.construire`), même là où le masque de l'eau s'arrête plus loin.
 - On ne se gare pas devant une entrée. Voitures en long : `decor_garees.Place` écarte portails, garages et portillons. Places peintes sur la chaussée : `decor_jardins._voitures` libère le passage de chaque portail (`_sorties`).
 - Un portillon suit les règles d'un portail : il monte avec la clôture qui le touche, pose sur un seuil de béton à sa largeur, et s'en va d'un parvis de magasin.
+- Au pied d'un quai, la carte du sol porte le béton du quai (18) jusque dans l'eau. `niveau_eau.estEau` le compte donc comme la mer quand il est sous -0,3 m : sans cela, une voiture tombée contre le mur n'était plus ramenée (`essais/test_quais.mjs`, « perdue(s) » doit rester à 0).
 - Ordre de peinture de `ctx.sol` : Routes (chaussées et centres d'îlots), puis Nature sur ce qui est resté vide, puis les quais, tout à la fin, sur leur propre emprise.
