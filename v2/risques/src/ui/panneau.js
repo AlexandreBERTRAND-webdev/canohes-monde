@@ -178,6 +178,13 @@ function avis() {
 }
 async function copie() { try { await navigator.clipboard.writeText(projet.lien()); message = 'Lien copié'; } catch { message = 'Copie refusée'; } dessine(true); setTimeout(() => { message = ''; dessine(true); }, 2500); }
 
+/** Au volant et en vol, la pastille se range sous ce que le jeu affiche au milieu du haut de l'écran. */
+function sousLeJeu() {
+  let bas = 0; const m = innerWidth / 2, d = Math.min(210, innerWidth * 0.42);
+  for (const e of document.querySelectorAll('#boutons .bouton, #mini, #plaque, #cadran, #limite, #altitude, #pilote')) { const b = e.getBoundingClientRect(); if (b.width && b.top < innerHeight * 0.45 && b.left < m + d && b.right > m - d) bas = Math.max(bas, b.bottom); }
+  H.racine.style.setProperty('--sous', Math.round(bas + 10) + 'px');
+}
+
 export function maj(jeu, t) {
   const v = enVue();
   if (v !== vue) { if (vue !== null || !v) ouvert = v; vue = v; dessine(true); } // au volant et en vol, on laisse la place à la conduite
@@ -190,7 +197,7 @@ export function maj(jeu, t) {
   }
   if (t < prochain) return;
   prochain = t + 150;
-  minis();
+  minis(); if (!v) sousLeJeu();
   const part = onglet === 'projet' ? P.part : E.part;
   if (H.part?.isConnected) H.part.style.width = Math.round(Math.max(0.04, part) * 100) + '%';
   if (H.pc?.isConnected) H.pc.textContent = E.part > 0 ? Math.round(E.part * 100) + ' %' : '';

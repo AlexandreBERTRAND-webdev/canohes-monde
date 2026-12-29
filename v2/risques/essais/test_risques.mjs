@@ -49,9 +49,9 @@ async function lisible(p, nom) {
       if (b.width && (b.left < -1 || b.right > innerWidth + 1)) D.push('sort de l’écran : ' + (e.className || e.tagName) + ' ' + e.textContent.slice(0, 30));
       if (e.tagName === 'BUTTON' && b.height < 34) D.push('bouton trop bas : ' + e.textContent);
     }
-    const B = ['.r-panneau', '.r-temps', '.r-pastille'].map(s => document.querySelector('#r66 ' + s)).filter(e => e && vu(e)), autres = [...document.querySelectorAll('#explore .ex-haut form, #explore .ex-haut input, #explore .ex-b, #explore .ex-bas button')].filter(vu);
+    const B = ['.r-panneau', '.r-temps', '.r-pastille'].map(s => document.querySelector('#r66 ' + s)).filter(e => e && vu(e)), autres = [...document.querySelectorAll('#explore .ex-haut form, #explore .ex-haut input, #explore .ex-b, #explore .ex-bas button, #boutons .bouton, #mini, #cadran, #plaque')].filter(vu);
     const croise = (a, b) => { const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); return Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2; };
-    B.forEach((a, i) => { for (const b of [...B.slice(i + 1), ...autres]) if (croise(a, b)) D.push(`${a.className} recouvre ${b.className || b.textContent || b.tagName}`); });
+    B.forEach((a, i) => { for (const b of [...B.slice(i + 1), ...autres]) if (croise(a, b)) D.push(`${a.className} recouvre ${b.id || b.className || b.textContent || b.tagName}`); });
     return [...new Set(D)];
   });
   dit(!D.length, `${nom} : lisible, rien ne se recouvre ${D.slice(0, 5).join(' ;; ')}`);
@@ -112,6 +112,7 @@ if (veut('telephone')) {
   { const p = await page('essai&q=0&suite=risques&x=690700&y=6177900', ...tel); await prete(p); await photo(p, 'tel_1_choix', { pas: 40 }); await lisible(p, 'téléphone, choix'); await p.click('[data-risque=crue]'); await photo(p, 'tel_2_reglages', { pas: 5 }); await lisible(p, 'téléphone, réglages'); await calcule(p, 'téléphone, crue'); await photo(p, 'tel_3_crue', { u: 0.55 }); await lisible(p, 'téléphone, crue'); await p.click('.r-plie'); await photo(p, 'tel_4_replie', { u: 0.55, pas: 5 }); await lisible(p, 'téléphone, panneau réduit'); await fin(p, 'téléphone, crue'); }
   { const p = await page('essai&q=0&suite=risques&x=660071&y=6179012', ...tel); await prete(p); await p.click('[data-risque=incendie]'); await calcule(p, 'téléphone, feu'); await photo(p, 'tel_5_feu', { u: 0.5 }); await fin(p, 'téléphone, feu'); }
   { const p = await page('essai&q=0&suite=projet&x=702500&y=6177000', ...tel); await prete(p); await p.click('[data-projet=camping]'); await photo(p, 'tel_6_pose'); await lisible(p, 'téléphone, pose'); await p.click('.r-go'); await p.waitForFunction(() => window.__P.etape === 'fini', null, { timeout: 600000, polling: 500 }).catch(() => p.err.push('l’analyse ne finit pas')); await photo(p, 'tel_7_verdict', { pas: 5 }); await lisible(p, 'téléphone, verdict'); await fin(p, 'téléphone, projet'); }
+  { const p = await page('essai&q=0&suite=risques&x=702400&y=6177300', ...tel); await prete(p); await p.click('[data-risque=submersion]'); await calcule(p, 'téléphone, mer'); await p.click('.r-plie'); await p.evaluate(() => { const R = window.__R; R.lecture = false; R.t = R.duree; window.__degel(); }); await p.getByRole('button', { name: 'Rouler ici' }).click(); await p.waitForTimeout(15000); await photo(p, 'tel_9_voiture', { u: 1 }); await lisible(p, 'téléphone, au volant'); await fin(p, 'téléphone, au volant'); }
   { const p = await page('essai&q=0&suite=risques&x=690700&y=6177900', { width: 844, height: 390 }, tel[1]); await prete(p); await photo(p, 'tel_8_couche', { pas: 40 }); await lisible(p, 'téléphone couché'); await fin(p, 'téléphone couché'); }
 }
 await nav.close();

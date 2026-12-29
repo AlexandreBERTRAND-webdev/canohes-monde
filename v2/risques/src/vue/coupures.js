@@ -1,10 +1,10 @@
 // Routes coupées dans le monde : la chaussée se couvre de rouge et de blanc, des barrières ferment chaque bout. Le détour est en bleu.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ici } from './ou.js';
+import { ici, enVue } from './ou.js';
 
 const VS = 'attribute vec2 aU; uniform float uP; varying vec2 vU; varying float vD; void main() { vec4 v = modelViewMatrix * vec4(position, 1.); float d = length(v.xyz), r = max(3.1, d * uP * 2.2); vU = vec2(aU.x, aU.y * r); vD = d; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * r + vec3(0., .3 + d * .004, 0.), 1.); }';
-const FS = 'uniform vec3 uC; uniform float uRaye; varying vec2 vU; varying float vD; void main() { float b = step(.5, fract((vU.x + vU.y) / 5.)); gl_FragColor = vec4(mix(uC, vec3(1.), b * uRaye * (1. - smoothstep(120., 500., vD))), .86); }';
+const FS = 'uniform vec3 uC; uniform float uRaye, uO; varying vec2 vU; varying float vD; void main() { float b = step(.5, fract((vU.x + vU.y) / 5.)); gl_FragColor = vec4(mix(uC, vec3(1.), b * uRaye * (1. - smoothstep(120., 500., vD))), .86 * mix(uO, 1., smoothstep(60., 420., vD))); }';
 const L = new Map(); // nom → { m, pts, x0, y0, bouts }
 let vus = -1, prochain = 0, montre = true, fx = 0, fy = 0;
 
@@ -27,7 +27,7 @@ function ruban(J, nom, traces, couleur, raye) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aU', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color(couleur) }, uRaye: { value: raye }, uP: { value: 0.001 } }, vertexShader: VS, fragmentShader: FS }));
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color(couleur) }, uRaye: { value: raye }, uP: { value: 0.001 }, uO: { value: 1 } }, vertexShader: VS, fragmentShader: FS }));
   m.frustumCulled = false; m.renderOrder = 6; m.visible = montre;
   J.scene.add(m);
   L.set(nom, { m, pts, x0, y0, bouts });
@@ -68,7 +68,7 @@ export function vide(J) { for (const n of [...L.keys()]) enleve(J, n); if (B) { 
 export function maj(J, temps, t) {
   if (!L.size) return;
   const p = (2 * Math.tan((J.camera.fov * Math.PI) / 360)) / innerHeight;
-  for (const l of L.values()) { J.monde.versScene(l.x0, l.y0, 0, l.m.position); l.m.material.uniforms.uP.value = p; let a = 0, b = l.bouts.length; while (a < b) { const q = (a + b) >> 1; if (l.bouts[q].t <= temps) a = q + 1; else b = q; } l.m.geometry.setDrawRange(0, a ? l.bouts[a - 1].fin : 0); }
+  for (const l of L.values()) { J.monde.versScene(l.x0, l.y0, 0, l.m.position); l.m.material.uniforms.uP.value = p; l.m.material.uniforms.uO.value = enVue() ? 0.75 : 0.25; /* au volant, on doit voir la chaussée et l'eau */ let a = 0, b = l.bouts.length; while (a < b) { const q = (a + b) >> 1; if (l.bouts[q].t <= temps) a = q + 1; else b = q; } l.m.geometry.setDrawRange(0, a ? l.bouts[a - 1].fin : 0); }
   if (t < prochain && fx === J.monde.F.x && fy === J.monde.F.y) return;
   prochain = t + 1200; fx = J.monde.F.x; fy = J.monde.F.y; // l'origine de la scène suit le joueur
   const n = [...J.monde.blocs.values()].filter(b => b.pret).length * 1000 + J.monde.legers.size;

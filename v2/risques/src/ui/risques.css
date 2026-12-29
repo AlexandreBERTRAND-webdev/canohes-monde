@@ -89,12 +89,12 @@ body.r66-ouvert #r66 .r-tete { border-radius: 18px 18px 0 0; }
 #r66 .r-heure { font-size: 24px; min-width: 104px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #r66 .r-court { grid-column: 2 / -1; font-size: 14px; color: var(--gris); font-weight: 600; }
 #r66 .r-flotte { position: absolute; left: 8px; top: calc(176px + env(safe-area-inset-top, 0px)); margin: 0; background: var(--papier); border: 3px solid var(--trait); max-width: 320px; }
-#r66 .r-pastille { position: absolute; left: 50%; top: calc(10px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); border: 3px solid var(--trait); border-radius: 22px; background: var(--papier); padding: 4px 16px; }
+#r66 .r-pastille { position: absolute; left: 50%; top: var(--sous, 150px); transform: translateX(-50%); white-space: nowrap; border: 3px solid var(--trait); border-radius: 22px; background: var(--papier); padding: 4px 16px; }
 body.r66-vise #gl { cursor: crosshair; }
 /* en conduite, le panneau ouvert passe devant les commandes ; les choix de l'exploration laissent la place au panneau */
 body:not(.r66-vue) #r66 { z-index: 40; }
 body:not(.r66-vue) #r66 .r-panneau { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: 12px; }
-body:not(.r66-vue) #r66 .r-temps { left: 50%; right: auto; bottom: auto; top: calc(66px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); width: min(420px, 46vw); grid-template-columns: auto auto 1fr; padding: 4px 12px 4px 6px; }
+body:not(.r66-vue) #r66 .r-temps { left: 50%; right: auto; bottom: auto; top: calc(var(--sous, 150px) + 52px); transform: translateX(-50%); width: min(420px, 84vw); max-width: none; grid-template-columns: auto auto 1fr; padding: 4px 12px 4px 6px; }
 body:not(.r66-vue) #r66 .r-joue { width: 44px; height: 44px; grid-row: auto; }
 body:not(.r66-vue) #r66 .r-court { display: none; }
 
