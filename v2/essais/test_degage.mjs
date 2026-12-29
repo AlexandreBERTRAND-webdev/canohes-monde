@@ -1,7 +1,8 @@
 // Vélo et tracteur contre un mur, guidon tenu : node v2/essais/test_degage.mjs [--vehicule=velo] [--vehicules=<autre dossier vehicules, pour comparer>] [--detail]
 // Aucun bloc : un terrain plat inventé et quelques murs (droit, de biais, angle rentrant, ruelle, poteau). Accélérateur et volant tenus sans jamais lâcher, comme un enfant.
 // Dégagé : à plus de 5 m du premier choc (ou en train de tourner en rond) avant 6 s, et jamais plus de 2 s de suite sans avancer. Le volant arrive toujours entier, sauf pendant la
-// marche arrière qui dégage. Raté si un seul essai ne se dégage jamais en 10 s, ou si plus d'un sur cent dépasse 6 s.
+// marche arrière qui dégage. Puis un quartier tiré au sort (murets, maisons, recoins), départs au hasard : le vélo et le tracteur ne restent pas plus que la petite voiture.
+// Contre les murs simples, raté si un seul essai ne se dégage jamais en 10 s, ou si plus d'un sur cent dépasse 6 s. Sur les murs des blocs : test_murs.mjs.
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -39,9 +40,25 @@ const MURS = {
   'ruelle de 5 m': (i, j) => (i >= 0 && i < 3) || (i >= -8 && i < -5),
   poteau: (i, j) => i === 0 && j === 0,
 };
+/** Un quartier tiré au sort, toujours le même : murets d'une case, maisons, passages d'un à trois mètres, recoins. */
+function quartier(graine) {
+  let g = graine * 7919 + 17;
+  const alea = () => (g = (g * 1664525 + 1013904223) >>> 0) / 4294967296,
+    P = new Set();
+  for (let k = 0; k < 55; k++) {
+    const x = Math.floor(alea() * 60) - 30,
+      y = Math.floor(alea() * 60) - 30,
+      maison = alea() < 0.3,
+      long = 4 + Math.floor(alea() * 9),
+      [a, b] = maison ? [long, 4 + Math.floor(alea() * 5)] : alea() < 0.5 ? [long, 1] : [1, long],
+      pente = !maison && alea() < 0.4 ? alea() - 0.5 : 0; // muret de biais
+    for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) P.add(`${x + i + Math.round(j * pente)}_${y + j + Math.round(i * pente)}`);
+  }
+  return (i, j) => P.has(i + '_' + j);
+}
 const tour = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-function joue(F, plein, angle, dir, v0) {
+function joue(F, plein, angle, dir, v0, place = null) {
   const M = monde(plein),
     V = creeVoiture(M),
     C = creeConducteur(M, V),
@@ -51,7 +68,11 @@ function joue(F, plein, angle, dir, v0) {
     d = Math.min(4.2, 1.2 + F.long / 2),
     cap = base + angle;
   // posé contre le mur ou presque, nez vers lui
-  V.pose(-Math.cos(base) * d, -Math.sin(base) * d, cap, v0, 10);
+  if (place) {
+    if (!V.libreEn(place[0], place[1], cap)) return { touche: false };
+    V.pose(...place, cap, v0, 10);
+    if (!V.libreEn(...place, cap)) return { touche: false };
+  } else V.pose(-Math.cos(base) * d, -Math.sin(base) * d, cap, v0, 10);
   let choc = null,
     arret = 0,
     r = { repart: 99, arret: 0, retenu: 0, touche: false, traverse: false, essais: 0 },
@@ -91,8 +112,9 @@ function joue(F, plein, angle, dir, v0) {
 const pas = +opt('pas', 12.5), // degrés entre deux attaques ; plus petit : mesure plus fine
   ANGLES = [];
 for (let a = -75; a <= 75; a += pas) ANGLES.push(a);
-let rates = 0;
-for (const id of opt('vehicule', 'velo,tracteur,moto,citadine').split(',')) {
+let rates = 0,
+  repere = null; // part de la petite voiture encore là à 6 s dans le quartier : les autres ne font pas pire
+for (const id of new Set(['citadine', ...opt('vehicule', 'velo,tracteur,moto').split(',')])) {
   const F = fiche(id),
     tous = [];
   for (const [nom, plein] of Object.entries(MURS)) {
@@ -112,11 +134,34 @@ for (const id of opt('vehicule', 'velo,tracteur,moto,citadine').split(',')) {
     console.log(`      ${id.padEnd(9)} ${nom.padEnd(20)} ${String(R.length).padStart(4)} essais, plus de 6 s : ${R.filter(r => r.long).length}, jamais : ${R.filter(r => r.repart > 90).length}, repart en ${s(t[t.length >> 1])} (le plus long ${s(t.at(-1))}), arrêt le plus long ${Math.max(...R.map(r => r.arret)).toFixed(1)} s`);
     if (DETAIL) for (const r of R.filter(r => r.long || r.faute).slice(0, 12)) console.log(`         ${r.deg}:${r.dir}:${r.v0} repart ${s(r.repart)}, arrêt ${r.arret.toFixed(1)} s, volant retenu ${r.retenu}, traverse ${r.traverse}, manœuvres ${r.essais}`);
   }
+  // le quartier tiré au sort : départs au hasard, volant tenu dès le premier choc
+  if ('quartier'.includes(opt('mur', ''))) {
+    let g = 1;
+    const alea = () => (g = (g * 1664525 + 1013904223) >>> 0) / 4294967296,
+      R = [];
+    for (let k = 0; k < +opt('departs', 2000); k++) {
+      const plein = quartier(k >> 3),
+        place = [alea() * 50 - 25, alea() * 50 - 25],
+        angle = alea() * 6.283,
+        dir = [1, -1, 0.6, -0.6][Math.floor(alea() * 4)],
+        v0 = [0, 3, 8][Math.floor(alea() * 3)];
+      if (opt('depart', '') && k !== +opt('depart', '')) continue;
+      const r = joue(F, plein, angle, dir, v0, place);
+      if (r.touche) R.push({ k, ...r });
+    }
+    const la = (100 * R.filter(r => r.repart > 6).length) / R.length,
+      jamais = R.filter(r => r.repart > 90),
+      bon = la <= (repere ??= la) + 1.5 && !R.some(r => r.retenu);
+    if (!bon) rates++;
+    console.log(`${bon ? 'bon  ' : 'RATÉ '} ${id}, quartier au hasard : ${R.length} essais, encore là à 6 s ${la.toFixed(1)} % (${(repere + 1.5).toFixed(1)} % permis : la petite voiture et 1,5), à 10 s ${((100 * jamais.length) / R.length).toFixed(1)} %`);
+    if (DETAIL) console.log('         jamais repartis : ' + jamais.map(r => `${r.k} (${r.essais} manœuvres, arrêt ${r.arret.toFixed(1)} s)`).join(', '));
+  }
+  if (!tous.length) continue;
   const lents = tous.filter(r => r.long).length,
     fautes = tous.filter(r => r.faute).length,
     ok = !fautes && lents <= 0.01 * tous.length;
   if (!ok) rates++;
-  console.log(`${ok ? 'bon  ' : 'RATÉ '} ${id} : ${tous.length} essais, ${lents} de plus de 6 s (1 % permis), ${fautes} jamais dégagés, volant retenu ou mur traversé (0 permis)`);
+    console.log(`${ok ? 'bon  ' : 'RATÉ '} ${id} : ${tous.length} essais, ${lents} de plus de 6 s (1 % permis), ${fautes} jamais dégagés, volant retenu ou mur traversé (0 permis)`);
 }
 console.log(rates ? rates + ' échec(s)' : 'Tout est bon.');
 process.exitCode = rates ? 1 : 0;
