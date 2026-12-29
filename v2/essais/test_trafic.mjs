@@ -22,7 +22,7 @@ const erreurs = [];
 async function ouvre(ctx, [, x, y, cap]) {
   const p = await ctx.newPage();
   p.on('pageerror', e => erreurs.push(e.message.slice(0, 200)));
-  await p.goto(`${adresse}?x=${x}&y=${y}&cap=${cap}&essai=1&q=${Q}`, { waitUntil: 'load', timeout: 120000 });
+  await p.goto(`${adresse}jeu/?x=${x}&y=${y}&cap=${cap}&essai=1&q=${Q}`, { waitUntil: 'load', timeout: 120000 });
   await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 900000, polling: 300 });
   // rien à regarder : une scène vide, pour que les boutons répondent même sans carte graphique
   await p.evaluate(() => { const J = window.__J; J.renderer.setPixelRatio(0.3); J.scene.visible = J.sceneLoin.visible = false; }); // prettier-ignore

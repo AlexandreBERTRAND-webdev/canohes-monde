@@ -16,7 +16,7 @@ if (process.env.BLOCS)
   });
 const p = await ctx.newPage();
 p.on('pageerror', e => console.log('page: ' + e.message.slice(0, 200)));
-await p.goto(`${url}?essai=1&q=2`, { waitUntil: 'load', timeout: 120000 });
+await p.goto(`${url}jeu/?essai=1&q=2`, { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => window.__pret, null, { timeout: 240000 });
 let k = 0;
 for (const [bloc, nom, x, y, z, cap, L] of JSON.parse(readFileSync(liste, 'utf8'))) {

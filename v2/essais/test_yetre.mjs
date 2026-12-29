@@ -15,7 +15,7 @@ const ici = () =>
       S = J.joueur;
     return { x: S.x, y: S.y, commune: J.ui.commune, village: J.monde.communeEn(S.x, S.y), surRoute: !!J.monde.routeEn(S.x, S.y, S.z, 1), auto: J.auto.actif };
   });
-await p.goto(url + '?essai=1', { waitUntil: 'load', timeout: 120000 });
+await p.goto(url + 'jeu/?essai=1', { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 });
 for (const v of villages) {
   const cle = v.toLowerCase().replace(/[^a-z]/g, '');

@@ -23,7 +23,7 @@ for (const v of vues) {
   p.on('pageerror', e => err.push(e.message)); p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') err.push(m.text().slice(0, 300)); });
   if (A.includes('sansphotos')) await p.route('**/p.jpg', r => r.abort()); else if (A.includes('photoslentes')) await p.route('**/p.jpg', r => setTimeout(() => r.continue().catch(() => {}), 5000));
   try {
-    await p.goto(`${url}?x=${x}&y=${y}&cap=${cap}&essai=1${A.filter(a => /^q\d$/.test(a)).map(a => '&q=' + a[1])}`, { waitUntil: 'load', timeout: 120000 }); await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 }); const tc = ((Date.now() - t0) / 1000).toFixed(0);
+    await p.goto(`${url}jeu/?x=${x}&y=${y}&cap=${cap}&essai=1${A.filter(a => /^q\d$/.test(a)).map(a => '&q=' + a[1])}`, { waitUntil: 'load', timeout: 120000 }); await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 }); const tc = ((Date.now() - t0) / 1000).toFixed(0);
     await p.waitForFunction(() => !window.__J || window.__J.monde.enAttente() === 0, null, { timeout: 180000 }).catch(() => {});
     for (const a of A) { let m;
       if ((m = a.match(/^av(\d+)/))) { await p.keyboard.down('ArrowUp'); await p.waitForTimeout(m[1] * 1000); await p.keyboard.up('ArrowUp'); }

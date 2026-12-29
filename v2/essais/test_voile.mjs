@@ -22,7 +22,7 @@ const ctx = await nav.newContext({ viewport: { width: 640, height: 400 } }),
   erreurs = [];
 p.on('pageerror', e => erreurs.push(e.message.slice(0, 200)));
 const [x, y, cap] = lieu.split(':');
-await p.goto(`${adresse}?x=${x}&y=${y}&cap=${cap}&essai=1&q=0`, { waitUntil: 'load', timeout: 120000 });
+await p.goto(`${adresse}jeu/?x=${x}&y=${y}&cap=${cap}&essai=1&q=0`, { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000, polling: 300 });
 await p.evaluate(() => {
   const J = window.__J;

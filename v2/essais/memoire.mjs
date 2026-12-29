@@ -69,7 +69,7 @@ const releve = async () => {
 };
 const pret = () => p.waitForFunction(() => window.__J.monde.enAttente() === 0 && !window.__J.objets?.tuiles?.enAttente?.(), null, { timeout: 180000 }).catch(() => note('attente trop longue'));
 
-await p.goto(`${url}?x=${DEPART[0]}&y=${DEPART[1]}&cap=${DEPART[2]}&essai=1&q=${q}`, { waitUntil: 'load', timeout: 120000 });
+await p.goto(`${url}jeu/?x=${DEPART[0]}&y=${DEPART[1]}&cap=${DEPART[2]}&essai=1&q=${q}`, { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 });
 await p.waitForFunction(() => window.__J.reseau?.pret, null, { timeout: 60000 });
 await pret();

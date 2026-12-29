@@ -65,7 +65,7 @@ async function ouvre(ctx, parametres = '', { attendu = true, delai = 240000 } = 
   const p = await ctx.newPage();
   p.erreurs = [];
   p.on('pageerror', e => p.erreurs.push(e.message.slice(0, 200)));
-  await p.goto(`${adresse}?${parametres}`, { waitUntil: 'load', timeout: 120000 }).catch(() => {});
+  await p.goto(`${adresse}jeu/?${parametres}`, { waitUntil: 'load', timeout: 120000 }).catch(() => {});
   const t0 = Date.now();
   await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: delai, polling: 300 }).catch(() => {});
   p.duree = Math.round((Date.now() - t0) / 1000);

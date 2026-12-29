@@ -64,7 +64,7 @@ async function page(parametres, memoire = {}) {
   }, memoire);
   p.on('pageerror', e => verifie('erreur de page', false, e.message));
   p.on('dialog', d => d.accept());
-  await p.goto(`${adresse}?${LIEU}&${parametres}`, { waitUntil: 'load', timeout: 120000 });
+  await p.goto(`${adresse}jeu/?${LIEU}&${parametres}`, { waitUntil: 'load', timeout: 120000 });
   await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 240000, polling: 300 });
   await p.evaluate(() => window.__J.renderer.setPixelRatio(0.2));
   return { p, ctx, sorties };

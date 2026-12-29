@@ -212,7 +212,7 @@ async function profil(titre, suite) {
 }
 await p.addInitScript(espion, { cpu: A.includes('cpu'), glisse });
 const t0 = Date.now();
-await p.goto(`${url}?x=${lieu[0]}&y=${lieu[1]}&cap=${lieu[2] || 0}${A.includes('vrai') ? '' : '&essai=1'}${q ? '&q=' + q : ''}${A.includes('lent') || A.includes('cpu') ? '&dyn=1' : ''}`, { waitUntil: 'load', timeout: 120000 });
+await p.goto(`${url}jeu/?x=${lieu[0]}&y=${lieu[1]}&cap=${lieu[2] || 0}${A.includes('vrai') ? '' : '&essai=1'}${q ? '&q=' + q : ''}${A.includes('lent') || A.includes('cpu') ? '&dyn=1' : ''}`, { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000 });
 console.log(`démarrage : ${((Date.now() - t0) / 1000).toFixed(1)} s, carte graphique : ${await p.evaluate(() => { const g = window.__J.renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER); })}`);
 await profil('démarrage', true);

@@ -43,7 +43,7 @@ for (const lieu of choix.length ? choix : LIEUX) {
     window.requestAnimationFrame = f => (window.__gele ? file.push(f) : raf(f));
   });
   try {
-    await p.goto(`${url}?x=${x}&y=${y}&cap=${cap}&essai=1`, { waitUntil: 'load', timeout: 120000 });
+    await p.goto(`${url}jeu/?x=${x}&y=${y}&cap=${cap}&essai=1`, { waitUntil: 'load', timeout: 120000 });
     await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000, polling: 300 });
     const pret = () => p.waitForFunction(() => window.__J.monde.enAttente(700) === 0, null, { timeout: 90000, polling: 400 }).catch(() => {});
     await pret();
