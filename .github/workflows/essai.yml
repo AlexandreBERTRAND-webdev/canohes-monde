@@ -79,6 +79,8 @@ jobs:
           case "$VUES" in libre*) set -o pipefail; node v2/essais/test_libre_navigateur.mjs "$URL" captures ${VUES#libre} | tee captures/rapport.txt; exit;; esac
           # « enfant [nom:x:y:cap:mode[:secondes] ...] » : dix minutes de jeu au hasard, captures en roulant et en volant (v2/essais/test_enfant.mjs)
           case "$VUES" in enfant*) set -o pipefail; node v2/essais/test_enfant.mjs "$URL" captures ${VUES#enfant} | tee captures/rapport.txt; exit;; esac
+          # « risques [crue submersion tsunami incendie seisme route] » : l'outil de simulation des risques (v2/risques/essais/test_risques.mjs)
+          case "$VUES" in risques*) set -o pipefail; node v2/risques/essais/test_risques.mjs "$URL" captures ${VUES#risques} | tee captures/rapport.txt; exit;; esac
           # « comptes » et « parcours » : essais de l'interface de bout en bout
           case "$VUES" in comptes|parcours) node "v2/essais/test_$VUES.mjs" "$URL" captures | tee captures/rapport.txt; exit;; esac
           # « voile [x:y:cap] » : le voile des changements de lieu tombe toujours (v2/essais/test_voile.mjs) ; « trafic [minutes=N] [q=N] [lieux] » : nombre de voitures en dix minutes et choix du menu

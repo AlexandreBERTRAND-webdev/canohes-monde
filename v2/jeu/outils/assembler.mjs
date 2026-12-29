@@ -22,3 +22,14 @@ if (base === '--zones') { const z = JSON.parse(readFileSync(liste, 'utf8')); idx
 else { idx = { bases: [base], blocs: {} }; for (const d of readdirSync(resolve(liste))) if (existsSync(join(liste, d, 'd.bin'))) idx.blocs[d] = 0; }
 writeFileSync(join(site, 'blocs.json'), JSON.stringify(idx)); writeFileSync(join(site, '.nojekyll'), '');
 console.log(`${nomJeu} : ${(jeu.outputFiles[0].contents.length / 1024).toFixed(0)} ko, ${Object.keys(idx.blocs).length} blocs`);
+// L'outil « Risques 66 » : une page à part, /risques/, qui lit les mêmes blocs. RISQUES_DONNEES : dossier des carreaux de prepare/grille.py (sinon v2/risques/donnees).
+const RQ = join(ICI, '../risques'), RD = process.env.RISQUES_DONNEES || join(RQ, 'donnees');
+if (existsSync(join(RD, 'index.json'))) {
+  const sr = join(site, 'risques'); mkdirSync(sr, { recursive: true });
+  const tq = await build({ ...opt, entryPoints: [join(RQ, 'src/travailleur.js')], format: 'iife' }), nTq = `calcul-${ver(tq.outputFiles[0].text)}.js`; writeFileSync(join(sr, nTq), tq.outputFiles[0].text);
+  const rq = await build({ ...opt, entryPoints: [join(RQ, 'src/app.js')], nodePaths: [join(ICI, 'node_modules')], define: { __TRAVAILLEUR__: JSON.stringify(nomTr), __TRAVAILLEUR_RISQUES__: JSON.stringify('risques/' + nTq), __SANS_COMPTE__: 'true' }, loader: { '.glsl': 'text' } }), nRq = `risques-${ver(rq.outputFiles[0].text)}.js`; writeFileSync(join(sr, nRq), rq.outputFiles[0].text);
+  const cq = readFileSync(join(RQ, 'page/risques.css'), 'utf8'), nCq = `risques-${ver(cq)}.css`; writeFileSync(join(sr, nCq), cq);
+  writeFileSync(join(sr, 'index.html'), readFileSync(join(RQ, 'page/index.html'), 'utf8').replaceAll('__JS__', nRq).replaceAll('__CSS__', nCq));
+  cpSync(RD, join(sr, 'donnees'), { recursive: true });
+  console.log(`risques/${nRq} : ${(rq.outputFiles[0].contents.length / 1024).toFixed(0)} ko`);
+}
