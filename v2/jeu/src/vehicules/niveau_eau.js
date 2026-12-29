@@ -69,13 +69,15 @@ function plusProche(b, x, y) {
 
 const EAU = 13,
   SABLE = 8,
+  BETON = 18,
   COTE = 695000; // à l'est de cette abscisse, un fond de sable sous zéro est celui de la mer
 
-/** Est-on sur l'eau ? Les données marquent les étangs et les rivières, mais la mer n'y est que du sable sous le niveau zéro. */
+/** Est-on sur l'eau ? Les données marquent les étangs et les rivières, mais la mer n'y est que du sable sous le niveau zéro. Au pied d'un quai, elle a le béton du quai
+ *  (generateur/quais.py le peint 60 cm trop loin, pour que rien ne pousse au bord) : une voiture tombée le long du mur n'était pas dans l'eau, et rien ne la ramenait. */
 export function estEau(monde, x, y) {
   if (!monde.blocEn(x, y)) return x > 700000 && monde.solEn(x, y) < 0.3;
   const n = monde.natureEn(x, y);
-  return n === EAU || (n === SABLE && x > COTE && monde.solEn(x, y) < -0.3);
+  return n === EAU || ((n === SABLE || n === BETON) && x > COTE && monde.solEn(x, y) < -0.3);
 }
 
 export function niveauEau(monde, x, y) {
