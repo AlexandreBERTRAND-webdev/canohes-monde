@@ -1,5 +1,15 @@
 # Risques 66 : où on en est
 
+## Refonte du 29/12/2026 (tâche 44f1e481, fil R-991cd6) : l'outil dans le monde du jeu
+Retour d'alex du 29/12 à 12 h 01 : « Mais le risque 66 devait être 100% la même chose que le jeux mais version risqué et aussi planification projet. Par une photo ariene et un ux illisible. »
+- `/risques/` est maintenant la page du jeu (même `main.js`, même adresse de départ, même exploration, voiture et avion), avec un module de plus : `src/entree.js` → `src/module.js`. Le jeu n'a que des raccords inertes sans ce module (`__EN_PLUS`, `MOTS`, `monde.crue`).
+- `src/simulation.js` : les six risques joués dans la scène ; `src/projet.js` et `src/vue/maquettes.js` : poser un projet ; `src/ui/panneau.js`, `textes.js`, `risques.css` : le panneau.
+- « Planification de projet » : lecture retenue, aucune trace plus précise dans la demande d'origine. Poser un bâtiment, un lotissement, une route, un équipement ou un événement, et voir à quels risques il est exposé avec les données de l'étude.
+- Retirés avec l'ancienne page : quatre angles à la fois, enregistrement vidéo, fiche à imprimer.
+- Essai : workflow « Essai du jeu », vues « risques [crue submersion tsunami incendie seisme route projet conduite accueil telephone] ».
+- Pas publié : il faut un nouveau GO d'alex.
+
+## Version refusée (bf14c88, encore en ligne)
 29/12/2026, reprise après la coupure (tâche c97d178e, fil R-a0cbcf).
 
 - Essais sur 1ec34e0 : test_eau, test_feu, test_feu2 « Tout est bon » ; navigateur « Tout est bon » pour crue (52492549068), submersion (52492556201), tsunami (52492563909), incendie (52492571216), séisme (52492578091), routes (52492584950), téléphone (52492591618). Parcours du jeu (52492597974) : seul le raté connu « contre le mur », sans rapport avec cet outil.
