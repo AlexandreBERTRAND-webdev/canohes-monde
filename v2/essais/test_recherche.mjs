@@ -80,5 +80,7 @@ coupe = true;
 const panne = await cherche('Canigou').catch(() => null),
   muet = await cherche('rue des Lilas').then(() => false, () => true);
 verifie('géocodage en panne', panne?.lieux.length > 0 && muet, `les lieux du jeu répondent encore (${panne?.lieux[0]?.nom}), une adresse dit que la recherche ne répond pas`);
+const plage = await cherche('plage du Racou').catch(() => null); // un nom absent des destinations : lu dans donnees/noms.json, s'il est là
+if (opt('donnees') && (await readFile(join(opt('donnees'), 'noms.json')).catch(() => null))) verifie('géocodage en panne, nom de lieu', /racou/i.test(plage?.lieux[0]?.nom), plage?.lieux[0]?.nom || 'rien');
 console.log(echecs ? echecs + ' échec(s)' : 'Tout est bon.');
 process.exitCode = echecs ? 1 : 0;

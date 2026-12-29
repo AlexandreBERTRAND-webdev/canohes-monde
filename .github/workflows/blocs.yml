@@ -23,6 +23,9 @@ on:
       commande:
         description: "Mesure au lieu d'un calcul : commande lancée sur chaque machine (données communes dans communs/, blocs de la machine dans $PAQUET, résultats à écrire dans sortie/)"
         default: ""
+      pretes:
+        description: "Crises calculées d'avance pour Risques 66 : non, tout, ou des codes INSEE séparés par des virgules"
+        default: "non"
 permissions: { contents: read, actions: read }
 jobs:
   communs:
@@ -56,7 +59,7 @@ jobs:
       - name: Données communes du jeu (réseau, lointain, lieux)
         run: |
           mkdir -p donnees
-          for m in reseau lointain lieux; do [ -f v2/departement/$m.py ] && python v2/departement/$m.py communs donnees || true; done
+          for m in reseau lointain lieux noms; do [ -f v2/departement/$m.py ] && python v2/departement/$m.py communs donnees || true; done
           ls -la donnees
       - uses: actions/upload-artifact@v4
         with: { name: communs, path: communs, retention-days: 30 }
@@ -85,7 +88,45 @@ jobs:
         env: { BLOCS: "${{ inputs.blocs }}", N: "${{ inputs.paquets }}", PRECEDENT: "${{ inputs.precedent }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}" }
       - uses: actions/upload-artifact@v4
         with: { name: demandes, path: demandes.txt, retention-days: 30 }
-    outputs: { paquets: "${{ steps.m.outputs.paquets }}" }
+      - id: p
+        run: case "$P" in non|"") echo "parts=[]";; tout) echo "parts=$(seq -s, 0 23 | sed 's/.*/[&]/')";; *) echo "parts=[0]";; esac >> "$GITHUB_OUTPUT"
+        env: { P: "${{ inputs.pretes }}" }
+    outputs: { paquets: "${{ steps.m.outputs.paquets }}", parts: "${{ steps.p.outputs.parts }}" }
+  # Risques 66 : crues, tempêtes et tsunamis de chaque commune, calculés par le travailleur de l'outil (v2/risques/prepare/pretes.mjs).
+  crises:
+    needs: communs
+    if: needs.communs.outputs.parts != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, max-parallel: 12, matrix: { part: "${{ fromJson(needs.communs.outputs.parts) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: donnees, path: donnees }
+      - run: if [ "$P" = tout ]; then node v2/risques/prepare/pretes.mjs donnees pretes "part=$K/24"; else node v2/risques/prepare/pretes.mjs donnees pretes "communes=$P"; fi
+        env: { P: "${{ inputs.pretes }}", K: "${{ matrix.part }}" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "crises-${{ matrix.part }}", path: pretes, retention-days: 30 }
+  # Réunies dans l'artefact « donnees », que la publication recopie dans le site.
+  reunit:
+    needs: [communs, crises]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: donnees, path: donnees }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "crises-*", path: parts }
+      - run: if [ "$P" = tout ]; then export DONNEES=donnees; fi; node v2/risques/prepare/pretes.mjs --index donnees/pretes parts/*/ | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
+        env: { P: "${{ inputs.pretes }}" }
+      - run: du -sh donnees donnees/pretes
+      - uses: actions/upload-artifact@v4
+        with: { name: donnees, path: donnees, retention-days: 30, overwrite: true }
   calcul:
     needs: communs
     if: needs.communs.outputs.paquets != '[]'

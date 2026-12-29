@@ -8,7 +8,9 @@ import { prepareReseau } from '../../jeu/src/conduite/reseau_prepare.js';
 import * as routes from './calcul/reseau.js';
 import { bilanEau, bilanFeu } from './calcul/bilan.js';
 import * as projets from './calcul/projet.js';
+import { cle, deballe } from './pretes.js';
 
+const EMPREINTE = typeof __EMPREINTE_RISQUES__ === 'string' ? __EMPREINTE_RISQUES__ : ''; // posée par outils/assembler.mjs
 let carte = null, base = '', R = null, proche = null, tour = 0, dernier = null;
 const lit = async nom => { const r = await fetch(base + nom); if (!r.ok) throw new Error(nom + ' : ' + r.status); return r.arrayBuffer(); };
 const envoie = (type, d, t = []) => postMessage({ type, ...d }, t);
@@ -214,10 +216,28 @@ async function projet(id, P) {
 }
 const R0 = () => R;
 
+// ── résultats calculés d'avance : une crue prend une à trois minutes, son résultat se télécharge en une seconde ──
+let pretes = null;
+const lisPretes = () => (pretes ||= fetch(base + 'donnees/pretes/index.json').then(r => (r.ok ? r.json() : null)).then(q => new Set(q && q.empreinte === EMPREINTE ? q.cles : [])).catch(() => { pretes = null; return new Set(); }));
+/** Rejoue le résultat prêt de cette demande. Rend false s'il n'y en a pas ou s'il ne se lit pas : on calcule. */
+async function rejoue(id, P) {
+  const nom = cle(P); let commence = false;
+  try {
+    if (!(await lisPretes()).has(nom)) return false;
+    let n = 0;
+    for await (const m of deballe(await lit('donnees/pretes/' + nom + '.bin'))) {
+      if (id !== tour) return true;
+      envoie(m.type, { ...m, id, pret: true }); commence = true;
+      if (++n % 6 === 0) await souffle();
+    }
+    return true;
+  } catch (e) { if (commence) throw e; console.warn('résultat prêt illisible, on calcule :', e.message); return false; }
+}
+
 globalThis.onmessage = async ({ data: P }) => {
   if (P.type === 'base') { base = P.base; carte = creeCarte(await (await fetch(base + 'risques/donnees/index.json')).json(), async n => lit('risques/donnees/' + n + '.bin')); return envoie('pret', { index: { communes: carte.index.communes, etablissements: carte.index.etablissements }, periodes: PERIODES }); }
   if (P.type === 'arrete') { tour++; return; }
   if (P.type !== 'calcule') return;
   const id = ++tour;
-  try { await { crue: eau, submersion: eau, tsunami: eau, incendie: feu, seisme: terre, route, projet }[P.risque](id, P); } catch (e) { envoie('erreur', { id, message: e.message, pile: e.stack }); }
+  try { if (EMPREINTE && P.risque !== 'projet' && (await rejoue(id, P))) return; if (id !== tour) return; await { crue: eau, submersion: eau, tsunami: eau, incendie: feu, seisme: terre, route, projet }[P.risque](id, P); } catch (e) { envoie('erreur', { id, message: e.message, pile: e.stack }); }
 };

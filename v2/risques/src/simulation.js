@@ -6,6 +6,7 @@ import * as coupures from './vue/coupures.js';
 import { ici, vaVoir, enVue } from './vue/ou.js';
 import { RISQUES, TETE } from './ui/scenarios.js';
 import { danger } from './calcul/bilan.js';
+import { auBord, cadre } from './calcul/cadre.js';
 import { communeEn } from '../../jeu/src/interface/donnees.js';
 
 /** L'état du scénario affiché. etat : repos, calcul, fini. */
@@ -27,7 +28,8 @@ export const eauDe = id => ['crue', 'submersion', 'tsunami'].includes(id);
 
 const RECOIT = {
   domaine(m) {
-    E.D = m.D; E.lit = m.lit; E.duree = m.duree; E.niveaux = m.niveaux || null; E.suivi = m.suivi; E.t = 0;
+    E.D = m.D; E.lit = m.lit; E.duree = m.duree; E.niveaux = m.niveaux || null; E.suivi = m.suivi; E.t = 0; E.pret = !!m.pret; // résultat calculé d'avance
+   
     if (eauDe(E.risque.id)) nappe.ouvre(E.J, E.D, { mer: { crue: 0, submersion: 0.75, tsunami: 1 }[E.risque.id] });
     E.lecture = E.risque.id !== 'route';
     dit();
@@ -86,21 +88,6 @@ export function habille(mode = E.mode) {
 export const legende = () => { const M = MODES[E.mode]; if (!E.D || !M?.titre) return null; const T = typeof M.textes === 'function' ? M.textes() : M.textes; return { titre: M.titre, note: M.note?.(E.risque.id) || '', lignes: T.map((t, i) => [t, M.c[i][0]]).filter(l => l[0]) }; };
 
 // ── actions ──
-const COTE = ['66017', '66021', '66037', '66168', '66171', '66180', '66182', '66212', '66008', '66016', '66048', '66053', '66148', '66002', '66172', '66189', '66065'];
-/** Rectangle du calcul : la commune et ses abords, borné pour rester rapide. */
-function cadre() {
-  const r = E.risque.id, B = E.commune.boites, x0 = Math.min(...B.map(b => b[0])), x1 = Math.max(...B.map(b => b[2])), y0 = Math.min(...B.map(b => b[1])), y1 = Math.max(...B.map(b => b[3]));
-  let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, m = { crue: 2500, submersion: 1500, tsunami: 1500, incendie: 0, seisme: 1000, route: 5000 }[r], w = Math.max(9000, x1 - x0 + 2 * m), h = Math.max(9000, y1 - y0 + 2 * m);
-  if (r === 'incendie') { const V = E.valeurs.incendie, a = ((+V.vient + 180) * Math.PI) / 180; w = h = Math.max(12000, Math.min(30000, 7000 + V.duree * V.vent * 70)); cx = E.point[0] + Math.sin(a) * w * 0.25; cy = E.point[1] + Math.cos(a) * h * 0.25; }
-  if (r === 'tsunami') { const e = 714000, g = Math.min(x0 - 1000, e - 14000); w = e - g; cx = (e + g) / 2; h = Math.min(h, 15000); }
-  if (r === 'crue') {
-    w = Math.min(w, 20000); h = Math.min(h, 16000);
-    // une grande commune dépasse le cadre permis : il se cale sur le lieu regardé
-    const p = E.lieu, borne = (v, a, b) => Math.min(Math.max(a, b), Math.max(Math.min(a, b), v)); cx = borne(cx, p.x - w / 2 + 2500, p.x + w / 2 - 2500); cy = borne(cy, p.y - h / 2 + 2500, p.y + h / 2 - 2500);
-  }
-  if (r === 'route') { cx = E.point[0]; cy = E.point[1]; w = h = 24000; }
-  return [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2].map(v => Math.round(v / 50) * 50);
-}
 export function nettoie() {
   nappe.ferme(E.J); feu3d.ferme(E.J); surcouche.efface(); coupures.vide(E.J);
   Object.assign(E, { D: null, lit: null, images: [], serie: [], max: null, feu: null, bilan: null, routes: null, seisme: null, chantier: null, t: 0, part: 0, lecture: false, etat: 'repos', suivi: null, niveaux: null, rue: null, message: '', fini: false });
@@ -118,10 +105,10 @@ export function lance({ sansVol = false, lieu = null } = {}) {
   const ou = E.point && veutPoint() ? { x: E.point[0], y: E.point[1] } : p;
   E.commune = communeEn(ou.x, ou.y) || (r.id === 'tsunami' || r.id === 'submersion' ? communeEn(ou.x - 1500, ou.y) : null);
   if (!E.commune) { E.message = 'Ce lieu est hors du département. Déplace la vue, puis relance.'; return dit(); }
-  if ((r.id === 'submersion' || r.id === 'tsunami') && !(E.commune.x > 693500 && COTE.includes(E.commune.i))) { E.message = `${E.commune.n} ne touche pas la mer. Va sur la côte, puis relance.`; return dit(); }
+  if ((r.id === 'submersion' || r.id === 'tsunami') && !auBord(E.commune)) { E.message = `${E.commune.n} ne touche pas la mer. Va sur la côte, puis relance.`; return dit(); }
   E.demande = r.demande(f, E); E.vitesse = r.id === 'tsunami' ? 120 : r.vitesse; E.etat = 'calcul'; E.lance = true; E.id++; E.mode = 'reel';
   if (r.id === 'incendie') E.vent = [f.vent, +f.vient];
-  (envoie ||= travailleur(recoit))({ type: 'calcule', risque: r.id, cadre: cadre(), id: 0, ...E.demande });
+  (envoie ||= travailleur(recoit))({ type: 'calcule', risque: r.id, cadre: cadre(r.id, E.commune, { lieu: E.lieu, point: E.point, valeurs: f }), id: 0, ...E.demande });
   dit();
 }
 /** Les routes coupées arrivent après le bilan : on arrête aussi un calcul dont l'image est déjà finie. */

@@ -1,5 +1,6 @@
 // « Risques 66 » dans un vrai navigateur, par les vrais boutons : chaque risque, un projet, la conduite, le téléphone. Captures et erreurs de page.
-// node test_risques.mjs <url du site> <dossier de captures> [crue submersion tsunami incendie seisme route projet conduite telephone accueil]
+// node test_risques.mjs <url du site> <dossier de captures> [crue submersion tsunami incendie seisme route projet conduite telephone accueil prets]
+// prets : crue et tempête de Collioure déjà calculées (donnees/pretes), rejouées sans attendre ; seulement si on le demande.
 import { mkdirSync } from 'node:fs';
 const { chromium } = await import(process.env.PLAYWRIGHT ? process.env.PLAYWRIGHT + '/index.mjs' : 'playwright');
 const [url, dos, ...voulus] = process.argv.slice(2), veut = n => !voulus.length || voulus.includes(n);
@@ -80,6 +81,14 @@ for (const [nom, c] of Object.entries(CAS)) {
     await p.getByRole('button', { name: 'Fermer cette simulation' }).click(); dit(await p.evaluate(() => !window.__R.D && !window.__J.scene.getObjectByName('nappe')), 'fermer retire l’eau');
   }
   await fin(p, nom);
+}
+if (voulus.includes('prets')) {
+  for (const nom of ['crue', 'submersion']) {
+    const p = await page('essai&q=2&suite=risques&x=706936&y=6158493'); await prete(p); await p.click(`[data-risque=${nom}]`); const t0 = Date.now(); await calcule(p, 'prêt, ' + nom);
+    const E = await p.evaluate(() => ({ pret: window.__R.pret, images: window.__R.images.length, km2: window.__R.bilan?.km2, routes: !!window.__R.routes?.traces, lieu: window.__R.commune.n }));
+    dit(E.pret && E.images > 20 && E.km2 > 0 && E.routes && Date.now() - t0 < 20000, `${nom} : résultat prêt rejoué ${JSON.stringify(E)}`);
+    await photo(p, `prets_${nom}`, { u: 0.55 }); await lisible(p, 'prêt, ' + nom); await fin(p, 'prêt, ' + nom);
+  }
 }
 if (veut('projet')) {
   for (const [nom, ou, type, attendu] of [['ecole', 'x=690700&y=6178120', 'ecole', n => n.crue >= 2 && n.mer === 0], ['lotissement', 'x=679500&y=6187300', 'lotissement', n => n.incendie >= 2 && n.mer === 0], ['camping', 'x=702500&y=6177000', 'camping', n => n.mer >= 1], ['route', 'x=686400&y=6172500', 'route', n => n.seisme >= 1]]) {

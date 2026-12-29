@@ -23,3 +23,10 @@ Retour d'alex du 29/12 à 12 h 01 : « Mais le risque 66 devait être 100% la m�
 - Rejoué sur l'adresse publique, « Tout est bon » partout : crue 52503038363, incendie 52503061499, téléphone 52503083604, submersion 52503106073, tsunami 52503127584, séisme 52503151221, routes 52503174704 ; jeu : parcours 52503196291, conduite libre sur ordinateur 52503218855. Les 161 fichiers de données en ligne sont identiques au commit.
 - Retour arrière : workflow « Publier l'essai » de canohes-monde-essai, ref=7b7b20ca244b34537090dea9eaf0cd5e9bf96b49, runs=51867703067, sites=6.
 - Reste : essai sur un vrai téléphone ; avant une mairie, relecture par un sismologue, la DDTM et le SDIS.
+
+## Résultats calculés d'avance (29/12/2026, branche v3-precalcul)
+- Les crues (six scénarios, 226 communes), les tempêtes en mer et les tsunamis (communes du littoral) sont calculés sur GitHub Actions par le travailleur de l'outil (`prepare/pretes.mjs`) et rangés dans `donnees/pretes/`. L'outil les rejoue (`src/pretes.js`) : à Collioure, la crue passe de 67 s à 1 s.
+- Lancer : workflow « Blocs », `pretes=tout`, `blocs=343_3086`, `paquets=1`, `communs_run` = un calcul récent. L'artefact `donnees` du calcul les contient ; la publication le recopie si ce calcul est dans `runs`.
+- Une empreinte (`prepare/empreinte.mjs`) couvre les calculs et les carreaux : après un changement dans `src/calcul/`, `src/travailleur.js`, `src/pretes.js` ou `donnees/`, l'outil ignore les anciens résultats et calcule en direct. Relancer alors `pretes=tout`.
+- Restent calculés à la demande : réglages changés à la main, feu, séisme, route coupée (une à deux secondes), projet, et une crue regardée au bord d'une très grande commune.
+- Essai : `test_risques.mjs … prets`.

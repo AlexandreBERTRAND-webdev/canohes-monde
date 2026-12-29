@@ -1,5 +1,5 @@
 // Recherche d'adresse et de lieu limitée aux Pyrénées-Orientales. Rend les points en Lambert 93. Trois sources : les destinations et les communes du jeu (donnees/),
-// les lieux nommés de la BD TOPO (plages, sommets, monuments, stations : index « poi ») et les adresses, par le géocodage de la Géoplateforme IGN, gratuit, sans clé.
+// les lieux nommés de la BD TOPO (plages, sommets, monuments, stations : donnees/noms.json, sinon l'index « poi ») et les adresses, par le géocodage de la Géoplateforme IGN, gratuit, sans clé.
 // Essai : node v2/essais/test_recherche.mjs
 import { cleRecherche } from './dom.js';
 
@@ -14,7 +14,7 @@ const lis = async q => {
 // ── les mots d'un nom : sans accent, sans petits mots, « st » pour « saint » ──
 const VIDES = new Set('a au aux d de del des du el en et l la las le les los pic puig sur'.split(' ')),
   ENTIERS = { st: 'saint', ste: 'sainte', mt: 'mont' };
-const mots = t =>
+export const mots = t =>
   cleRecherche(t)
     .split(' ')
     .filter(m => m && !VIDES.has(m))
@@ -49,6 +49,27 @@ const lisConnus = () =>
     connus = null; // on réessaiera à la prochaine recherche
     return [[], []];
   });
+/** Tous les noms de lieux du département, prêts à lire (v2/departement/noms.py). null : fichier absent, on demande au géocodage. */
+let noms = null;
+const lisNoms = () =>
+  (noms ||= fetch('donnees/noms.json').then(r => (r.ok ? r.json() : Promise.reject())).then(d => {
+    const V = d.communes.map(mots);
+    return d.noms.map(([nom, x, y, c, g, m]) => ({ nom, x, y, ville: d.communes[c], quartier: d.genres[g] === 'Quartier', m: m === undefined ? mots(nom) : m.split(' '), v: V[c] })); // m : mots déjà tirés du nom à l'assemblage
+  })).catch(() => {
+    noms = null;
+    return null;
+  });
+/** Mêmes règles que lieuxNommes, sur la liste du département. */
+function lieuxIci(q, liste) {
+  const L = [];
+  for (const l of liste) {
+    const e = ecart(q, l.m, l.v);
+    if (e < 0) continue;
+    const { nom, ville, x, y, quartier } = l;
+    L.push({ cle: l.m.join(' '), nom: nom[0].toUpperCase() + nom.slice(1) + (cleRecherche(nom).includes(cleRecherche(ville)) ? '' : ', ' + ville), x, y, e, juste: !e, rang: e + (quartier ? 5 : 0) });
+  }
+  return L.sort((a, b) => a.rang - b.rang).slice(0, 20);
+}
 
 /** Longitude et latitude (degrés) → Lambert 93 (mètres). L'index des lieux ne donne pas x et y. */
 export function lambert93(lon, lat) {
@@ -85,28 +106,29 @@ export async function cherche(texte) {
   const demande = texte.slice(0, 180),
     q = '?q=' + encodeURIComponent(demande),
     voie = VOIE.test(demande.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
-  const [[lieux, communes], ...reponses] = await Promise.all([
+  const liste = await lisNoms(),
+    [[lieux, communes], ...reponses] = await Promise.all([
       lisConnus(),
-      ...[q + '&limit=8&depcode=66', q + '&limit=3', ...(voie ? [] : [q + '&index=poi&limit=20&depcode=66'])].map(u => lis(u).catch(() => null)),
+      ...[q + '&limit=8&depcode=66', q + '&limit=3', ...(voie || liste ? [] : [q + '&index=poi&limit=20&depcode=66'])].map(u => lis(u).catch(() => null)),
     ]),
     [adresses, partout, poi] = reponses,
     duJeu = lieuxConnus(demande, lieux, communes);
-  if (!adresses && !poi && !duJeu.length) throw new Error('géocodage muet');
   const ici = (adresses || []).filter(dans66),
-    nommes = lieuxNommes(mots(demande), poi || []),
+    nommes = liste ? (voie ? [] : lieuxIci(mots(demande), liste)) : lieuxNommes(mots(demande), poi || []),
     tete = partout?.find(f => f.properties.type === 'municipality' && f.properties.score > partout[0].properties.score - 0.05) || partout?.[0], // Narbonne la ville, pas une rue de Narbonne à Tours
     haut = tete?.properties,
     connu = duJeu.length || (haut?.type !== 'municipality' && nommes.some(l => l.juste)),
     loin = haut && !connu && !dans66(tete) && haut.score > (ici[0]?.properties.score ?? 0) + 0.15;
+  if (!adresses && !poi && !duJeu.length && !nommes.length) throw new Error('géocodage muet');
   const vus = new Set(),
     neuf = l => {
       const cle = mots(l.nom).join(' ');
       return !vus.has(cle) && vus.add(cle);
     },
     double = l => duJeu.some(k => mots(k.nom).join(' ') === l.cle && Math.hypot(k.x - l.x, k.y - l.y) < 5000), // le Castillet du jeu et celui de la BD TOPO
-    noms = [...duJeu, ...nommes.filter(l => !double(l))],
+    tous = [...duJeu, ...nommes.filter(l => !double(l))],
     rues = ici.map(f => ({ nom: f.properties.label, x: f.properties.x, y: f.properties.y }));
-  const L = voie ? [...rues, ...noms].filter(neuf) : [...noms.filter(neuf).slice(0, LIEUX), ...rues.filter(neuf)];
+  const L = voie ? [...rues, ...tous].filter(neuf) : [...tous.filter(neuf).slice(0, LIEUX), ...rues.filter(neuf)];
   return {
     lieux: L.slice(0, LIGNES).map(({ nom, x, y, cx, cy }) => ({ nom, x, y, ...(cx && { cx, cy }) })),
     ailleurs: loin ? haut.label + (haut.context ? ' (' + haut.context.split(',')[0] + ')' : '') : '',
@@ -123,6 +145,7 @@ export function champAdresse(el, choisit, { exemple = '12 rue de la République,
   let n = 0,
     minuterie = 0;
   lisConnus(); // prêt quand il tape
+  champ.addEventListener('focus', lisNoms, { once: true });
   const vide = () => {
     n++;
     clearTimeout(minuterie);
