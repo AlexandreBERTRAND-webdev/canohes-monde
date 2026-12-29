@@ -34,6 +34,9 @@ const APRES_SCENE = [ciel], APRES_MONDE = [lointain, terrain, eau, vegetation, r
   JEU = [commandes, autopilote, modeles, voiture, avion, trafic, camera, sons, voix, hud, menus, carte, comptes,
     exploration]; // en dernier : en exploration, c'est elle qui place la caméra
 
+/** Une autre page du même monde (Risques 66) dépose ici ses modules avant de charger ce fichier ; vide dans le jeu. */
+JEU.push(...(globalThis.__EN_PLUS || []));
+
 const MONDE = [ciel, lointain, terrain, eau, vegetation, routes, batiments, panneaux, commerces, monuments, mobilier], // ce qui se construit autour du joueur
   FIGURANTS = [voiture, trafic, camera];
 

@@ -7,6 +7,7 @@ import { seisme } from './calcul/seisme.js';
 import { prepareReseau } from '../../jeu/src/conduite/reseau_prepare.js';
 import * as routes from './calcul/reseau.js';
 import { bilanEau, bilanFeu } from './calcul/bilan.js';
+import * as projets from './calcul/projet.js';
 
 let carte = null, base = '', R = null, proche = null, tour = 0, dernier = null;
 const lit = async nom => { const r = await fetch(base + nom); if (!r.ok) throw new Error(nom + ' : ' + r.status); return r.arrayBuffer(); };
@@ -151,14 +152,14 @@ async function route(id, P) {
   await reseau();
   const D = await carte.domaine(...P.cadre, { couches: ['mer'] });
   // tronçon le plus proche du point
-  let e0 = -1, d0 = 60, i0 = 0;
+  const r0 = P.rayon || 60; let e0 = -1, d0 = r0, i0 = 0;
   for (let e = 0; e < R.ne; e++) for (let i = R.D[e]; i < R.D[e + 1] - 1; i++) {
     const ax = R.PX[i], ay = R.PY[i], bx = R.PX[i + 1], by = R.PY[i + 1];
-    if (Math.min(ax, bx) > P.point[0] + 60 || Math.max(ax, bx) < P.point[0] - 60 || Math.min(ay, by) > P.point[1] + 60 || Math.max(ay, by) < P.point[1] - 60) continue;
+    if (Math.min(ax, bx) > P.point[0] + r0 || Math.max(ax, bx) < P.point[0] - r0 || Math.min(ay, by) > P.point[1] + r0 || Math.max(ay, by) < P.point[1] - r0) continue;
     const l2 = (bx - ax) ** 2 + (by - ay) ** 2, u = Math.max(0, Math.min(1, ((P.point[0] - ax) * (bx - ax) + (P.point[1] - ay) * (by - ay)) / (l2 || 1))), d = Math.hypot(ax + u * (bx - ax) - P.point[0], ay + u * (by - ay) - P.point[1]);
     if (d < d0) { d0 = d; e0 = e; i0 = i; }
   }
-  if (e0 < 0) return envoie('erreur', { id, message: 'Aucune route à moins de 60 m de ce point. Zoomez et cliquez sur la chaussée.' });
+  if (e0 < 0) return envoie('erreur', { id, message: `Aucune route à moins de ${r0} m de ce point. Touche la chaussée.` });
   // l'emprise suit la route des deux côtés jusqu'à la longueur demandée, sur la même voie
   const pris = new Set([e0]), nom = e => R.noms[R.nom[e]] || R.nums[R.num[e]] || '';
   let reste = P.longueur - R.L[e0];
@@ -178,10 +179,45 @@ async function route(id, P) {
   envoie('chantier', { id, voie: nom(e0) || 'voie sans nom', regime: P.regime, longueur: [...pris].reduce((q, e) => q + R.L[e], 0), traces: traces([...pris]), detour: apres && P.regime === 'ferme' ? { m: apres.m, s: apres.s, m0: avant?.m || 0, s0: avant?.s || 0, traces: traces(apres.arcs.map(q => q >> 1)) } : null, sansIssue: !apres, secours: net(s), hopital: net(h), allonge });
 }
 
+/** Tout ce qu'on sait dire d'un projet, du plus rapide au plus long ; chaque partie part dès qu'elle est prête. */
+async function projet(id, P) {
+  const { x, y } = P.projet, T = carte.index.tri, pts = projets.emprise(P.projet), versMer = x > 690000;
+  const D = await carte.domaine(x - 6000, y - 6000, versMer ? Math.max(x + 6000, 712000) : x + 6000, y + 6000, { couches: ['est', 'nord', 'veg', 'bati', 'dir', 'aire', 'mer', 'bas'], tri: T }), K = projets.cases(D, pts);
+  if (id !== tour) return;
+  if (!K.length || K.every(k => D.z[k] > 3500)) return envoie('erreur', { id, message: 'Ce point est hors du département.' });
+  const R = { relief: projets.relief(D, K), officiel: projets.officiel(D, K, T), mer: projets.mer(D, K), riviere: projets.riviere(D, K), vegetation: projets.vegetation(D, carte.index, K), seisme: projets.seismes(x, y) };
+  let voisins = 0; for (let b = 0; b < D.bat.length; b += BAT.n) if (Math.hypot(D.bat[b] - x, D.bat[b + 1] - y) < 500) voisins += D.bat[b + BAT.pop];
+  R.voisins = voisins;
+  const dis = (attend, part = 0) => { if (id === tour) envoie('projet', { id, R, niveaux: projets.niveaux(R), attend, part }); };
+  dis('route'); await souffle(); if (id !== tour) return;
+  await reseau(); if (id !== tour) return;
+  const n0 = proche(x, y, 800), lieux = { hopital: noeuds(['hopital']), pompiers: noeuds(['pompiers']) }, duree = coupe => Object.fromEntries(Object.entries(lieux).map(([n, L]) => { const t = n0 < 0 ? Infinity : routes.temps(R0(), L, coupe)[n0]; return [n, t < Infinity ? t : null]; }));
+  R.acces = duree(null); R.acces.route = n0 < 0 ? null : Math.hypot(R0().X[n0] - x, R0().Y[n0] - y);
+  dis('incendie'); await souffle(); if (id !== tour) return;
+  R.feu = projets.feu(D, carte.index, K);
+  // la crue, seulement si un cours d'eau est assez proche et assez bas pour compter
+  const r = R.riviere;
+  if (!r || r.au > 20 || R.relief.eau) { R.crue = null; R.crueInutile = true; return dis(null); }
+  dis('crue'); await souffle(); if (id !== tour) return;
+  const d = demi(await carte.domaine(x - 4500, y - 4500, x + 4500, y + 4500, { couches: ['est', 'nord', 'veg', 'bati', 'dir', 'aire', 'mer', 'bas'] })), c = projets.cases(d, pts);
+  if (id !== tour) return;
+  const S = crue(d, { periode: 100, tp: 0, mer: MER_CRUE, lit: 0.067, loi: P.debits ? (s, X, Y, b) => (P.debits[b] ? P.debits[b].q * Math.min(1.3, (s / P.debits[b].s) ** 0.7) : pointe(s, b, X, 100)) : undefined }), { E } = S, N = d.nx * d.ny, t30 = new Float32Array(N).fill(Infinity), q = { h: 0, dv: 0 };
+  let juge = 0, souff = performance.now(), dit = souff;
+  while (E.t < S.duree) {
+    E.avance();
+    if (E.t >= juge) { juge += 120; for (let k = 0; k < N; k++) if (E.h[k] > 0.3 && t30[k] === Infinity && !d.mer[k] && d.veg[k] !== 103 && aireKm2(d.aire[k]) <= 20) t30[k] = E.t; for (const k of c) { q.h = Math.max(q.h, E.h[k]); q.dv = Math.max(q.dv, E.h[k] * E.vitesse(k)); } }
+    if (performance.now() - souff > 120) { await souffle(); souff = performance.now(); if (id !== tour) return; if (souff - dit > 1500) { dit = souff; dis('crue', E.t / S.duree); } }
+  }
+  R.crue = q;
+  { const coupe = new Uint8Array(R0().ne); for (const e of routes.touches(R0(), d, k => t30[k])) coupe[e.e] = 1; const a = duree(coupe); R.acces.coupe = (R.acces.hopital !== null && a.hopital === null) || (R.acces.pompiers !== null && a.pompiers === null); R.acces.pendant = a; }
+  dis(null);
+}
+const R0 = () => R;
+
 globalThis.onmessage = async ({ data: P }) => {
   if (P.type === 'base') { base = P.base; carte = creeCarte(await (await fetch(base + 'risques/donnees/index.json')).json(), async n => lit('risques/donnees/' + n + '.bin')); return envoie('pret', { index: { communes: carte.index.communes, etablissements: carte.index.etablissements }, periodes: PERIODES }); }
   if (P.type === 'arrete') { tour++; return; }
   if (P.type !== 'calcule') return;
   const id = ++tour;
-  try { await { crue: eau, submersion: eau, tsunami: eau, incendie: feu, seisme: terre, route }[P.risque](id, P); } catch (e) { envoie('erreur', { id, message: e.message, pile: e.stack }); }
+  try { await { crue: eau, submersion: eau, tsunami: eau, incendie: feu, seisme: terre, route, projet }[P.risque](id, P); } catch (e) { envoie('erreur', { id, message: e.message, pile: e.stack }); }
 };

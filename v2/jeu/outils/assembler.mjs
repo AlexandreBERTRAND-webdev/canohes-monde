@@ -27,9 +27,13 @@ const RQ = join(ICI, '../risques'), RD = process.env.RISQUES_DONNEES || join(RQ,
 if (existsSync(join(RD, 'index.json'))) {
   const sr = join(site, 'risques'); mkdirSync(sr, { recursive: true });
   const tq = await build({ ...opt, entryPoints: [join(RQ, 'src/travailleur.js')], format: 'iife' }), nTq = `calcul-${ver(tq.outputFiles[0].text)}.js`; writeFileSync(join(sr, nTq), tq.outputFiles[0].text);
-  const rq = await build({ ...opt, entryPoints: [join(RQ, 'src/app.js')], nodePaths: [join(ICI, 'node_modules')], define: { __TRAVAILLEUR__: JSON.stringify(nomTr), __TRAVAILLEUR_RISQUES__: JSON.stringify('risques/' + nTq), __SANS_COMPTE__: 'true' }, loader: { '.glsl': 'text' } }), nRq = `risques-${ver(rq.outputFiles[0].text)}.js`; writeFileSync(join(sr, nRq), rq.outputFiles[0].text);
-  const cq = readFileSync(join(RQ, 'page/risques.css'), 'utf8'), nCq = `risques-${ver(cq)}.css`; writeFileSync(join(sr, nCq), cq);
-  writeFileSync(join(sr, 'index.html'), readFileSync(join(RQ, 'page/index.html'), 'utf8').replaceAll('__JS__', nRq).replaceAll('__CSS__', nCq));
+  const rq = await build({ ...opt, entryPoints: [join(RQ, 'src/entree.js')], nodePaths: [join(ICI, 'node_modules')], define: { __TRAVAILLEUR__: JSON.stringify(nomTr), __TRAVAILLEUR_RISQUES__: JSON.stringify('risques/' + nTq), __SANS_COMPTE__: 'true' }, loader: { '.glsl': 'text' } }), nRq = `risques-${ver(rq.outputFiles[0].text)}.js`; writeFileSync(join(sr, nRq), rq.outputFiles[0].text);
+  const cq = readFileSync(join(RQ, 'src/ui/risques.css'), 'utf8'), nCq = `risques-${ver(cq)}.css`; writeFileSync(join(sr, nCq), cq);
+  // la page est celle du jeu, avec son titre, son programme et une feuille de style en plus
+  const page = readFileSync(join(ICI, 'index.html'), 'utf8').replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<base href="../">\n<meta name="robots" content="noindex">').replace(/<title>.*<\/title>/, '<title>Risques 66 : les Pyrénées-Orientales en 3D</title>')
+    .replace(/<meta name="description"[^>]*>/, '<meta name="description" content="Le monde 3D du 66 pour comprendre les risques : crue, mer, tsunami, incendie, séisme, routes coupées, et projets à poser sur le terrain.">').replace(/<link rel="manifest"[^>]*>\n/, '')
+    .replace('<link rel="stylesheet" href="__CSS__">', `<link rel="stylesheet" href="${nomCss}">\n<link rel="stylesheet" href="risques/${nCq}">`).replace('Jumeau numérique de la France</span>', 'Risques 66</span>').replaceAll('__JEU__', 'risques/' + nRq);
+  writeFileSync(join(sr, 'index.html'), page);
   cpSync(RD, join(sr, 'donnees'), { recursive: true });
   console.log(`risques/${nRq} : ${(rq.outputFiles[0].contents.length / 1024).toFixed(0)} ko`);
 }

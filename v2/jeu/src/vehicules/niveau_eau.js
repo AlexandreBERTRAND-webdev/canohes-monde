@@ -73,12 +73,15 @@ const EAU = 13,
 
 /** Est-on sur l'eau ? Les données marquent les étangs et les rivières, mais la mer n'y est que du sable sous le niveau zéro. */
 export function estEau(monde, x, y) {
+  if (monde.crue?.(x, y) > monde.solEn(x, y) + 0.1) return true; // eau d'une simulation (Risques 66) ; le jeu n'en a pas
   if (!monde.blocEn(x, y)) return x > 700000 && monde.solEn(x, y) < 0.3;
   const n = monde.natureEn(x, y);
   return n === EAU || (n === SABLE && x > COTE && monde.solEn(x, y) < -0.3);
 }
 
 export function niveauEau(monde, x, y) {
+  const crue = monde.crue?.(x, y);
+  if (crue > monde.solEn(x, y) + 0.1) return crue;
   const b = monde.blocEn(x, y);
   if (!estEau(monde, x, y)) return null;
   if (!b || monde.natureEn(x, y) === SABLE) return 0;
