@@ -61,7 +61,7 @@ V = K · R^(2/3) · S^(1/2), avec K = 1/n (K de Strickler, n de Manning).
 | Milieu | n | K équivalent | Source |
 |---|---|---|---|
 | Crue éclair méditerranéenne, valeur unique | 0,066 | 15 | [Hocini et al. 2021](https://hess.copernicus.org/articles/25/2979/2021/) : des valeurs plus faibles sous-estimaient les hauteurs |
-| Crues éclair d'Europe reconstituées | ≥ 0,05 dans 67 % des cas | ≤ 20 | [Lumbroso et Gaume 2012](https://eprints.hrwallingford.com/id/eprint/876/) |
+| Crues éclair d'Europe reconstituées | ≥ 0,05 dans 67 % des cas *(phrase coupée à l'extraction du PDF au contrôle du 29/12/2026 : le « 67 % » est présent, la fin de la phrase n'a pas pu être relue — **à reconfirmer**)* | ≤ 20 | [Lumbroso et Gaume 2012](https://eprints.hrwallingford.com/id/eprint/876/) |
 | Lit de galets 64 à 256 mm, valeur de base | 0,030 à 0,050 | 20 à 33 | [USGS WSP 2339](https://pubs.usgs.gov/wsp/2339/report.pdf), tableau 1 |
 | Cultures, vergers et **vignes** | 0,020 à 0,05 | 20 à 50 | [HEC-RAS 2D](https://www.hec.usace.army.mil/confluence/rasdocs/r2dum/latest/developing-a-terrain-model-and-geospatial-layers/creating-land-cover-mannings-n-values-and-impervious-layers) |
 | Broussailles | 0,07 à 0,16 | 6 à 14 | idem |
@@ -69,7 +69,7 @@ V = K · R^(2/3) · S^(1/2), avec K = 1/n (K de Strickler, n de Manning).
 | Urbain peu dense / moyen / dense | 0,06 à 0,12 / 0,08 à 0,16 / 0,12 à 0,20 | 8 à 17 / 6 à 13 / 5 à 8 | idem |
 | Maille contenant un bâtiment | 0,25 à 0,5 | 2 à 4 | idem |
 
-**Proposition, à caler** : K = 25 dans le lit, 15 en plaine cultivée, 8 à 10 en ville, avec un calcul bas et un calcul haut (K ± 30 %). Le [guide PPRi 2024](https://www.ecologie.gouv.fr/sites/default/files/documents/Guide%20PPRI%20debordement%20de%20cours%20d%27eau%202024.pdf) ne donne pas de table de rugosité : il demande de caler sur des crues observées, et cite un écart de 10 à 20 cm comme usuellement acceptable.
+**Proposition, à caler** : K = 25 dans le lit, 15 en plaine cultivée, 8 à 10 en ville, avec un calcul bas et un calcul haut (K ± 30 %). Le [guide PPRi 2024](https://www.ecologie.gouv.fr/sites/default/files/documents/Guide%20PPRI%20debordement%20de%20cours%20d%27eau%202024.pdf) ne donne pas de table de rugosité : il demande de caler sur des crues observées. *Corrigé au contrôle du 29/12/2026 : la note ajoutait « et cite un écart de 10 à 20 cm comme usuellement acceptable ». Aucune tolérance de calage de cet ordre n'a été retrouvée dans le guide. Les deux occurrences de « 20 cm » parlent d'autre chose : p. 3499-3503 du texte extrait, il s'agit du seuil de hauteur « extrêmement faible » sous lequel on peut adapter la classe d'aléa (« il est recommandé de ne pas dépasser 20 cm », et de ne pas recourir à cette adaptation au-delà de 3 m/s) ; l'autre occurrence est une marge de 20 cm ajoutée aux résultats de simulation. **La tolérance de calage du guide est donc non vérifiée** ; le critère de la section 4.4 reste un choix de l'étude, pas une référence officielle.*
 
 ### 3.3 Modèle 2D à inertie locale (méthode proposée)
 
@@ -109,7 +109,7 @@ avec η la cote de l'eau et hf = max(η) − max(z) entre les deux mailles. La h
 - **Réart, crue centennale à la RN 114** (p. 40) : de 100 à environ 545 m³/s en 3 h environ, puis longue décrue. Crue éclair.
 - **Têt, crue de 1940 à Perpignan** (p. 28) : pointe d'environ 3 400 m³/s vers la 16ᵉ heure, plus de 2 500 m³/s pendant plus d'une journée. Un triangle court serait faux. Le débit reconstitué à la mer plafonne vers 1 350 m³/s : le reste est passé par la plaine. Environ 180 des 380 millions de m³ dépassent ce plafond (intégration maison, ± 15 % au jugé).
 
-**Contrôle d'un débit saisi par l'utilisateur** : enveloppe européenne des crues éclair Qu = 97 · A^(−0,4) m³/s/km² (Gaume et al. 2009, cité par Lumbroso et Gaume), soit environ 1 900 m³/s pour le Réart à la RN 114. Au-delà, refuser ou avertir. Jeu de données centré sur les bassins de moins de 500 km².
+**Contrôle d'un débit saisi par l'utilisateur** : enveloppe européenne des crues éclair Qu = 97 · A^(−0,4) m³/s/km² (Gaume et al. 2009, cité par Lumbroso et Gaume), soit environ 1 900 m³/s pour le Réart à la RN 114 *(recalculé au contrôle du 29/12/2026 : 13,25 m³/s/km² × 145 km² = 1 921 m³/s ✓)*. Au-delà, refuser ou avertir. *Corrigé au contrôle : la note ajoutait « jeu de données centré sur les bassins de moins de 500 km² ». Cette borne n'a pas été retrouvée dans le texte de Lumbroso et Gaume ; ce qu'il dit, c'est que l'enveloppe est bâtie sur une soixantaine de crues éclair européennes dont beaucoup ont des périodes de retour supérieures à 500 ans. **La gamme de surfaces couverte par l'enveloppe est donc non vérifiée** : ne pas la citer tant qu'elle ne l'est pas.*
 
 ### 3.6 Danger : hauteur et vitesse
 
@@ -136,7 +136,7 @@ Seuils indicatifs du guide PPRi 2024 (p. 69 à 72) : vitesse faible sous 0,2 m/s
 | Bâtiment, D·V entre 1 et 4 (ou D > 2 m, ou V > 2 m/s) | dégâts de structure possibles partout, ruine possible des plus fragiles |
 | Bâtiment, D·V > 4 (ou D > 4 m, ou V > 4 m/s) | ruine possible de tous les types |
 
-Autres repères du même rapport : affouillement des fondations possible au-delà de 2 m/s, et environ 1 m de différence de niveau entre dehors et dedans pour un mur de brique. Les essais portent surtout sur du bâti australien : à ne pas transposer tel quel aux maisons du Roussillon.
+Autres repères du même rapport : affouillement des fondations possible au-delà de 2 m/s, et environ 1 m de différence de niveau entre dehors et dedans pour un mur de brique. *Contrôle du 29/12/2026 : le tableau de danger (personnes, véhicules, bâtiments) a été revérifié ligne par ligne dans le rapport UNSW ; ces deux repères-ci, en revanche, n'ont pas été retrouvés dans le texte extrait — **non vérifiés**.* Les essais portent surtout sur du bâti australien : à ne pas transposer tel quel aux maisons du Roussillon.
 
 Indice britannique pour les personnes ([Defra FD2321](https://assets.publishing.service.gov.uk/media/602bbc3de90e07055f646148/Flood_risks_to_people_-_Phase_2_Guidance_Document_Technical_report.pdf)) : HR = D · (V + 0,5) + DF, avec DF = 0 à 1 selon les débris. Danger pour certains à partir de 0,75, pour la plupart à partir de 1,25, pour tous au-delà de 2,5 (seuils repris d'une [note qui cite FD2321/TR1](https://n-somerset.gov.uk/sites/default/files/2024-08/CD%20K10%20Supplementary%20Note%20on%20Flood%20Hazard%20Ratings.pdf)).
 
@@ -188,7 +188,7 @@ C'est la crue la mieux documentée. L'export des repères donne 108 repères niv
 
 Compléments : Agly 1999 (18 repères nivelés), qui a aussi servi à caler le modèle officiel. La crue de 1940 n'a qu'un repère nivelé sur la Têt dans l'export.
 
-**Critère proposé avant toute présentation à une commune** : erreur médiane sous 30 cm et 80 % des repères à moins de 80 cm en janvier 2020, puis contrôle sur Agly 1999 sans retoucher les paramètres. Ces seuils sont un choix de cette étude, moins stricts que les 10 à 20 cm du guide.
+**Critère proposé avant toute présentation à une commune** : erreur médiane sous 30 cm et 80 % des repères à moins de 80 cm en janvier 2020, puis contrôle sur Agly 1999 sans retoucher les paramètres. Ces seuils sont un choix de cette étude. *Corrigé au contrôle du 29/12/2026 : la note les comparait aux « 10 à 20 cm du guide », tolérance que le guide PPRi ne contient pas (voir section 3.2). Il n'y a donc rien à quoi les comparer : ils n'engagent que l'étude.*
 
 ## 5. Limites, et ce qu'il ne faut pas affirmer
 
@@ -205,7 +205,7 @@ Compléments : Agly 1999 (18 repères nivelés), qui a aussi servi à caler le m
 - **Ponts** : un embâcle peut ajouter plus de 2 m d'eau localement, comme à Villegailhenc en 2018. Imprévisible.
 - **Pentes faibles** : 1,8 ‰ sur la Têt et 1,2 ‰ sur l'Agly en aval (mesure maison). HAND se dégraderait sous 1 ‰ (Godbout et al. 2019, vu en extrait seulement, non vérifié).
 - **Vitesses** : bien moins fiables que les hauteurs, surtout en ville. Les afficher en classes, jamais en valeur au dixième.
-- **Écart de moyens** : le modèle officiel de la Têt aval couvre 230 km² avec 2,2 millions de nœuds, des mailles de 1 à 25 m, 58 km de bathymétrie et 102 ouvrages levés. L'outil ne fera pas mieux.
+- **Écart de moyens** : le modèle officiel de la Têt aval couvre 230 km² avec 2,2 millions de nœuds, des mailles de 1 à 25 m, 58 km de bathymétrie et 102 ouvrages levés. *Recontrôlé le 29/12/2026 dans le diaporama du PPRi : 230 km², 2,2 millions de nœuds, 102 ouvrages et le calage sur janvier 2020 sont confirmés ; les 58 km sont la bathymétrie des **affluents** (« cours d'eau autres que la Têt ») et la taille de maille n'a pas été retrouvée — **non vérifiée**.* L'outil ne fera pas mieux.
 
 **Sensible.** Les documents de l'État localisent des ruptures d'ouvrages et donnent des débits de premier débordement. Ils sont publics, mais cette note ne les reprend pas et l'outil ne doit pas les mettre en scène. Pas de bouton « casser la digue ici ».
 

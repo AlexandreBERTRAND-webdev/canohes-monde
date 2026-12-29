@@ -12,7 +12,7 @@ Partiel, mais crédible là où les données existent.
 |---|---|---|---|
 | TRI Perpignan/Saint-Cyprien (Géorisques) | emprise et **classes** de hauteur d'eau, 3 scénarios de débordement, 4 de submersion marine | 51 communes sur 226 ont plus de 1 ha cartographié | utilisable tout de suite, à l'échelle 1/25 000 |
 | AZI (DREAL Occitanie) | emprise naturelle des crues, sans hauteur, ni vitesse, ni période de retour | 213 communes sur 226 | utilisable tout de suite, comme emprise seulement |
-| PPRI récents (DDTM 66) | hauteur, vitesse, vitesse de montée et aléa, plus fins que le TRI | 23 communes en application anticipée, dont Canohès et Perpignan | cartes en PDF seulement ; les fichiers SIG sont à demander à la DDTM |
+| PPRI récents (DDTM 66) | hauteur, vitesse, vitesse de montée et aléa, plus fins que le TRI | 25 communes en application anticipée (corrigé au contrôle), dont Canohès et Perpignan | cartes en PDF seulement ; les fichiers SIG sont à demander à la DDTM |
 | PPRI anciens (Géoportail de l'urbanisme) | une enveloppe par plan, sans zones ni hauteurs | 94 enveloppes, plans incendie compris | fond d'information |
 | EAIP | emprise extrême majorante | aucune donnée téléchargeable pour le 66 | à écarter, l'AZI couvre le besoin |
 | Ruissellement TRI (couches 02) | rien | couches vides dans le 66 | à écarter |
@@ -36,7 +36,7 @@ Trois points à retenir avant de coder :
 | TRI cycle 3, atlas Têt et Agly | DREAL Auvergne-Rhône-Alpes | § 2.4 | PDF, 44 à 53 Mo | 1/25 000 | Têt, Agly | 04/07/2025 | non vérifiée | 200 (4 fichiers) ; Tech, Réart, mer : 404 |
 | AZI, unités hydrogéomorphologiques | DREAL Occitanie | WFS Picto-Occitanie, § 2.3 | GeoJSON | 1/10 000 (5 284 objets) ou 1/25 000 (3 742) | 213 communes | Tech 2005 ; Agly, Têt, Sègre, Réart 2008 | utilisation libre avec mention de la source et de la date de mise à jour | 200, 9 966 entités sur le rectangle du 66 |
 | AZI, crues historiques | idem | même WFS, couches `_histo_` | GeoJSON | point et ligne | 463 points, 49 plus hautes eaux nivelées, 13 limites de crue | idem | idem | 200 |
-| PPRI, état des procédures | Géorisques (GASPAR) | WFS et API v1, § 2.3 | CSV, JSON | commune | 99 communes ont un plan inondation approuvé (1964 à 2015) | fiche de Perpignan modifiée le 03/12/2026 | Licence Ouverte | 200 |
+| PPRI, état des procédures | Géorisques (GASPAR) | WFS et API v1, § 2.3 | CSV, JSON | commune | corrigé au contrôle : 99 communes ont une procédure inondation dans la couche, dont **90** avec un plan approuvé (1964 à 2015) ; les 9 autres n'ont qu'un plan en application anticipée | fiche de Perpignan modifiée le 03/12/2026 | Licence Ouverte | 200 |
 | PPRI, enveloppes (servitude PM1) | DDTM 66, par le Géoportail de l'urbanisme | WFS Géoplateforme, § 2.3 | GeoJSON | une enveloppe par plan | 94 enveloppes | dépôt du 07/07/2025, plans de 1996 à 2003 pour les exemples lus | Licence Ouverte (fiche data.gouv) | 200, 8,1 Mo |
 | PPRI Canohès, cartes et rapport | DDTM 66 | § 2.4 | PDF, cartes image 300 dpi | calcul sur mailles fines, carte communale | Canohès | 27/06/2025 | Licence Ouverte (mentions du site) | aléas 200 (13 Mo), cotes 200 (23,9 Mo), rapport 200. Lors d'un second passage, le site a coupé toutes les connexions (trop de requêtes) ; zonage non testé |
 | EAIP Rhône-Méditerranée | DREAL de bassin | fiche data.gouv | aucun | majorant, petite échelle | non | 2011-2012 (non vérifié) | sans objet | fiche 200 : « ne sont pas téléchargeables » |
@@ -133,7 +133,7 @@ https://www.georisques.gouv.fr/api/v1/gaspar/azi?code_insee=66136
 - **PPRI Perpignan du 13/10/2025** : [rapport](https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/45969/355198/file/01-Rapport_Presentation_PPR_MAA_Perpignan_13oct2025.pdf).
 
 PPRI en **application anticipée** d'après GASPAR. Ils sont opposables par anticipation et pas encore approuvés :
-Canet-en-Roussillon (19/01/2023), Thuir (23/05/2025), Corbère (03/06/2025), Ponteilla (12/06/2025), Canohès (27/06/2025), Llupia (03/07/2025), Bompas et Sainte-Marie-la-Mer (09/10/2025), Perpignan (13/10/2025), Torreilles (14/10/2025), Toulouges (03/11/2025), Saint-Laurent-de-la-Salanque (17/11/2025), Le Soler (21/11/2025), Claira (28/11/2025), Corbère-les-Cabanes (01/12/2025), Saint-Féliu-d'Amont (04/12/2025), Saint-Féliu-d'Avall (09/12/2025), Pia, Espira-de-l'Agly, Peyrestortes et Saint-Hippolyte (10/12/2025), Villelongue-de-la-Salanque (05/02/2026), Rivesaltes (16/03/2026).
+Canet-en-Roussillon (19/01/2023), Saint-Cyprien (09/12/2024), Thuir (23/05/2025), Corbère (03/06/2025), Ponteilla (12/06/2025), Canohès (27/06/2025), Llupia (03/07/2025), Bompas et Sainte-Marie-la-Mer (09/10/2025), Perpignan (13/10/2025), Torreilles (14/10/2025), Elne (27/10/2025), Toulouges (03/11/2025), Saint-Laurent-de-la-Salanque (17/11/2025), Le Soler (21/11/2025), Claira (28/11/2025), Corbère-les-Cabanes (01/12/2025), Saint-Féliu-d'Amont (04/12/2025), Saint-Féliu-d'Avall (09/12/2025), Pia, Espira-de-l'Agly, Peyrestortes et Saint-Hippolyte (10/12/2025), Villelongue-de-la-Salanque (05/02/2026), Rivesaltes (16/03/2026). Saint-Cyprien et Elne, oubliées dans la première version, ont été ajoutées au contrôle : leur numéro GASPAR date de 2004, mais le champ `dat_appli_ant` de la couche `PPRN_COMMUNE_RISQINOND_APPROUV` est bien rempli.
 
 L'enquête publique de Perpignan est datée du 19/10 au 18/11/2026. Le statut peut changer vite : relire GASPAR avant chaque présentation.
 
@@ -154,7 +154,13 @@ Le scénario « moyen » n'est donc pas toujours une crue centennale. L'interfac
 
 Les cartes prennent en chaque point le maximum de plusieurs calculs, avec et sans défaillance d'ouvrage. Elles ne montrent pas une crue unique à un instant donné.
 
-**Submersion marine.** Un niveau de mer fixe est projeté sur le terrain Litto3D à 1 m : `hauteur = niveau de mer − altitude du sol`. Niveaux en m NGF : fréquent 1,30 ; moyen 2,00 ; moyen avec changement climatique 2,40 ; rare 2,80. L'erreur moyenne du terrain est de 30 cm (15 cm en terrain dégagé). Le rapport qualifie la méthode d'« a priori majorante dans les secteurs les plus éloignés du rivage ».
+**Submersion marine.** Un niveau de mer fixe est projeté sur le terrain Litto3D à 1 m : `hauteur = niveau de mer − altitude du sol`. Niveaux en m NGF : moyen 2,00 ; moyen avec changement climatique 2,40 ; rare 2,80. L'erreur moyenne quadratique (EMQ) du terrain est de 30 cm (15 cm en terrain dégagé).
+
+**Corrigé au contrôle : le scénario fréquent ne suit pas cette règle.** Le rapport (p. 62 à 64) y utilise deux casiers. Derrière le premier obstacle, le niveau est de 1,30 m. Sur le front de mer, c'est un niveau « dynamique » de 2,60 à 3 m, jusqu'à 3,50 m par endroits. Le résultat est ensuite retouché « à dire d'expert ». On ne peut donc pas le refaire avec une simple soustraction. Le WFS va dans ce sens : ce scénario compte 130 polygones « 2 m et plus », qu'un niveau de 1,30 m ne peut pas donner sur un sol au-dessus de zéro.
+
+Autre réserve : ces niveaux viennent du rapport de 2014, alors que les cartes de mer diffusées datent de 2019 et n'ont pas les mêmes classes (4 au lieu de 3). Que les niveaux soient restés les mêmes en 2019 est **non vérifié**. Enfin, le rapport écrit que les plages, plus hautes que le niveau projeté, sortent « non inondées » alors qu'elles sont exposées aux vagues.
+
+Pour les scénarios moyen et rare, le rapport qualifie la méthode d'« a priori majorante dans les secteurs les plus éloignés du rivage ».
 
 ### 3.2 Classes de hauteur réellement présentes
 
@@ -176,7 +182,7 @@ Pour une légende commune, fusionner 1–1,5 et 1,5–2 en 1–2. Un objet « 1,
 
 ### 3.4 Grille d'aléa des PPRI récents
 
-Relevée sur le tableau 2, page 38 du rapport de Perpignan, contrôlé en image. La même grille figure page 31 du rapport de Canohès.
+Relevée sur le tableau 2, page 38 du rapport de Perpignan, contrôlé en image et relu au contrôle. La grille de hauteur est la même page 31 du rapport de Canohès, **mais pas le seuil de montée de l'eau** (voir ci-dessous).
 
 | Hauteur | Dynamique lente | Moyenne | Rapide |
 |---|---|---|---|
@@ -187,7 +193,7 @@ Relevée sur le tableau 2, page 38 du rapport de Perpignan, contrôlé en image.
 | plus de 2 m | très fort | très fort | très fort |
 
 - Vitesse de l'eau : lente sous 0,2 m/s, moyenne de 0,2 à 0,5, rapide à partir de 0,5.
-- Montée de l'eau : lente sous 2 cm/h, moyenne de 2 à 20, rapide à partir de 20.
+- Montée de l'eau, Perpignan : lente sous 2 cm/h, moyenne de 2 à 20, rapide à partir de 20. **Canohès : lente sous 1 cm/h, moyenne de 1 à 20, rapide à partir de 20** (corrigé au contrôle). Les deux rapports citent pourtant la même doctrine régionale de juin 2021, non ouverte ici : prendre le seuil du plan de la commune et signaler l'écart à la DDTM.
 - On retient la plus défavorable des deux.
 
 Le TRI ne donne ni vitesse ni montée. Cette grille ne peut donc **pas** lui être appliquée. Elle sert avec un PPRI ou avec un modèle hydraulique propre.
@@ -243,7 +249,7 @@ Lecture prudente :
 1. Comparer les classes de hauteur du TRI aux repères de crues nivelés (voir `crues-historiques.md`).
 2. Pour notre modèle : rejouer le scénario moyen du Réart à Théza et Saint-Nazaire, puis mesurer le recouvrement avec le TRI, `aire commune / aire totale`, et la part de surface dans la bonne classe.
 3. À Canohès : comparer aux cotes maximales du PPRI, à condition d'obtenir le SIG. Un relevé à la main sur le PDF peut servir pour 10 à 20 points.
-4. Submersion : recalculer `niveau − sol` avec les quatre niveaux du rapport. L'écart avec les classes du WFS doit rester de l'ordre de l'erreur du terrain.
+4. Submersion : recalculer `niveau − sol` pour les scénarios moyen, moyen avec climat et rare seulement (corrigé au contrôle : le scénario fréquent suit une autre méthode, § 3.1). L'écart avec les classes du WFS doit rester de l'ordre de l'erreur du terrain ; sinon, soupçonner d'abord un changement de niveau entre 2014 et 2019.
 
 ## 5. Limites, et ce qu'il ne faut pas affirmer
 
@@ -306,7 +312,10 @@ Ouvertes le 29/12/2026, sauf mention contraire.
 - Rapports PPRI de Canohès et de Perpignan, DDTM 66, 2025 : liens au § 2.4
 - Vade-mecum PGRI, association des maires du 66 : https://amf66.fr/wp-content/uploads/2021/10/Vademecum_PGRI-AMF66.pdf
 
+**Refait au contrôle (29/12/2026)** : requêtes du § 2.2 et du § 2.3 (200), comptages de 6 couches sur 14 (identiques), surfaces du scénario moyen par cours d'eau et total de 219,8 km² (identiques), AZI de Canohès 88,7 ha (identique), débits et populations du rapport de 2014, grille d'aléa, rugosités. Le ZIP du TRI échoue toujours. Non refaits : surfaces des scénarios fréquent et rare, listes de communes en hectares, comparaison du § 4.1.
+
 **Non vérifié**
+- Niveaux marins des cartes de 2019 (ceux du § 3.1 viennent du rapport de 2014).
 - Contenu du ZIP SIG du TRI.
 - Rapport technique des cartes de la Têt de 2021 ; arrêté et SIG du cycle 3.
 - Texte de l'arrêté du 5 juillet 2019 sur les PPRI (Légifrance répond 403). La grille du § 3.4 vient des rapports de la DDTM.

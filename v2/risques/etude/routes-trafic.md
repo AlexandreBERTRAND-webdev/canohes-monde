@@ -44,7 +44,7 @@ Deux points changent le cahier des charges :
 | Mouvements de terrain | BRGM, Géorisques | `https://www.georisques.gouv.fr/api/v1/mvt?code_insee=` (10 communes par appel) | JSON | 2 641 événements | non vérifiée | 200, 226 communes lues |
 | Calendrier de circulation 2027 | Bison Futé | `https://www.bison-fute.gouv.fr/IMG/pdf/26306_Calendrier_2027_Bison_Fute_A3_-_v3-2.pdf` | PDF, affiche | national | non vérifiée | 200, 1,5 Mo ; prévisions non trouvées en données ouvertes |
 
-Introuvable ce jour : aucun jeu de comptages publié par Perpignan Méditerranée Métropole sur data.gouv.fr. Les grands axes de l'agglomération (RD900, RD914, RD617, RD612A) sont dans le fichier du Département. Le catalogue transport.data.gouv.fr ne contient aucun jeu temps réel pour l'autoroute concédée A9. Le site de la préfecture coupait la connexion.
+Introuvable ce jour : aucun jeu de comptages publié par Perpignan Méditerranée Métropole sur data.gouv.fr. Les grands axes de l'agglomération (RD900, RD914, RD617, RD612A) sont dans le fichier du Département. Le catalogue transport.data.gouv.fr ne contient aucun jeu temps réel pour l'autoroute concédée A9. Le site de la préfecture coupait la connexion pendant l'étude ; il répond (200) au contrôle, sans avoir été dépouillé pour cette note.
 
 ### 2.2 Pièges relevés dans les fichiers
 
@@ -62,6 +62,7 @@ Véhicules par jour, deux sens. Départementales : 2025 [3]. A9 : 2024 [1]. N20,
 |---|---|---|---|---|
 | A9 | limite de l'Aude à Perpignan-Nord | 50 393 | non publié | 22,9 % |
 | A9 | Perpignan-Nord à Perpignan-Sud | 40 058 | non publié | 26,4 % |
+| A9 | Perpignan-Sud au Boulou (ajout du contrôle, section oubliée [1]) | 43 456 | non publié | 26,5 % |
 | A9 | Le Boulou à la frontière | 43 051 | non publié | 27,8 % |
 | RD900 | pénétrante nord de Perpignan | **71 345** | 72 340 | 5,7 % |
 | RD900 | Le Perthus, frontière | 7 873 | 9 542 | 7,8 % |
@@ -127,7 +128,7 @@ Formules de la méthode simplifiée de l'administration fédérale américaine (
 |---|---|---|
 | Autoroute | `[2200 + 10 × (min(70, VL) − 50)] / (1 + PL)` par voie | A9, 3 voies, 23 à 28 % de poids lourds : 1 880 à 1 950 par voie, soit 5 600 à 5 900 véhicules par heure |
 | 2 × 2 voies hors autoroute | `(1000 + 20 × VL) / (1 + PL × (E − 1))` par voie, 2 200 au plus avant correction ; E = 1,5 en ville ou en plaine, 2,5 en terrain vallonné, 4,5 en montagne | pénétrante nord : 2 140 par voie, 4 280 par sens |
-| Route à deux voies | **1 490 véhicules par heure et par sens** | RD66 en montagne, RD115, RD914 au sud |
+| Route à deux voies, rase campagne, sans feu ni stop | **1 490 véhicules par heure et par sens** (précision du contrôle : le texte de la FHWA donne 1 450 ou 1 490 selon l'endroit) | RD66 en montagne, RD115, RD914 au sud ; trop optimiste en traversée de village |
 | Carrefour à stop | 1 200 par heure (une voie), 1 500 au-delà | rues |
 | Rue sans autre information | 800 par voie, valeur par défaut du logiciel SUMO [11] | rues |
 
@@ -307,6 +308,6 @@ Méthode :
 - [19] The impact of flooding on road transport, 2017, résumé seulement : https://doi.org/10.1016/j.trd.2017.06.020
 - [20] A faster algorithm for betweenness centrality, 2001, référence vérifiée, texte non lu : https://doi.org/10.1080/0022250x.2001.9990249
 
-Accès refusés ou en panne : NRC américaine (guide des temps d'évacuation NUREG/CR-7002, 403), NCHRP 716 (403 ou sans réponse), Légifrance (403), préfecture 66 (connexion coupée), documents techniques Sétra et Cerema (page d'accueil renvoyée à la place du document).
+Accès refusés ou en panne : NRC américaine (guide des temps d'évacuation NUREG/CR-7002, 403), NCHRP 716 (403 ou sans réponse), Légifrance (403), préfecture 66 (connexion coupée à l'étude, 200 au contrôle), documents techniques Sétra et Cerema (page d'accueil renvoyée à la place du document).
 
 Reproduire l'essai 4.4 : flux INSEE entre communes du 66, multipliés par 0,816, mairie de chaque commune rattachée au nœud le plus proche de la composante fortement connexe, plus court chemin avec les vitesses de `reseau.js`, aller et retour affectés séparément, somme des deux chaussées à chaque compteur.

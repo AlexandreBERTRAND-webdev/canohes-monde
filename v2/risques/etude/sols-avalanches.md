@@ -38,7 +38,7 @@ Nos deux essais de méthode simple sur le terrain du 66 sont décevants, et il f
 | Radon par commune | ASNR | `https://www.georisques.gouv.fr/api/v1/radon?code_insee=66150` et [fichier CSV](https://static.data.gouv.fr/resources/connaitre-le-potentiel-radon-de-ma-commune/20190506-174309/radon.csv) | JSON, CSV | commune | 226 sur 226 ; fichier de 2019 | [Licence Ouverte](https://www.data.gouv.fr/api/1/datasets/connaitre-le-potentiel-radon-de-ma-commune/) | 200 ; six communes en double ; Valcebollère en catégorie 1 dans le CSV, en 1 et en 2 dans l'API |
 | Emprises d'avalanche (CLPA), feuilles | INRAE, ONF, ministère | [avalanches.fr, données publiques CLPA](https://www.avalanches.fr/donnees-publiques-clpa/) | JPEG géoréférencé | 1/25 000 ; incertitude de 20 à 50 m, jusqu'à 100 m au départ | fiches pour 18 communes | **usage personnel seulement, sinon autorisation préalable d'INRAE** | 200, dossier listé |
 | CLPA, image web | INRAE | `https://carto-service.inrae.fr/geoserver/siavalanches/wms`, couche `siavalanches:clpa_lint_zont` | WMS, PNG | idem | secteur Puymorens-Carlit testé | idem | 200, image correcte ; liste des couches : délai dépassé |
-| Événements d'avalanche (EPA) | INRAE, ONF | [avalanches.fr, données publiques EPA](https://www.avalanches.fr/donnees-publiques-epa/) | PDF par commune | couloir ; date, altitudes de départ et d'arrêt | 13 communes, mise à jour du 23/11/2026 | idem | 200 ; 12 PDF lus sur 13, Planès en délai dépassé |
+| Événements d'avalanche (EPA) | INRAE, ONF | [avalanches.fr, données publiques EPA](https://www.avalanches.fr/donnees-publiques-epa/) | PDF par commune | couloir ; date, altitudes de départ et d'arrêt | 13 communes, mise à jour du 23/11/2026 | idem | 200 ; 12 PDF lus sur 13. Planès lu au contrôle (200) : trois sites, aucun événement observé |
 | Bulletins d'avalanche | Météo-France | `https://files.data.gouv.fr/meteofrance/data/BULLETIN/BRA/` | archive par jour | massif : « Capcir Puymorens » et « Cerdagne Canigou » | depuis 2016, dernier jour vu : 27/12/2026 | [Licence Ouverte 2.0](https://www.data.gouv.fr/api/1/datasets/archive-des-bulletins-avalanches/) | 200 sur l'index et la liste des massifs ; contenu d'un bulletin non lu |
 | Pentes supérieures à 30, 35, 40 et 45° | IGN | `https://data.geopf.fr/wms-r/wms`, couche `GEOGRAPHICALGRIDSYSTEMS.SLOPES.MOUNTAIN` | WMS, PNG | tiré du LiDAR HD à 5 m, lissé | Puymorens testé | non vérifiée | 200 |
 | Relief | IGN | même service, `ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES` et `IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93` | flottants 32 bits | demandé à 10 m et à 1 m | oui | non vérifiée | 200 pour les deux |
@@ -129,7 +129,7 @@ Laves torrentielles : angle d'atteinte minimal d'environ 11° pour les matériau
 **Distance d'arrêt.** α est l'angle entre le départ et le point d'arrêt, β l'angle entre le départ et l'endroit où le terrain passe à 10°.
 
 - Pyrénées catalanes occidentales : α = 0,97 β − 1,20° (R² = 0,87 ; écart-type 1,74° ; 216 couloirs), [Furdada et Vilaplana, 1998](https://doi.org/10.3189/1998AoG26-1-285-288), équation reprise dans l'article suivant.
-- Pyrénées catalanes : α = 0,90 β + 0,001 Lβ − 1,33 ln(Azs) + 0,61° (R² = 0,81 ; écart-type 1,63° ; 83 avalanches ; période de retour d'environ 100 ans, en réalité entre 30 et 300 ans), [Oller et al., 2021](https://doi.org/10.1017/jog.2021.50). L'unité de la surface de départ Azs n'a pas été retrouvée : ne pas employer cette seconde forme avant de l'avoir vérifiée.
+- Pyrénées catalanes : α = 0,90 β + 0,001 Lβ − 1,33 ln(Azs) + 0,61° (R² = 0,81 ; écart-type 1,63° ; 83 avalanches ; période de retour d'environ 100 ans, en réalité entre 30 et 300 ans), [Oller et al., 2021](https://doi.org/10.1017/jog.2021.50). **Corrigé au contrôle** : Azs, surface de départ en projection horizontale, s'exprime en **hectares** (tableau 2 de l'article : moyenne 5,70 ha, de 0,38 à 24,68 ha) ; Lβ est la longueur horizontale jusqu'au point β, en mètres (moyenne 1 770 m, de 728 à 3 193 m). Vérification avec les moyennes du tableau : 0,90 × 26,7 + 0,001 × 1 770 − 1,33 × ln(5,70) + 0,61 = 24,1°, pour un α moyen observé de 25,6° ; en mètres carrés, la formule tomberait à 12°. La forme est donc utilisable, dans ces plages et avec β tracé par un expert.
 
 Pour un dénivelé de 750 m et α = 25°, un écart-type de 1,74° déplace l'arrêt d'environ 140 m (calcul maison). La limite s'affiche donc en bande.
 
@@ -160,7 +160,7 @@ La méthode apporte quelque chose sur les reliefs glaciaires de l'ouest, peu en 
 
 | Événement | Ce qui est documenté | Usage |
 |---|---|---|
-| Octobre 1940, Vallespir et Conflent | 28 fiches BDMVT (16 glissements, 9 chutes de blocs, 3 coulées), dont le glissement de la Baillanouse à Prats-de-Mollo : 7 à 12 millions de m³ et barrage sur le Tech | croiser avec la pluie et la crue de 1940 déjà étudiées |
+| Octobre 1940, Vallespir et Conflent | 26 fiches BDMVT datées d'octobre (14 glissements, 9 chutes de blocs, 3 coulées), plus deux glissements datés seulement de l'année 1940, à Valmanya et Corneilla-de-Conflent (corrigé au contrôle), dont le glissement de la Baillanouse à Prats-de-Mollo : 7 à 12 millions de m³ et barrage sur le Tech | croiser avec la pluie et la crue de 1940 déjà étudiées |
 | 31 janvier 1986, Porté-Puymorens | fiche CLPA : deux morts, deux blessés, une résidence et trois chalets détruits, avalanche de poudreuse peu fréquente ; catastrophe naturelle « avalanche » aussi à Sahorre | rappeler qu'une zone sans avalanche connue peut être touchée |
 | 11 décembre 2021, Porté-Puymorens | EPA : départ à 2 150 m, arrêt à 1 630 m, déclenchement artificiel, réseau électrique et N20 touchés | cas récent avec altitudes précises |
 | Janvier 2020 | 28 communes reconnues pour mouvement de terrain, alors que la BDMVT n'a qu'une fiche pour toute l'année | contrôle à la commune ; preuve que l'inventaire est incomplet |
@@ -180,7 +180,7 @@ La méthode apporte quelque chose sur les reliefs glaciaires de l'ouest, peu en 
 
 Prudence de diffusion : cavités présentées par commune, sans coordonnées d'entrée ; aucun détail sur l'état des filets, paravalanches ou soutènements, même quand une fiche publique en parle.
 
-Reste à faire : accord écrit d'INRAE pour la CLPA et l'EPA ; second essai du fichier 2026 des argiles et du PDF de Planès ; lecture du [guide PPR mouvements de terrain](https://www.ecologie.gouv.fr/sites/default/files/publications/guide_ppr_mvt_complet_0.pdf), scan sans texte non lu ; relation angle-volume de Corominas (1996), accès refusé (403) ; site de la préfecture, connexion refusée ; géologie vectorielle pour affiner glissements et chutes de blocs ; relecture par le service RTM ou le BRGM.
+Reste à faire : accord écrit d'INRAE pour la CLPA et l'EPA ; second essai du fichier 2026 des argiles (échec confirmé au contrôle) ; lecture du [guide PPR mouvements de terrain](https://www.ecologie.gouv.fr/sites/default/files/publications/guide_ppr_mvt_complet_0.pdf), scan sans texte non lu ; relation angle-volume de Corominas (1996), accès refusé (403) ; site de la préfecture, connexion refusée ; géologie vectorielle pour affiner glissements et chutes de blocs ; relecture par le service RTM ou le BRGM.
 
 ## 6. Cas d'usage
 
@@ -190,6 +190,8 @@ Reste à faire : accord écrit d'INRAE pour la CLPA et l'EPA ; second essai du f
 4. **Exercice de crise.** Rejouer octobre 1940 ou janvier 2020 : pluie, crue, puis routes coupées par des glissements à des endroits déjà documentés.
 
 ## 7. Sources
+
+Contrôle contradictoire du 29/12/2026. Relus à la source : angles de la ligne d'énergie, seuils de pluie, filtre 28-60°, équation 18 de TRIGRS, équations d'avalanche, classes de pression du guide PPR, fiches de Porté-Puymorens. Recomptés : inventaire des mouvements de terrain, reconnaissances de catastrophe naturelle, risques par commune, catégories de radon. Non recontrôlés, car ce sont des calculs maison non rejoués : surfaces d'argile, tableau des pentes du § 3.3, essais du § 4.1.
 
 Données et services
 

@@ -35,7 +35,7 @@ Limites de la recherche. Le quota de recherches web était épuisé : j'ai ouver
 | Indice feu météo quotidien jusqu'en 2100 | Météo-France | `[MFP]/FeuMeteo-2022/…` | NetCDF | 8 km, jour | oui | idem | liste lue, contenu non lu |
 | Pluie horaire future CNRM-AROME | Météo-France, « Socle » 2025 | `[MFP]/SocleM-Climat-2025/CPRCM/…/ssp370/1hr/prAdjust/…` | NetCDF, 7,3 Go par an | environ 2,5 km, 1 h | grille France, 66 non extrait | non trouvée | 206, en-tête lu. 52 années futures présentes sur les 85 annoncées ; 2045 répond 404 |
 | Débits futurs Explore2 au format TRACC | Observatoires régionaux (RARE), INRAE | [fiche](https://www.data.gouv.fr/datasets/indicateurs-de-debits-futurs-explore2-tracc-agreges-par-territoire) | CSV, 0,4 Mo par département, 154 Mo par commune | commune, bassin ou point | 226 communes, dont 49 par un bassin voisin | Licence Ouverte 2.0 | 200, lu |
-| Hausse de la mer, TRACC | BRGM | [fiche](https://www.data.gouv.fr/datasets/tracc-3deg-scenario-de-reference-pour-lelevation-du-niveau-de-la-mer-pour-la-france) | GeoTIFF, quantiles 17, 50 et 83 %, en 2050, 2100, 2120 | régionale | oui | Licence Ouverte 2.0 | **indisponible** : page de fermeture à la place du fichier |
+| Hausse de la mer, TRACC | BRGM | [fiche](https://www.data.gouv.fr/datasets/tracc-3deg-scenario-de-reference-pour-lelevation-du-niveau-de-la-mer-pour-la-france) | GeoTIFF, quantiles 17, 50 et 83 %, en 2050, 2100, 2120 | régionale | oui | Licence Ouverte 2.0 | **indisponible**. *Retesté le 29/12/2026 : la ressource pointe maintenant vers `https://data.geoscience.fr/entrepot/back/api/v1/metadata/datasets/4f3fdacf-…/files/TRACC-3deg.zip`, qui répond **200 mais en `text/html` (319 Ko)** — c'est encore une page, pas l'archive. Fichier toujours non obtenu* |
 | Niveau moyen annuel mesuré | PSMSL | `https://psmsl.org/data/obtaining/rlr.annual.data/1469.rlrdata` (Port-Vendres), `61` (Marseille) | texte | point | 1984-2024 et 1850-2024 | non vérifiée | 200, lus |
 | Mesures quotidiennes | Météo-France | voir `meteo-vent-pluie.md` | CSV | station | 1950-2026 | Licence Ouverte 2.0 | 200, lues |
 
@@ -59,6 +59,8 @@ L'[arrêté du 23 janvier 2026](https://aida.ineris.fr/reglementation/arrete-230
 | 2050 | +2 °C | +2,7 °C | +2,1 °C |
 | 2100 | +3 °C | +4 °C | +3,4 °C |
 
+*Contrôle du 29/12/2026 : les deux premières colonnes sont vérifiées mot pour mot dans l'arrêté (AIDA, 200) et le décret crée bien les articles R. 229-1 à R. 229-3. La troisième colonne, elle, **n'a pas pu être revérifiée** : la page DRIAS citée est entièrement construite en JavaScript (48 mots extraits, aucun tableau). **Non vérifié.***
+
 - La trajectoire correspond aux politiques actuelles et aux engagements des États. C'est un scénario tendanciel, avec des futurs plus chauds possibles.
 - Elle n'est pas opposable d'office : elle « n'emportera pas de nouvelles obligations tant que les règlementations sectorielles ne seront pas mises à jour » ([consultation](https://www.consultations-publiques.developpement-durable.gouv.fr/projet-de-decret-et-d-arrete-relatifs-a-la-a3242.html)). La révision des plans de prévention inondation et submersion était annoncée pour 2026, la carte nationale du danger de feu pour 2027 ([dossier de presse](https://www.ecologie.gouv.fr/sites/default/files/documents/27012026_DP_TRACC.pdf)). Leur état à ce jour n'est pas vérifié.
 - Les indicateurs sont des moyennes sur 20 ans autour de l'année où chaque simulation atteint le niveau. Ils ne décrivent pas l'année 2050 elle-même.
@@ -71,11 +73,21 @@ Référence 1976-2005, sauf la mer (1995-2014). Entre crochets : valeur basse et
 |---|---|---|---|---|
 | Pluie extrême en 24 h | × 1,05 [0,95 à 1,35] | × 1,10 [0,95 à 1,35] | × 1,20 [0,95 à 1,35] | 3.3, choix de l'étude |
 | Pluie extrême en 1 h | non chiffrée | non chiffrée | × 1,15 à × 1,95, sans valeur centrale | 3.3, Caillaud 2024 |
-| Jours de danger de feu (IFM ≥ 40), moyenne du 66 | × 1,3 [1,0 à 1,6] | × 1,5 [1,1 à 1,9] | × 2,3 [1,6 à 3,1] | 3.4, calcul maison |
+| Jours de danger de feu (IFM ≥ 40), **total départemental** | × 1,30 [0,94 à 1,74] | × 1,50 [1,11 à 2,02] | × 2,08 [1,56 à 2,84] | 3.4, calcul maison, **corrigé au contrôle du 29/12/2026** |
 | Niveau moyen de la mer | +13 cm [8 à 19] | +24 cm [15 à 33] | +62 cm [49 à 81] | 3.5, Climadiag et BRGM |
 | Température moyenne d'été | +1,6 °C [1,1 à 1,9] | +2,3 °C [2,0 à 2,7] | +4,0 °C [3,7 à 4,6] | Climadiag, commune médiane |
 | Débit d'étiage d'été | -11 % [-39 à +10] | -23 % [-55 à +5] | -39 % [-78 à -12] | 3.6, Explore2 |
 | Vent | × 1 | × 1 | × 1 | 3.7 |
+
+*Corrigé au contrôle du 29/12/2026, ligne « jours de danger de feu ». La note annonçait × 1,3 / × 1,5 / × 2,3 avec les fourchettes [1,0-1,6], [1,1-1,9] et [1,6-3,1], sans dire comment la « moyenne du 66 » était faite — et aucune des trois façons de la faire ne les redonne, à partir du même fichier Climadiag (226 communes) :*
+
+| *Façon de moyenner* | *2030* | *2050* | *2100* |
+|---|---|---|---|
+| *Rapport des sommes départementales (retenu ci-dessus)* | *1,30* | *1,50* | ***2,08***|
+| *Médiane des rapports commune par commune* | *1,54* | *2,18* | *3,84* |
+| *Moyenne des rapports commune par commune* | *1,65* | *2,76* | *6,20* |
+
+*Les deux premières valeurs de la note correspondent au rapport des sommes ; la troisième (2,3) ne correspond à aucune des trois, et les bornes annoncées non plus. La ligne a donc été remplacée par le rapport des sommes, méthode nommée, avec ses propres bornes (sommes des valeurs basses et hautes). Les moyennes par commune sont tirées vers le haut par les communes d'altitude qui partent de presque zéro (Font-Romeu : 0,35 jour en référence, 6 en 2100), ce qui confirme la consigne de la section 3.4 : **afficher des jours, pas un multiplicateur**.*
 
 L'outil doit prendre les valeurs de chaque commune quand elles existent (feu, chaleur, sols) et n'utiliser la moyenne du 66 que pour un affichage départemental.
 
@@ -123,6 +135,8 @@ L'indicateur officiel compte les jours où l'indice forêt météo (IFM) dépass
 | Prades | 4 | 7 [2 à 13] | 8 [3 à 17] | 15 [8 à 27] |
 | Font-Romeu | 0,4 | 0,7 [0,3 à 5] | 2 [1 à 7] | 6 [1 à 16] |
 
+*Recontrôlé le 29/12/2026, commune par commune, dans le fichier Climadiag : les sept lignes sont exactes (Perpignan, Canohès, Port-Vendres, Opoul, Céret, Prades, Font-Romeu). La référence de Font-Romeu vaut 0,35 jour dans le fichier, arrondie ici à 0,4.*
+
 - Communes à 50 jours ou plus : aucune en référence, 18 en 2030, 43 en 2050, 65 en 2100, où vivent alors 398 000 des 493 000 habitants (population de Climadiag).
 - Afficher des jours, pas un multiplicateur : passer de 0,4 à 6 jours fait « × 15 » et n'aide personne.
 - Pour les régions méditerranéennes en général, Météo-France annonce un doublement en 2100 et jusqu'à 80 jours par an. L'ordre de grandeur est le même.
@@ -139,7 +153,7 @@ Une journée à 35 °C et 20 % d'humidité devient 37,3 °C et 17,6 % en 2050, 3
 Climadiag donne la même valeur aux 15 communes littorales, rattachées au port de Port-Vendres : 13 cm [8 à 19], 24 cm [15 à 33] et 62 cm [49 à 81] au-dessus de 1995-2014. Le BRGM publie ses quantiles 17, 50 et 83 % : je lis donc ces crochets comme deux chances sur trois, alors que Climadiag parle de 90 % « pour la plupart des indicateurs ».
 
 - Le BRGM estime à environ 50 % la probabilité de dépasser en 2100 les 60 cm utilisés par les plans de prévention. Il note que retenir le quantile 83 %, soit 80 à 90 cm sur la plupart des côtes, rendrait la marge voulue en 2011, et que la décision revient au ministère ([Le Cozannet et al. 2025](https://doi.org/10.5802/crgeos.290)). À Port-Vendres, ce quantile vaut 81 cm.
-- Après 2100 la mer continue de monter : 80 cm [61 à 104] en moyenne mondiale en 2120.
+- Après 2100 la mer continue de monter : 80 cm [61 à 104] en moyenne mondiale en 2120. *Contrôle du 29/12/2026 : ces trois nombres sont dans un tableau de l'article de Le Cozannet et al. que je n'ai pas pu relire (tableau non extrait du HTML). **Non vérifié.***
 - Les mouvements locaux du sol (tassement des plaines, delta) ne sont pas compris.
 
 Niveau de tempête : le niveau centennal hors climat est estimé à 1,80 m NGF dans `submersion-trait-de-cote.md` (déduction, à confirmer par la DDTM). On obtient 1,93 m en 2030, 2,04 m en 2050 et 2,42 m [2,29 à 2,61] en 2100. L'État utilise 2,40 m.
@@ -175,7 +189,7 @@ Calcul maison : la plus forte moyenne journalière de vent de l'année varie de 
 ## 4. Cas de validation
 
 1. **Climadiag contre les données brutes.** J'ai recalculé les jours d'IFM ≥ 40 depuis TRACC-2023. À Perpignan, 39, 47, 51 et 68 jours contre 39, 48, 53 et 66 dans Climadiag. Sur les 226 communes, comparées à la maille la plus ressemblante, l'écart maximal est de 1,3 jour en médiane et de 5,7 jours au pire. Les deux produits concordent, à quelques jours près.
-2. **Pluie : modèles contre stations, 1976-2005.** Sur 31 stations du 66 ayant au moins 25 années complètes, la pluie maximale annuelle moyenne mesurée tombe dans la plage des 17 simulations pour 25 d'entre elles. Rapport médian modèle sur mesure : 0,95. Les modèles sont trop bas là où il pleut le plus : 94 mm contre 116 à Saint-Laurent-de-Cerdans, 77 contre 102 à Baillestavy. On applique donc un **rapport** à une pluie mesurée, jamais la valeur brute du modèle.
+2. **Pluie : modèles contre stations, 1976-2005.** Sur 31 stations du 66 ayant au moins 25 années complètes, la pluie maximale annuelle moyenne mesurée tombe dans la plage des 17 simulations pour 25 d'entre elles. Rapport médian modèle sur mesure : 0,95. Les modèles sont trop bas là où il pleut le plus : 94 mm contre 116 à Saint-Laurent-de-Cerdans, 77 contre 102 à Baillestavy. *Recontrôlé le 29/12/2026 : les 31 stations à 25 années complètes et le 102 mm de Baillestavy sont retrouvés ; Saint-Laurent-de-Cerdans ne ressort pas du même filtre, son 116 mm est **non vérifié**.* On applique donc un **rapport** à une pluie mesurée, jamais la valeur brute du modèle.
 3. **Pluie : tendance mesurée à Perpignan.** Maximum annuel moyen de 81 mm en 1976-2005, 91 mm en 1991-2020, 82 mm en 2017-2026. Une seule station ne montre aucune hausse nette, ce qui est attendu vu le bruit chiffré en 3.3.
 4. **Chaleur : les modèles semblent en retard.** À Perpignan, 11,8 jours par an à 35 °C ou plus en 2017-2026. Climadiag annonce 4 jours [2 à 7] pour 2030 et 7 [4 à 10] pour 2050. Sa référence est déjà basse (1,1 jour contre 2,1 mesurés). La température moyenne a gagné 1,6 °C entre 1976-2005 et 2017-2026, contre +1,4 °C attendu en France vers 2030. Dix ans ne suffisent pas à conclure et la série n'a pas été homogénéisée, mais l'outil doit afficher la mesure à côté de la projection.
 5. **Mer.** Hausse mesurée de 3,5 ± 0,6 mm par an à Marseille et 3,0 ± 0,7 à Port-Vendres sur 1993-2024 (années incomplètes, écart-type). Les 62 cm de la TRACC tombent entre les scénarios intermédiaire (55 cm) et très fort (74 cm) du GIEC au même port, lus dans `submersion-trait-de-cote.md`.
@@ -191,7 +205,7 @@ Calcul maison : la plus forte moyenne journalière de vent de l'année varie de 
 - **Une valeur par commune n'est pas une mesure dans la commune.** Elle vient d'une maille de 8 km choisie pour son altitude proche de celle du chef-lieu ([méthode](https://meteofrance-projclim.s3.sbg.io.cloud.ovh.net/CLIMADIAG_COMMUNE/description_algorithme_choix_pointDeGrille_commune_Hexagone_20260316-2.pdf)). Argelès et Collioure ont les mêmes chiffres. Une commune de montagne étendue est mal résumée par un seul point.
 - **La fourchette ne contient pas tous les futurs.** Elle résume 17 simulations d'une ancienne génération (CMIP5), toutes calculées avec le scénario RCP8.5 et découpées par niveau de réchauffement.
 - **Ne pas additionner les extrêmes.** Prendre la valeur haute de la pluie, de la mer et de la sécheresse en même temps ne correspond à aucune simulation.
-- Une [note de DRIAS](https://www.drias-climat.fr/accompagnement/sections/475) signale une erreur de format sur certains centiles des fichiers du 14/10/2025. J'ai utilisé ceux de juillet 2026, et les 17 simulations une par une pour la pluie, le feu et le vent.
+- Une [note de DRIAS](https://www.drias-climat.fr/accompagnement/sections/475) signale une erreur de format sur certains centiles des fichiers du 14/10/2025. J'ai utilisé ceux de juillet 2026, et les 17 simulations une par une pour la pluie, le feu et le vent. *Contrôle du 29/12/2026 : cette note d'avertissement n'a pas pu être relue (page DRIAS en JavaScript, rien d'extractible). **Son existence et son contenu restent non vérifiés** — ce qui ne change rien au choix des fichiers de juillet 2026.*
 - Non traités : grêle, orages secs, rafales, neige, recharge des nappes. Aucune projection vérifiée pour ces points dans le 66.
 
 ## 6. Cas d'usage

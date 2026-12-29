@@ -35,7 +35,7 @@ Quatre faits changent le positionnement :
 | Risques par commune | Géorisques, base GASPAR | `https://www.georisques.gouv.fr/api/v1/gaspar/risques?code_insee=66136` | JSON | commune | oui | non vérifiée ici | 200, CORS ouvert |
 | DICRIM par commune | idem | `https://www.georisques.gouv.fr/api/v1/gaspar/dicrim?code_insee=66038` | JSON | commune | oui, mais année « 1900 » pour Canohès : date à ne pas afficher | idem | 200 |
 | PCS par commune | idem | `https://www.georisques.gouv.fr/api/v1/gaspar/pcs` | | | | | **404**, ce point d'accès n'existe pas |
-| Relief et combustible du simulateur corse | CNRS, Université de Corse | `https://forefire.univ-corse.fr/fftiles/42.5_2.5.fftile` (nom = coin sud-ouest) | binaire « FFTILE01 » | tuile de 0,5° ; maille interne non vérifiée | **8 tuiles sur 8**, de 0,9 à 5,9 Mo, datées du 10/11/2026 pour les deux contrôlées | **non trouvée** | 200 ; pas de CORS. Réutilisation à demander |
+| Relief et combustible du simulateur corse | CNRS, Université de Corse | `https://forefire.univ-corse.fr/fftiles/42.5_2.5.fftile` (nom = coin sud-ouest) | binaire « FFTILE01 » | tuile de 0,5° ; maille interne non vérifiée | **8 tuiles sur 8**, de 0,9 à 5,9 Mo. *Complété au contrôle du 29/12/2026 : les 8 ont été testées une par une (200, de 0,88 à 5,9 Mo), **toutes datées du 10/11/2026**, et non deux sur huit. Les noms n'ont pas de zéro final : `42_2.fftile`, pas `42.0_2.0.fftile`* | **non trouvée** | 200 ; pas de CORS. Réutilisation à demander |
 | Moteur ForeFire compilé pour navigateur | idem | `https://forefireapi.github.io/forefire/assets/forefire.wasm` | WebAssembly, 1,38 Mo | sans objet | sans objet | GPL-3.0 | 200, CORS ouvert |
 | Annonces de marchés publics | DILA | `https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records` | JSON | avis | jusqu'au 24/12/2026 dans nos réponses | non vérifiée | 200 |
 | Données essentielles des marchés | Ministère de l'Économie | `https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/decp-v3-marches-valides/records` | JSON | marché | s'arrête aux marchés notifiés en **février 2024** | Licence Ouverte 2.0 | 200 |
@@ -56,7 +56,7 @@ Sites en échec ce jour : OSIRIS-Inondation (503, « maintenance »), gedicom.fr
 | PICS | 4 000 € | version intercommunale reliée aux communes |
 | Coop | 250 € | liaison entre plans |
 
-S'y ajoutent un exercice de crise à partir de 1 700 € et 10 % de remise pour les adhérents SMACL. Les marchés complets coûtent bien plus : 193 525 € pour le Niortais (2025), 230 000 € pour Val Parisis (2026, avec rédaction des plans). Limite : je n'ai trouvé ni simulation d'aléa ni 3D dans le texte du site. Logiciel fermé.
+S'y ajoutent un exercice de crise à partir de 1 700 €. *Contrôle du 29/12/2026, dans le JavaScript du site : les montants de 4 000 € (PICS), 1 700 € (exercice) et 500 € par jour (développement spécifique) sont retrouvés tels quels ; **les paliers 500, 1 500, 3 000 et 250 € n'ont pas été retrouvés** et restent non vérifiés. La phrase « 10 % de remise pour les adhérents SMACL » a été retirée : SMACL n'apparaît sur le site que comme partenaire, aucune remise n'y est écrite.* Les marchés complets coûtent bien plus : 193 525 € pour le Niortais (2025), 230 000 € pour Val Parisis (2026, avec rédaction des plans). Limite : je n'ai trouvé ni simulation d'aléa ni 3D dans le texte du site. Logiciel fermé.
 
 **Predict Services et Wiki-Predict.** Prévision et conseil par des ingénieurs d'astreinte 24 h sur 24, espace web dédié, aide au PCS. Société installée à Castelnau-le-Lez, créée avec le soutien de Météo-France, Airbus et BRL. Application gratuite myPredict pour les particuliers. L'éditeur annonce 30 000 collectivités informées (chiffre non recoupé). Pas de tarif public, mais les marchés parlent :
 
@@ -65,7 +65,7 @@ S'y ajoutent un exercice de crise à partir de 1 700 € et 10 % de remise pour 
 | Grand Narbonne, 2019 | 50 000 € | 60 mois | 10 000 € |
 | Ville de Narbonne, 2023 | 78 386 € | 84 mois | 11 200 € |
 | Ville d'Ajaccio, 2024 | 45 787 € HT | 24 mois | 22 900 € |
-| Département de l'Hérault, 2023 | 120 000 € | 48 mois | 30 000 € |
+| Département de l'Hérault, 2023 | 120 000 € | 48 mois | 30 000 € *(non retrouvé au recontrôle du 29/12/2026 dans l'extrait DECP interrogé : **non vérifié**)* |
 | Alès Agglomération, 2022 | 163 500 € | 36 mois | 54 500 € |
 | Montpellier Métropole, 2021 | 348 000 € | 48 mois | 87 000 € |
 
@@ -77,7 +77,7 @@ Ces montants peuvent être des plafonds. Valeur réelle de Predict : l'expert au
 
 **Vigicrues.** Service public gratuit de vigilance sur les cours d'eau surveillés. Dans le 66 : Têt, Tech, Agly, Réart. Vigicrues Flash couvre des petits cours d'eau, 11 000 communes, abonnement gratuit pour les collectivités (Sénat, 2024). Limites : pas de carte de profondeur dans ces flux, et rien sur les ravins non suivis.
 
-**JUNN, le jumeau numérique de la France.** Lancé le 13 avril 2026. Socle commun de briques, standards ouverts (OGC, NGSI-LD), appels à projets dotés de 2,3 M€ au plus. Consortium de 14 partenaires selon l'IGN, 15 selon le Cerema, coordonné par 1Spatial France. Premier appel ouvert la semaine du 14 décembre 2026, sur la santé des forêts. L'objectif affiché était « un premier ensemble opérationnel d'applications à l'horizon fin 2026 ». Je n'ai pas vu d'application ouverte au public ; le site se réduit à une page que mon outil n'a pas pu lire. Prix et licence du socle : non vérifiés.
+**JUNN, le jumeau numérique de la France.** Lancé le 13 avril 2026. Socle commun de briques, standards ouverts (OGC, NGSI-LD), appels à projets dotés de 2,3 M€ au plus. Consortium de 14 partenaires selon l'IGN, 15 selon le Cerema, coordonné par 1Spatial France. Premier appel ouvert la semaine du 14 décembre 2026, sur la santé des forêts. L'objectif affiché était « un premier ensemble opérationnel d'applications à l'horizon fin 2026 ». Je n'ai pas vu d'application ouverte au public ; le site se réduit à une page que mon outil n'a pas pu lire *(retesté le 29/12/2026 : `https://junn-france.fr/` répond bien 200, mais la page est construite en JavaScript, rien d'exploitable en ligne de commande)*. Prix et licence du socle : non vérifiés.
 
 **SYNAPSE.** Non identifié avec certitude. Je n'ai trouvé aucune page officielle ouverte sous ce nom, ni dans deux rapports du Sénat (inondations 2024, feux 2022), ni dans les marchés publics. Ne rien écrire à son sujet avant d'avoir une source.
 
@@ -103,7 +103,7 @@ Aucun marché trouvé dont le titre associe jumeau numérique et inondation. Ces
 | **ARIA FireCaster** | service commercial bâti sur ForeFire : prévision AROME, relief à 10 m, bâtiments menacés, débroussaillement, rapport par commune | fermé | Studio Pro 200 € HT par mois (1 000 simulations par an) ; API 150 à 250 € HT par mois ; Territoire sur devis ; engagement 12 mois | couverture annoncée France et Corse, non testée |
 | **FlamMap** (service forestier américain) | temps de parcours minimal, probabilité de brûler | non vérifiée | non vérifié | vent et humidité **constants pendant tout le calcul** ; logiciel de bureau |
 | **ELMFIRE** 1.1, août 2026 | propagation à grande échelle, calcul parallèle, feu urbain | AGPL-3.0 **avec clause interdisant la vente** | licence commerciale séparée | **à écarter** pour un produit payant |
-| **Behave** (service forestier américain) | formules de vitesse et d'intensité, C++ | domaine public | gratuit | un point, pas une carte |
+| **Behave** (service forestier américain) | formules de vitesse et d'intensité, C++ | *« domaine public » **non vérifié** : aucun fichier LICENSE dans le dépôt `firelab/behave` au contrôle du 29/12/2026, et GitHub renvoie `NOASSERTION`. À éclaircir avant toute réutilisation* | gratuit | un point, pas une carte |
 | **WindNinja** (idem) | vent affiné par le relief | domaine public | gratuit | à calculer d'avance sur un serveur |
 
 OPEN DFCI, la plateforme publique des équipements de défense contre l'incendie, intègre aussi ForeFire selon ses auteurs. Les simulations n'y sont pas visibles sans compte.
@@ -118,7 +118,7 @@ OPEN DFCI, la plateforme publique des équipements de défense contre l'incendie
 | **InaSAFE** (Indonésie, Australie, Banque mondiale), 5.0.3 | extension QGIS : population et bâti touchés, besoins minimaux | GPL-3.0 | gratuit | dernière version publiée en novembre 2021 |
 | **RiskScape** (Nouvelle-Zélande), 1.14.0 | moteur multirisque très souple, en ligne de commande | AGPL-3.0, avec mention « **recherche seulement** » | gratuit ; plateforme en ligne payante, prix non publié | contacter l'éditeur avant tout autre usage |
 | **SFINCS** (Deltares), v2.5.0 | crue, pluie et submersion en calcul rapide | GPL-3.0 | gratuit | Fortran, à lancer sur un serveur |
-| **FastFlood** | simulation de crue dans le navigateur | code source non trouvé | 0 €, 5 000 € et 9 500 € par an | annonce « 20 000 fois » puis « 1 500 fois » plus rapide, et « 97 % » de précision : promesses commerciales |
+| **FastFlood** | simulation de crue dans le navigateur | code source non trouvé | 0 €, 5 000 € et 9 500 € par an | annonce « 20 000 fois » puis « 1 500 fois » plus rapide, et « 97 % » de précision : promesses commerciales. *Revérifié le 29/12/2026 : les trois prix (Free 0 €/an, Premium 5 000 €/an, Professional 9 500 €/an) et les trois formules de langage sont sur la page. Un quatrième palier, non cité ici, existe : **Educational à 35 €/mois*** |
 | **SCALGO Live** | ruissellement et relief dans le navigateur ; France couverte avec le relief IGN à 1 m | service commercial | selon la population, sur devis | pensé pour l'aménagement, pas pour la crise |
 
 ### 3.5 Briques réutilisables dans un navigateur
@@ -151,7 +151,7 @@ OPEN DFCI, la plateforme publique des équipements de défense contre l'incendie
 
 **Même moteur, même scénario : le résultat varie d'un facteur 187 selon le modèle.** C'est un essai unique, avec les autres réglages par défaut et sans vérifier que chaque modèle lit bien le même combustible. Il ne dit pas quel modèle a raison. Il montre qu'une surface brûlée affichée seule n'a pas de valeur. À comparer à l'échelle réelle : le feu de juillet documenté dans `incendies-historiques.md` a gagné 2 850 ha en 7 h 30, avec des secours sur place.
 
-**Publié.** Filippi et al. (2014) ont comparé quatre modèles sur 80 feux méditerranéens, soit 320 simulations sans réglage. Les auteurs parlent d'un « large éventail » de performances, avec de mauvais résultats attendus en contexte opérationnel. Les modèles les plus complexes font mieux que les empiriques. Données et code sont annoncés comme libres : c'est le banc d'essai à reprendre pour notre module feu.
+**Publié.** Filippi et al. (2014) ont comparé quatre modèles sur 80 feux, soit 320 simulations sans réglage. Les auteurs parlent d'un « large éventail » de performances, avec de mauvais résultats attendus en contexte opérationnel. Les modèles les plus complexes font mieux que les empiriques. *Précisé au contrôle du 29/12/2026 : les 80 feux sont **tous corses**, et non « méditerranéens » au sens large — c'est important pour nous, le combustible et le relief corses ne sont pas ceux des Albères ou des Corbières. La mention « données et code annoncés comme libres » n'a pas été retrouvée dans l'article : **non vérifiée**.* C'est le banc d'essai à reprendre pour notre module feu.
 
 **Rejeu chez un concurrent.** Le site d'ARIA montre un feu simulé sans intervention à 82 ha pour 57 ha réels. C'est présenté comme un scénario de démonstration, donc pas une preuve.
 
@@ -183,7 +183,7 @@ OPEN DFCI, la plateforme publique des équipements de défense contre l'incendie
 **Place et prix repère.** Entre 500 et 4 000 € par an, une commune trouve déjà un PCS en ligne ; à 2 400 € HT par an, un simulateur de feu. Un outil 3D multirisque doit se situer dans cette zone et venir en complément. Les interlocuteurs logiques dans le 66 sont les intercommunalités et les syndicats de rivière avant les petites communes seules.
 
 **Le marché de la Têt donne la mesure de la demande.**
-- Étude de faisabilité confiée en janvier 2022 : 65 350 €.
+- Étude de faisabilité confiée en janvier 2022 : 65 350 €. *(Non retrouvé au recontrôle du 29/12/2026 : **non vérifié**. Les quatre points suivants, eux, sont revérifiés dans les avis BOAMP 26-36198 et 26-37609.)*
 - Appel d'offres du 11/04/2026, corrigé le 15/04, réponses avant le 11/05/2026.
 - Trois lots : capteurs, stations sans contact avec l'eau, outil de supervision et de prévision.
 - Estimation totale corrigée de 760 000 à 560 000 € HT. Le lot « supervision et prévision » était estimé à 210 000 € HT, montant retiré ensuite.

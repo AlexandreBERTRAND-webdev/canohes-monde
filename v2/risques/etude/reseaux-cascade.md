@@ -23,7 +23,7 @@ Notes voisines : `inondation-officiel` (zones TRI), `population-enjeux` (habitan
 
 1. **Ne jamais afficher ni livrer au navigateur la liste des ouvrages exposés.** RTE a retiré ses coordonnées « pour des raisons de sécurité publique », EDF a vidé son jeu des postes sources pour le même motif (§ 5.1). La page publique donne des totaux.
 2. **Toujours donner deux bornes.** Selon la hauteur d'eau à laquelle un poste s'arrête, le total va de 21 200 à 95 100 habitants pour la crue moyenne (§ 4.2).
-3. **Écrire que la borne haute n'est pas un maximum.** Le calcul s'arrête aux postes de quartier. Il ignore les pannes de moyenne et de haute tension, qui peuvent toucher bien plus de monde.
+3. **Écrire que la borne haute n'est pas un maximum.** Le calcul s'arrête aux postes de quartier. Il ignore les pannes de moyenne et de haute tension, qui peuvent toucher bien plus de monde. **Corrigé au contrôle** : il ignore aussi les maisons au sec d'un quartier en partie inondé dont le poste est au sec. Or le CEPRI écrit que la coupure de sécurité « impactera tout le quartier si aucune possibilité de segmentation n'a été envisagée » [1, p. 56]. « Borne haute » veut donc dire « estimation haute de notre calcul ».
 
 ## 2. Données
 
@@ -60,7 +60,7 @@ Pièges constatés :
 | **Réseaux d'eau potable par commune** | Ministère de la Santé, Hub'Eau | `https://hubeau.eaufrance.fr/api/v1/qualite_eau_potable/communes_udi?code_commune=66038&annee=2026` | JSON | réseau | 261 réseaux (note `canicule-secheresse-eau`) | Licence Ouverte | 200 |
 | Services d'eau (SISPEA) | OFB | `https://www.services.eaufrance.fr/documents/openData/SISPEA_FR_2024_AEP.zip` | XLS | service | 176 services ; l'API Hub'Eau est arrêtée (410) | Licence Ouverte 2.0 | testé dans la même note |
 | Captages d'eau potable | BNPE, Hub'Eau | `https://hubeau.eaufrance.fr/api/v1/prelevements/referentiel/ouvrages?code_departement=66` | JSON | **centre de la commune** | 328 captages, 44,2 Mm³ en 2024, **tous** ramenés au centre de leur commune | Licence Ouverte | 200 |
-| **Sites mobiles** | Arcep, « Mon réseau mobile » | `https://data.arcep.fr/mobile/sites/last/2026_T3_sites_Metropole.csv` (redirection à suivre) | CSV | point | 1 079 sites opérateurs, environ 624 lieux distincts ; 698 en 5G ; 3e trimestre 2026 | Licence Ouverte | 200, filtré au fil de l'eau |
+| **Sites mobiles** | Arcep, « Mon réseau mobile » | `https://data.arcep.fr/mobile/sites/last/2026_T3_sites_Metropole.csv` (redirection à suivre) | CSV | point | 1 079 sites opérateurs, 774 positions distinctes, 567 à 648 lieux si l'on regroupe à 20 ou 10 m (corrigé au contrôle ; « 624 » dépendait d'une règle non écrite) ; 698 en 5G ; 3e trimestre 2026 | Licence Ouverte | 200, filtré au fil de l'eau |
 | Toutes installations radio de plus de 5 W | ANFR | `https://static.data.gouv.fr/resources/donnees-sur-les-installations-radioelectriques-de-plus-de-5-watts-1/f4d6bd69-9cef-497f-9440-9d18ff4288b2/20261206-083005/20261130-export-etalab-data.zip` | ZIP, 65 Mo | point | hors Défense, Intérieur et Aviation civile ; 12/2026 | Licence Ouverte 2.0 | fiche lue, archive non téléchargée (trop grosse) |
 | **Gaz de ville** | GRDF | `https://opendata.grdf.fr/api/explore/v2.1/catalog/datasets/cartographie-du-reseau-grdf-en-service/records?where=code_departement_administratif%3D%2266%22` | JSON | segments, « à titre indicatif » | 27 699 tronçons ; 24/03/2025 | Licence Ouverte | 200 |
 | Gaz, transport | Teréga, portail ODRÉ | jeu `terega-trace-du-reseau`, `where=in_bbox(geo_shape,42.33,1.72,42.92,3.18)` | JSON | environ 250 m | 32 objets dans le rectangle ; mise à jour 2023 | Licence Ouverte 2.0 | 200 ; rien chez NaTran |
@@ -92,14 +92,14 @@ Pièges constatés :
 | Même étude, courbe tirée de l'agence américaine FEMA | moins de 5 % de pannes à 1 m, la moitié vers 1,5 m, toutes vers 2,1 m (lu sur la figure 5) | matériel américain, réserve faite par les auteurs |
 | Même étude, courbe pessimiste | environ 27 % à 1 m, la moitié vers 1,5 m, toutes vers 2,6 m (idem) | test de sensibilité |
 | FEMA 2013, cité par Nirandjan et al. 2024 [3] | appareillage placé à 0,91 m du sol ; dégâts de la salle de commande dès le début, maximum à 2,13 m | grands postes |
-| CEPRI [1, p. 56] | coupure **préventive** : dès qu'une partie du quartier est dans l'eau, on y coupe le courant | pratique française |
+| CEPRI [1, p. 56] | coupure **préventive** : si une partie du quartier est submergée, il faut y couper le courant, et cela touche **tout le quartier** si le réseau n'y est pas segmenté (corrigé au contrôle) | pratique française |
 
 Règle proposée :
 
-- **borne haute** : tout poste touché par l'eau s'arrête, et tout bâtiment dans l'eau est coupé par sécurité ;
+- **borne haute** : tout poste touché par l'eau s'arrête, et tout bâtiment dans l'eau est coupé par sécurité. Pour suivre vraiment le CEPRI, ajouter une variante « quartier non segmenté » : tous les habitants d'un poste au sec dont au moins un bâtiment est dans l'eau. Cette variante n'est pas calculée au § 4.2 ;
 - **borne basse** : seuls les postes sous 1 m d'eau ou plus s'arrêtent.
 
-La carte officielle ne distingue pas 10 cm dans sa classe « 0 à 0,5 m » : la borne haute est donc un peu forte.
+La carte officielle ne distingue pas 10 cm dans sa classe « 0 à 0,5 m », ce qui grossit un peu la borne haute ; l'oubli des quartiers non segmentés la réduit. Le sens de l'écart total n'est pas connu (corrigé au contrôle).
 
 **Étape 4. Compter.**
 
@@ -189,7 +189,7 @@ La moyenne tension ouverte forme **un seul bloc** : à 5 m de tolérance, 100 % 
 
 ### 4.6 À faire dans le 66
 
-Aucun chiffre de coupure par commune n'a été trouvé pour Gloria (janvier 2020), mars 2013 ou novembre 2014. Sans ces données, la méthode n'est **pas validée localement**. À demander : à Enedis, les postes coupés et les clients par commune pour Gloria ; à la préfecture, le retour d'expérience. Réussite proposée : le nombre observé tombe entre les deux bornes dans au moins deux communes sur trois.
+Un cas local de coupure est documenté, ajouté au contrôle : le 11/12/2021 à Porté-Puymorens, une avalanche déclenchée artificiellement brise trois poteaux d'une ligne moyenne tension ; le courant est coupé sur le haut de la station et sur le village (liste des événements EPA d'INRAE, voir `sols-avalanches`). Il illustre la cascade, mais ne donne aucun nombre d'habitants. Aucun chiffre de coupure par commune n'a été trouvé pour Gloria (janvier 2020), mars 2013 ou novembre 2014. Sans ces données, la méthode n'est **pas validée localement**. À demander : à Enedis, les postes coupés et les clients par commune pour Gloria ; à la préfecture, le retour d'expérience. Réussite proposée : le nombre observé tombe entre les deux bornes dans au moins deux communes sur trois.
 
 ## 5. Limites et ce qu'il ne faut pas affirmer
 
@@ -221,7 +221,7 @@ En pratique, le calcul se fait à l'avance, sur le serveur. Le fichier envoyé a
 
 ### 5.3 Ce que le calcul oublie
 
-- Réalimentation par un autre poste, groupes mobiles, coupures préventives plus larges que la zone.
+- Réalimentation par un autre poste, groupes mobiles, coupures préventives plus larges que la zone (quartiers non segmentés, § 3.1).
 - Coffrets de rue et compteurs noyés alors que le poste est au sec.
 - Câbles arrachés par l'érosion des berges et des routes.
 - Durée de l'inondation, accès des équipes, populations d'été.
@@ -238,6 +238,8 @@ En pratique, le calcul se fait à l'avance, sur le serveur. Le fichier envoyé a
 Exclus : conduite de réseau, alerte en temps réel, priorités de réparation, expertise d'assurance.
 
 ## 7. Sources
+
+Contrôle contradictoire du 29/12/2026. Relus à la source : citations du CEPRI, seuil de 10 cm et courbes de la figure 5 de l'étude de Barcelone, hauteurs FEMA citées par Nirandjan, juillet 2021, Moux 2021, panne ibérique. Refaits : tous les comptes d'Enedis, de l'Agence ORE, de GRDF et de RTE, les 181 stations d'épuration et leur capacité, les 39, 21 et 7 % après tempête. Non recontrôlés, car non rejoués : rattachement bâtiment-poste et tableau du § 4.2.
 
 Méthode et retours d'expérience, ouverts le 29/12/2026 (200), passages utiles lus :
 

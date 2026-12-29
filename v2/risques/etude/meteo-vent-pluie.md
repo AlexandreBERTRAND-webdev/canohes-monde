@@ -177,7 +177,7 @@ En heure glissante (pluies 6 minutes, 2005-2026) : 88,6 mm à Torreilles le 12/0
 
 La première source donne aussi, pour 24 h et 100 ans : Canohès 215 mm, Millas 278 mm, Perpignan-ville 192 mm.
 
-Formule de Montana utilisée : i = a × t^(−b), avec i en mm/h, t en heures, donc h = a × t^(1−b). Pour 30 min à 24 h : 10 ans a = 57,1 ; 20 ans a = 66,5 ; 100 ans a = 105 ; b = 0,68 dans les trois cas. Elle donne pour 100 ans : 105 mm en 1 h, 149 en 3 h, 186 en 6 h, 290 en 24 h.
+Formule de Montana utilisée : i = a × t^(−b), avec i en mm/h, t en heures, donc h = a × t^(1−b). Pour 30 min à 24 h : 10 ans a = 57,1 ; 20 ans a = 66,5 ; 100 ans a = 105 ; b = 0,68 dans les trois cas. Elle donne pour 100 ans : 105 mm en 1 h, 149 en 3 h, 186 en 6 h, 290 en 24 h. Contrôlé : la notice écrit bien « i en mm/h, tc en heures », et ses deux jeux de coefficients se raccordent à 30 min (169 et 168 mm/h pour 100 ans), ce qui confirme les unités. Pour moins de 30 min, elle donne d'autres valeurs : a = 72,5 et b = 0,33 (10 ans), 91 et 0,29 (20 ans), 152,6 et 0,15 (100 ans). C'est la notice d'un promoteur qui cite une étude antérieure : l'étude d'origine n'a pas été vue, donc **non vérifié à la source primaire**.
 
 Notre ajustement sur 100 ans de pluies journalières (1925-2026) donne 143 mm pour 10 ans et 225 mm [201-245] pour 100 ans. Il ne contient pas 1915 (389 mm), mesuré à un autre poste, ce qui montre sa limite.
 
@@ -188,7 +188,7 @@ Répartition dans le temps : prendre un relevé réel. À Torreilles le 25/08/20
 ## 4. Cas de validation
 
 1. **Fréquences de vent.** Fiche officielle de Perpignan [4] contre notre recalcul : voir § 1. L'écart est de 2 % sur les jours ≥ 16 m/s, sur des périodes un peu différentes.
-2. **Feu de Cerbère et Banyuls, 16/04/2023, plus de 930 ha.** La préfecture parlait de vents au-delà de 80 km/h et de pointes à 120 km/h sur les reliefs [12]. Cap Béar a mesuré 33,2 m/s (120 km/h) de nord-ouest à 6 h, 28,1 m/s de vent moyen maximal, 16 °C et 40 % d'humidité minimale. Perpignan n'avait que 21,8 m/s (78 km/h). Ce feu d'avril est un feu de vent et de sécheresse, sans chaleur.
+2. **Feu de Cerbère et Banyuls, 16/04/2023, plus de 930 ha.** La préfecture parlait de vents au-delà de 80 km/h et de pointes à 120 km/h sur les reliefs [12]. Cap Béar a mesuré 33,2 m/s (120 km/h) de nord-ouest à 6 h, 29,8 m/s de vent moyen maximal (`FXY`, à 6 h ; corrigé au contrôle, 28,1 était le plus fort `FF`), 16 °C et 39 % d'humidité minimale (`UN`, à 11 h). Perpignan n'avait que 21,8 m/s (78 km/h). Ce feu d'avril est un feu de vent et de sécheresse, sans chaleur.
 3. **Feu de Saint-André, 14/08/2023, 404 ha [5].** Vivès : rafale 19,4 m/s à 160°, 35,4 °C, 31 %. Cap Béar : 26,0 m/s à 150°. Perpignan : 16,0 m/s à 110°. Avec ce vent, un modèle doit pousser le feu vers le nord ou le nord-ouest ; à comparer avec le contour réel.
 4. **Feu de Trévillach, départ le 04/07/2026, près de 5 000 ha [13].** Ille-sur-Têt le 4 : vent moyen de 5 à 7 m/s, 310-330°, rafale 14,7 m/s, 34,8 °C, 19 %. Le 5 : 36,9 °C, 11 %, rafale 13,9 m/s. La nuit du 4 au 5, le vent tourne au 230-270° et tombe à 3-4 m/s. La Météo des forêts avait mis le 66 au niveau 4 sur 4 dès les bulletins du 1er au 5 juillet.
 5. **Pluie de novembre 1999.** 224,4 mm en 24 h glissantes dans les données horaires de Perpignan, 222 mm en jour climatologique dans la fiche officielle [4] : cohérent.
@@ -205,6 +205,7 @@ Répartition dans le temps : prendre un relevé réel. À Torreilles le 25/08/20
 - **Ne pas dire que le changement climatique renforce la tramontane.** Météo-France indique que la plupart des simulations prévoient moins de jours et des épisodes plus courts, sans tendance sur la vitesse [2].
 - **Pas de prévision ni d'alerte.** Pour un événement en cours, renvoyer vers la Vigilance de Météo-France et la préfecture.
 - Le domaine `object.files.data.gouv.fr`, encore cité par les moteurs de recherche, ne répondait pas depuis notre serveur le 29/12/2026. Utiliser les adresses OVH du § 2.
+- Contrôle contradictoire du 29/12/2026. Refaits depuis les fichiers de Météo-France : fréquences et rafales du § 3.2, tramontane et marin des § 3.3 et 3.4, jours à 35 °C et canicules du § 3.5, tableau du § 3.6, maxima et ajustements du § 3.8, cas 2 à 6 du § 4. Tout retombe sur la note à moins de 5 % près pour Perpignan et Cap Béar, à moins de 10 % pour Sainte-Léocadie et Targasonne (42 jours par an au lieu de 45 et 46 au-dessus de 16 m/s). Non recontrôlés : Leucate, durées d'épisodes, 88,6 mm en heure glissante, réseau complémentaire.
 - Non vérifié : conditions d'accès et valeurs SHYREG pour le 66, seuils canicule après 2022, contenu des fichiers AROME, tableau « Pluies de projet, BRLi 2003 » annoncé au sommaire de [10] mais introuvable dans le texte.
 
 ## 6. Cas d'usage

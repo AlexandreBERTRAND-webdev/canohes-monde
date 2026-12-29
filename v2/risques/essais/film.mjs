@@ -1,8 +1,8 @@
 // Films d'un scénario, image par image : la même simulation sous quatre angles, tous à la même heure. Rend un dossier d'images par angle ; montage.sh les assemble.
-// node film.mjs <url> <dossier> <risque> [images par angle] [images par seconde]
+// node film.mjs <url> <dossier> <risque> [images par angle] [images par seconde] [numéro d'angle, 0 à 3 : un seul, pour partager le travail entre machines]
 import { mkdirSync, writeFileSync } from 'node:fs';
 const { chromium } = await import(process.env.PLAYWRIGHT ? process.env.PLAYWRIGHT + '/index.mjs' : 'playwright');
-const [url, dos, nom, NB = '200', IPS = '20'] = process.argv.slice(2), n = +NB, ips = +IPS;
+const [url, dos, nom, NB = '120', IPS = '15', SEUL] = process.argv.slice(2), n = +NB, ips = +IPS;
 const F = {
   crue: { q: 'commune=66136&risque=crue&cas=moyen', de: 0.12, a: 0.75, plans: [['ensemble', 'hauteur'], ['oblique', 'reel'], ['rasante', 'reel'], ['sol', 'reel']] },
   submersion: { q: 'commune=66037&risque=submersion&cas=2.4', de: 0, a: 1, plans: [['ensemble', 'hauteur'], ['oblique', 'reel'], ['rasante', 'reel'], ['sol', 'reel']] },
@@ -24,6 +24,7 @@ await p.evaluate(() => { const R = window.__R; R.voitRoutes = false; const c = d
     g.font = '600 18px sans-serif'; const l = g.measureText(titre).width; g.fillStyle = 'rgba(22,32,46,.82)'; g.fillRect(14, 14, l + 24, 34); g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(titre, 26, 37); return c.toDataURL('image/jpeg', 0.88).slice(23); }; });
 let horloge = 1e6;
 for (const [v, [plan, mode]] of F.plans.entries()) {
+  if (SEUL !== undefined && +SEUL !== v) continue;
   const d = `${dos}/${nom}_${v}`; mkdirSync(d, { recursive: true });
   const t0 = Date.now();
   await p.evaluate(async ([plan, mode, u, t]) => {

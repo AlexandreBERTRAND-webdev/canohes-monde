@@ -27,7 +27,7 @@ Trois faits à retenir :
 | FIRMS, archives annuelles par pays | NASA | https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2023/viirs-snpp_2023_France.csv (idem `viirs-jpss1`, `modis`, autres années) | CSV ; points de 375 m (VIIRS) ou 1 km (MODIS), heure UTC | France entière | testé : 2005 (MODIS), 2016, 2022 à 2025 ; **2026 absente (404)** | données ouvertes de la NASA ; clause exacte non vérifiée | 200, 0,2 à 1,3 Mo par an |
 | FIRMS, API | NASA | https://firms.modaps.eosdis.nasa.gov/api/area/csv/{clé}/VIIRS_SNPP_NRT/1.7,42.3,3.2,42.95/5/2026-07-04 | CSV | oui | — | — | 400 « Invalid MAP_KEY » : clé gratuite sur inscription, non demandée |
 | Météo horaire des stations | Météo-France | https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/HOR/H_66_latest-2025-2026.csv.gz ; https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/HOR/H_66_previous-2020-2024.csv.gz ; décennies : `H_66_2010-2019.csv.gz`, `H_66_2000-2009.csv.gz`, `H_66_1970-1979.csv.gz` | CSV compressé ; vent moyen sur 10 min, rafale, direction, température, humidité ; **heures UTC**, vent en m/s | toutes les stations du 66 | mise à jour quotidienne pour les deux dernières années | Licence Ouverte 2.0 | 200, 1,4 à 61 Mo ; lus en flux, sans stockage |
-| Points de situation « Trévillach » | Préfecture 66 | https://www.pyrenees-orientales.gouv.fr/Actualites/Communique-de-presse/Annee-2026/Juillet-2026 | HTML | un feu | 5 au 7 juillet 2026 | non précisée | 200 pour les n° 6, 7, 8, 9, 10, 12 ; n° 1 à 5 et 11 non trouvés |
+| Points de situation « Trévillach » | Préfecture 66 | https://www.pyrenees-orientales.gouv.fr/Actualites/Communique-de-presse/Annee-2026/Juillet-2026 | HTML | un feu | 5 au 7 juillet 2026 | etalab-2.0 sauf mention contraire (pied de page du site, relevé au contrôle) | 200 pour les n° 6, 7, 8, 9, 10, 12 ; n° 1 à 5 et 11 non trouvés |
 | Retour d'expérience Saint-André, version grand public | SDIS 66 | https://ledepartement66.fr/wp-content/uploads/2024/11/SDIS-RETEX-Saint-Andre-Version-GRAND-PUBLIC-LABO-PO-1.pdf | PDF, 23 p. | un feu | mis en ligne en novembre 2024 | non précisée | 200, 9,3 Mo, lu |
 | Retour d'expérience Camélas | DDTM 66, ONF | https://pnrs.ensosp.fr/content/download/50225/807776/file/RETEX_FEN_Feu%20de%20CAMELAS_DDTM66.pdf | PDF | un feu | — | non précisée | **délai dépassé** (4 essais) : non lu |
 | Géocodage des lieux-dits | IGN, Géoplateforme | https://data.geopf.fr/geocodage/search?q=col%20des%20Auzines%20Tr%C3%A9villach&index=poi | JSON | oui | — | non vérifiée | 200 |
@@ -38,6 +38,7 @@ Points à connaître avant d'utiliser ces données :
 - **EFFIS a des trous.** Le feu de Saint-André (404 ha) n'y figure pas : zéro polygone sur la zone en 2023.
 - **Les heures EFFIS** sont celles de détections satellite, pas du départ. Elles semblent en UTC : pour Camélas, EFFIS indique 12:55 alors que l'alerte est à 14:38 locale, soit 12:38 UTC.
 - **Contours officiels** : aucun jeu « contours de feux » du 66 trouvé sur data.gouv.fr par recherche simple, alors que l'Hérault et la Corse-du-Sud en publient. À demander à la DDTM 66.
+- **Selon le SDIS lui-même, une station peut mal décrire le feu** : voir le cas B, corrigé au contrôle.
 - Les PDF de bilan 2022 de la préfecture répondent « 401, vous n'êtes pas connecté ». Nous n'avons pas cherché à contourner.
 
 ### Statistiques tirées de la BDIFF (notre calcul, type « forêt »)
@@ -48,7 +49,9 @@ Points à connaître avant d'utiliser ces données :
 - Années les plus lourdes : 1978 (10 899 ha), 1976 (9 983), 1986 (5 628), 2005 (2 368).
 - La saisie d'avant 2006 vient de l'ancien formulaire ; les surfaces rondes des années 1970 sont des estimations.
 
-### Feux d'au moins 100 ha depuis 2022 et grands feux antérieurs
+### Feux d'au moins 100 ha depuis 2022 et choix de grands feux antérieurs
+
+Corrigé au contrôle : pour les années d'avant 2022, ce tableau est un choix, pas un classement. Il manque quatre feux plus grands que plusieurs de ceux qui y figurent : Campôme le 31/08/1978 (2 000 ha), Montalba-le-Château le 18/09/1978 (1 800 ha), Bouleternère le 23/09/1978 (1 800 ha) et Sournia le 28/07/1976 (1 500 ha), tous dans la BDIFF.
 
 | Date et heure d'alerte | Commune (BDIFF) | BDIFF (ha) | EFFIS (ha) |
 |---|---|---|---|
@@ -152,9 +155,18 @@ Vitesse du feu relevée par le SDIS 66 [S8] :
 | Vitesse (m/h) | 800 | 700 | 1 120 | 1 270 | 1 520 | 1 625 | 1 325 |
 
 - Distance parcourue de 17:20 à 18:30 en suivant cette courbe : environ 1,5 km (notre calcul).
-- La direction du SDIS cite moins de 55 minutes pour atteindre les portes du village et 66 ha brûlés en une heure au plus fort [S9].
+- La direction du SDIS cite moins de 55 minutes pour atteindre les portes du village [S9].
+- **Corrigé au contrôle.** L'article [S9] parle de 66 ha brûlés en une heure « au plus fort de l'incendie ». Le graphique du SDIS (page 13 de [S8]) dit autre chose : 66 ha est la surface totale à 18:00, 55 minutes après l'alerte. Au plus fort, le feu a pris 75 ha en 15 minutes (18:00 à 18:15) et 174 ha entre 18:00 et 19:00.
+
+Surface brûlée relevée par le SDIS 66, ajoutée au contrôle (page 13 de [S8]) :
+
+| Heure | 18:00 | 18:15 | 18:30 | 18:45 | 19:00 | 19:15 | 19:30 | 19:45 | 20:00 | 20:30 | 20:45 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Surface (ha) | 66 | 141 | 170 | 205 | 240 | 275 | 309 | 334 | 358 | 390 | 404 |
+
+Avant 18:00, les étiquettes se chevauchent et ne sont pas lisibles avec certitude. La page 16 montre en plus des contours successifs du feu sur une photo aérienne, sans heure écrite. Ce cas permet donc de tester la surface tous les quarts d'heure, et la forme si le SDIS 66 fournit les contours datés.
 - **Ce n'était pas la tramontane.** Le bulletin cité par le SDIS décrit un vent de sud assez fort et turbulent, avec effet de foehn au pied des Albères. Relevé sur place de 18:39 à 18:47 : 43 % du temps au sud-est, le reste dispersé [S8].
-- Station du Perthus (12,7 km) de 16 h à 19 h : sud, 6 à 9 m/s, rafales de 15 à 19 m/s (69 km/h), 32 à 34 °C, humidité 30 à 33 %.
+- Station du Perthus (12,7 km) de 16 h à 19 h : sud, 6 à 9 m/s, rafales de 15 à 19 m/s (69 km/h), 32 à 34 °C, humidité 30 à 33 %. **Le SDIS retient des conditions plus dures sur place** (ajouté au contrôle, page 4 de [S8]) : rafales de 80 km/h, 39,4 °C au plus sur le secteur, humidité sous 30 %. Un rejeu avec la seule station partirait d'un air trop frais d'environ 5 °C.
 - La presse a donné plus de 480 ha à 22:00 [P4], 19 % de plus que la mesure finale.
 
 Un vent uniforme pris au Perthus (plein sud) ne rendra pas la dispersion relevée sur place : ce cas teste le vent local autant que le feu.
@@ -192,7 +204,7 @@ Référence documentaire seulement : Aspres, 28 juillet 1976, 12:30, Corbère-le
 
 ### Ordre conseillé
 
-B pour la vitesse, A pour l'aire et la forme à 17 h, C pour le vent fort et l'air frais, F pour un feu court bien mesuré. D, E et G ensuite.
+B pour la vitesse et pour la surface tous les quarts d'heure (corrigé au contrôle), A pour l'aire et la forme à 17 h, C pour le vent fort et l'air frais, F pour un feu court bien mesuré. D, E et G ensuite.
 
 ## 5. Limites et ce qu'il ne faut pas affirmer
 
@@ -246,4 +258,6 @@ Presse et suivi (sources secondaires)
 - [P9] https://www.feuxdeforet.fr/2024/09/12/camelas-66/
 - [P10] Historique local (1976, 2005) : https://madeinperpignan.com/incendies-de-lete-une-histoire-des-feux-qui-ont-marque-les-pyrenees-orientales/
 
-Non vérifié, à obtenir : retour d'expérience Camélas (DDTM 66, serveur muet) ; recueil « REX 66 » de 2014 (DDTM et SDIS 66, notice repérée sur https://crd.ensosp.fr/index.php?id=20974&lvl=notice_display, serveur muet) ; points de situation n° 1 à 5, 11 et 13 et suivants de Trévillach ; contours officiels de la DDTM 66 ; clause exacte de réutilisation FIRMS.
+Refait au contrôle (29/12/2026) : export BDIFF (5 458 feux, 59 670 ha, mêmes totaux), polygones EFFIS, périmètres EMSR889 (1 040 et 3 273 ha en Lambert-93, à 0,3 % près des chiffres du texte), points de situation n° 6, 7, 8, 9 et 12, vents des stations d'Ille, du Perthus, du cap Béar, de Caixas et de Perpignan, Jaccard médian de Filippi et al. (0,27), résumé de Cruz et Alexander. Non refaits : cas D à G hors météo, chiffres de presse.
+
+Non vérifié, à obtenir : retour d'expérience Camélas (DDTM 66, serveur toujours muet au contrôle) ; recueil « REX 66 » de 2014 (DDTM et SDIS 66, notice repérée sur https://crd.ensosp.fr/index.php?id=20974&lvl=notice_display, serveur muet) ; points de situation n° 1 à 5, 11 et 13 et suivants de Trévillach ; contours officiels de la DDTM 66 ; clause exacte de réutilisation FIRMS.

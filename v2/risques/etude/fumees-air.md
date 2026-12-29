@@ -27,8 +27,8 @@ Préfixes : `[ARC]` = `https://services9.arcgis.com/7Sr9Ek9c1QTKmbwr/arcgis/rest
 
 | Nom | Producteur | URL d'accès exacte | Format | Résolution | Couverture du 66 | Date | Licence | Test fait |
 |---|---|---|---|---|---|---|---|---|
-| Mesures horaires nationales (flux E2) | LCSQA, d'après Atmo Occitanie | `[LCSQA]/2026/FR_E2_2026-07-05.csv` ; fiche https://www.data.gouv.fr/datasets/donnees-temps-reel-de-mesure-des-concentrations-de-polluants-atmospheriques-reglementes-1 | CSV `;`, 11 à 13 Mo par jour, France entière | station, 1 h | PM10 et PM2,5 à Perpignan : Les Carmes (FR08714) et bd des Pyrénées (FR50224) | 2021 à aujourd'hui ; 01/08/2020 : 404 | Licence Ouverte 2.0 | 200, lu en flux pour une vingtaine de jours. **Pas d'en-tête CORS** : à préparer sur le serveur |
-| Mesures des 72 dernières heures | Atmo Occitanie | `[ARC]/mesures_occitanie_72h_poll_princ/FeatureServer/0/query?where=insee_com LIKE '66%'&outFields=*&f=json` | JSON (ArcGIS), points | station, 1 h | Perpignan (2), Bolquère, Saint-Estève (ozone seul) | dernière heure reçue environ 30 min après | ODbL | 200, PM lues ; CORS ouvert (`*`) |
+| Mesures horaires nationales (flux E2) | LCSQA, d'après Atmo Occitanie | `[LCSQA]/2026/FR_E2_2026-07-05.csv` ; fiche https://www.data.gouv.fr/datasets/donnees-temps-reel-de-mesure-des-concentrations-de-polluants-atmospheriques-reglementes-1 | CSV `;`, 11 à 13 Mo par jour, France entière | station, 1 h | PM10 et PM2,5 à Perpignan : Les Carmes (FR08714) et bd des Pyrénées (FR50224) | 2021 à aujourd'hui ; 01/08/2020 : 404 | Licence Ouverte 2.0 | 200 après une redirection 302 vers un stockage de l'Ineris : le client doit suivre les redirections (ajouté au contrôle) ; lu en flux pour une vingtaine de jours. **Pas d'en-tête CORS** : à préparer sur le serveur |
+| Mesures des 72 dernières heures | Atmo Occitanie | `[ARC]/mesures_occitanie_72h_poll_princ/FeatureServer/0/query?where=insee_com LIKE '66%'&outFields=*&f=json` | JSON (ArcGIS), points | station, 1 h | Perpignan (2), Bolquère, Saint-Estève (ozone seul) | dernière heure reçue 30 min à 1 h 15 après sa fin (au contrôle, à 08:15 UTC la dernière heure s'arrêtait à 07:00 ; corrigé) | ODbL | 200, PM lues ; CORS ouvert (`*`) |
 | Mesures sur 30 jours, journalières, mensuelles, annuelles | Atmo Occitanie | `[ARC]/Mesure_horaire_(30j)_Region_Occitanie_Polluants_Reglementaires_1/FeatureServer/0` ; `[ARC]/mesures_occitanie_journaliere_poll_princ/FeatureServer/0` | JSON | station | idem | à jour au 28-29/12/2026 | ODbL | 200, moyennes de juillet 2026 lues |
 | Indice ATMO quotidien | Atmo Occitanie | `[ARC]/Indice_quotidien_de_qualité_de_l’air_pour_les_collectivités_territoriales_en_Occitanie/FeatureServer/0` | JSON | **intercommunalité, 1 jour** | toutes les intercommunalités, pas les communes | 01/01/2025 à aujourd'hui | ODbL | 200, 4 au 8 juillet 2026 lus |
 | Liste des stations | Atmo Occitanie | `[ARC]/dispositif_mesure_fixe/FeatureServer/0` | JSON | point | 5 stations, dont 3 avec particules | 29/09/2025 | ODbL | 200, lu |
@@ -44,7 +44,7 @@ Préfixes : `[ARC]` = `https://services9.arcgis.com/7Sr9Ek9c1QTKmbwr/arcgis/rest
 
 Autres points :
 
-- **Fuseau des fichiers LCSQA.** La note explicative ne le dit pas. Trois indices concordent pour l'UTC : la série de Perpignan ne saute pas d'heure au changement d'heure du 29/03/2026, le pic des feux d'artifice du Nouvel An tombe à 23 h dans le Grand Est quatre années de suite, et la dernière heure reçue suit l'horloge UTC. À La Réunion, les heures semblent locales. À confirmer auprès du LCSQA.
+- **Fuseau des fichiers LCSQA.** La note explicative ne le dit pas. Trois indices concordent pour l'UTC : la série de Perpignan ne saute pas d'heure au changement d'heure du 29/03/2026, le pic des feux d'artifice du Nouvel An tombe à 23 h dans le Grand Est quatre années de suite, et la dernière heure reçue suit l'horloge UTC. À La Réunion, les heures semblent locales. Confirmé au contrôle pour Perpignan : le fichier du 28/12/2026 coïncide heure par heure avec les horodatages UTC de la couche ArcGIS d'Atmo Occitanie, `[ARC]/mesures_occitanie_72h_poll_princ` (Les Carmes : 2,75 à 18 h, 6,2 à 19 h, 8,85 à 22 h).
 - Des valeurs manquent parfois : la station du bd des Pyrénées n'a pas de PM10 les 4 et 5 juillet 2026.
 - Le relief, les surfaces brûlées et le vent viennent des notes `incendies-historiques.md`, `incendie-modele.md` et `meteo-vent-pluie.md`.
 
@@ -124,7 +124,10 @@ Briggs a été écrit pour des cheminées. Notre calcul, air neutre, vent 5 m/s 
 | Briggs 1969 | 42 % | 1 764 m |
 | Briggs 1984 | 37 % | 5 555 m |
 | Toujours la même hauteur, sans calcul | 55 % | 716 m |
+| BUOYANT, modèle de panache (ligne ajoutée au contrôle) | 51 %, et 18 % d'échecs de calcul | 604 m |
 | Sofiev et al. 2012 | 65 % | 646 m |
+
+Ajouté au contrôle : BUOYANT a une erreur quadratique plus faible que la formule retenue. Celle-ci reste la meilleure sur la part à moins de 500 m, et la seule simple à coder. Ses auteurs précisent qu'elle surestime les panaches bas et sous-estime les panaches hauts ([2], tableau 1 et discussion de l'éq. 10).
 
 Briggs fait moins bien qu'une hauteur constante. À garder pour un petit feu (brûlage dirigé, feu de décharge), avec le plafond utilisé par la NOAA dans HYSPLIT : panache limité à 75 % de la couche de mélange le jour, à deux fois cette couche la nuit [8].
 
@@ -145,7 +148,9 @@ C en g/m³, Q en g/s, x, y, z, H et zi en mètres, u en m/s. n va de −3 à 3.
 | c | 0 | 0 | 0,0002 | 0,0015 | 0,0003 | 0,0003 |
 | d | 0 | 0 | −0,5 | −0,5 | −1 | −1 |
 
-Source : documentation d'ALOHA, tableau 13 [9]. Le seuil 1,6·zi est un choix usuel, non vérifié à la source.
+Source : documentation d'ALOHA, tableau 13 [9]. Le seuil 1,6·zi vient du guide ISC3 de l'EPA, éq. 1-51 [7] (vérifié au contrôle) ; ALOHA prend 2·zi (p. 43). ISC3 supprime aussi les réflexions sur le sommet de la couche de mélange pour les classes E et F : le calcul de nuit du § 4.1 est à refaire avec cette règle.
+
+**Limite ajoutée au contrôle.** Les coefficients de σy d'ALOHA viennent de mesures moyennées sur 3 minutes (p. 44 [9]), alors que la note compare à des moyennes horaires. Le panache calculé est donc trop étroit, trop concentré sur l'axe et trop faible sur les bords. Le même document dit que ces mesures portent surtout sur le premier kilomètre, rarement jusqu'à 10 km, et que la fiabilité au-delà n'est pas établie. Ici, on l'applique à 28 km.
 
 **Correction à reporter dans `industriel-tmd.md`.** La formule de σy y est écrite sans la racine carrée. Elle disparaît quand on extrait le texte du PDF ; l'image de la page 43 la montre. Sans elle, σy est 1,4 fois trop petit à 10 km et la concentration 1,4 fois trop forte.
 
@@ -206,7 +211,7 @@ Légifrance et EUR-Lex n'ont pas pu être lus (403 et réponse vide). Les seuils
 | Les Carmes (fond urbain) | 2 | 3 | 16 | **103** | 67 | 56 | **111** | 25 | 24 | 6 |
 | Bd des Pyrénées (trafic) | 5 | 2 | 22 | **114** | 69 | 72 | **114** | 14 | 48 | 14 |
 
-Deux stations indépendantes disent la même chose. Aux Carmes, à 22 h, les PM2,5 font 90 % des PM10 (103 sur 115) : signature de fumée. Un troisième pic suit le 7 juillet à 6 h (65 µg/m³).
+Deux stations indépendantes disent la même chose. Aux Carmes, à 22 h, les PM2,5 font 90 % des PM10 (103,3 sur 114,4 ; corrigé au contrôle [17]) : signature de fumée. Un troisième pic suit le 7 juillet à 6 h (65 µg/m³).
 
 **Ce que voyait le satellite.** L'image VIIRS du 5 juillet montre un panache qui part vers le sud-est, passe au-dessus des Aspres et du Vallespir, et atteint l'Empordà à une soixantaine de kilomètres. Cap de l'axe : environ 140° (notre relevé sur l'image). Avec le vent de midi, le calcul donne 130° (station d'Ille-sur-Têt), 139° (ERA5 à 100 m) et 150° (station de Perpignan). La fumée passe à une vingtaine de kilomètres de Perpignan.
 
@@ -219,10 +224,10 @@ Deux stations indépendantes disent la même chose. Aux Carmes, à 22 h, les PM2
 | Idem, vent ERA5 (283 à 298°) | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 - **Le vent choisi décide de tout.** Avec la station de la vallée de la Têt, le vent bascule vers 20 h ; avec environ une heure de trajet, la fumée arrive vers 21 h, comme sur les mesures. Avec les deux autres vents, le calcul dit « rien ».
-- **Dix degrés suffisent.** À 22 h : 43 pour un vent de 260°, 46 pour 270°, 0 pour 280°, 0,6 pour 250°.
+- **Dix degrés suffisent.** À 22 h : 43 pour un vent de 260°, 46 pour 270°, 0 pour 280°, 0,6 pour 250°. À nuancer (ajouté au contrôle) : avec des σy moyennés sur 3 minutes, le panache est trop étroit (§ 3.4), et une moyenne horaire donnerait une chute moins brutale.
 - Le second pic, à 1 h, n'est pas reproduit.
 
-**Quantité émise.** L'après-midi, 380 ha/h parcourus, ramenés à 253 ha/h brûlés (rapport 3 265 / 4 900 ha), donnent 13 à 35 kg/s de PM2,5 (16 à 27 t/ha, facteur 11,9 à 18,5). La nuit, les bulletins de la préfecture passent de 4 500 à 4 649 ha en 13 h 30, soit 0,4 à 1,0 kg/s avec les mêmes facteurs. Avec ce débit de nuit et le vent d'Ille, le calcul donne 17 à 43 µg/m³ à 22 h (mesuré : 103 à 114), 52 à 131 à 23 h (67 à 69) et 31 à 79 à 0 h (56 à 72). L'ordre de grandeur est bon, à un facteur 7 près dans le pire cas sur ces trois heures. Le feu couvant est oublié et les surfaces de nuit sont des chiffres de communiqué.
+**Quantité émise.** L'après-midi, 380 ha/h parcourus, ramenés à 253 ha/h brûlés (rapport 3 265 / 4 900 ha), donnent 13 à 35 kg/s de PM2,5 (16 à 27 t/ha, facteur 11,9 à 18,5). La nuit, les bulletins de la préfecture passent de 4 500 à 4 649 ha en 13 h 30, soit 0,4 à 1,0 kg/s avec les mêmes facteurs. Avec ce débit de nuit et le vent d'Ille, le calcul donne 17 à 43 µg/m³ à 22 h (mesuré : 103 à 114), 52 à 131 à 23 h (67 à 69) et 31 à 79 à 0 h (56 à 72). L'ordre de grandeur est bon, mais en partie par chance vu les limites du § 3.4 (ajouté au contrôle), à un facteur 7 près dans le pire cas sur ces trois heures. Le feu couvant est oublié et les surfaces de nuit sont des chiffres de communiqué.
 
 **L'erreur à ne pas faire** : injecter au sol l'émission de l'après-midi. On obtiendrait 570 à 1 500 µg/m³ à Perpignan.
 
@@ -279,6 +284,7 @@ Trois feux sur six ne laissent aucune trace à Perpignan. « Rien de visible » 
 
 **Limites :**
 
+- Dispersion calculée avec des coefficients de 3 minutes, à 28 km, hors du domaine où ALOHA les juge fiables (ajouté au contrôle, § 3.4).
 - Pas de relief : ni brise de pente, ni air froid qui coule la nuit dans la vallée de la Têt. Or c'est probablement ce qui a amené la fumée à Perpignan le 5 juillet (hypothèse, non démontrée).
 - Hauteur de mélange tirée d'ERA5, dont la maille dépasse la largeur des vallées : 2 280 m l'après-midi du 5 juillet, 60 m à l'aube.
 - Feu couvant des jours suivants non compté. Fumées de maisons, véhicules, décharges ou serres : composition différente, hors du modèle.

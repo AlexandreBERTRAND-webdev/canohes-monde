@@ -62,6 +62,8 @@ L'[arrêté cadre du 27/04/2026](https://regleau.s3.gra.perf.cloud.ovh.net/arret
 - pour les usages ni agricoles ni industriels, on applique le niveau le plus sévère entre surface et nappe, y compris pour l'eau du réseau ;
 - l'eau potable, la santé et la sécurité civile restent prioritaires, même en crise.
 
+**Corrigé au contrôle.** L'arrêté cadre du 27/04/2026 a été modifié le 6 mai 2026 (arrêté DDTM/SER/2026-126-0001), qui remplace ses annexes 3 et 4 à cause d'erreurs dans la liste des communes par zone de nappe. Ce texte est cité dans les visas de l'arrêté du 04/12/2026, p. 2 ; je ne l'ai pas ouvert (**non vérifié**). Le PDF d'avril contient donc des listes fausses : Tresserre et Vivès y sont en « Nappes Tech », alors que l'annexe 1 de l'arrêté du 04/12/2026 et VigiEau les placent en « Aspres-Réart », en crise. Ne pas coder les zones d'après le PDF d'avril.
+
 Le niveau « AEP » de VigiEau est donc le plus sévère des deux autres (le fichier des arrêtés l'indique : `ressource_aep_communique = max`). Il ne mesure pas la capacité à fournir de l'eau potable.
 
 État au 29/12/2026, calculé sur les fichiers communaux et la population 2023 :
@@ -86,6 +88,8 @@ L'arrêté cadre reprend l'indicateur piézométrique standardisé (IPS) : le ni
 | Alerte | −0,55 | palier intermédiaire autour de 5 ans |
 | Alerte renforcée | −0,84 | palier intermédiaire autour de 5 ans |
 | Crise | −1,28 | une année sur 8 à 10 |
+
+**Corrigé au contrôle.** Les deux colonnes ne s'accordent pas. Avec la loi normale qui définit l'IPS, −0,25 correspond à une année sur 2,5, −0,55 à une sur 3,4, −0,84 à une sur 5 et −1,28 à une sur 10. La fréquence « une année sur 3,5 » convient donc au seuil d'alerte, pas à celui de vigilance. Ne pas afficher la fréquence de la vigilance avant d'avoir interrogé le syndicat des nappes (calcul sur la loi normale ; arrêté cadre, annexe 6, p. 28, et bulletin du 17/12/2026).
 
 L'annexe 7.2 donne ces seuils en mètres NGF, par décade, pour chaque piézomètre de référence. C'est la version à coder. Pour les autres points, calcul simple : IPS ≈ (niveau − moyenne) / écart-type sur la même décade.
 
@@ -169,7 +173,7 @@ Avec la formule simple, je trouve −2,02 à Nyls et −1,44 à Terrats, proches
 
 **Tendance de la chaleur.** Station de Perpignan : 0,9 jour par an à 35 °C ou plus en 1951-1980, 2,9 en 1991-2020, 10,4 en 2015-2026. En 2026, 33 jours et 84 nuits à 20 °C ou plus.
 
-**VigiEau contre arrêté (écart trouvé).** L'article 2 de l'arrêté du 04/12/2026 classe en crise la vallée de la Castellane (Mosset, Molitg-les-Bains, Campôme, Catllar). L'API renvoie « vigilance » pour ces quatre communes. Autres défauts : à Canohès, le niveau « AEP » alterne entre vigilance et crise dix fois en août et novembre 2026 sans que celui de la nappe change ; à Perpignan, l'arrêté du 04/12 n'apparaît que le 07/12.
+**VigiEau contre arrêté (écart trouvé).** L'article 2 de l'arrêté du 04/12/2026 classe en crise la vallée de la Castellane (Mosset, Molitg-les-Bains, Campôme, Catllar). L'API renvoie « vigilance » pour ces quatre communes. Autres défauts : à Canohès, le niveau « AEP » passe de vigilance à crise ou l'inverse onze fois entre le 02/08 et le 16/11/2026 (neuf en août, deux en novembre) sans que celui de la nappe change, et du 16/07 au 01/08 il reste en vigilance alors que la nappe est en crise (corrigé au contrôle sur `restrictions-communes-2026.zip`, § 2) ; à Perpignan, l'arrêté du 04/12 n'apparaît que le 07/12.
 
 ## 5. Limites et ce qu'il ne faut pas affirmer
 

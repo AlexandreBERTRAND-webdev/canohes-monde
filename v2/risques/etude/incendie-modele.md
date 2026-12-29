@@ -9,7 +9,7 @@
 - Les équations sont publiques, complètes et vérifiables. J'ai réécrit le modèle de Rothermel en unités métriques et je l'ai comparé au code public du Missoula Fire Sciences Laboratory (Behave) : 160 cas, écart maximal de 0,6 % sur la vitesse et de 1 % sur l'intensité. Le code de référence passe ici ses 229 tests officiels.
 - Le calcul est assez léger pour un navigateur. Une grille de 400 × 400 mailles de 25 m (10 km × 10 km) se calcule en 0,1 à 0,5 s dans Node avec 8 à 48 voisins par maille (terrain uniforme, calcul maison).
 - Le point faible est le combustible. Aucun modèle de combustible n'a été calé sur des feux observés du 66 dans ce que j'ai pu ouvrir. Pour un même maquis et un même vent, deux choix défendables donnent 2,4 et 4,2 km/h.
-- La littérature juge acceptable une erreur de ± 35 % sur la vitesse (Cruz et Alexander 2019). C'est l'ordre de grandeur à annoncer au mieux, et seulement après calage local.
+- La littérature juge acceptable une erreur de ± 35 % sur la vitesse (précision du contrôle : seuil proposé par Cruz et Alexander en 2013, repris dans leur article de 2019). C'est l'ordre de grandeur à annoncer au mieux, et seulement après calage local.
 - Conséquence pour l'outil : afficher une fourchette (jeu principal et variante), un vent et une humidité choisis par l'utilisateur, et la mention « scénario ». Jamais une prévision.
 
 ## 2. Données
@@ -18,12 +18,12 @@
 |---|---|---|---|---|---|---|---|
 | **BD Forêt v2** | IGN | `https://data.geopf.fr/wfs/ows`, couche `LANDCOVER.FORESTINVENTORY.V2:formation_vegetale` | WFS, GeoJSON | polygones ≥ 0,5 ha | tout le 66, 32 postes sur 32 ; édition 20/11/2018, photos 2015 | Licence Ouverte 2.0 | 200 ; attributs `code_tfv`, `tfv`, `essence` ; 13 023 polygones (test par point intérieur ; 13 025 par identifiant dans la note voisine) |
 | **RPG 2024, parcelles catégorisées** | IGN, ASP | même WFS, couche `IGNF_RPG_PARCELLES-AGRICOLES-CATEGORISEES_2024:parcelles_agricole_categorisees_2024` | WFS, GeoJSON | parcelle | parcelles déclarées à la PAC, 2024 | Licence Ouverte (fiche IGN du RPG) | 200 ; carré de 20 km dans la plaine : 9 767 parcelles, 3 000 lues, dont 1 333 vignes et 315 jachères |
-| **Corine Land Cover 2018** | SDES, Copernicus | même WFS, couche `LANDCOVER.CLC18_FR:clc18_fr` | WFS | 25 ha | tout le 66, 2018 | non vérifiée | 200 ; trop grossier pour une commune, secours seulement |
+| **Corine Land Cover 2018** | SDES, Copernicus | même WFS, couche `LANDCOVER.CLC18_FR:clc18_fr` | WFS | 25 ha | tout le 66, 2018 | Licence Ouverte (corrigé au contrôle, [fiche](https://www.data.gouv.fr/datasets/corine-land-cover-occupation-des-sols-en-france)) | 200 ; trop grossier pour une commune, secours seulement |
 | **Masque Forêt** | IGN | même WFS, couche `IGNF_MASQUE-FORET.2021-2023:masque_foret` | WFS | ≥ 0,5 ha | 2021 | Licence Ouverte 2.0 | 200 |
 | **Carroyage DFCI** | IGN | même WFS, couche `GEOGRAPHICALGRIDSYSTEM.DFCI:carro_dfci_2x2_l93` | WFS | 2 km | tout le 66 | non vérifiée | 200 ; carreau rendu avec son nom (`GC42C9`) |
 | **Modèles Scott et Burgan** (40) | USDA Forest Service | rapport RMRS-GTR-153, table 7 : `https://webarchive.library.unt.edu/web/20080925125331id_/http://www.fs.fed.us/rm/pubs/rmrs_gtr153.pdf` | PDF | sans objet | végétation des États-Unis, 2005 | document fédéral américain | 206 sur lecture partielle, 80 p. lues ; site officiel fs.usda.gov : 403 |
 | **Modèles portugais** (V-, M-, F-) et code de référence | Missoula Fire Sciences Laboratory | `https://github.com/firelab/behave`, fichier `src/behave/fuelModels.cpp`, commit `3ca33d5` du 23/11/2026 | C++ | sans objet | végétation du Portugal | domaine public selon les en-têtes de plusieurs fichiers | 206 ; compilé ici, 229 tests sur 229 réussis |
-| **CFIS / firebehavioR** (feu de cimes) | CRAN | `https://raw.githubusercontent.com/cran/firebehavioR/master/R/cfis_function.R` | R | sans objet | conifères d'Amérique du Nord | non vérifiée | 200 ; coefficients lus, paquet non exécuté |
+| **CFIS / firebehavioR** (feu de cimes) | CRAN | `https://raw.githubusercontent.com/cran/firebehavioR/master/R/cfis_function.R` | R | sans objet | conifères d'Amérique du Nord | **GPL-2** (corrigé au contrôle, [DESCRIPTION](https://raw.githubusercontent.com/cran/firebehavioR/master/DESCRIPTION)) : reprendre les coefficients publiés, ne pas copier le code dans un produit fermé | 200 ; coefficients lus, paquet non exécuté |
 
 À noter :
 
@@ -217,7 +217,7 @@ Chêne-liège, modèles mesurés au Portugal (Fernandes 2009, table I), avec leu
 | Fermée et basse (QsCL) | 4,75 / 1,55 | 4,39 | 4666 | 0,39 | 25 | 20381 | 0,15 |
 | Ouverte et basse (QsOL) | 1,28 / 2,52 | 1,00 | 5304 | 0,50 | 32 | 20390 | 0,36 |
 
-L'auteur précise que ces modèles n'ont pas été ajustés sur des feux observés : bons pour comparer, pas pour prédire.
+L'auteur précise que ces modèles n'ont pas été ajustés sur des feux observés : bons pour comparer, pas pour prédire. **Non vérifié au contrôle** : l'article était inaccessible (éditeur 403, archive 429), les trois lignes de ce tableau n'ont pas été relues à la source. À relire avant usage.
 
 Garrigue à chêne kermès, mesures INRAE sur 113 placettes (Pimont, Dupuy et Rigolot 2018). La charge fine dépend de l'âge depuis le dernier feu et de la fertilité `W∞` (3,22 à 7,36 kg/m²) :
 
@@ -319,6 +319,7 @@ Schaffhauser et al. 2015, modèle Firetec, terrain plat, vent de 10 m/s à 40 m 
 |---|---|---|
 | Maquis haut | 3,8 (1,7 à 4,1 selon la variante) | V-MMa 1,9 ; SH5 3,2 |
 | Maquis moyen sous suberaie | 3,9 (2,2 à 5,5) | QsCL 0,25 ; M-ESC 0,9 à découvert |
+| Maquis moyen arboré (type 4, ajout du contrôle) | 1,3 avec arrêt du feu ; 2,8 et 3,5 pour les deux autres cas | non calculé |
 | Maquis bas, 3 ans | 1,4 (1,1 à 1,6) | V-MMb 1,2 ; GS2 0,95 |
 | Suberaie et chênaie sans feu depuis 47 ans | 0 à 0,7, le feu s'arrête | QsCT : très lent |
 

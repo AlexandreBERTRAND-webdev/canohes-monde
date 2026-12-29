@@ -28,12 +28,12 @@ Limite de la recherche : le quota de recherches web s'est épuisé en cours de r
 |---|---|---|---|---|---|---|---|
 | Zonage sismique réglementaire | État, API Géorisques | `https://georisques.gouv.fr/api/v1/zonage_sismique?code_insee=66136` | JSON | commune | 226 communes sur 226 ; décret 2010-1255 | non vérifiée | 200 ; plusieurs codes acceptés par appel ; 158 communes en zone 3, 68 en zone 4 |
 | Intensité maximale interpolée par commune | BRGM | `https://geoservices.brgm.fr/risques`, WFS 2.0.0, couche `ms:SIS_INTENSITE` | GeoJSON, GML, CSV | commune | 226 sur 226 ; date non vérifiée | service déclaré « no conditions apply », accès « None » | 200, 127 ko, filtre `insee_com` = `66*` |
-| Épicentres SisFrance | BRGM, EDF, IRSN | même WFS, couche `ms:SIS_METROPOLE` | GeoJSON, GML, CSV | point, qualité A à D | 67 séismes de 1427 à 2004 (lat. 42,0 à 43,1, lon. 1,6 à 3,4) | idem | 200, 67 ko |
+| Épicentres SisFrance | BRGM, EDF, IRSN | même WFS, couche `ms:SIS_METROPOLE` | GeoJSON, GML, CSV | point, qualité A à D | 67 séismes de 1427 à 2004 (lat. 42,0 à 43,1, lon. 1,6 à 3,4) | idem | 200, 67 ko. Sans filtre géographique, la réponse est coupée à 1 000 séismes sans avertissement : ajouter `bbox=42.0,1.6,43.1,3.4,urn:ogc:def:crs:EPSG::4326` et `outputFormat=geojson` (ajouté au contrôle) |
 | Fiches SisFrance (observations par localité) | BRGM, EDF, ASNR | `https://www.sisfrance.net/` | HTML | localité | oui | non vérifiée | 200, mais page « maintenance technique » : fiches inaccessibles ; `sisfrance.irsn.fr` ne répond plus |
 | Points d'intensité avant 1900 (AHEAD) | INGV | `https://www.emidius.eu/services/macroseismic/query?eventid=quakeml:eu.ahead/event/14280202_0800_000&includemdps=true&format=textmacro` | texte | localité | 136 localités pour 1428, dont 70 avec une intensité chiffrée | non vérifiée | 200, 23 ko |
 | Catalogue EPICA v1.1 (1000 à 1899) | INGV | `https://www.emidius.eu/fdsnws/event/1/query?minlatitude=42&maxlatitude=43.2&minlongitude=1.3&maxlongitude=3.5&format=text` | texte, QuakeML | épicentre et Mw | oui | [CC BY 4.0](https://www.emidius.eu/epica/) | 200 |
 | Sismicité instrumentale | BCSF-Rénass | `https://api.franceseisme.fr/fdsnws/event/1/query?minlatitude=42.2&maxlatitude=43.0&minlongitude=1.6&maxlongitude=3.3&format=text&limit=20&orderby=time` | texte, QuakeML | épicentre | temps quasi réel | [CC BY 4.0](https://docs.franceseisme.fr/en/data/acces-donnees/) | 200 ; dernier séisme de magnitude supérieure à 3 : MLv 3,2 le 19/12/2026 ; une requête sur 1996 a répondu 500, une autre 200 |
-| ESHM20, aléa probabiliste | EFEHR (ETH Zurich) | `https://efehr-services.ethz.ch/hazard/api/v1/maps/area?lat_min=42.25&lon_min=1.65&lat_max=43.0&lon_max=3.25&modelid=81&imt=PGA&poe=0.002103&timespan=1&soiltype=rock_vs30_800ms-1&aggregationtype=arithmetic&aggregationlevel=0.5` | JSON | 0,1° (environ 10 km) | 128 points | non vérifiée | 200, 14 ko ; courbes d'aléa et fractiles 5 à 95 % aussi |
+| ESHM20, aléa probabiliste | EFEHR (ETH Zurich) | `https://efehr-services.ethz.ch/hazard/api/v1/maps/area?lat_min=42.25&lon_min=1.65&lat_max=43.0&lon_max=3.25&modelid=81&imt=PGA&poe=0.002103&timespan=1&soiltype=rock_vs30_800ms-1&aggregationtype=arithmetic&aggregationlevel=0.5` | JSON | 0,1° (environ 10 km) | 128 points | CC BY 4.0, déclarée dans la [description de l'API](https://efehr-services.ethz.ch/hazard/api/openapi.json) (corrigé au contrôle) | 200, 14 ko ; courbes d'aléa et fractiles 5 à 95 % aussi |
 | Failles potentiellement actives (BDFA) | ASNR | `https://bdfa.asnr.fr/kml/asnr_bdfa.kmz` | KMZ | trait et point | faible : voir 3.6 ; synthèse de 2010-2014 | [Etalab 2.0 pour les caractéristiques, contours exclus](https://bdfa.asnr.fr/doc/CGU-ASNR.pdf) | 200, 1 Mo ; `bdfa.irsn.fr` redirige |
 | Indices néotectoniques (NEOPAL) | BRGM | WFS BRGM, couches `ms:NEOPAL_VALIDE`, `ms:NEOPAL_NON_VALIDE`, `ms:NEOPAL_FAILLE` | GeoJSON, GML | indice ou trait | 4 indices « possibles », 3 rejetés, 2 traits | service déclaré « no conditions apply » | 200 |
 | Failles européennes EFSM20 | INGV | `https://services.seismofaults.eu/EFSM20/ows?service=WFS&version=1.1.0&request=GetFeature&typeName=EFSM20:efsm20_cf_top&outputFormat=application/json` | GeoJSON | faille simplifiée | failles du secteur de la Têt et du Tech | [CC BY 4.0](https://seismofaults.eu/efsm20) | 200, 1,4 Mo, 1 248 failles ; l'URL affichée sur le site (`DISS_current`) échoue |
@@ -59,7 +59,9 @@ PGA au rocher (Vs30 800 m/s), lu par l'API. Période de retour de 475 ans, moyen
 | Perpignan (maille 42,7 N, 2,88 E) | 5 % | médiane | moyenne | 95 % |
 |---|---|---|---|---|
 | 475 ans | 0,025 g | 0,046 g | 0,050 g | 0,081 g |
-| 2 475 ans | 0,070 g | 0,120 g | 0,135 g | 0,223 g |
+| 2 500 ans (corrigé au contrôle, la note disait 2 475) | 0,070 g | 0,120 g | 0,135 g | 0,223 g |
+
+Les valeurs de la seconde ligne répondent à `poe=0.000399999`, soit 1/2 500. Avec 1/2 475 (0,000404), l'API répond 200 mais sans aucun point. N'utiliser que les probabilités de la [liste du service](https://efehr-services.ethz.ch/hazard/api/v1/models/81/poe?imt=PGA) (ajouté au contrôle).
 
 ESHM20 donne à 475 ans moins de la moitié de la valeur réglementaire de la zone 3. Les deux études ont des hypothèses différentes, et seule la valeur réglementaire s'applique à la construction.
 
@@ -95,12 +97,16 @@ ln(PGA en cm/s²) = e1 + fM + fR + sol + δL2L
 |---|---|---|---|
 | e1 | 3,93782 | c3 | −0,609876 |
 | b1 | 2,06573 | δc3, région « Pyrenees » | +0,54657 (± 0,10124) |
-| b2 | 0,304988 | δL2L, zone GBTC003 du 66 | −0,15559 (± 0,18110) |
+| b2 | 0,304988 | δL2L, épicentre en zone GBTC003 (presque tout le 66, voir ci-dessous) | −0,15559 (± 0,18110) |
 | b3 | 0,444774 | g0 | −0,222196 |
 | c1 | −1,497875 | g1 | −0,558849 |
 | c2 | 0,281241 | g2 | −0,133015 |
 
-Écarts-types en logarithme naturel : événement 0,4418, résiduel 0,4672, site 0,3897, total **0,752**. La vraie valeur a donc environ deux chances sur trois d'être entre la moitié et le double de la médiane. Sources : [code](https://github.com/gem/oq-engine/blob/master/openquake/hazardlib/gsim/kotha_2020.py) et [cartes de régions](https://github.com/gem/oq-engine/tree/master/openquake/hazardlib/gsim/Kotha_2020) OpenQuake, où j'ai localisé Perpignan, Saint-Paul, Prades, Font-Romeu et Camprodon. Article : [DOI](https://doi.org/10.1007/s10518-020-00869-1).
+Écarts-types en logarithme naturel : événement 0,4418, résiduel 0,4672, site 0,3897, total **0,752**. La vraie valeur a donc environ deux chances sur trois d'être entre la moitié et le double de la médiane. Sources : [code](https://github.com/gem/oq-engine/blob/master/openquake/hazardlib/gsim/kotha_2020.py) et [cartes de régions](https://github.com/gem/oq-engine/tree/master/openquake/hazardlib/gsim/Kotha_2020) OpenQuake, où j'ai localisé Perpignan, Saint-Paul, Prades, Font-Romeu et Camprodon.
+
+**Corrigé au contrôle.** Dans OpenQuake, δc3 dépend de l'endroit où l'on calcule la secousse et δL2L de l'épicentre. Les 226 communes sont bien dans la région « Pyrenees » pour δc3. Pour δL2L, huit communes de l'extrême sud sont dans une autre zone, GMTC001 : L'Albère, Amélie-les-Bains-Palalda, Banyuls-sur-Mer, Cerbère, Coustouges, Maureillas-las-Illas, Le Perthus et Saint-Laurent-de-Cerdans (test sur le centre de chaque commune). Pour un épicentre placé là, δL2L vaut +0,16152 (± 0,25478), et la PGA est 1,37 fois plus forte qu'avec la valeur du tableau. Lire la zone dans les fichiers de régions, sans constante unique pour le 66.
+
+Article : [DOI](https://doi.org/10.1007/s10518-020-00869-1).
 
 Piège : pour la vitesse (PGV), le réglage pyrénéen rend le terme c3 positif (+0,17), donc croissant avec la distance. Garder la valeur générale (−0,304) pour la PGV.
 
@@ -132,7 +138,7 @@ Caprio et al. (2015), relation mondiale, PGA en cm/s² :
 - I = 2,270 + 1,647·log10(PGA) si log10(PGA) ≤ 1,6
 - I = −1,361 + 3,822·log10(PGA) au-delà
 
-Article ([DOI](https://doi.org/10.1785/0120140286)) non ouvert : coefficients **non vérifiés à la source**. Ils redonnent les trois couples publiés par Rey et al. (2017), IV = 0,011 g, V = 0,046 g et VI = 0,084 g, à 0,01 degré près. Rey et al. citent un écart-type de 0,4 sur log10(PGA), soit un facteur 2,5.
+Article ([DOI](https://doi.org/10.1785/0120140286)) non ouvert : coefficients **non vérifiés à la source**. Ils redonnent les trois couples publiés par Rey et al. (2017), IV = 0,011 g, V = 0,046 g et VI = 0,084 g, à 0,04 degré près : on trouve 3,97, 4,96 et 5,96 (corrigé au contrôle, la note disait 0,01). Rey et al. citent un écart-type de 0,4 sur log10(PGA), soit un facteur 2,5.
 
 Pour une carte d'intensité, passer directement par Baumont. La chaîne magnitude, PGA, intensité cumule deux incertitudes et sous-estime ici les observations (partie 4).
 
@@ -147,6 +153,8 @@ Sans Vs30 mesuré, ESHM20 fournit une version de Kotha fondée sur la pente et l
 | Cénozoïque (dont Pliocène) | −0,12856 | −0,04047 | pente 1 % : × 1,23 |
 | Paléozoïque (massifs) | −0,04689 | −0,01778 | pente 30 % : × 0,87 |
 
+**Corrigé au contrôle.** Ces facteurs se rapportent au modèle sans terme de sol, et non au rocher à 800 m/s, où g0 vaut −0,222. Ils remplacent le terme « sol » du § 3.4 ; les multiplier par une PGA déjà calculée avec Vs30 = 800 serait faux. Par rapport au rocher à 800 m/s, les quatre exemples donnent × 1,68, × 1,40, × 1,53 et × 1,08 (calcul maison, [code](https://github.com/gem/oq-engine/blob/master/openquake/hazardlib/gsim/kotha_2020.py)).
+
 Ces facteurs s'appliquent à la PGA, pas à l'intensité de Baumont. La pente doit être calculée à la même maille que dans ESHM20 (non vérifiée), et non sur un MNT à 1 m. Cette méthode distingue plaine et massif. Elle ignore la profondeur du bassin du Roussillon et sa résonance.
 
 ## 4. Cas de validation
@@ -157,7 +165,9 @@ SisFrance : 42°44' N, 2°34' E, intensité épicentrale VI, qualité A pour les
 
 La magnitude dépend de l'agence : MLv 5,6 (Rénass), mb 4,7 (USGS), mb 4,6 (ISC). La profondeur aussi : 5 km fixés (Rénass), 10 km (USGS), 14,9 ± 4,2 km ([ISC](http://www.isc.ac.uk/fdsnws/event/1/query?starttime=1996-02-18T01:40:00&endtime=1996-02-18T01:50:00&format=isf2)). Aucune Mw publiée n'a été vérifiée. Pour le scénario : Mw 5,0 à 5,2, profondeur 10 km.
 
-Test sur les 23 localités lisibles d'intensité III ou plus (première page alphabétique de la fiche SisFrance, d'Agen à Amélie-les-Bains, lue dans une copie archivée de 2016 ; les 28 pages suivantes n'ont pas été lues) :
+Ajouté au contrôle : 60 communes du 66, dont Canohès, ont été reconnues en catastrophe naturelle « secousse sismique » pour le 18/02/1996 ([API GASPAR](https://www.georisques.gouv.fr/api/v1/gaspar/catnat?code_insee=66038&page_size=100)). C'est un indice de dégâts indépendant, à ne pas confondre avec une intensité.
+
+Test sur les 23 localités lisibles d'intensité III ou plus (première page alphabétique de la fiche SisFrance, d'Agen à Amélie-les-Bains, lue dans une copie archivée de 2016 ; les 28 pages suivantes n'ont pas été lues). Ce test est **non vérifié au contrôle** : la copie archivée n'a pas été rouverte. Les valeurs calculées ont été refaites et sont exactes, les intensités observées n'ont pas été relues :
 
 | Réglage (Baumont, 10 km) | Biais (observé − calculé) | Écart quadratique | Localités à ± 1 degré |
 |---|---|---|---|
@@ -208,6 +218,8 @@ Sur 70 points, le calcul est trop bas de 0,6 degré avec Mw 6,5 et de 1,2 avec M
 | 03/11/1978 | Tautavel (épicentre sur la commune, à 8 km de Vingrau) | V-VI | sans donnée |
 
 Sources : SisFrance (WFS), DDRM 66, AHEAD, RHISE. L'écart sur Olot et Amer montre que les intensités historiques bougent d'une révision à l'autre. Aucun séisme fort n'est localisé à Vingrau dans ces sources ; le plus proche est celui de Tautavel en 1978.
+
+Ajouté au contrôle : le [DDRM, édition 2023](https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/47803/364931/file/Rapport+DDRM66+-+2024-11-06.pdf) cite un séisme du 28/11/1920 à Saint-Paul-de-Fenouillet, d'intensité VII. SisFrance (WFS) n'a rien à cette date. Il donne un séisme le 18/11/1920, d'intensité V au plus, et l'ancien DDRM de 2012 n'en parle pas. **Non vérifié** : ne pas l'afficher sans l'avis du BRGM.
 
 Attention à l'intensité interpolée du BRGM. Pour 29 communes dont le DDRM donne le maximum observé, l'interpolation est plus haute de 0,53 en moyenne (de −0,80 à +1,45). Saint-Paul-de-Fenouillet : 7,63 interpolé, VI-VII observé. Perpignan : 6,02 et VI. Sur le département, elle va de 5,93 (Le Barcarès) à 8,27 (Valcebollère).
 

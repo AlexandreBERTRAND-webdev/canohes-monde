@@ -64,7 +64,8 @@ Certains producteurs publient quand même des tracés : Enedis pour ses lignes s
 | RD11, reconstruction du pont entre Canet et Sainte-Marie | « Les travaux sont en cours » (fiche 2025) | Département |
 | Nouvelle rocade sud de Perpignan | en étude | Département |
 | Digues du Réart | travaux de réhabilitation attribués (avis du 27/03/2026) | BOAMP 26-31062 |
-| Digues de l'Agly maritime, système d'endiguement des Gourgues et du Manadeil | maîtrise d'œuvre attribuée en 2026 : études, pas encore de travaux | BOAMP 26-24173, 26-19661 |
+| Digues de l'Agly maritime (syndicat mixte du bassin versant de l'Agly) | maîtrise d'œuvre attribuée, avis du 11/03/2026 : études, pas encore de travaux | BOAMP 26-24173 |
+| Système d'endiguement des Gourgues et du Manadeil (corrigé au contrôle : autre opération, portée par le syndicat mixte de la **Têt**) | maîtrise d'œuvre attribuée, avis du 26/02/2026 : études, pas encore de travaux | BOAMP 26-19661 |
 
 ## 3. Méthode et valeurs
 
@@ -92,7 +93,7 @@ L'instruction du Gouvernement du 16 juin 2014 fixe le cadre de l'évaluation des
 | **Poids lourd-heure** | **39 à 45 €2015** | notre calcul |
 | Attente à un arrêt, marche, correspondance | temps multiplié par 1,5 / 2 / 2 | fiche V.3 |
 
-Passage en euros courants : l'indice INSEE des prix (base 100 en 2015) valait 120,9 en décembre 2025, soit environ + 21 %. La fiche demande en plus de suivre le PIB par tête avec une élasticité de 0,7 ; cette partie n'est pas calculée ici.
+Passage en euros courants : l'indice INSEE des prix (base 100 en 2015) valait 120,9 en décembre 2025, soit environ + 21 %. Cette série est arrêtée (mention « Séries arrêtées » de l'INSEE, relevée au contrôle) : pour 2026, il faut la série qui la remplace et son raccord. La fiche demande en plus de suivre le PIB par tête avec une élasticité de 0,7 ; cette partie n'est pas calculée ici.
 
 **Exemple** : route de 10 000 véhicules par jour, 5 % de PL, chantier de 90 jours.
 
@@ -112,22 +113,26 @@ L'heure de pointe compte plus que la moyenne. À Ria, sur la RD66, la moyenne 20
 
 ### 3.4 Alternat par feux
 
-Retard moyen par véhicule, terme uniforme : `d = 0,5 × T × (1 − g/T)² / (1 − min(X ; 1) × g/T)`, avec `T` la durée du cycle, `g` le vert par sens et `X` le rapport débit sur capacité (équation 7 du guide FHWA-HRT-04-091). Le rouge de dégagement est la longueur divisée par la vitesse. L'instruction française impose 5 s de jaune fixe et un rouge qui laisse sortir le dernier véhicule engagé ; elle limite la vitesse à 50 km/h en présence d'alternat.
+Le retard moyen d'un véhicule a au moins deux termes : le terme uniforme (arrivées régulières) et un terme aléatoire, qui explose quand le débit approche de la capacité. Corrigé au contrôle : la première version n'avait que le terme uniforme, `d = 0,5 × T × (1 − g/T)² / (1 − min(X ; 1) × g/T)`, et l'attribuait à l'équation 7 du guide FHWA-HRT-04-091. Cette équation 7 est celle du retard des **vélos** sur une bande cyclable ; le même guide dit que le retard des véhicules ajoute un retard aléatoire et un retard de file.
+
+Formule à prendre, dite de Webster simplifiée (FHWA, *Traffic Flow Theory*, chapitre 9, équation 9.100) : `d = 0,9 × [ T (1 − g/T)² / (2 (1 − q/s)) + x² / (2 q (1 − x)) ]`, avec `T` la durée du cycle, `g` le vert par sens, `q` le débit, `s` le débit de saturation (véh/s) et `x` le rapport débit sur capacité (`x < 1`). Le rouge de dégagement est la longueur divisée par la vitesse. L'instruction française impose 5 s de jaune fixe et un rouge qui laisse sortir le dernier véhicule engagé ; elle limite la vitesse à 50 km/h en présence d'alternat.
 
 Notre calcul, à 30 km/h, avec un débit de saturation supposé de 1 800 véh/h et 4 s perdues par sens :
 
+Corrigé au contrôle (entre parenthèses, l'ancienne valeur sans terme aléatoire) :
+
 | Longueur | 150 véh/h par sens | 300 véh/h | 450 véh/h |
 |---|---|---|---|
-| 50 m | 12 s | 14 s | 16 s |
-| 150 m | 24 s | 28 s | 34 s |
-| 300 m | 44 s | 50 s | 61 s |
-| 500 m | 71 s | 81 s | 98 s |
+| 50 m | 13 s (12) | 17 s (14) | 23 s (16) |
+| 150 m | 26 s (24) | 33 s (28) | 43 s (34) |
+| 300 m | 45 s (44) | 55 s (50) | 72 s (61) |
+| 500 m | 70 s (71) | 85 s (81) | 108 s (98) |
 
-Ce sont des minimums : cycle optimal, arrivées régulières, aucune saturation. La longueur pèse beaucoup plus que le trafic, ce qui plaide pour un phasage en tronçons courts.
+Ce sont encore des minimums : le cycle est le meilleur possible, de 40 s (50 m, 150 véh/h) à 340 s (500 m, 450 véh/h). **Un mauvais réglage coûte cher** : les cycles courts qui donnaient l'ancien tableau font tourner le feu à 78 à 98 % de sa capacité, et la formule complète y donne 26 à 317 s. Un cycle de 340 s est sans doute inacceptable en ville : à 500 m, le vrai retard sera plus haut, ou il faudra couper le chantier en tronçons. La longueur pèse plus que le trafic, ce qui plaide pour un phasage en tronçons courts.
 
 ### 3.5 CO2 et bruit
 
-**CO2.** Émissions moyennes : 157,2 g/km par voiture en 2015 et 94,0 en 2030 ; 844 et 653 g/km par PL. Valeur de la tonne : 53 €2015 en 2018, 246 en 2030, croissance linéaire, soit environ 182 €2015 en 2026 (notre interpolation). Exemple : 5 000 véhicules détournés de 3 km pendant 30 jours font 63 t de CO2, valorisées 11 500 €2015. Le temps perdu par le même détour à 40 km/h vaut environ 153 000 €2015. Le CO2 est donc un effet réel mais secondaire. Un chantier émet aussi par ses engins et ses matériaux, hors de ce calcul.
+**CO2.** Émissions moyennes : 157,2 g/km par voiture en 2015 et 94,0 en 2030 ; 844 et 653 g/km par PL. Ajout du contrôle : ces valeurs de 2030 sont celles du scénario AMS, le plus optimiste. La fiche demande un test systématique avec le scénario tendanciel AME : 120,9 et 782 g/km en 2030. Valeur de la tonne : 53 €2015 en 2018, 246 en 2030, croissance linéaire, soit environ 182 €2015 en 2026 (notre interpolation). Exemple : 5 000 véhicules détournés de 3 km pendant 30 jours, dont 5 % de PL, font 63 t de CO2, valorisées 11 500 €2015 (74 t et 13 400 € avec le scénario AME, calcul du contrôle). Le temps perdu par le même détour à 40 km/h vaut environ 153 000 €2015. Le CO2 est donc un effet réel mais secondaire. Un chantier émet aussi par ses engins et ses matériaux, hors de ce calcul.
 
 **Bruit du trafic dévié.** CNOSSOS-EU est la méthode européenne commune ; NoiseModelling (Université Gustave Eiffel) la met en œuvre en logiciel libre. Avec ses coefficients « 2020 », pour 300 voitures et 10 PL par heure à 50 km/h (notre calcul, émission seule, sans propagation) :
 
@@ -232,7 +237,7 @@ Projets
 Méthode
 - Ministère : [page évaluation des projets de transport](https://www.ecologie.gouv.fr/politiques-publiques/evaluation-projets-transport), [instruction du 16/06/2014](https://www.ecologie.gouv.fr/sites/default/files/documents/Instruction%20du%20gouvernement%20du%20160614.pdf), [fiche V.2, valeurs prescrites](https://www.ecologie.gouv.fr/sites/default/files/documents/V.2.pdf), [fiche V.3, valeurs recommandées](https://www.ecologie.gouv.fr/sites/default/files/documents/V.3.pdf), [scénario de référence](https://www.ecologie.gouv.fr/sites/default/files/documents/II%20-%20Sc%C3%A9nario%20de%20r%C3%A9f%C3%A9rence.pdf), [fiche IV.8, bruit](https://www.ecologie.gouv.fr/sites/default/files/documents/IV.8.pdf). Le rapport Quinet de 2013 est cité par ces fiches ; il n'a pas été ouvert.
 - [Complément D du guide d'évaluation socioéconomique : valeur de l'action pour le climat](https://www.strategie-plan.gouv.fr/publications/guide-de-levaluation-socioeconomique-investissements-publics) (janvier 2020). Une révision plus récente de cette valeur : non vérifié.
-- FHWA : [coût des chantiers pour les usagers, chapitre 2](https://ops.fhwa.dot.gov/wz/resources/publications/fhwahop12005/sec2.htm), [carrefours à feux, chapitre 7](https://www.fhwa.dot.gov/publications/research/safety/04091/07.cfm), [bruit des engins, chapitre 9](https://www.fhwa.dot.gov/environment/noise/construction_noise/handbook/handbook09.cfm)
+- FHWA : [coût des chantiers pour les usagers, chapitre 2](https://ops.fhwa.dot.gov/wz/resources/publications/fhwahop12005/sec2.htm), [carrefours à feux, chapitre 7](https://www.fhwa.dot.gov/publications/research/safety/04091/07.cfm) (équation 7 : retard des vélos), [Traffic Flow Theory, chapitre 9](https://www.fhwa.dot.gov/publications/research/operations/tft/chap9.pdf) (équations 9.17 et 9.100, ajouté au contrôle), [bruit des engins, chapitre 9](https://www.fhwa.dot.gov/environment/noise/construction_noise/handbook/handbook09.cfm)
 - [Coefficients CNOSSOS de NoiseModelling](https://github.com/Universite-Gustave-Eiffel/NoiseModelling) (GPL-3.0) ; directive 2015/996 sur EUR-Lex : non ouverte (réponse 202 vide)
 
 Droit
@@ -240,5 +245,7 @@ Droit
 - [Signalisation temporaire, 8e partie, version du 04/09/2025](https://equipementsdelaroute.cerema.fr/IMG/pdf/iisr_8epartie_vc_20250904_partie_modif_par_arrete_avril2025etsept2025_relu_dsr.pdf) : articles 126 et 127
 - [Règlement de voirie du Département](https://www.ledepartement66.fr/media/2019/07/Reglement-de-voirie1.pdf) : articles 68, 69 et 80
 - [Page bruit du ministère](https://www.ecologie.gouv.fr/politiques-publiques/bruit-nuisances-sonores-pollution-sonore) : R. 1336-10 du code de la santé publique
+
+Refait au contrôle (29/12/2026) : DiaLog (16 556 arrêtés, 3 dans le 66, 0 à Perpignan, 4 506 dans l'Hérault), BOAMP (449, 442 et 316 avis), 429 établissements scolaires, valeurs du temps et du CO2 des fiches V.2, V.3 et scénario, exemple de 10 000 véhicules, exemple FHWA (7 108 véhicule-heures retrouvés), comptages de Ria, bruit CNOSSOS (+3,0, +4,8, +2,1, −2,9 dB(A)) et bruit des engins. Non refaits : essai des 283 fermetures à Canohès, courses de bus, DECP, largeurs de chaussée.
 
 Non couvert : règles d'information du préfet et des maires sur le bruit des chantiers d'infrastructure, études d'impact sur les commerces, gabarit des engins de secours, chantiers de l'A9 (aucun jeu ouvert trouvé au catalogue data.gouv.fr).

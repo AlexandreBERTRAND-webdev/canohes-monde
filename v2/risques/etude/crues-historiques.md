@@ -9,7 +9,7 @@ Faisable et crédible pour les crues récentes, partiel pour 1992 et 1999, ordre
 | Événement | Niveaux relevés | Débit | Pluie | Usage conseillé |
 |---|---|---|---|---|
 | Gloria, janvier 2020 | 298 cotes nivelées (Têt 108, Agly 187, Maury 3) | chronique fine ; bon sur la Têt, discuté sur l'Agly | horaire, 16 postes | validation principale |
-| Novembre 1999 | 31 cotes nivelées, 9 communes | chronique fine, pic de l'Agly incertain | horaire, 10 postes | validation, avec rupture de digue et mer haute |
+| Novembre 1999 | 31 cotes nivelées, 9 communes | chronique, mais au pas de 3 h autour du pic de l'Agly, qui est incertain (corrigé au contrôle) | horaire, 10 postes | validation, avec rupture de digue et mer haute |
 | Septembre 1992 | 21 cotes nivelées, 18 communes | chronique fine sur Têt, Tech, Agly ; rien sur le Réart | journalière, 54 postes | validation de petits bassins |
 | Novembre 2011 | 64 cotes nivelées, 7 communes (Albères, côte) | peu de stations sur ces cours d'eau | horaire, 14 postes | ruissellement et torrents côtiers |
 | Mars 2013, novembre 2014 | 60 repères dont 2 seulement nivelés | chronique fine | horaire | validation de débits, niveaux à compléter |
@@ -21,14 +21,14 @@ Le point fort est la base nationale des repères de crues : 524 repères dans le
 
 | Nom | Producteur | Accès exact | Format | Résolution | Couverture du 66 | Date | Licence | Test du 29/12/2026 |
 |---|---|---|---|---|---|---|---|---|
-| Repères de crues, export tableur | Vigicrues / SPC Méditerranée Ouest et contributeurs | `https://www.reperesdecrues.developpement-durable.gouv.fr/recherche/recherche_repere/export/csv?departement%5B%5D=66` | CSV | point | 524 repères, 57 communes | 1876 à 2020 | Etalab 2.0 (pied de page du site) | 200, 147 Ko, plafonné à 500 lignes |
+| Repères de crues, export tableur | Vigicrues / SPC Méditerranée Ouest et contributeurs | `https://www.reperesdecrues.developpement-durable.gouv.fr/recherche/recherche_repere/export/csv?departement%5B%5D=66` | CSV | point | 524 repères, 57 communes | 1876 à 2020 | textes du site sous Etalab 2.0 (pied de page) ; réutilisation des repères soumise à conditions, voir partie 5, point 11 (corrigé au contrôle) | 200, 147 Ko, plafonné à 500 lignes |
 | Repères de crues, export carte | idem | même adresse avec `/export/sig` | GeoJSON WGS84 | point | idem | idem | idem | 200, 426 Ko, plafonné à 500 |
 | Hub'Eau hydrométrie v2, stations | SCHAPI / OFB | `https://hubeau.eaufrance.fr/api/v2/hydrometrie/referentiel/stations?code_departement=66&size=500` | JSON | point | 105 stations, ouvertes ou fermées | tenu à jour | Licence Ouverte (CGU) | 200, 105 stations |
 | Hub'Eau, maximums journaliers | idem | `https://hubeau.eaufrance.fr/api/v2/hydrometrie/obs_elab?code_entite=Y047403001&grandeur_hydro_elab=QIXnJ` (débit) ou `HIXnJ` (hauteur) | JSON, L/s et mm | jour | environ 20 à 30 stations répondent par crue | depuis 1966-1971 selon la station | Licence Ouverte | 200, ou 206 si la réponse dépasse 20 000 lignes (tronquée) |
-| HydroPortail, chroniques fines | SCHAPI | `https://hydro.eaufrance.fr/stationhydro/ajax/{station}/series` (paramètres `hydro_series[...]`) | JSON | 5 à 60 min | idem | idem | non vérifié (page des mentions en 404) | 200. Adresse interne au site, sans garantie de durée |
+| HydroPortail, chroniques fines | SCHAPI | `https://hydro.eaufrance.fr/stationhydro/ajax/{station}/series` (paramètres `hydro_series[...]`) | JSON | 5 à 60 min, jusqu'à 3 h dans les crues anciennes | idem | idem | non vérifiée : la page des [mentions légales](https://hydro.eaufrance.fr/edito/mentions-legales) répond 200, mais je n'y ai pas trouvé de clause de réutilisation (corrigé au contrôle) | 200. Adresse interne au site, sans garantie de durée |
 | Pluies quotidiennes | Météo-France | `https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT/Q_66_avant-1949_RR-T-Vent.csv.gz` et `Q_66_previous-1950-2024_RR-T-Vent.csv.gz` | CSV gz | jour, point | 27 à 54 postes par événement depuis 1986, 2 en 1940 | avant 1949 à 2024 | Licence Ouverte 2.0 (`lov2` sur data.gouv.fr) | 200 (2,0 Mo et 13,9 Mo) |
 | Pluies horaires | Météo-France | même serveur, `BASE/HOR/H_66_1990-1999.csv.gz`, `H_66_2010-2019`, `H_66_previous-2020-2024` | CSV gz | heure, point | 10 postes en 1999, 16 en 2020, aucun en 1992 | 1880 à 2026 | idem | 200 (13,9 à 60,9 Mo, à lire en flux) |
-| Arrêtés CatNat (GASPAR) | Géorisques | `https://www.georisques.gouv.fr/api/v1/gaspar/catnat?code_insee=66136&page_size=100` | JSON | commune | 226 communes, 2 520 lignes | depuis 1982 | non vérifié dans l'API | 200 |
+| Arrêtés CatNat (GASPAR) | Géorisques | `https://www.georisques.gouv.fr/api/v1/gaspar/catnat?code_insee=66136&page_size=100` | JSON | commune | 226 communes, 2 520 lignes | depuis 1982 | Licence Ouverte, d'après la [fiche data.gouv.fr](https://www.data.gouv.fr/datasets/base-nationale-de-gestion-assistee-des-procedures-administratives-relatives-aux-risques-gaspar) (corrigé au contrôle) | 200 |
 
 Le CSV est coupé à 500 lignes alors que le site annonce 524 résultats pour le 66. Il faut découper par période avec `&date_crue_debut=AAAA-MM-JJ&date_crue_fin=AAAA-MM-JJ`, puis ajouter les 3 repères sans date. Je n'ai trouvé ni WFS ni API publique documentée : `/api` et `/rest/repere` répondent 404. L'export GeoJSON filtré par département rend le même service.
 
@@ -117,9 +117,13 @@ Forme des crues d'après HydroPortail (calcul de l'étude, par intégration de l
 | Agly à Rivesaltes 2013 | 1 020 | 06/03 13:28 | 89 Mm³ | 16 h 36 |
 | Agly à Rivesaltes 2014 | 948 | 30/11 10:50 | 71 Mm³ | 17 h 35 |
 
+Les volumes dépendent de la fenêtre d'intégration, que ce tableau ne précise pas. Au contrôle, la Têt 2020 donne 178 Mm³ du 20 au 27 janvier et l'Agly 1999 122 Mm³ du 12 au 15 novembre. Fixer la fenêtre avant de comparer un volume simulé. Pour la Têt en 2020, le PAPI compte 17 h de montée jusqu'au premier pic (1 010 m³/s, le 22/01 à 17 h), et non jusqu'au second [S5] (ajouté au contrôle).
+
 Deux pics se contredisent selon la publication :
-- Agly au Mas de Jau en 1999 : 1 776 m³/s (Hub'Eau), 1 960 (HydroPortail), plus de 2 000 (PPR de Rivesaltes). La chronique a un trou de 11 h.
-- Agly à Rivesaltes en 2020 : 937 m³/s (Hub'Eau) et 747 (HydroPortail). La chronique de débit s'interrompt de 18:55 à 00:30, au moment où la hauteur culmine (22:15, 7,448 m).
+- Agly au Mas de Jau en 1999 : 1 776 m³/s (Hub'Eau), 1 960 (HydroPortail), plus de 2 000 (PPR de Rivesaltes). Corrigé au contrôle : le trou de 11 h de la chronique tombe pendant la décrue (le 14/11, de 165 à 93 m³/s) et n'explique pas l'écart. La vraie faiblesse est le pas de 3 h autour du maximum : 1 350 m³/s à 22:30, puis 1 960 à 01:30. Le pic et la montée de 7 h 30 reposent sur un seul point ([série HydroPortail Y066404001](https://hydro.eaufrance.fr/stationhydro/Y066404001/series)).
+- Agly à Rivesaltes en 2020 : 937 m³/s (Hub'Eau) et 747 (HydroPortail). La chronique de débit s'interrompt de 19:15 (746 m³/s) à 00:30 (747 m³/s), au moment où la hauteur culmine (22:15, 7,448 m) ; heure de début corrigée au contrôle ([série HydroPortail Y067406001](https://hydro.eaufrance.fr/stationhydro/Y067406001/series)).
+
+Ajouté au contrôle : au Mas de Jau, une hauteur presque égale donne un débit double, 7,26 m et 1 776 m³/s en 1999 contre 7,21 m et 929 m³/s en 2013 [S2]. Soit la section ou la courbe de tarage a changé, soit une des valeurs est fausse. Ne pas caler un modèle sur ces débits sans l'avis du service de prévision des crues.
 
 ### 4.2 Gloria, 21 au 23 janvier 2020
 
@@ -148,7 +152,7 @@ Pluie du 12 au 13 novembre : 340 mm à Thuir, 328 à Céret, 304 à Vivès en un
 
 | Id | Lieu | Longitude, latitude | Eau (m NGF) |
 |---|---|---|---|
-| 768163 | Estagel, rue de la République | 2,70055 ; 42,77229 | 76,77 |
+| 768163 | Estagel, 3 boulevard de la République (corrigé au contrôle) | 2,70055 ; 42,77229 | 76,77 |
 | 768144 | Estagel, Mas de Jau | 2,73013 ; 42,77821 | 65,84 |
 | 768210 | Rivesaltes, pont de la Llobère | 2,86860 ; 42,77118 | 22,58 |
 | 768230 | Rivesaltes, rue de la Broumerie | 2,88771 ; 42,77053 | 19,80 |
@@ -166,7 +170,7 @@ Pluie du 12 au 13 novembre : 340 mm à Thuir, 328 à Céret, 304 à Vivès en un
 
 Pluie du 26 : 260 mm à Caixas, 240 à Céret, 228 à Codalet, 227 à Py, 200 à Canohès [S4]. Le PAPI compte 1 600 km² à plus de 150 mm en 4 h [S5]. Trois morts, dans les gorges de la Rotja, à Nyer [S5] ; le PPR de Rivesaltes donne aussi trois victimes [S6].
 
-Repères nivelés du Réart et de la Canterrane, sur des petits bassins à crue éclair : Fourques 127,94 (id 768438) et 119,68 (768477) ; Villemolaque 82,21 (422576) ; Perpignan, ancien pont de la D914, 24,01 (768540) ; Saleilles 15,46 (422564, église) et 15,00 (422570, mairie) ; Terrats 107,48 (768484) ; Llupia 104,13 (768431) ; Trouillas 86,43 (768490) ; Pollestres 42,81 (768535). Aucun débit du Réart n'est disponible pour cette date. La Canterrane à Terrats a donné 99,8 m³/s.
+Repères nivelés du Réart et de la Canterrane, sur des petits bassins à crue éclair : Fourques 127,94 (id 768438) et 119,68 (768477) ; Villemolaque 82,21 (422576) ; Perpignan, ancien pont de la D914, 24,01 (768540) ; Saleilles 15,46 (422564, église) et 15,00 (422570, mairie) ; Terrats 107,48 (768484) ; Llupia 104,13 (768431) ; Trouillas 86,43 (768490) ; Pollestres 42,81 (768535). Aucun débit du Réart n'est disponible pour cette date (vérifié dans Hub'Eau et HydroPortail). Ajouté au contrôle : une station a existé à Villeneuve-de-la-Raho, au Mas Palégry (Y033401001). Ses données vont de février 1967 à janvier 1991 et elle a fermé le 27/09/1992, au lendemain de la crue. Son maximum, 520 m³/s le 22/09/1971 ([HydroPortail](https://hydro.eaufrance.fr/stationhydro/Y033401001/fiche)), donne un ordre de grandeur pour ce bassin. Le [DDRM, édition 2023](https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/47803/364931/file/Rapport+DDRM66+-+2024-11-06.pdf) signale lui aussi une crue du Réart en 1971 (2 victimes, 200 campeurs). La Canterrane à Terrats a donné 99,8 m³/s.
 
 Tech : Céret 124,57 (422518), Le Boulou 72,14 (768565), Elne 13,30 (492038).
 
@@ -221,6 +225,8 @@ Victimes, selon la source : 47 en France [S10, S11], 48 dans la vallée du Tech 
 
 Calcul de l'étude sur l'API GASPAR, d'après la date de début de l'événement : 1986, 58 communes ; 1992, 186 ; 1999, 100 ; 2005, 13 ; janvier 2006, 0 ; 2011, 29 ; 2013, 35 ; 2014, 140 ; octobre 2019, 11 ; Gloria 2020, 97. Victimes récentes : une automobiliste en mars 2013 à Pollestres [S5] ; un homme de 73 ans mort d'un malaise cardiaque à Rivesaltes en novembre 2014, selon la préfecture citée par l'AFP [S16] ; aucun mort signalé pour Gloria dans le 66 d'après une dépêche vue en extrait seulement (non vérifié).
 
+Ajouté au contrôle, les reconnaissances postérieures à 2020 ([API GASPAR](https://www.georisques.gouv.fr/api/v1/gaspar/catnat?code_insee=66038&page_size=100)) : 12/09/2023, six communes (Canohès, Llupia, Perpignan, Ponteilla, Thuir, Trouillas) ; 28/10/2024, Perpignan ; 12/07/2025, Céret, Ille-sur-Têt, Montner ; 21/12/2025, Saint-Nazaire ; 25/12/2025, Pézilla-la-Rivière ; 26/12/2025, Canohès ; 18/01/2026, Perpignan et Port-Vendres. La crue de fin décembre 2025 est un cas récent à étudier pour Canohès : pics Hub'Eau de 194 m³/s et 3,27 m sur le Réart à Saleilles le 26/12, 275 m³/s et 4,08 m sur l'Agly à Rivesaltes, 281 m³/s sur la Têt à Perpignan et 313 m³/s sur le Tech à Elne le 28/12 [S2].
+
 ## 5. Limites et ce qu'il ne faut pas affirmer
 
 1. Ne pas écrire « le Tech a atteint 3 500 m³/s en 1940 » comme un fait. Écrire : « estimé entre 2 900 et 3 600 m³/s à Céret, valeur jugée surestimée par des travaux récents ».
@@ -233,6 +239,7 @@ Calcul de l'étude sur l'API GASPAR, d'après la date de début de l'événement
 8. Le lit bouge. Un modèle construit sur le terrain actuel ne peut pas retrouver exactement les niveaux de 1940 ou de 1992.
 9. Un arrêté CatNat est une décision administrative. Le record de communes (226) concerne janvier 2009, et 222 communes figurent dans l'arrêté de janvier 1992. Cela ne mesure pas l'eau.
 10. Un commentaire de la base cite le nom d'un particulier. Filtrer ce champ avant toute publication. Ne pas afficher non plus la localisation des ruptures ou des faiblesses d'ouvrages, même si des documents publics en parlent.
+11. Ajouté au contrôle : les [mentions légales de la base des repères](https://www.reperesdecrues.developpement-durable.gouv.fr/mentions-legales) demandent de ne pas altérer les données et de citer la source « © VIGICRUES » avec la date de mise à jour. Elles interdisent de croiser les repères, notamment leur géolocalisation, avec des bases contenant des données personnelles. Un croisement des repères avec un fichier d'habitants ou de propriétaires est donc exclu.
 
 ## 6. Cas d'usage
 

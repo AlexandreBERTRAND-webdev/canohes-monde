@@ -40,8 +40,8 @@
 | Exemple publié ailleurs, SDIS 64 | `https://www.pigma.org/geoserver/SDIS_64/ows`, couche `SDIS_64:hydrants_sdis_64_gdb`, Licence Ouverte 2.0 | 200 ; type, statut, débit, pression, disponibilité |
 | Exemple publié ailleurs, Hérault | `https://www.data.gouv.fr/api/1/datasets/5f984ad18aca4af3faf20dc2/`, ODbL | 200 ; type, diamètre, situation. Ni débit ni disponibilité |
 | Pistes, citernes, barrières DFCI | catalogue `https://www.data.gouv.fr/api/1/datasets/?q=DFCI` | 200 ; 22 jeux (Gard, Hérault, Corse…), **aucun pour le 66**. BD TOPO : attributs vides dans le 66 (`incendie-donnees.md`) |
-| Catalogues régionaux | `ckan.openig.org`, `catalogue.picto-occitanie.fr` | nom introuvable ; 403. Donc **non vérifié** : un jeu peut y exister |
-| Préfecture du 66 (règlement de défense incendie, DFCI) | `https://www.pyrenees-orientales.gouv.fr/` | aucune réponse depuis ce serveur : non vérifié |
+| Catalogues régionaux | `ckan.openig.org` ; `https://catalogue.picto-occitanie.fr/geonetwork/srv/fre/csw` (requête `GetRecords`, joker `*`) | **corrigé au contrôle** : openig, nom introuvable ; Picto-Occitanie répond (200). « DFCI » : 82 fiches, « incendie » : 321, « hydrant » : 0. Pour le 66, ni piste, ni citerne, ni point d'eau, mais **trois couches de l'État utiles** : aléa incendie de forêt et de végétation (`L_ALEA_FEU_PAR_COM_S_066`, 2022, cinq classes, exploitable au 1/10 000 d'après sa fiche, Licence Ouverte 2.0, archive de 7,7 Mo), massifs forestiers (2021), bande des 200 m soumise au débroussaillement (2024, 3,0 Mo). Archives de l'aléa et de la bande de 200 m testées : 200, contenu non ouvert ; licence des deux autres couches non vérifiée |
+| Préfecture du 66 (règlement de défense incendie, DFCI) | `https://www.pyrenees-orientales.gouv.fr/Publications/Enquetes-publiques-et-autres-procedures/Creation-d-une-servitude-de-passage-et-d-amenagement-DFCI` | **corrigé au contrôle** : le site répond (200). Il publie les procédures de servitude DFCI commune par commune (Argelès, Caixas, Céret, Collioure, Estagel…), en documents, sans couche départementale. Règlement de défense incendie : pas trouvé dans les pages ouvertes, non vérifié |
 
 ### 2.3 Santé, ordre public, hébergement, routes
 
@@ -81,7 +81,7 @@ La mobilisation dépend du statut des équipes. Les sapeurs-pompiers de garde pa
 
 ### 3.2 Temps de route
 
-Longueur du tronçon divisée par `vitesse_moyenne_vl`. Règle publiée par l'IGN [2] : 80 km/h hors agglomération et 50 en ville sur les grands axes, 70 et 45 sur les routes d'importance 4, 55 et 40 sur les petites ; puis des pénalités cumulées, plafonnées à 80 % (densité du bâti 15 à 40 %, virages 10 ou 20 %, route de campagne de moins de 5 m 15 %). Chemins à 1 km/h, routes empierrées à 10, voies privées ou réservées à 0.
+Longueur du tronçon divisée par `vitesse_moyenne_vl`. Règle publiée par l'IGN [2], complétée au contrôle : autoroutes et voies de type autoroutier 67 à 125 km/h ; importance 1 et 2 : 80 hors agglomération, 50 en ville ; importance 3 : 75 et 50 ; importance 4 : 70 et 45 ; importance 5 : 55 et 40 ; **importance 6 : 10**. Puis des pénalités, plafonnées à 80 % quand elles se cumulent (densité du bâti 15 à 40 %, virages 10 ou 20 %, route de campagne de moins de 5 m 15 %, impasse 50 %, arrêt en bout de tronçon, écoles). Chemins à 1 km/h, routes empierrées à 10, voies privées ou réservées à 0.
 
 Trois conséquences :
 
@@ -135,7 +135,7 @@ Usage honnête : une fiche d'information et un débit théorique. Une noria comp
 | 20 min | 99,6 % | 99,3 % |
 | Moyenne | 7,4 min | 9,2 min |
 
-Le SDIS annonce « plus de 95 % » [1], et 95 % dans son rapport 2025 [8] : **concordant**. Les deux moteurs s'écartent beaucoup à 5 et 10 minutes. N'afficher ces seuils qu'avec cette réserve.
+Le SDIS annonce « plus de 95 % » [1], et 95 % dans son rapport 2025 [8] : **concordant**. Les deux moteurs s'écartent beaucoup à 5 et 10 minutes. N'afficher ces seuils qu'avec cette réserve. Ajouté au contrôle : l'IGN conseille lui-même d'utiliser plutôt les ressources OSRM que Valhalla [2]. En cas de doute, retenir donc la colonne de droite, la plus prudente.
 
 ### 4.2 Le « Mas Sabole »
 
@@ -192,6 +192,8 @@ Ordre de réalisation : liste contrôlée des 41 centres et des 5 urgences ; iso
 
 ## 7. Sources
 
+Contrôle contradictoire du 29/12/2026. Relus à la source : délais du ministère (éditions 2022 et 2024), phrases du SDACR et du règlement opérationnel, chiffres du Sénat, surfaces du HCR, 1 724 et 908 interventions. Requêtes refaites : interventions 2024, gendarmeries (35), équipements sportifs (3 936), tronçons (191 045), défibrillateurs (1 621 ce jour, 1 460 valides, 439 en continu). Non recontrôlés : calculs de temps de route du § 4, FINESS, DREES, rapport d'activité 2025 (images). Attention : le site du SDIS renvoie 404 à certains robots (agent « Mozilla/5.0 » seul) et 200 à un navigateur ; ce 404 ne veut pas dire que le document a disparu.
+
 - [1] SDIS 66, SDACR 2023-2028 : https://www.sdis66.fr/wp-content/uploads/2023/11/SDACR-2023-2028.pdf
 - [2] IGN, calcul d'itinéraire, règle des vitesses : https://cartes.gouv.fr/aide/fr/guides-utilisateur/utiliser-les-services-de-la-geoplateforme/calcul-itineraire/ ; capacités du service : https://data.geopf.fr/navigation/getcapabilities
 - [3] Ministère de l'Intérieur, statistiques des services d'incendie et de secours, édition 2024 (données 2023), p. 59, 60 et 66 : https://www.interieur.gouv.fr/sites/minint/files/medias/documents/2025-09/StatsSDIS24BD.pdf
@@ -210,4 +212,4 @@ Ordre de réalisation : liste contrôlée des 41 centres et des 5 urgences ; iso
 - Cour des comptes, personnels des SDIS, 2019 (délais variables selon les SDIS) : https://www.ccomptes.fr/sites/default/files/2023-10/20190326-rapport-personnels-SDIS-securite-civile.pdf ; référé sur la flotte aérienne, 2022 : https://www.ccomptes.fr/sites/default/files/2023-10/20221003--S2022-1353-flotte-aerienne-securite-civile.pdf
 - Population au carreau de 200 m (2021) : `https://data.geopf.fr/wfs/ows`, couche `IGNF_CARTO-SP_CARREAU-200m:indicateurs`. L'IGN intitule cette couche « tests » : refaire le calcul avec le fichier INSEE avant de publier (`population-enjeux.md`).
 
-Non vérifié, à obtenir : règlement départemental de défense incendie du 66, réseau DFCI, délais par bassin ou par commune, référentiel national de défense incendie (Légifrance fermé au serveur), liste actuelle des bases d'hélicoptères, lieux d'accueil des plans communaux de sauvegarde.
+Non vérifié, à obtenir : règlement départemental de défense incendie du 66, réseau DFCI en couche départementale, délais par bassin ou par commune, référentiel national de défense incendie (Légifrance fermé au serveur), liste actuelle des bases d'hélicoptères, lieux d'accueil des plans communaux de sauvegarde.

@@ -43,13 +43,13 @@ La bonne porte d'entrée (proposition) : un syndicat de rivière ou le Départem
 
 | Nom | Producteur | Accès exact | Format | Résolution | Couverture 66, date | Licence | Test du 29/12/2026 |
 |---|---|---|---|---|---|---|---|
-| **Périmètres des programmes de prévention des inondations** (PAPI, PEP) | DREAL Occitanie | `https://datacarto.picto-occitanie.fr/wfs/e01282b1-d7f6-43da-a32b-86fdfda2efe5?service=WFS&version=2.0.0&request=GetFeature&typeName=r_papi_s_r76&outputFormat=application/json` | WFS, GeoJSON | bassin | 4 programmes sur 35 : Agly 2023-2028, Têt 2024-2029, Tech-Albères 2021-2025 (PEP), Réart 2024-2026 (PEP) ; mise à jour 30/06/2026 | non précisée sur data.gouv.fr | 200, lu |
+| **Périmètres des programmes de prévention des inondations** (PAPI, PEP) | DREAL Occitanie | `https://datacarto.picto-occitanie.fr/wfs/e01282b1-d7f6-43da-a32b-86fdfda2efe5?service=WFS&version=2.0.0&request=GetFeature&typeName=r_papi_s_r76&outputFormat=application/json` | WFS, GeoJSON | bassin | 4 programmes sur 35 : Agly 2023-2028, Têt 2024-2029, Tech-Albères 2021-2025 (PEP, échéance dépassée mais toujours « en cours » avec avenant dans la base : à confirmer auprès du syndicat, ajout du contrôle), Réart 2024-2026 (PEP) ; mise à jour 30/06/2026 | non précisée sur data.gouv.fr | 200, lu |
 | **Tracé et statut des voies ferrées** | SNCF Réseau | `https://ressources.data.sncf.com/api/explore/v2.1/catalog/datasets/formes-des-lignes-du-rfn/exports/geojson` et `…/lignes-par-statut/exports/geojson` | GeoJSON, 10 Mo pour le second | ligne | 187,7 km exploités dans le 66 (notre calcul) ; mise à jour 24/03/2022 | ODbL | 200, lu |
 | **Passages à niveau** | SNCF Réseau | `…/datasets/liste-des-passages-a-niveau/records?where=startswith(saco_code_commune,'66')` | JSON | point | 175 | ODbL | 200, lu |
 | **Fréquentation des gares** | SNCF | `…/datasets/frequentation-gares/records?where=startswith(code_postal,'66')` | JSON | gare, année | 41 gares, 3 704 380 voyageurs en 2025 (notre somme), dont Perpignan 2 035 700 ; mise à jour 13/11/2026 | ODbL | 200, lu |
 | **Réseau électrique, tracés** | Enedis | pages `https://opendata.enedis.fr/datasets/reseau-hta` et `…/donnees-relatives-aux-lignes-et-aux-postes` | non vérifié | « à titre purement indicatif » selon Enedis | non vérifiée | Licence Ouverte 2.0 | pages 200 ; ancienne API 410 ; **téléchargement non testé** |
-| **Sinistres assurés par commune, 1995-2021** (inondation, sécheresse) | Observatoire national des risques naturels (ONRN) : CCR, assureurs, État | page `https://www.georisques.gouv.fr/observatoire-national-des-risques-naturels` ; fichiers `https://files.georisques.fr/onrn/2025/ONRN_CoutCumu_INON_9521.xlsx`, `…/ONRN_CoutCumu_SECH_9521.xlsx`, `…/ONRN_SsurP_INON_9521.xlsx`, `…/ONRN_Frequence_INON_9521.xlsx` | XLSX | commune | national, mis à jour en mars 2025 | Licence Ouverte 2.0 (mention du site) | page 200 ; **fichiers en échec, connexion coupée à chacun des 10 essais**. Géorisques annonce une fermeture préventive du 23/12 au 04/01 [34] |
-| **Parcelles agricoles déclarées** (RPG) | IGN, ASP | `https://data.geopf.fr/wfs/ows`, couche `RPG.LATEST:parcelles_graphiques` ; libellés `RPG.LATEST:codes_cultures` | WFS, GeoJSON | parcelle | 34 054 parcelles lues sur un rectangle couvrant plaine et piémont | à confirmer | 200 ; 5 000 objets par page, trier par `num_parcel` |
+| **Sinistres assurés par commune, 1995-2021** (inondation, sécheresse) | Observatoire national des risques naturels (ONRN) : CCR, assureurs, État | page `https://www.georisques.gouv.fr/observatoire-national-des-risques-naturels` ; fichiers `https://files.georisques.fr/onrn/2025/ONRN_CoutCumu_INON_9521.xlsx`, `…/ONRN_CoutCumu_SECH_9521.xlsx`, `…/ONRN_SsurP_INON_9521.xlsx`, `…/ONRN_Frequence_INON_9521.xlsx` | XLSX | commune | national, mis à jour en mars 2025 | Licence Ouverte 2.0 (mention du site) | page 200 ; **fichiers en échec, connexion coupée à chacun des 10 essais**. Corrigé au contrôle : Géorisques annonce le site inaccessible du 24/12 au soir au 27/12, puis du 31/12 au 03/01 inclus ; la période du 23/12 au 04/01 ne vise que des fonctions hébergées par des tiers [34]. Fichiers toujours en échec le 29/12 |
+| **Parcelles agricoles déclarées** (RPG) | IGN, ASP | `https://data.geopf.fr/wfs/ows`, couche `RPG.LATEST:parcelles_graphiques` ; libellés `RPG.LATEST:codes_cultures` | WFS, GeoJSON | parcelle | 34 054 parcelles lues sur un rectangle couvrant plaine et piémont | Licence Ouverte (corrigé au contrôle, [fiche IGNF_RPG](https://data.geopf.fr/csw?SERVICE=CSW&VERSION=2.0.2&REQUEST=GetRecordById&ID=IGNF_RPG&ELEMENTSETNAME=full&OUTPUTSCHEMA=http://www.isotc211.org/2005/gmd)) | 200 ; 5 000 objets par page, trier par `num_parcel` |
 | **Obligations légales de débroussaillement** | IGN | `https://data.geopf.fr/wfs/ows`, couche `DEBROUSSAILLEMENT:debroussaillement` ; fiche `https://www.data.gouv.fr/datasets/debroussaillement` | WFS | zone | 35 objets entre 42,40 et 42,80° N, 2,00 et 3,10° E ; fiche du 08/09/2026 | Licence Ouverte 2.0 | 200, objets comptés, contenu non lu |
 | **Plans municipaux de protection civile de Catalogne** | Generalitat de Catalunya | `https://analisi.transparenciacatalunya.cat/resource/eqag-gzjs.json` | JSON | commune et risque | Alt Empordà, Garrotxa, Ripollès, Cerdanya ; mise à jour 19/10/2026 | conditions de la Generalitat [33] | 200, lu |
 | **Plans catalans activés en ce moment** | idem | `https://analisi.transparenciacatalunya.cat/resource/wj9c-j6vf.json` | JSON | plan | Catalogne | idem | 200, liste vide ce jour-là |
@@ -69,7 +69,7 @@ La bonne porte d'entrée (proposition) : un syndicat de rivière ou le Départem
 
 ### 2.3 Accès refusés ou vides
 
-- Préfecture des Pyrénées-Orientales : aucune réponse, sur deux méthodes d'accès.
+- Préfecture des Pyrénées-Orientales : aucune réponse pendant l'étude. **Corrigé au contrôle : le site répond (200)**, avec les dossiers de plans de prévention, le porter-à-connaissance inondation de 2019 et des pages par risque. Ils n'ont pas été dépouillés pour cette note : https://www.pyrenees-orientales.gouv.fr/
 - Syndicat du Tech (syndicatdutech.fr), SNCF Réseau (sncf-reseau.com), groupe SNCF, notaires.fr : 403. Leurs positions actuelles sont non vérifiées.
 - Catalogue de données de l'OTRI : réservé aux membres. La carte dynamique répond (200).
 - Ministère de l'Éducation nationale : pages bloquées, la circulaire sur les plans de mise en sûreté des écoles est non vérifiée.
@@ -120,6 +120,8 @@ Méthode employée pour les chiffres ci-dessous (notre calcul) :
 | dont vignes | 12 255 ha | 429 ha | 588 ha | 634 ha (5 %) |
 | dont vergers | 4 673 ha | 577 ha | 860 ha | 919 ha (20 %) |
 | dont légumes ou fleurs | 748 ha | 283 ha | 451 ha | 470 ha (63 %) |
+
+Recalcul indépendant au contrôle : même total, 3 474, 4 731 et 5 061 ha pour les trois scénarios, soit 1,5 % d'écart au plus. Les longueurs de voies n'ont pas été refaites (non vérifié).
 
 La submersion marine n'ajoute aucun kilomètre de voie.
 
@@ -181,7 +183,7 @@ Un animateur d'exercice prépare une séance avec l'outil, puis avec ses moyens 
 - « Le premier outil » : OTRI, Firecaster et les outils recensés dans `outils-existants.md` existent.
 - « Aide à la décision en temps réel » ou « prévision ».
 - « Zone sans risque », là où la carte officielle s'arrête.
-- « Baisse de prime » ou « commune inassurable ». La Cour des comptes trouve 98 % des communes de métropole sans tension d'assurance [20].
+- « Baisse de prime » ou « commune inassurable ». Corrigé au contrôle : la Cour des comptes ne le constate pas elle-même. Elle rapporte les premiers travaux de l'observatoire de l'assurabilité de la CCR : « près de 98 % » des communes de métropole sans tension, **sur le seul marché de l'assurance habitation**, avec un retrait d'assureurs dans certaines zones exposées [20]. Cela ne dit rien des contrats des communes elles-mêmes.
 - « Coût total des dégâts » à partir de l'ONRN ou de la valeur du sauvé.
 
 **À ne pas publier**
@@ -193,7 +195,7 @@ Un animateur d'exercice prépare une séance avec l'outil, puis avec ses moyens 
 **Ce que l'étude ne sait pas**
 
 - Les besoins exprimés par les services eux-mêmes : tout vient de documents publics.
-- La position actuelle de la préfecture, du syndicat du Tech, de SNCF Réseau et des notaires (sites fermés à nos requêtes).
+- La position actuelle de la préfecture (site ouvert au contrôle, non dépouillé), du syndicat du Tech, de SNCF Réseau et des notaires (sites fermés à nos requêtes).
 - L'attributaire du marché de la Têt.
 - Qui décide exactement d'une coupure de l'A9 ou d'une ligne ferrée, et selon quel plan : non vérifié.
 - Si Enedis dessert les 226 communes ou si des régies locales en desservent une partie : non vérifié.

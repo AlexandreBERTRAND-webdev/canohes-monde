@@ -51,7 +51,7 @@ Six constats orientent la suite :
 | Zonage PPR (extrait) : prescriptions, interdiction, interdiction stricte | RVB 0-0-255 ; 255-96-96 ; 224-0-0, en **aplat transparent** et contour épais |
 | Zone protégée par un système d'endiguement (PPR) | hachures par-dessus le niveau d'aléa |
 
-Deux détails à connaître. Géorisques code « plus de 2 m » par la valeur `ht_max = 3` : il ne faut pas lire 3 m. Et le bleu du zonage PPR veut dire « prescriptions », pas « eau ».
+Deux détails à connaître. Corrigé au contrôle : le style de Géorisques range dans « Entre 1 et 2 m » tout `ht_max` supérieur à 1 et inférieur à 3, et dans « Plus de 2 m » tout `ht_max` d'au moins 3. Dans les données, la dernière classe porte `ht_max = 9999`, jamais 3. Conséquence : les anciens lots dont la dernière classe est « 1,5 m et plus » (Têt et Tech de 2014, voir `inondation-officiel.md`, § 3.2) sont peints par l'État comme « Plus de 2 m ». Notre légende doit lire `ht_min`, pas la couleur du WMS. Et le bleu du zonage PPR veut dire « prescriptions », pas « eau ».
 
 ### 2.3 Outils observés
 
@@ -98,10 +98,10 @@ La loi normale donne ensuite la chance que le point soit dans l'eau. Le seuil re
 | Erreur du terrain | Bande douteuse autour du bord de l'eau (calcul de l'étude) |
 |---|---|
 | 0,15 m (terrain dégagé, rapport du TRI) | ± 0,13 m |
-| 0,30 m (moyenne du rapport du TRI) | ± 0,25 m |
+| 0,30 m (valeur générale du rapport du TRI) | ± 0,25 m |
 | 0,50 m | ± 0,42 m |
 
-On assimile ici l'« erreur moyenne » du rapport à une RMSE sans biais : c'est une hypothèse. Cette bande ne compte que l'erreur du terrain. Elle ignore celle du niveau d'eau, souvent plus forte.
+Corrigé au contrôle : le rapport du TRI donne une « erreur moyenne quadratique » (EMQ), c'est donc bien une RMSE. La seule hypothèse est l'absence de biais. Cette bande ne compte que l'erreur du terrain. Pour ajouter celle du niveau d'eau, le même document de la NOAA (équations 4 et 5) remplace l'erreur par `√(erreur du terrain² + erreur du niveau²)`. Avec 0,30 m de chaque côté, la bande passe à ± 0,36 m.
 
 **Pour une crue ou un feu** : lancer une hypothèse basse et une haute. Plein : touché dans les deux. Hachures : touché dans une seule. L'outil le fait pour le feu ; il faut l'étendre à la crue (débit × 0,5 et × 2, fourchette de `methode-inondation.md`).
 
@@ -319,6 +319,8 @@ WCAG 2.2 ajoute des cibles de 24 × 24 px au moins (AA) et 44 × 44 (AAA). Nous 
 6. Sources masquées sous 1 000 px de large.
 7. Pas de rapport, pas de comparaison de deux scénarios, pas de jalons.
 
+Ajout du contrôle : la page officielle annonce une **version 5 du RGAA « en cours de rédaction, avec une publication prévue fin 2026 »**. Revérifier la version en vigueur, et les numéros de critères ci-dessus, avant tout audit.
+
 ## 4. Cas de validation
 
 ### 4.1 Contrôles faits le 29/12/2026
@@ -350,6 +352,8 @@ En gris, le jaune de vigilance est plus clair que le vert, et l'orange se place 
 | Formule de confiance NOAA | exemple du document retrouvé : (0,75 − 1,2) / 0,2 = −2,25, soit 1 % |
 
 Firefox, Safari et les tablettes n'ont pas été testés.
+
+Refait au contrôle (29/12/2026), avec un code réécrit : écarts ΔE2000 des palettes de vigilance, TRI, PPR, zonage et écart avec l'État (mêmes valeurs à 0,1 près), palette de l'outil à 0,2 près selon l'opacité retenue, contrastes, tailles de lettres, échelle à l'écran, codes couleur des styles Géorisques et du géostandard (p. 50 à 52), formule NOAA. Non refaits : essais vidéo et PDF, couleurs mesurées sur la carte de vigilance.
 
 ### 4.2 À faire avant toute présentation
 

@@ -1,6 +1,6 @@
 # Tsunami sur la côte des Pyrénées-Orientales : que peut-on simuler sérieusement ?
 
-Étude du 29/12/2026. Accès aux données testés ce jour par requête réelle. « Non vérifié » signale ce qui n'a pas pu être lu à la source. « Essai maison » signale un calcul fait pour cette note, non relu par un spécialiste. Les numéros entre crochets renvoient à la section 7.
+Étude du 29/12/2026, relue le même jour par un contradicteur : les changements portent la mention « corrigé au contrôle » ou « ajouté au contrôle ». Accès aux données testés ce jour par requête réelle. « Non vérifié » signale ce qui n'a pas pu être lu à la source. « Essai maison » signale un calcul fait pour cette note, non relu par un spécialiste. Les numéros entre crochets renvoient à la section 7.
 
 ## 1. Verdict
 
@@ -9,7 +9,7 @@
 | Scénario proposé | Hauteur à la côte | Première arrivée | D'où vient le chiffre |
 |---|---|---|---|
 | 1. Type Boumerdès 2003 (Mw 6,8 à 6,9) | quelques cm au large ; à afficher « moins de 0,2 m, courants dans les ports » | 80 à 100 min | essai maison ; 0,22 m mesuré à Barcelone [8] ; rien de signalé dans le 66 [4] |
-| 2. Très fort séisme algérien, rare (Mw 7,5 à 7,8) | 0,1 à 1 m selon la position de la faille | 70 à 100 min | essai maison, loi de Green jusqu'à 1 m de fond |
+| 2. Très fort séisme algérien, rare (Mw 7,5 à 7,8) | 0,1 à 1 m selon la position de la faille | 70 à 100 min | essai maison, loi de Green jusqu'à 1 m de fond. Ajouté au contrôle : le tableau officiel [2] contient un scénario voisin, M 7,8 sur la marge nord algérienne, 95 à 100 min, plus de 0,5 m de Marseille à Menton ; le 66 n'y est pas cité. Le haut de la fourchette (1 m) n'a donc aucun appui officiel |
 | 3. Séisme dans le golfe du Lion (M 6,7) | 0,6 m | 60 à 80 min | tableau de l'annexe PCS de la préfecture [2] (valeur donnée pour Agde et Port-la-Nouvelle) |
 | 4. Glissement sous-marin dans un canyon, majorant publié | **1,5 m** « Perpignan » | 45 à 80 min selon [2] ; **13 à 30 min possibles** selon l'essai maison | tableau [2], volume 0,055 km³ |
 
@@ -62,6 +62,8 @@ Critères : terrains sous 5 m d'altitude, à moins de 200 m de la mer, distance 
 | Cerbère | 0,12 | 107 | 464 |
 | **Total 66** | **12,24** | **10 961** | **environ 88 600** |
 
+Corrigé au contrôle : la couche a deux champs de population, et ils ne disent pas la même chose. Le tableau reprend `POP_RES_2` (10 961 dans le 66). L'autre champ, `POP_COM`, donne 9 371 (total départemental `POP_DEP`), avec environ 16 résidents à Torreilles et 0 à Elne. Rien n'explique l'écart dans la couche : afficher « environ 9 400 à 11 000 résidents » et demander au producteur quel champ utiliser. Source : service `Synthese_COMM_OK_Null` du § 2.
+
 Contrôle : la même couche donne 163 154 résidents et 835 884 usagers des plages pour les 187 communes. L'article publié annonce 164 000 et 830 000, et plus de 29 000 usagers à Canet, un peu plus que la couche [6]. L'unité km² est déduite du total (204 km², contre 20 700 ha publiés [7]).
 
 ## 3. Méthode, formules et valeurs
@@ -111,10 +113,12 @@ La plus haute vague n'est pas la première. Dans ces calculs, elle arrive souven
 | Lieu | Séisme algérien, première perturbation (essai maison) | Depuis le bord du plateau, fonds de 150 à 1 000 m (essai maison) |
 |---|---|---|
 | Port-Vendres | 76 à 89 min | 13 à 18 min |
-| Argelès | non calculé | 20 à 24 min |
+| Argelès | 88 à 91 min (ajouté au contrôle) | 20 à 24 min |
 | Canet | 85 à 101 min | 23 à 28 min |
-| Le Barcarès | non calculé | 25 à 30 min |
+| Le Barcarès | 97 à 100 min (ajouté au contrôle) | 25 à 30 min |
 | Leucate (Aude) | 81 à 98 min (au large) | 28 à 33 min |
+
+Ajouté au contrôle : un second calcul, indépendant (plus court temps de trajet à la vitesse √(g·h), bathymétries NOAA et EMODnet du § 2), redonne 84 à 87 min à Port-Vendres et 93 à 97 min à Canet pour un séisme algérien. Depuis le bord du plateau il est un peu plus long que la note : 16 à 20 min à Port-Vendres, 19 à 23 à Argelès, 23 à 28 à Canet, 27 à 31 au Barcarès, 30 à 35 à Leucate (départ sur les fonds de 150 m, puis de 1 000 m). Retenir l'enveloppe des deux, soit 13 à 31 min dans le 66.
 
 L'alerte montante (CENALT vers le COGIC) dispose de 15 minutes au plus, puis la préfecture et les maires relaient [7]. Pour un séisme algérien, il reste environ une heure. Pour un glissement dans un canyon proche, l'alerte peut arriver après la vague.
 
@@ -135,8 +139,10 @@ Méthode officielle italienne pour les plans d'évacuation [11], simple et docum
 1. prendre la MIH à 2 500 ans, 84e centile ;
 2. multiplier par 3 pour obtenir le run-up de conception ;
 3. retirer 1 m de hauteur tous les 200 m vers l'intérieur, 1 m tous les 400 m le long des fleuves ;
-4. ajouter 1 m pour l'incertitude du terrain ;
-5. arrondir à la classe supérieure (2, 5, 10 m…).
+4. arrondir ce run-up à la classe supérieure (2, 5, 10, 15, 20, 25 m) ;
+5. en traçant la zone, garder 1 m de marge pour l'incertitude du terrain : est inondable ce qui vérifie `run-up ≥ hauteur restante + 1 m`.
+
+Corrigé au contrôle : la note ajoutait 1 m avant d'arrondir. Dans cet ordre, 1,5 + 1 = 2,5 m tomberait dans la classe 5 m et la distance passerait de 400 m à 1 000 m. L'article arrondit d'abord le run-up et n'emploie la marge de 1 m qu'au tracé [11]. Il prend aussi la MIH la plus forte parmi les points situés à moins de 40 km ; Port-la-Nouvelle (`med10057`) reste également sous 0,5 m à 2 475 ans, la conclusion ne change pas.
 
 Dans le 66, une MIH sous 0,5 m donne un run-up sous 1,5 m, donc la classe la plus basse (2 m), et une distance maximale de 400 m sur la plage. Ce résultat est proche des 200 à 500 m français.
 
@@ -189,8 +195,10 @@ Dans l'outil : deux modules séparés, avec un lien seulement si le scénario es
 | Ajaccio | 76 | 72 | 0,06 m | 0,017 m |
 | Sant Antoni (Ibiza) | 68 | 54 | 0,98 m | 0,05 m |
 | Valence | 90 | 74 | 0,33 m | 0,03 m |
+| Toulon (ajouté au contrôle) | 76 | 84 (calcul du contrôle) | 0,10 m | non calculée |
+| Ibiza, port (ajouté au contrôle) | 40 | 47 (calcul du contrôle) | 0,30 m | non calculée |
 
-Les heures sont bonnes à 4 minutes près sur quatre sites, trop courtes d'environ un quart d'heure sur deux. Les hauteurs sont trop faibles d'un facteur 4 à 20 : une maille d'un kilomètre ou plus ne voit ni les ports ni les baies. Le CEA rencontre le même problème et ne retrouve qu'un quart à un tiers des hauteurs observées, même avec des grilles de 3 m dans les ports [4]. **Conséquence : on peut afficher une heure d'arrivée, pas une hauteur dans un port donné.**
+Les heures sont bonnes à 4 minutes près sur quatre sites, trop courtes d'environ un quart d'heure sur deux, et trop longues de 7 à 8 minutes sur les deux mesures NOAA que la première version ne citait pas (corrigé au contrôle). L'erreur réelle va donc de − 16 à + 8 min : afficher une heure à un quart d'heure près. Les hauteurs sont trop faibles d'un facteur 4 à 20 : une maille d'un kilomètre ou plus ne voit ni les ports ni les baies. Le CEA rencontre le même problème et ne retrouve qu'un quart à un tiers des hauteurs observées, même avec des grilles de 3 m dans les ports [4]. **Conséquence : on peut afficher une heure d'arrivée, pas une hauteur dans un port donné.**
 
 **2003 dans le Roussillon.** L'enquête de terrain a contacté 135 ports français ; 66 d'entre eux étaient en mesure d'observer quelque chose cette nuit-là, 8 ont noté un phénomène, **tous entre Le Lavandou et Menton** [4]. Les effets « dans les ports du Roussillon » ne sont donc pas documentés dans les sources lues. Cela ne prouve pas qu'il ne s'est rien passé : c'était la nuit, hors saison, et les marégraphes français relevaient une mesure toutes les 10 min. Côté catalan, Barcelone a mesuré 0,22 m.
 
@@ -207,7 +215,7 @@ Les heures sont bonnes à 4 minutes près sur quatre sites, trop courtes d'envir
 
 **Tests numériques à passer** (critères NOAA [10]) : conservation du volume à 5 % près, run-up d'une onde solitaire à 5 % près sans déferlement et 10 % avec, cas de Monai Valley à 10 %, cas d'Okushiri à 20 %.
 Essai maison déjà fait sur la plage 1:19,85 : écart avec la loi de Synolakis de + 2 %, - 1 % et - 5 % pour H/d = 0,010, 0,019 et 0,030.
-La formule d'Okada programmée ici retrouve les deux valeurs de contrôle connues (- 0,002747 et - 0,03564 ; tableau d'origine cité de mémoire, non rouvert).
+La formule d'Okada programmée ici retrouve les deux valeurs de contrôle connues (- 0,002747 et - 0,03564). Au contrôle, une seconde programmation donne - 0,0027474 et - 0,0356386. Le tableau d'origine d'Okada (1985) n'a toujours pas été ouvert : non vérifié.
 
 ## 5. Limites et ce qu'il ne faut pas affirmer
 
@@ -223,6 +231,7 @@ La formule d'Okada programmée ici retrouve les deux valeurs de contrôle connue
 
 - Le tableau des scénarios [2] vient de calculs à mailles de 750 à 2 250 m, repris de l'observatoire des risques de PACA. Le rapport d'origine, sans doute du BRGM, n'a pas pu être ouvert. Le chiffre de 1,5 m est donc de seconde main.
 - La littérature sur les glissements du golfe du Lion (volumes, âges, fréquence) n'a pas été dépouillée : le quota de recherche web du jour a été atteint. EMODnet recense 21 objets côté français, dont 18 datés de l'Holocène, presque tous sans volume.
+- Non vérifié au contrôle : les amplitudes des essais maison (§ 3.3 et 3.5) et les surfaces de Canet (§ 3.6) n'ont pas été refaites ; seuls les temps de trajet, la loi de Green et la formule de Synolakis l'ont été.
 - Les essais maison supposent un glissement uniforme, des failles placées à la main, une réflexion totale et aucun frottement au large. Ce sont des ordres de grandeur.
 - La résonance des ports, les tourbillons, les débris, l'érosion du cordon et l'effet des bâtiments ne sont pas calculés.
 - Le guide néo-zélandais à l'origine de la règle « 1 m par 200 m » répond 403 ; la règle est citée d'après l'article italien [11].
@@ -235,7 +244,7 @@ La formule d'Okada programmée ici retrouve les deux valeurs de contrôle connue
 
 1. **Volet tsunami du plan communal de sauvegarde.** Zone à évacuer, seuils de 3 et 5 m, temps de marche vers les points hauts. La fiche de l'État demande justement ces calculs par secteur [1].
 2. **Exercice d'alerte.** Dérouler le scénario algérien minute par minute : séisme, message CENALT, relais, première vague, vague maximale deux heures plus tard, fin d'alerte.
-3. **Information du public et des campings en été.** Comparer 10 961 résidents et environ 88 600 personnes sur les plages, et montrer les signes naturels qui remplacent l'alerte si la source est proche.
+3. **Information du public et des campings en été.** Comparer environ 9 400 à 11 000 résidents (corrigé au contrôle, voir § 2) et environ 88 600 personnes sur les plages, et montrer les signes naturels qui remplacent l'alerte si la source est proche.
 4. **Ports.** Expliquer pourquoi 20 à 50 cm suffisent à causer des dégâts dans un port [1], avec les courbes en direct du marégraphe de Port-Vendres.
 
 ## 7. Sources

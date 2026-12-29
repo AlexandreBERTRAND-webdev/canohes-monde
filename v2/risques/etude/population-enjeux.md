@@ -1,6 +1,6 @@
 # Population et enjeux des Pyrénées-Orientales : combien de personnes, de logements et d'établissements dans une zone
 
-Étude du 29/12/2026. Les accès marqués d'un code HTTP ont été interrogés ce jour-là depuis le serveur, sans compte. « Notre calcul » : chiffre produit ici à partir des données citées, à refaire avant toute publication. « Non vérifié » : source pas ouverte. Le quota de recherche web était épuisé : tout vient de sources ouvertes directement, donc une base utile a pu nous échapper.
+Étude du 29/12/2026, relue le même jour par un contradicteur : les changements portent la mention « corrigé au contrôle » ou « ajouté au contrôle ». Les accès marqués d'un code HTTP ont été interrogés ce jour-là depuis le serveur, sans compte. « Notre calcul » : chiffre produit ici à partir des données citées, à refaire avant toute publication. « Non vérifié » : source pas ouverte. Le quota de recherche web était épuisé : tout vient de sources ouvertes directement, donc une base utile a pu nous échapper.
 
 ## 1. Verdict de faisabilité
 
@@ -30,7 +30,7 @@
 
 | Nom | Producteur | Accès exact | Format, taille | Résolution | Couverture 66, date | Licence | Test du 29/12/2026 |
 |---|---|---|---|---|---|---|---|
-| **Carreaux Filosofi 2021** (habitants, ménages, âge, maison ou appartement, époque) | INSEE | `https://www.insee.fr/fr/statistiques/fichier/8735162/Filosofi2021_carreaux_200m_csv.zip` ; page `https://www.insee.fr/fr/statistiques/8735162` | CSV zippé, 91,6 Mo (468 Mo dépliés) ; GPKG 179 Mo | 200 m | 10 885 carreaux habités, 471 518 personnes ; paru le 12/02/2026 | Licence Ouverte 2.0 | 200 ; lu en entier (2 298 582 carreaux) |
+| **Carreaux Filosofi 2021** (habitants, ménages, âge, maison ou appartement, époque) | INSEE | `https://www.insee.fr/fr/statistiques/fichier/8735162/Filosofi2021_carreaux_200m_csv.zip` ; page `https://www.insee.fr/fr/statistiques/8735162` | CSV zippé, 91,6 Mo (468 Mo dépliés) ; GPKG 179 Mo | 200 m | 10 890 carreaux habités, 471 562 personnes (corrigé au contrôle : 10 885 et 471 518 ne comptaient que les carreaux dont la première commune citée est dans le 66) ; paru le 12/02/2026 | Licence Ouverte 2.0 | 200 ; lu en entier (2 298 582 carreaux en métropole, 2 324 577 avec la Martinique et La Réunion). Au contrôle, le serveur a aussi répondu 500 puis coupé la connexion, et il refuse la lecture partielle : garder une copie datée |
 | Idem, en service | IGN | `https://data.geopf.fr/wfs/ows`, couche `INSEE.FILOSOFI.INDICATORS:carreaux_200m` | WFS, GeoJSON | 200 m | continu | à confirmer | 200, mais **millésime plus ancien** : valeurs différentes du fichier 2021. La couche `IGNF_CARTO-SP_CARREAU-200m:indicateurs` est en 2021, intitulée « tests » : ne pas en dépendre |
 | **Populations de référence 2025** | INSEE | `https://api.insee.fr/melodi/file/DS_POPULATIONS_REFERENCE/DS_POPULATIONS_REFERENCE_2025_CSV_FR` | CSV zippé, 0,9 Mo | commune | 226 communes ; 503 765 habitants | Licence Ouverte 2.0 | 200 ; lu |
 | **Logements 2023** (principaux, secondaires, vacants, époque) | INSEE, recensement | `https://api.insee.fr/melodi/data/DS_RP_LOGEMENT_PRINC?GEO=COM-66038&TIME_PERIOD=2023` (plusieurs `GEO=` acceptés) ; fichier `.../melodi/file/DS_RP_LOGEMENT_PRINC/DS_RP_LOGEMENT_PRINC_2023_CSV_FR` | JSON ; CSV 98 Mo | commune ; IRIS dans `DS_RP_LOGEMENT_PRINC_IRIS` | 226 communes | Licence Ouverte 2.0 | 200 ; 226 communes lues en 10 appels, 25 communes par appel |
@@ -67,7 +67,7 @@ Pièges constatés :
 - **Les bases se contredisent.** Emplacements de passage en camping : 27 459 (capacités 2026) ou 33 708 (BPE 2025). Hébergements de personnes âgées : 52 EHPAD dans FINESS, 66 établissements de tous types dans la BPE.
 - **Sirene compte des entreprises.** Le code des crèches (88.91A) donne 194 réponses pour 72 crèches dans la BPE.
 - **Catégorie d'ERP** : la BPE la donne pour les salles de sport seulement (84 des 100 salles multisports, par exemple).
-- **Code de commune des carreaux** : le champ contient plusieurs codes séparés par des virgules. Un découpage tous les 5 caractères ajoute 85 carreaux corses (10 970 au lieu de 10 885). La note `canicule-secheresse-eau` porte ce chiffre de 10 970.
+- **Code de commune des carreaux** : le champ contient plusieurs codes séparés par des virgules. Un découpage tous les 5 caractères ajoute des carreaux corses (10 970 au lieu de 10 885). Ne regarder que le premier code en oublie 5, à cheval sur la limite du département : le bon compte est 10 890 (corrigé au contrôle). La note `canicule-secheresse-eau` porte ce chiffre de 10 970.
 
 ## 3. Méthode
 
@@ -103,9 +103,11 @@ Habités à l'année ou non, par carreau : `non occupés = logements − ménage
 
 ### 3.3 Population d'été, formule de l'État
 
-Même annexe, partie VII, avec les ratios du code du tourisme (article R133-33, cité par l'annexe ; Légifrance répond 403, texte non relu) :
+Même annexe, partie VII. C'est la formule de 2013, qui s'inspirait de l'article R. 133-33 du code du tourisme :
 
 `surplus = 2 × chambres d'hôtel + 3 × emplacements de passage + 5 × résidences secondaires + 1 × logements occasionnels + lits en hébergement collectif`
+
+Corrigé au contrôle : l'article R. 133-33, dans sa version en vigueur depuis le 22/02/2026 (décret n° 2026-121), ne donne pas cette formule. Il compte **tous** les emplacements de camping × 3, ajoute les **logements meublés × 4**, les **chambres d'hôtes × 2** et les **anneaux de plaisance × 4**, et ne parle pas de logements occasionnels. Le résultat ci-dessous est donc « selon la méthode TRI de 2013 », pas « selon le code du tourisme ». Meublés et résidences secondaires peuvent se recouvrir : ne pas les additionner sans contrôle. Source : copie du code, https://codes.droit.org/payloads/Code%20du%20tourisme.xml
 
 Résultat 2026 (notre calcul ; les logements occasionnels, non séparés dans la source, sont comptés à 5) :
 
@@ -118,7 +120,7 @@ Résultat 2026 (notre calcul ; les logements occasionnels, non séparés dans la
 | Collioure | 18 496 | 14 187 | 2 831 |
 | Sainte-Marie-la-Mer | 17 620 | 16 014 | 5 361 |
 
-Département : 617 316 lits théoriques, dont 81 % en résidences secondaires. **C'est un plafond.** Les campings ont enregistré 7,84 millions de nuitées pendant la saison 2025. Sur 183 jours (avril à septembre, durée supposée), cela fait environ 43 000 personnes par nuit, la moitié des 82 377 lits théoriques. Les hôtels : 286 600 nuitées en août 2025 (9 200 personnes par nuit), 85 800 en novembre.
+Département : 617 316 lits théoriques, dont 81 % en résidences secondaires. **C'est une capacité, bien au-dessus de la présence réelle** (corrigé au contrôle : « plafond » était inexact, puisque les meublés, les chambres d'hôtes et les ports de plaisance n'y sont pas). Les campings ont enregistré 7,84 millions de nuitées pendant la saison 2025. Sur 183 jours (avril à septembre, durée supposée), cela fait environ 43 000 personnes par nuit, la moitié des 82 377 lits théoriques. Les hôtels : 286 600 nuitées en août 2025 (9 200 personnes par nuit), 85 800 en novembre.
 
 Placement dans la zone : campings par le polygone de la BD TOPO, au prorata de la surface touchée ; résidences secondaires par la règle du § 3.2 ; hôtels et résidences de tourisme à l'adresse.
 
@@ -137,6 +139,8 @@ Nombre d'habitants dans les bâtiments d'un seul niveau, et part au rez-de-chaus
 ## 4. Cas de validation (faits pour cette étude)
 
 ### 4.1 Retrouver les carreaux de 200 m
+
+Non vérifié au contrôle : ce test n'a pas été refait.
 
 On part des carreaux de 1 km, on répartit, puis on compare aux vrais carreaux de 200 m (434 590 habitants).
 
@@ -160,7 +164,7 @@ Ce test part de 1 km. La vraie méthode part de 200 m et devrait faire mieux dè
 
 ### 4.2 Retrouver les chiffres officiels du TRI de Perpignan
 
-Référence : tableaux de l'État par commune, [cours d'eau](https://www.rhone-mediterranee.eaufrance.fr/sites/sierm/files/content/2018-08/TRI_PERPIGNAN_CE_INDICATEUR.pdf) et [mer](https://www.rhone-mediterranee.eaufrance.fr/sites/sierm/files/content/2018-08/TRI_PERPIGNAN_SM_INDICATEUR.pdf). Nos résultats sont recalés sur la population de 2010, celle de l'État.
+Référence : tableaux de l'État par commune, [cours d'eau](https://www.rhone-mediterranee.eaufrance.fr/sites/sierm/files/content/2018-08/TRI_PERPIGNAN_CE_INDICATEUR.pdf) et [mer](https://www.rhone-mediterranee.eaufrance.fr/sites/sierm/files/content/2018-08/TRI_PERPIGNAN_SM_INDICATEUR.pdf). Nos résultats sont recalés sur la population de 2010, celle de l'État. Au contrôle, la colonne « Officiel » a été relue dans les deux tableaux ; les deux colonnes de recomptage n'ont pas été refaites (non vérifié).
 
 | Scénario | Officiel | Carreaux + plancher | Méthode actuelle de l'outil |
 |---|---|---|---|
@@ -232,7 +236,7 @@ Méthode officielle et validation
 - Sirene, fichiers : https://www.data.gouv.fr/api/1/datasets/5b7ffc618b4c4169d30727e0/ ; positions : https://www.data.gouv.fr/api/1/datasets/61d5e2d372a52d9f9411ff88/
 
 Non vérifié
-- Texte de l'article R133-33 du code du tourisme (Légifrance, 403).
+- Recomptages du § 4 : non refaits au contrôle. L'article R. 133-33, lui, a été lu au contrôle (§ 3.3).
 - Registre des hébergements classés d'Atout France : le site répond 200, aucun export ouvert trouvé.
 - Acceslibre (403). Licence de l'API de recherche d'entreprises et des couches INSEE et IRIS de la Géoplateforme.
 - Écart du scénario moyen à Saint-Laurent-de-la-Salanque.

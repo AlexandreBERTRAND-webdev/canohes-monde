@@ -10,7 +10,7 @@ Partiel pour les petits cours d'eau sans station : une loi régionale Q100 = a �
 
 Non crédible à ce stade pour les crues rares de Cerdagne, du Capcir et de la haute Têt. Aucun Q100 officiel n'a été trouvé pour le Sègre, le Carol, l'Angoustrine ou l'Aude dans le 66, et la loi de la plaine y dépasse les stations d'un facteur 3 à 20 environ.
 
-Le résultat le plus important pour l'outil : les quantiles calculés automatiquement par HydroPortail sont environ 1,3 à 5 fois plus faibles que les débits retenus par l'État pour la crue centennale, parce que les séries commencent vers 1970 et ratent 1940. Pour le Q100, il faut prendre les études, pas l'extrapolation des stations.
+Le résultat le plus important pour l'outil : les quantiles calculés automatiquement par HydroPortail sont environ 1,3 à 5 fois plus faibles que les débits retenus par l'État pour la crue centennale, parce que les séries commencent vers 1970 et ratent 1940. **Corrigé au contrôle** : ce n'est pas la seule cause. À Perpignan, la station mesure depuis 1976-1978 une Têt écrêtée par le barrage de Vinça. Pour septembre 1992, le PAPI Têt (tableau 3, § 2.1.4) estime 2 120 m³/s en débit naturel contre 1 190 observés (1 110 dans le TRI). L'Agly aval est dans le même cas depuis 1994. Pour le Q100, il faut prendre les études, pas l'extrapolation des stations, et ne pas mélanger débit naturel et débit écrêté.
 
 ## 2. Données
 
@@ -34,6 +34,8 @@ Le résultat le plus important pour l'outil : les quantiles calculés automatiqu
 | CAMELS-FR | INRAE | https://doi.org/10.57745/WH7FJR | non vérifié | non vérifié | non vérifié | non vérifié | 503, entrepôt en maintenance le jour du test |
 
 Deux erreurs relevées dans le champ `surface_bv` de Hub'Eau : 100 km² pour le Tech à Céret (Y0264010), alors que le TRI donne 487 km², et 366 km² pour le Tech à la Baillanouse (Y0214010), alors que la station du pont de la Vierge, au village du Tech, est à 132 km². Contrôler chaque surface avec le relief avant de s'en servir.
+
+Piège ajouté au contrôle (requêtes refaites le 29/12/2026) : `obs_elab` plafonne à 20 000 lignes par page. La Têt à Perpignan en compte 20 013 et l'Agly au Mas de Jau 20 615 ; une seule requête s'arrête alors au 15/12/2026 pour l'une et au 22/04/2025 pour l'autre, sans message d'erreur. Suivre le lien `next`.
 
 ## 3. Débits et méthode
 
@@ -65,15 +67,16 @@ Deux erreurs relevées dans le champ `surface_bv` de Hub'Eau : 100 km² pour le 
 | Massane à Argelès | 23,4 | | | | 300 | | PPR Argelès p. 29-30 |
 | Rivière de Sorède (Saint-André) | 26,5 | | | | 270 | | PPR Palau-del-Vidre |
 | Baillaury à Banyuls | 35,6 | 210 | | | 700 | | PPR Banyuls p. 25-26 |
-| Aude à Axat (département 11) | environ 460 | | | | 330 | | PPRI Haute vallée de l'Aude |
+| Aude à Axat (département 11) | 461 | | | | 330 | | PPRI Haute vallée de l'Aude |
 
-Le TRI utilise pour l'Agly un Q1000 de 4 140 (Q100 × 1,8), au-dessus des 3 680 de l'étude de 2018. La surface d'Axat est notre lecture : le PPRI dit que l'Aude draine de 461 à 1 541 km² sur sa zone d'étude, sans l'attribuer à Axat. Le Q10 de 65 m³/s imprimé dans l'étude BRL pour Vinça est une coquille (Q5 y vaut 415) et n'est pas repris.
+Le TRI utilise pour l'Agly un Q1000 de 4 140 (Q100 × 1,8), au-dessus des 3 680 de l'étude de 2018. Surface d'Axat, corrigé au contrôle : le PPRi l'attribue bien à Axat, « entre Axat et Preixan entre 461 et 1 541 km² », et son tableau 3 donne 461 km² et 331 m³/s pour l'Aude à l'aval d'Axat ; la fiche communale retient 330. Pour le Réart, le TRI (p. 41) situe le Q1000 de 1 055 en amont de la RD 914, et non en aval. Le Q10 de 65 m³/s imprimé dans l'étude BRL pour Vinça est une coquille (Q5 y vaut 415) et n'est pas repris.
 
 Crues extrêmes connues, utiles comme scénarios « déjà arrivés » :
 
 | Crue | Débit de pointe | Période de retour annoncée | Source |
 |---|---|---|---|
-| Tech à Céret, octobre 1940 | 2 900 à 3 600, plus probable 3 300 | 160 ans à Brouilla (TRI) ; 150 à 400 ans en amont d'Amélie (Benech, cité par Extraflo) | PPR Céret p. 27 |
+| Tech à Céret, octobre 1940 | 2 900 à 3 600, plus probable 3 300 ; **littérature : 2 500 à 4 500** (corrigé au contrôle) | 160 ans à Brouilla (TRI) ; 150 à 400 ans en amont d'Amélie (Benech, cité par Extraflo) | PPR Céret p. 27 ; fourchette large : Extraflo § 2.1.2. Le TRI (p. 21) signale qu'un auteur conteste 3 600 et propose 2 500 |
+| Cady à Villefranche, octobre 1940 (ajouté au contrôle) | 600 | non donnée | PAPI Têt, tableau 2 |
 | Têt à Perpignan, octobre 1940 | 3 600 | 300 ans (TRI 2014), environ 500 ans (PPRI 2025) | TRI p. 27, PPRI Perpignan p. 71-72 |
 | Boulès à Casefabre, 1940 | 635 | supérieure à 100 ans | PAPI Têt, tableau 2 |
 | Réart, septembre 1992 | 930 à 1 100 | 500 ans | TRI p. 37-38 et 41 |
@@ -97,7 +100,7 @@ Loi de Gumbel sur les maxima par année hydrologique, intervalle de confiance à
 | Y0436420 | Cady à Corneilla-de-Conflent | 60 | 44 | 60 [47 ; 77] | 94 [74 ; 119] | 200 (1992) |
 | Y0444010 | Têt à Marquixanes | 834 | 43 | 332 [255 ; 420] | 514 [396 ; 648] | 1 000 (1992) |
 | Y0466005 | Boulès à Ille-sur-Têt | 91 | 19 | 63 [43 ; 89] | | 93 (2020) |
-| Y0474030 | Têt à Perpignan, pont Joffre | 1 300 | 51 | 739 [584 ; 903] | 1 131 [883 ; 1 389] | 1 280 (2020) |
+| Y0474030 | Têt à Perpignan, pont Joffre (libellé officiel : « La Têt [partielle] ») | 1 300 | 51 | 739 [584 ; 903] | 1 131 [883 ; 1 389] | 1 280 (2020) |
 | Y0325010 | Canterrane à Terrats | 31 | 39 | 47 [34 ; 60] | 73 [54 ; 94] | 96 (1995) |
 | Y0334001 | Réart à Saleilles | 145 | 16 | 172 [108 ; 258] | | 245 (2014) |
 | Y0115410 | Massane à Argelès | 17,2 | 51 | 74 [57 ; 94] | 117 [92 ; 148] | 190 (1999) |
@@ -149,10 +152,12 @@ Passage aux autres périodes de retour, rapports médians observés dans les ét
 
 | Rapport | Médiane | Nombre de points |
 |---|---|---|
-| Q10 / Q100 | 0,44 (0,30 à 0,60) | 16 |
+| Q10 / Q100 | 0,44 (0,30 à 0,60 ; 0,16 avec le Tech à Amélie) | 16 |
 | Q30 / Q100 | 0,71 (0,55 à 0,75) | 11 |
-| Q50 / Q100 | 0,81 (0,72 à 0,84) | 9 |
-| Q1000 / Q100 | 1,6 (1,47 à 1,80) | 7 |
+| Q50 / Q100 | 0,81 (0,72 à 0,84 ; 0,45 avec le Tech à Amélie) | 9 |
+| Q1000 / Q100 | 1,6 (1,47 à 1,80 ; 2,10 avec la Canterrane) | 7 |
+
+Corrigé au contrôle : les fourchettes d'origine écartaient sans le dire deux points du tableau § 3.1. Le Tech à Amélie donne Q10 / Q100 = 360 / 2 200 = 0,16 et Q50 / Q100 = 0,45 ; la Canterrane donne Q1000 / Q100 = 440 / 210 = 2,10, avec un Q100 de 1996 et un Q1000 de 2013 qui viennent de deux études. En recalculant depuis le seul tableau § 3.1, les médianes sont 0,44 (18 points), 0,69 (11), 0,77 (8) et 1,6 (8). Le Q100 d'Amélie est peut-être à revoir : il double entre 50 et 100 ans dans la source, sans explication.
 
 Exemple : un ravin des Aspres de 12 km² donne Q100 = 17 × 12^0,70 ≈ 97 m³/s, à afficher « 50 à 200 m³/s », Q10 ≈ 43 et Q1000 ≈ 155.
 
@@ -163,7 +168,7 @@ Sous 1 à 2 km², on passe à la méthode rationnelle avec la pluie locale. Le P
 - Enveloppe des crues éclair méditerranéennes (Amponsah et al., 2018, figure 4a) : débit spécifique = 120 × S^-0,4, soit **Qmax = 120 × S^0,6**, pour 0,27 à 2 586 km². Pour les bassins alpins et alpins-méditerranéens, le coefficient est 40.
 - Francou-Rodier : Q = 10⁶ × (S / 10⁸)^(1 - K/10). Appliqué aux valeurs locales (notre calcul), K vaut 3,8 à 5,1 pour les Q100, avec une médiane de 4,6. Les crues historiques donnent 5,33 pour le Tech à Céret en 1940, 5,24 pour le Tech en plaine, 5,0 pour la Têt en 1940 et pour la Baillaury en 1971, 4,95 pour le Réart en 1992 et 4,6 pour l'Agly en 1999.
 
-Règle proposée : ne jamais dépasser la plus petite de ces deux valeurs, 120 × S^0,6 et Francou-Rodier avec K = 5,40 (soit 209 × S^0,46). La première commande sous environ 50 km², la seconde au-dessus. K = 5,40 est notre choix : il place le plafond à 3 600 m³/s à Céret, le haut de la fourchette donnée par le PPR pour 1940. Ce plafond est donc calé sur la plus forte crue connue et ne prouve pas qu'elle soit la plus forte possible. Certaines publications citées par Extraflo et la SLGRI montent à 4 500 m³/s pour 1940, ce qui le dépasserait.
+Règle proposée : ne jamais dépasser la plus petite de ces deux valeurs, 120 × S^0,6 et Francou-Rodier avec K = 5,40 (soit 209 × S^0,46). La première commande sous environ 50 km², la seconde au-dessus. K = 5,40 est notre choix : il place le plafond à 3 600 m³/s à Céret, le haut de la fourchette donnée par le PPR pour 1940. Ce plafond est donc calé sur la plus forte crue connue et ne prouve pas qu'elle soit la plus forte possible. Certaines publications citées par Extraflo et la SLGRI montent à 4 500 m³/s pour 1940, ce qui le dépasserait (K = 5,58) ; à l'autre bout, 2 500 m³/s donnerait K = 5,1 (ajouté au contrôle). Le plafond dépend donc d'un débit de 1940 qui reste discuté.
 
 | S | Q100, a = 31 | a = 17 | a = 15 | Plafond |
 |---|---|---|---|---|
@@ -188,7 +193,7 @@ Pour animer une crue, il faut un hydrogramme. La DDTM prend celui de la crue de 
 2. Effet d'une crue manquante. Au Mas de Jau, l'échantillon d'HydroPortail ne contient pas novembre 1999, alors que Hub'Eau donne 1 776 m³/s cette année-là. L'inclure fait passer Q100 de 1 502 à 1 636 ; l'étude officielle dit 2 040.
 3. Loi régionale hors échantillon. Sur 16 affluents de la haute vallée de l'Aude (2,1 à 197,5 km²) absents du calage, le Q100 du PPRi vaut 0,52 à 1,25 fois notre loi « Corbières », avec une médiane de 0,94. Douze bassins sur seize tombent à moins d'un facteur 1,5, tous à moins d'un facteur 2. Ces valeurs sont elles-mêmes calculées par formule : le test mesure l'accord avec la pratique réglementaire, pas avec des crues mesurées.
 4. Enveloppe européenne. Les 15 crues historiques testées atteignent au plus 67 % de 120 × S^0,6 (Tech à Céret, 1940, avec 3 300 m³/s ; 92 % avec les 4 500 m³/s de l'estimation la plus haute).
-5. Même crue, deux fréquences. La Têt a atteint 1 280 m³/s à Perpignan le 23/01/2020. Le service de prévision des crues la situe près de 50 ans ; l'étude de 2020 place 1 330 m³/s à 30 ans. L'outil doit montrer cet écart.
+5. Même crue, deux fréquences. La Têt a atteint 1 280 m³/s à Perpignan le 23/01/2020. Le service de prévision des crues la situe près de 50 ans ; l'étude de 2020 place 1 330 m³/s à 30 ans ; le PPRI de Perpignan de 2025 l'estime « comprise entre 10 et 20 ans » (p. 66, ajouté au contrôle). Trois documents publics, trois réponses de 10 à 50 ans : l'outil doit montrer cet écart.
 
 ## 5. Limites et ce qu'il ne faut pas affirmer
 
@@ -212,6 +217,8 @@ Pour animer une crue, il faut un hydrogramme. La DDTM prend celui de la crue de 
 
 ## 7. Sources
 
+Contrôle contradictoire du 29/12/2026. Relus à la source : tableaux du TRI (p. 21 à 41), du PPRI de Peyrestortes, du PPRI de Perpignan, des PPR d'Argelès, de Céret et de Banyuls, d'Extraflo, du PAPI Têt et du PPRi de l'Aude. Refaits : 24 ajustements d'HydroPortail (identiques au tableau § 3.2), l'extrapolation de Gumbel, la régression du § 3.3 (31, 17 et 14 ; exposant libre 0,71 ; facteur 1,31), Francou-Rodier et le plafond. Non recontrôlés : l'essai sur les 16 affluents de l'Aude, les GEV du § 3.2, les temps du § 3.6.
+
 Ouvertes et lues :
 - Hub'Eau, API Hydrométrie : https://hubeau.eaufrance.fr/page/api-hydrometrie ; licence : https://hubeau.eaufrance.fr/page/conditions-generales
 - HydroPortail : https://www.hydro.eaufrance.fr/ ; licence : https://www.hydro.eaufrance.fr/edito/mentions-legales
@@ -229,4 +236,4 @@ Ouvertes et lues :
 Non vérifiées :
 - Francou et Rodier, 1967, article d'origine : https://core.ac.uk/download/39890201.pdf (403). La formule du § 3.4 vient d'un extrait de recherche de Pegram et Parak, 2004 : https://ajol.info/index.php/wsa/article/view/5087/12678 (403).
 - Notice SHYREG de l'INRAE : https://hal.inrae.fr/hal-02598987/document (pas de réponse du serveur).
-- Réanalyse récente de la crue de 1940 : https://meetingorganizer.copernicus.org/EGU2020/EGU2020-19767.html (site Copernicus Meetings hors service). À relire, elle peut modifier les débits de 1940.
+- Réanalyse récente de la crue de 1940 : https://meetingorganizer.copernicus.org/EGU2020/EGU2020-19767.html (au contrôle, la page répond 200 mais n'affiche qu'un avis de panne de Copernicus, sans le résumé). À relire, elle peut modifier les débits de 1940.

@@ -1,6 +1,6 @@
 # Incendie, volet données : la végétation combustible du 66
 
-Étude du 29/12/2026. Tous les accès marqués « testé » ont été interrogés ce jour-là depuis le serveur, sans compte. « Calcul maison » : chiffre obtenu ici à partir des données citées, à refaire avant toute publication. « Non vérifié » : pas pu ouvrir la source.
+Étude du 29/12/2026, relue le même jour par un contradicteur : les changements portent la mention « corrigé au contrôle » ou « ajouté au contrôle ». Tous les accès marqués « testé » ont été interrogés ce jour-là depuis le serveur, sans compte. « Calcul maison » : chiffre obtenu ici à partir des données citées, à refaire avant toute publication. « Non vérifié » : pas pu ouvrir la source.
 
 ## 1. Verdict
 
@@ -9,8 +9,8 @@
 - La végétation du 66 est accessible librement, à une finesse suffisante pour travailler commune par commune : type de formation (BD Forêt v2), hauteur mesurée au laser (LiDAR HD, 0,5 m), occupation du sol 2024 (OCS GE), zones soumises au débroussaillement.
 - L'information initiale est à corriger : le WFS de la Géoplateforme **ne se limite pas à BDFORETV1**. La v2 y est, sous un nom qui ne contient pas « BDFORET » : `LANDCOVER.FORESTINVENTORY.V2:formation_vegetale`. Le département entier y est (13 025 polygones, les 32 postes présents).
 - Il n'existe pas, dans ce que j'ai pu ouvrir, de carte officielle de **modèles de combustible** pour le 66. Le passage végétation → combustible est donc un choix de modélisation. Il se fait avec des tables publiées, et il doit être affiché comme une hypothèse.
-- Le point faible principal est le poste « Lande » (LA4). Il couvre 18 % du département et 63 % des surfaces brûlées vues par satellite de 2016 à 2026, et il mélange garrigue, maquis, friche et lande de montagne dans une seule classe. Le LiDAR HD permet de le découper par hauteur.
-- Deuxième point faible, l'âge : BD Forêt sur photos de **2015**, LiDAR de **2021-2022**. Environ 8 600 ha ont brûlé depuis juin 2021 selon les contours EFFIS, dont 4 232 ha en juillet 2026 (près de 5 000 ha selon le Département). Ces zones ne doivent pas être simulées avec leur ancienne végétation.
+- Le point faible principal est le poste « Lande » (LA4). Il couvre 18 % du département et 61 % des surfaces brûlées vues par satellite de 2016 à 2026 (corrigé au contrôle, 63 % avant ; voir 4.1), et il mélange garrigue, maquis, friche et lande de montagne dans une seule classe. Le LiDAR HD permet de le découper par hauteur.
+- Deuxième point faible, l'âge : BD Forêt sur photos de **2015**, LiDAR de **2021-2022**. Environ 8 150 ha ont brûlé depuis juin 2021 selon les contours EFFIS (corrigé au contrôle, 8 600 ha avant : la somme des 130 contours fait 8 277 ha et leur réunion 8 149 ha ; source : flux EFFIS du § 2.1), dont 4 232 ha en juillet 2026 (près de 5 000 ha selon le Département). Ces zones ne doivent pas être simulées avec leur ancienne végétation.
 
 ## 2. Données
 
@@ -35,7 +35,7 @@
 | **OSO** (occupation du sol Sentinel-2) | CESBIO, Theia | Zenodo `6538910` (2021), `6538861` (2020), `6538321` (2019) | GeoTIFF France, 742 Mo pour 2021 | 10 m | 2018 à 2021 sur Zenodo | CC BY 4.0 sur Zenodo, Etalab 2.0 sur GEODES | 206 en lecture partielle. Portail GEODES (années récentes) : pas de réponse en 60 s, trois essais |
 | **FORMS-T** (hauteur des arbres par an) | laboratoires français, Zenodo `15489231` | `Height_2024.tif` (6,4 Go) | GeoTIFF | 10 m | chaque année de 2018 à 2024 | CC BY 4.0 | 206 en lecture partielle, valeurs non lues |
 | **FirEUrisk** (combustibles européens) | Université d'Alcalá | `https://doi.org/10.21950/YABYCN` | GeoTIFF | **1 km** | Europe | licence du fichier non vérifiée ; article en CC BY 4.0 | article ouvert (200) ; dépôt derrière une page anti-robot, fichier non téléchargé |
-| **Canopy fuels FIRE-RES** | Université de Padoue, CTFC | Zenodo `17347074` (dernière version, 08/2025) | GeoTIFF | environ 100 m | Europe | indiquée CC BY 4.0 sur la version 2023 | **accès restreint** : fichiers 403 |
+| **Canopy fuels FIRE-RES** | Université de Padoue, CTFC | Zenodo `17347074` (dernière version, 08/2025) | GeoTIFF | environ 100 m | Europe | CC BY 4.0 dans les métadonnées Zenodo des deux versions, 2023 et 08/2025 (corrigé au contrôle) | **accès restreint** : fichiers 403 |
 | **BD TOPO, zone de végétation et routes** | IGN | WFS `BDTOPO_V3:zone_de_vegetation`, `BDTOPO_V3:troncon_de_route` | WFS | métrique | continu | Licence Ouverte | 200 |
 
 Les anciennes pages `geoservices.ign.fr` renvoient désormais vers cartes.gouv.fr. Les notices PDF se trouvent sous `https://data.geopf.fr/annexes/ressources/documentation/` (par exemple `DC_BDForet_2-0.pdf`, `DatesPVA_BDForet_2-0.pdf`).
@@ -130,9 +130,12 @@ Colonne « climat à été sec » de la table de correspondance FirEUrisk. Le ra
 | LA4 < 0,5 m | 21 | SH2 | 3,03 / 5,38 / 1,68 | 0 / 8,63 | 0,30 | 15 % |
 | LA4 0,5-1,5 m | 22 | SH7 | 7,85 / 11,88 / 4,93 | 0 / 7,62 | 1,83 | 15 % |
 | LA4 ≥ 1,5 m | 23 | SH5 | 8,07 / 4,71 / 0 | 0 / 6,50 | 1,83 | 15 % |
-| FO1 à FO3 forêts ouvertes | 1111, 1211, 1301 | SH7 | voir SH7 | | 1,83 | 15 % |
+| FO1 chênes verts et lièges, FO2, FO3 : forêts ouvertes | 1111, 1211, 1301 | SH7 | voir SH7 | | 1,83 | 15 % |
+| FO1 à feuilles caduques (corrigé au contrôle, absent avant) | 1121 | SH5 | voir SH5 | | 1,83 | 15 % |
 | FF1G06 chênes verts et lièges ; FF2 pins, sapins | 1112, 1212 | TU1 | 0,45 / 2,02 / 3,36 | 0,45 / 2,02 | 0,18 | 20 % |
 | FF1 autres feuillus, FF3 mixtes, mélèze | 1122, 1302, 1222 | TU5 | 8,97 / 8,97 / 6,73 | 0 / 6,73 | 0,30 | 25 % |
+
+**Corrigé au contrôle.** La table 5 de l'article donne SH5, et non SH7, aux forêts ouvertes de feuillus caducs (1121) et de mélèzes (1221). Le poste FO1 ne dit pas si les feuillus sont caducs : prendre l'essence dominante du secteur, ou montrer les deux. Autre écart à traiter : dans FirEUrisk une forêt est « ouverte » de 15 à 70 % de couvert et « fermée » à partir de 70 % (annexe A). La BD Forêt la dit fermée dès 40 %. Un peuplement de 40 à 70 % de couvert est donc FF dans la BD Forêt mais ouvert dans FirEUrisk, et passerait de TU1 à SH7, un combustible bien plus chargé. La table ci-dessus sous-estime le combustible de ces peuplements ; la surface concernée n'est pas mesurée (non vérifié). Source : https://essd.copernicus.org/articles/15/1287/2023/
 
 Deux réserves de fond. Dans FirEUrisk, le modèle de l'arbuste moyen (SH7) porte plus de charge que celui de l'arbuste haut (SH5) : la hauteur ne suffit pas à classer l'intensité. Et ces modèles décrivent des végétations américaines.
 
@@ -169,27 +172,28 @@ Arrêté préfectoral n° DDTM-SNAF-2025174-0001 du 23 juin 2025, lu intégralem
 - s'applique aux massifs de plus de 4 ha (bois, landes, maquis, garrigues) et jusqu'à 200 m autour ; exceptions : boisements de bord de cours d'eau, suberaies et plantations truffières cultivées et entretenues ;
 - 50 m autour des constructions, 100 m si le maire le décide ; parcelle entière en zone urbaine U ;
 - autour du bâti, herbe et ligneux bas à **40 cm au plus** ; **3 m** entre houppiers et entre houppiers et bâti ; élagage à **2 m** pour les arbres de plus de 6 m, au tiers de la hauteur pour les autres ;
+- ajouté au contrôle : l'annexe 3 (point A4) autorise à garder des bouquets d'arbres jusqu'à 300 m², isolés de 5 m, et sans limite de surface dans les 36 communes « de moindre sensibilité » de l'annexe 2 (Cerdagne, Capcir, haut Conflent). Dans ces communes l'élagage monte à 3 m pour les arbres de plus de 6 m. Des îlots de végétation basse restent permis au-delà de 20 m du bâti. L'annexe 4 donne des règles propres aux campings ;
 - voies privées d'accès : gabarit libre de 4 m × 4 m ; voies publiques : 0 à 20 m de chaque côté ; voies ferrées : 7 m.
 
-Dans l'outil : dans les 50 m, remplacer LA4 par une strate basse discontinue de 0,40 m et relever la base des houppiers. Deux scénarios à comparer, « obligation réalisée » et « non réalisée ». Aucune donnée ouverte ne dit si une parcelle est réellement débroussaillée.
+Dans l'outil : dans les 50 m, remplacer LA4 par une strate basse discontinue de 0,40 m, garder une part de bouquets et d'îlots (corrigé au contrôle : l'obligation réalisée n'est pas un sol nu) et relever la base des houppiers. Deux scénarios à comparer, « obligation réalisée » et « non réalisée ». Aucune donnée ouverte ne dit si une parcelle est réellement débroussaillée.
 
 ## 4. Cas de validation
 
 ### 4.1 Quelle végétation a brûlé ?
 
-Croisement des contours EFFIS avec la BD Forêt (calcul maison, maille 25 m) :
+Croisement des contours EFFIS avec la BD Forêt. Tableau **corrigé au contrôle** : le premier calcul, à 25 m, comptait tout pixel touché et gonflait la lande. Refait à 20 m au centre des pixels, il retrouve la surface exacte des polygones à 0,3 % près (292 775 ha pour 293 771, et 73 764 ha de lande pour 73 933). Sources : flux BD Forêt v2 et EFFIS du § 2.1.
 
 | Feu (date et commune EFFIS) | Surface EFFIS | Lande LA4 | Hors BD Forêt (vigne, friche, culture) | Autres |
 |---|---|---|---|---|
-| 04/07/2026 Montalba-le-Château | 3 141 ha | 67 % | 14 % | chêne vert 10 %, autres feuillus 7 % |
-| 05/07/2026 Rodès | 1 091 ha | 34 % | 21 % | feuillus 35 %, chêne vert 9 % |
-| 11/08/2016 Ille-sur-Têt | 1 452 ha | 81 % | 7 % | feuillus 6 % |
-| 28/06/2022 Opoul-Périllos | 1 069 ha | 61 % | 19 % | conifères 13 % |
-| 16/04/2023 Cerbère | 770 ha | 67 % | 14 % | conifères 11 % |
-| 12/09/2024 Castelnou | 237 ha | 73 % | 4 % | chêne vert 9 % |
-| **155 feux, 2016-2026** | **9 453 ha (réunion)** | **63 %** | **13 %** | |
+| 04/07/2026 Montalba-le-Château | 3 141 ha | 66 % | 15 % | chêne vert 10 %, autres feuillus 9 % |
+| 05/07/2026 Rodès | 1 091 ha | 33 % | 23 % | autres feuillus 36 %, chêne vert 8 % |
+| 11/08/2016 Ille-sur-Têt | 1 452 ha | 82 % | 7 % | autres feuillus 6 %, chêne vert 4 % |
+| 28/06/2022 Opoul-Périllos | 1 069 ha | 56 % | 25 % | conifères 18 % |
+| 16/04/2023 Cerbère | 770 ha | 61 % | 18 % | conifères 12 %, autres feuillus 6 % |
+| 12/09/2024 Castelnou | 237 ha | 68 % | 5 % | autres feuillus 14 %, chêne vert 12 % |
+| **155 feux, 2016-2026** | **8 972 ha (réunion ; 10 703 ha en additionnant les feux)** | **61 %** | **15 %** | autres feuillus 12 %, chêne vert 5 %, conifères 5 % |
 
-La lande fait 18 % du département et 63 % des surfaces brûlées : 3,5 fois sa part. Les 13 % hors BD Forêt montrent qu'il faut compléter avec l'OCS GE.
+La lande fait 18 % du département et 61 % des surfaces brûlées : 3,4 fois sa part. Les 15 % hors BD Forêt montrent qu'il faut compléter avec l'OCS GE.
 
 Épreuve de référence : juillet 2026. Les deux polygones EFFIS totalisent 4 232 ha ; le Département parle de « près de 5 000 hectares » et du plus important incendie connu depuis plus de cinquante ans dans le 66. EFFIS donne donc une surface plus faible d'environ 15 %. Le bilan définitif de la préfecture n'a pas été trouvé.
 
@@ -199,7 +203,7 @@ Non. Sur les landes LA4, la carte EFFIS à 250 m donne : arbustes (modèles 4 et
 
 ### 4.3 La BD Forêt a-t-elle vieilli ?
 
-Environ un tiers (36 %) de la surface LA4 est classé « forêt » dans le Masque Forêt de 2021. Une partie vient de la fermeture des milieux, une autre des définitions et des méthodes : les deux effets ne sont pas séparés ici.
+Environ un quart (27 %) de la surface LA4 est classé « forêt » dans le Masque Forêt de 2021 (corrigé au contrôle, 36 % avant : même défaut de maille ; contrôlé sur 400 points tirés au hasard et interrogés un à un sur les deux couches WFS de l'IGN, sans aucun désaccord avec la grille). Une partie vient de la fermeture des milieux, une autre des définitions et des méthodes : les deux effets ne sont pas séparés ici.
 
 ### 4.4 Autres contrôles possibles
 
@@ -216,7 +220,7 @@ Environ un tiers (36 %) de la surface LA4 est classé « forêt » dans le Masqu
 - Le zonage OLD est informatif. L'IGN écrit qu'il n'a pas vocation à déterminer l'étendue exacte de l'obligation. La couche par parcelle est une version bêta : ne pas afficher « cette parcelle est en infraction », ni même mettre en avant une parcelle précise.
 - Une absence d'objet OLD (Canohès) signifie seulement que cette couche n'en contient pas. Elle ne vaut pas absence de risque : friches et vignes abandonnées brûlent aussi.
 - L'aléa DDTM a été publié en 2022. Sa méthode détaillée n'a pas été trouvée ; celle du PPR de Céret date de 2005 et concerne une commune.
-- La rastérisation à 25 m utilisée pour les croisements gonfle les surfaces de 3 % au total et d'environ 10 % pour LA4, très morcelée. Les pourcentages de la partie 4 sont des ordres de grandeur ; les surfaces du tableau 2.2 sont exactes.
+- Corrigé au contrôle : les croisements des § 4.1 et 4.3 ont été refaits au centre des pixels, à 0,3 % des surfaces exactes. Ceux du § 4.2 et les hauteurs du § 3.2 viennent encore de la première maille à 25 m ou d'un tirage de dalles. Le § 4.2 a été recalculé : 36, 39 et 19 % sur la lande, 56 et 11 % sur le chêne vert, soit la même lecture. Les hauteurs LiDAR par classe n'ont pas été refaites (non vérifié). Ces pourcentages restent des ordres de grandeur ; les surfaces du tableau 2.2 sont exactes.
 - Deux sites de teneur en eau ne représentent pas la Cerdagne, le Conflent d'altitude ni le littoral rocheux.
 - Non vérifiés : contenu de CarHab et de l'OCS GE 2024, précision par classe d'OSO, fichier FirEUrisk, texte de l'arrêté au-delà des parties citées.
 

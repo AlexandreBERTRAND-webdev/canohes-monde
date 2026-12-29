@@ -27,7 +27,7 @@ Trois points à retenir avant d'écrire une ligne d'interface :
 | Même marégraphe, relais mondial | COI-UNESCO et VLIZ | `https://www.ioc-sealevelmonitoring.org/service.php?query=data&code=ptve&timestart=2020-01-19&timestop=2020-01-25&format=json` | JSON, 1 min | Port-Vendres (`ptve`) et Port-la-Nouvelle (`ptln`), testé de 2011 à 2026 | **usage commercial interdit**, données non contrôlées ([conditions](https://www.ioc-sealevelmonitoring.org/disclaimer.php)) | 200, une dizaine d'épisodes lus |
 | Références altimétriques maritimes | Shom | WFS `https://services.data.shom.fr/INSPIRE/wfs`, couche `RAM_BDD_WLD_WGS84G_WFS:ram_3857` | GeoJSON, points | Port-Vendres, Banyuls | Licence Ouverte 2.0 | 200, 251 Ko |
 | Niveau moyen annuel de la mer | PSMSL | https://psmsl.org/data/obtaining/rlr.annual.data/1469.rlrdata | texte | Port-Vendres, continu de 2008 à 2024 | non vérifiée | 200 |
-| Houle, bouées de Leucate (01101) et Banyuls (06601) | Cerema (CANDHIS) | https://candhis.cerema.fr/_public_/campagne.php?Y2FtcD0wMTEwMQ== (Leucate), `?Y2FtcD0wNjYwMQ==` (Banyuls) | 30 min | Leucate en direct ; **Banyuls sans données fiables depuis le 21/10/2026** | non vérifiée | pages 200 ; API `https://candhis.cerema.fr/API/v1/` : **401, clé à demander par mail** |
+| Houle, bouées de Leucate (01101) et Banyuls (06601) | Cerema (CANDHIS) | https://candhis.cerema.fr/_public_/campagne.php?Y2FtcD0wMTEwMQ== (Leucate), `?Y2FtcD0wNjYwMQ==` (Banyuls) | 30 min | Leucate en direct ; **Banyuls sans données fiables depuis le 21/10/2026** | non vérifiée | pages 200 ; API `https://candhis.cerema.fr/API/v1/` : **clé à demander par mail** (401 à l'étude, 403 au contrôle) |
 | Indicateur national de l'érosion côtière 2026, taux | Cerema | https://geolittoral.din.developpement-durable.gouv.fr/telechargement/couches_sig/N_evol-INEC-2026_8periodes_metropole_espg2154_S.zip | Shapefile, un profil tous les 50 m, 8 périodes | 1 242 profils, 11 communes, 1953 à 2022 | CC-BY ([fiche](https://www.data.gouv.fr/datasets/indicateur-national-de-lerosion-cotiere-inec-mise-a-jour-2026-taux-devolution-du-trait-de-cote-1)) | 200, 284 Mo, lu par morceaux sans l'enregistrer |
 | Traits de côte INEC 2026 | Cerema | même dossier, `N_TdC_INEC_2026_2154_metropole.zip` | Shapefile | Occitanie : 1953-1963, 2000-2003, 2011, 2017, 2022 | idem | 200, 33 Mo |
 | Recul en une tempête | Cerema | même dossier, `Recul-eve-Hexagone-EPSG2154.zip` | Shapefile | toute la côte du 66, 2024 | non précisée sur la fiche | 200, 6,7 Mo |
@@ -37,10 +37,12 @@ Trois points à retenir avant d'écrire une ligne d'interface :
 | Litto3D Languedoc-Roussillon 2009 | Shom, IGN | WMS `https://services.data.shom.fr/INSPIRE/wms/r`, couche `LITTO3D_LR_2009_PYR_3857_WMSR` ; [page produit](https://diffusion.shom.fr/donnees/altimetrie-littorale/litto3d-lang-rouss2009.html) | terre et mer d'un seul tenant, maille de 1 m selon le rapport du TRI | littoral ; levés maritimes de 2011 et 2014-2015 à part | Licence Ouverte 2.0 | image 200 ; dalles par « panier », non testées |
 | Communes à adapter au recul (décret 2026-95) | Ministère de la Transition écologique | https://static.data.gouv.fr/resources/liste-des-communes-volontaires-pour-sadapter-au-recul-du-trait-de-cote/20260218-105039/trait-de-cote-commune-2026-95.csv | CSV | 3 communes du 66 | Licence Ouverte 2.0 | 200, 371 communes |
 | Plans de prévention et catastrophes naturelles | Géorisques (GASPAR) | `https://www.georisques.gouv.fr/api/v1/gaspar/pprn?codeInsee=66017` ; `…/gaspar/catnat?code_insee=66017&page_size=100` | JSON | par commune, depuis 1982 | non vérifiée | 200. Attention : le paramètre change de nom d'une adresse à l'autre |
-| Hausse future de la mer | GIEC, 6e rapport | https://zenodo.org/api/records/6382554/files/ar6-regional-confidence.zip/content, point 1469 | NetCDF | Port-Vendres, 2020 à 2150 | non vérifiée | 206, trois fichiers lus en mémoire |
+| Hausse future de la mer | GIEC, 6e rapport | https://zenodo.org/api/records/6382554/files/ar6-regional-confidence.zip/content, point 1469 | NetCDF | Port-Vendres, 2020 à 2150 | CC BY 4.0 (corrigé au contrôle, [fiche Zenodo](https://zenodo.org/api/records/6382554)) | 206, trois fichiers lus en mémoire |
 | Suivi des plages, rapports | ObsCat (BRGM, Aurca, UPVD) | https://obscat.fr/travaux | PDF, profils et levés | Le Racou à Leucate, depuis 2013 | non précisée | 200, 6 rapports lus |
 
-**Accès en échec.** Site de la préfecture 66 (connexion refusée), littoral-occitanie.fr (historique régional des tempêtes, connexion coupée), Légifrance (403), Infoterre (fermé par le BRGM depuis le 21/10/2026 pour raison de sécurité). Le rapport BRGM de 2012 sur les submersions en Languedoc-Roussillon et les arrêtés de PPR n'ont donc pas pu être lus.
+**Corrigé au contrôle : le site de la préfecture 66 répond (200).** Ses pages portent les projets de plans de prévention du [Barcarès](https://www.pyrenees-orientales.gouv.fr/Actions-de-l-Etat/Environnement-eau-risques-naturels-et-technologiques/Risques-naturels-et-technologiques/Plan-de-Prevention-des-Risques-Naturels-Previsibles-PPRNP/PPR-communaux-en-cours-d-elaboration-ou-en-revision/Barcares-PPRi), de Torreilles, de Sainte-Marie et de Canet, avec règlement et cartes d'aléa marin en PDF ; leurs rapports ont été lus pour ce contrôle (section 3.8).
+
+**Accès en échec.** littoral-occitanie.fr (historique régional des tempêtes, connexion coupée), Légifrance (403), Infoterre (fermé par le BRGM depuis le 21/10/2026 pour raison de sécurité). Le rapport BRGM de 2012 sur les submersions en Languedoc-Roussillon n'a donc pas pu être lu.
 
 ## 3. Méthode, valeurs et sources
 
@@ -56,6 +58,8 @@ Trois points à retenir avant d'écrire une ligne d'interface :
 
 La marée seule ne dépasse pas 0,41 m d'amplitude. Le relais COI n'indique pas son zéro. Contrôle fait avec trois tempêtes publiées en NGF par le BRGM (rapport RP-71141-FR, p. 91) : 0,81, 0,69 et 0,55 m, contre 0,85, 0,70 et 0,58 m avec notre conversion. L'écart reste sous 4 cm.
 
+**Corrigé au contrôle : cet accord ne vaut que pour les maximums sur 1 minute.** Le tableau 3.3 utilise des moyennes sur 10 minutes, plus basses, jusqu'à 23 cm en mars 2013. En m NGF, 1 minute / 10 minutes / 1 heure : mars 2013, 0,89 / 0,66 / 0,64 ; novembre 2014, 0,94 / 0,85 / 0,83 ; mars 2018, 0,89 / 0,81 / 0,79 ; octobre 2019, 0,85 / 0,67 / 0,62 (le BRGM publie 0,81) ; Gloria, 0,58 / 0,45 / 0,44 (BRGM : 0,55) ; décembre 2025, 0,62 / 0,60 / 0,59. Toujours écrire la durée de moyenne à côté du niveau (calcul du contrôle, même relais COI).
+
 ### 3.2 Les quatre niveaux de l'État
 
 Source : rapport du TRI, p. 50 à 64. Habitants permanents et emplois : p. 7. Surfaces : calcul de l'étude, terre seule, sans les étangs.
@@ -69,7 +73,8 @@ Source : rapport du TRI, p. 50 à 64. Habitants permanents et emplois : p. 7. Su
 
 - **Front de mer.** Les 3 à 4 m sont une fourchette unique donnée par le rapport pour ces trois scénarios (p. 59), sans calcul séparé.
 - **Fréquent.** Houle décennale de 6,09 m (période 10,2 s), niveau de port de 0,88 m tiré de la tempête du 4 décembre 2003, plus la surélévation due aux vagues.
-- **Moyen et 2100.** Le rapport annonce +0,6 m en 2100 mais passe de 2,00 à 2,40. La [circulaire du 27 juillet 2011](https://aida.ineris.fr/reglementation/circulaire-270711-relative-a-prise-compte-risque-submersion-marine-plans-prevention) l'explique : 20 cm de climat sont déjà dans le niveau de référence, 60 cm dans celui de 2100. Le niveau « météo » seul serait donc de 1,80 m NGF. C'est notre déduction : le guide régional de 2012 n'a pas été lu.
+- **Moyen et 2100.** Le rapport annonce +0,6 m en 2100 mais passe de 2,00 à 2,40. La [circulaire du 27 juillet 2011](https://aida.ineris.fr/reglementation/circulaire-270711-relative-a-prise-compte-risque-submersion-marine-plans-prevention) l'explique : 20 cm de climat sont déjà dans le niveau de référence, 60 cm dans celui de 2100. Le niveau « météo » seul est donc de 1,80 m NGF. **Confirmé au contrôle** : l'État l'écrit en toutes lettres, « 1,80 m + 0,20 m » et « 1,80 m + 0,60 m » ([projet de plan de Canet, rapport, p. 23](https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/36981/262006/file/01-Rapport_Presentation_PPR_MAA_Canet_en_Roussillon.pdf)). Il précise que ces niveaux comprennent la surélévation locale due aux vagues, mais pas le jet de rive.
+- **Fréquent, contradiction de la source (ajout du contrôle).** Le rapport donne 0,88 m pour les ports p. 62, puis « 1,30 m (niveau aux ports des PO en 2003) » p. 63. Le projet de plan de Canet donne, lui, 1,11 m à Port-Vendres pour la même tempête (p. 46). Le niveau réel de décembre 2003 est donc incertain.
 - **Extrême.** Calculé à Sète, pas à Port-Vendres : marée 0,47 + surcote 1,06 + vagues 1,21 = 2,74, arrondi à 2,80 m.
 
 Répartition des surfaces, en km² (fréquent / moyen / 2100 / extrême, calcul de l'étude) : Canet 5,9 / 8,4 / 10,2 / 11,3 ; Le Barcarès 3,4 / 7,5 / 9,2 / 9,9 ; Saint-Laurent-de-la-Salanque 2,4 / 5,0 / 6,1 / 7,2 ; Saint-Hippolyte 2,9 / 4,8 / 6,0 / 7,2 ; Saint-Cyprien 0,9 / 3,9 / 6,5 / 8,2 ; Torreilles 1,1 / 3,9 / 6,0 / 7,7 ; Saint-Nazaire 1,2 / 1,9 / 2,2 / 2,6 ; Sainte-Marie 0,2 / 1,3 / 2,5 / 3,6 ; Argelès 0,4 / 1,0 / 2,1 / 3,7. Saint-Laurent, Saint-Hippolyte et Saint-Nazaire sont touchées par les étangs.
@@ -89,7 +94,9 @@ Dans le moteur 2D du projet, la mer peut être imposée comme niveau variable. C
 | Gloria, 22 janvier 2020 | 0,46 m NGF | 4 h | 11 h |
 | 26 décembre 2025 | 0,61 m NGF | 4 h | 10 h |
 
-Valeur par défaut conseillée : 6 h de montée, 24 h au-dessus de mi-pic. Une durée plus courte laisserait croire que l'arrière-pays reste sec.
+**Corrigé au contrôle : ces durées ne sont pas reproductibles.** La note ne définit pas « mi-pic ». Avec la moitié de la cote NGF, nous trouvons 10, 39, 8 et 7 h de montée pour 2013, 2014, 2018 et Gloria sur 10 minutes, et 17, 39, 13 et 26 h sur des moyennes horaires. Mieux vaut une vitesse de montée : 3,3 à 5,9 cm/h, tenue 6 heures avant le pic, dans ces quatre tempêtes à Port-Vendres (calcul du contrôle). L'État retient des vitesses maximales de 3 à 5,5 cm/h, et 8,75 cm/h à Port-la-Nouvelle en mars 2018 ([projet de plan du Barcarès, rapport, p. 112](https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/50765/385025/file/1_Rapport_Presentation_PPR_PPA_LeBarcares.pdf)).
+
+Les « 6 h de montée depuis mi-pic » conseillées d'abord conviennent à un pic de 0,6 à 0,9 m. Appliquées à 2,00 m, elles feraient monter la mer de 14 à 17 cm/h, plus vite que dans toutes ces tempêtes. Pour 2,00 m, prendre 5 à 9 cm/h, soit 19 à 34 heures depuis une mer à 0,3 m. Durée au-dessus de mi-pic : 24 h, choix de l'étude.
 
 ### 3.4 Vagues : surélévation et jet de rive
 
@@ -141,7 +148,7 @@ Méthode nationale des cartes locales ([BRGM et Cerema, 2022](https://geolittora
 - Hausse de la mer, au minimum : +20 cm à 30 ans, +60 cm à 100 ans (médian), +100 cm (sécuritaire).
 - Effet sur le sable, règle de Bruun simplifiée : recul = hausse / pente générale du profil. Le guide demande de l'employer avec prudence et avec ses incertitudes. La pente locale n'a pas été établie ici.
 
-Taux par commune, en m/an, plages et embouchures (calcul de l'étude sur l'INEC 2026 ; négatif = recul) :
+Taux par commune, en m/an, plages et embouchures (calcul de l'étude sur l'INEC 2026 ; négatif = recul). Précision du contrôle : ce sont les taux par régression pondérée (WLS) du Cerema, et « en recul » veut dire plus de 0,1 m/an.
 
 | Commune | 1953-2022, médiane | du plus fort recul à l'avancée (10 % et 90 %) | 2000-2022 | 2011-2022 | profils en recul, 1953-2022 |
 |---|---|---|---|---|---|
@@ -153,6 +160,8 @@ Taux par commune, en m/an, plages et embouchures (calcul de l'étude sur l'INEC 
 | Elne | -0,62 | -0,77 à -0,20 | -0,10 | +0,55 | 100 % |
 | Argelès | -0,01 | -0,64 à +0,31 | -0,20 | +0,08 | 36 % |
 
+**Corrigé au contrôle : les colonnes récentes dépendent de la méthode.** Avec l'autre taux publié dans le même fichier (EPR, écart entre le premier et le dernier trait), 2011-2022 passe de +0,85 à +0,24 au Barcarès, de +0,55 à +0,04 à Elne, de +0,08 à -0,05 à Argelès ; 2000-2022 passe de -0,06 à +0,20 à Saint-Cyprien. Certains profils « 2011-2022 » ne commencent qu'en octobre 2017. Ne pas afficher ces deux colonnes sans cette réserve ; la colonne 1953-2022 est la seule à utiliser pour une bande future.
+
 Sur 645 profils sableux, 55 % reculent, 29 % avancent, le reste ne bouge pas nettement. Sur les 504 profils où les deux tendances sont nettes, 26 % changent de sens entre 1953-2022 et 2011-2022. Les rechargements en sable et les ports faussent la lecture des taux récents. La côte rocheuse (Collioure à Cerbère) ne montre pas d'évolution perceptible, sauf exception.
 
 Ordre de grandeur, à titre d'exemple : à Sainte-Marie, 0,97 × 30 + 15 = environ 45 m en trente ans, hors hausse de la mer et sans nouveau rechargement. À Canet, la même recette ne donne que les 15 m d'une tempête. Ces chiffres ne valent pas une carte locale.
@@ -160,7 +169,7 @@ Ordre de grandeur, à titre d'exemple : à Sainte-Marie, 0,97 × 30 + 15 = envir
 ### 3.8 Cadre réglementaire
 
 - **Loi Climat.** Les communes listées par décret doivent faire une carte locale à 30 et 100 ans, subventionnée jusqu'à 80 % ([Géolittoral](https://www.geolittoral.developpement-durable.gouv.fr/recommandations-pour-l-elaboration-des-cartes-a1533.html)). Dans le 66 : Collioure depuis mai 2022, Torreilles depuis juin 2024, Port-Vendres depuis le 14 février 2026. La raison de l'absence des autres n'est pas vérifiée. Le jeu de données parle de communes « volontaires ».
-- **Plans de prévention.** Aucun plan de type « littoral » (PPRN-L) dans les 11 communes côtières, d'après GASPAR. Leucate, voisine, en a un. Des plans inondation ou multirisques existent partout, et quatre dossiers récents sont ouverts : Canet, Sainte-Marie et Torreilles (références 2023), Le Barcarès (2025). Leur contenu sur la mer n'a pas pu être lu. Ne pas écrire que la submersion y est absente.
+- **Plans de prévention.** Aucun plan de type « littoral » (PPRN-L) dans les 11 communes côtières, d'après GASPAR. Leucate, voisine, en a un. Des plans inondation ou multirisques existent partout, et quatre dossiers récents sont ouverts : Canet, Sainte-Marie et Torreilles (références 2023), Le Barcarès (2025). **Corrigé au contrôle : leur contenu sur la mer a été lu, et la submersion y est réglementée.** Les quatre rapports retiennent 2,00 m NGF (aléa actuel) et 2,40 m NGF (aléa 2100) : le premier fixe la zone urbanisée, le second rend inconstructibles les secteurs peu urbanisés. Au Barcarès, l'État modélise l'étang de Salses-Leucate en 2D (TELEMAC) et projette le niveau ailleurs. L'enquête publique était annoncée du 19 octobre au 18 novembre 2026. Des dispositions s'appliquent déjà par anticipation à Canet (19/01/2023), Sainte-Marie (09/10/2025) et Torreilles (27/04/2026). Sources : pages de la préfecture et rapports [Canet](https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/36981/262006/file/01-Rapport_Presentation_PPR_MAA_Canet_en_Roussillon.pdf), [Sainte-Marie](https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/45946/355073/file/01-Rapport_Presentation_PPR_MAA_SteMarie_9oct2025.pdf), [Le Barcarès](https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/50765/385025/file/1_Rapport_Presentation_PPR_PPA_LeBarcares.pdf), [Torreilles](https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/50967/386102/file/1_Rapport_Presentation_PPR_PPA_Torreilles.pdf). Les règlements et l'issue de l'enquête n'ont pas été lus : non vérifié.
 - Géorisques signale le risque de submersion dans les 11 communes et le recul du trait de côte dans sept d'entre elles, du Barcarès à Argelès.
 
 ## 4. Cas de validation
@@ -182,19 +191,21 @@ L'accord est bon aux niveaux élevés, médiocre au niveau décennal : l'État y
 
 | Événement | Mer (NGF) | Houle à Leucate | Ce que l'on sait | Usage |
 |---|---|---|---|---|
-| 16-19 décembre 1997 | non trouvé | non trouvé | occurrence de 30 à 50 ans selon le TRI ; 10 communes sur 11 reconnues « vagues » (toutes sauf Elne) | historique, sans chiffre |
-| 3-4 décembre 2003 | 0,88 m (ports) ; 1,30 m avec vagues | non trouvée | décennale pour l'État, base du scénario fréquent | cas officiel |
-| 5-7 mars 2013 | 0,69 m à Port-Vendres | non trouvée | 6 communes reconnues « vagues » | niveau seul |
-| 28 novembre - 1er décembre 2014 | 0,85 m à Port-Vendres, 39 h au-dessus de 0,7 m | non trouvée | 7 communes reconnues ; crues en même temps | durée longue |
-| **28 février - 2 mars 2018** | 0,82 m à Port-Vendres ; **1,25 m à Port-la-Nouvelle** (BRGM ; 1,16 m par le relais COI) | 5,15 m, max. plus de 10 m | houle de 10 ans, houle et niveau ensemble 20 à 30 ans ; jet de rive de 2,2 à 4,5 m ; levé aérien le 6 mars | **meilleur cas** |
+| 16-19 décembre 1997 | 1,7 m à Port-Vendres, 2 m à Leucate-Plage (ajout du contrôle, [plan de Canet](https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/36981/262006/file/01-Rapport_Presentation_PPR_MAA_Canet_en_Roussillon.pdf) p. 44 ; méthode de mesure non précisée) | pas de bouée en service | occurrence de 30 à 50 ans selon le TRI ; 10 communes sur 11 reconnues « vagues » (toutes sauf Elne) | historique, chiffres à manier avec prudence |
+| 3-4 décembre 2003 | 0,88 m (ports, TRI p. 62) ou 1,11 m à Port-Vendres (plan de Canet p. 46) ; 1,30 m retenu | non trouvée ; à Banyuls 8,33 m, max. 13,78 m (ajout du contrôle, plan de Canet p. 46) | décennale pour l'État, base du scénario fréquent | cas officiel |
+| 5-7 mars 2013 | 0,69 m à Port-Vendres (0,74 dans le plan de Canet) | 6,14 m, max. 11,49 m (ajout du contrôle, plan de Canet p. 46) | 6 communes reconnues « vagues » | niveau seul |
+| 28 novembre - 1er décembre 2014 | 0,85 m à Port-Vendres (0,90 dans le plan de Canet), 39 h au-dessus de 0,7 m | 4,21 m, max. 7,61 m (ajout du contrôle, plan de Canet p. 48) | 7 communes reconnues ; crues en même temps | durée longue |
+| **28 février - 2 mars 2018** | 0,82 m à Port-Vendres ; **1,25 m à Port-la-Nouvelle** (BRGM ; 1,16 m par le relais COI) | 5,15 m, max. plus de 10 m (BRGM) ; 6,18 m et 10,51 m dans le plan de Canet p. 48 : écart non expliqué | houle de 10 ans, houle et niveau ensemble 20 à 30 ans ; jet de rive de 2,2 à 4,5 m ; levé aérien le 6 mars | **meilleur cas** |
 | Gloria, 20-24 janvier 2020 | 0,55 m à Port-Vendres (BRGM) | 5,3 m, max. 7,9 m ; vague de 11,3 m à Banyuls (ObsCat) | Têt 778, Agly 731, Tech 571 m³/s ; dégâts à la mer jugés limités ; levé le 25 janvier | mer et crue ensemble |
 | 26 décembre 2025 | 0,61 m à Port-Vendres | 4,1 m | tempête annuelle, environ 40 h, plages submergées | cas courant |
+
+Ajout du contrôle : les rapports BRGM ne s'accordent pas sur mars 2018. L'année 7 (p. 77) écrit 0,9 m, l'année 5 donne 1,25 m : le premier chiffre correspond au maximum de Port-Vendres, le second à Port-la-Nouvelle. L'État retient 0,82 m et 1,14 à 1,15 m.
 
 « 2018 » désigne ici la tempête du 1er mars. Le 15 octobre 2018, Port-Vendres n'a atteint que 0,55 m NGF.
 
 Reconnaissances « chocs mécaniques des vagues » par commune (GASPAR, mois de début) : décembre 1997, toutes sauf Elne ; décembre 2003, 7 communes ; décembre 2008, 8 ; janvier 2009, les 11 ; mars 2013, 6 ; novembre 2014, 7 ; mars 2018, Le Barcarès seul ; janvier 2020, Argelès, Banyuls, Le Barcarès, Canet et Sainte-Marie. Bon test oui/non, pas une emprise d'eau.
 
-**Ce qui manque.** Aucune cote d'eau de mer nivelée à terre. Dans la base des repères de crues, des points de Cerbère et Banyuls portent la mention « La Mer Méditerranée » avec des cotes allant jusqu'à 31,6 m : ce sont manifestement des crues de torrents. Ne pas les utiliser pour la submersion. Les emprises de 1997, 1999 et 2003, numérisées par l'État en 2004 (TRI, p. 60), n'ont pas été trouvées en ligne : à demander à la DREAL, comme les levés de 2018 et 2020 à l'ObsCat.
+**Ce qui manque.** Aucune cote d'eau de mer nivelée à terre dans le 66, à une adresse précise. Précision du contrôle : l'État dit que ses 2,00 m sont corroborés par des hauteurs relevées à terre après 1982 et 1997 (projet de plan du Barcarès, p. 36), sans les publier. Il décrit aussi les effets de mars 2018 : eau jusqu'au mur de haut de plage au sud du port de Canet, eau de mer dans les rues proches du port de Sainte-Marie (plan de Canet, p. 48). Bon contrôle qualitatif. Dans la base des repères de crues, des points de Cerbère et Banyuls portent la mention « La Mer Méditerranée » avec des cotes allant jusqu'à 31,6 m : ce sont manifestement des crues de torrents. Ne pas les utiliser pour la submersion. Les emprises de 1997, 1999 et 2003, numérisées par l'État en 2004 (TRI, p. 60), n'ont pas été trouvées en ligne : à demander à la DREAL, comme les levés de 2018 et 2020 à l'ObsCat.
 
 ### 4.3 Trait de côte
 
@@ -239,4 +250,6 @@ Ouvertes et lues le 29/12/2026 :
 - GIEC, [projections de niveau de la mer, 6e rapport](https://zenodo.org/records/6382554)
 - Géorisques : [service cartographique](https://www.georisques.gouv.fr/services) et API GASPAR ; [repères de crues](https://www.reperesdecrues.developpement-durable.gouv.fr/)
 
-Non ouvertes : article de Stockdon et al. 2006 (403), textes des décrets sur Légifrance (403), rapport BRGM 2012 sur les submersions (Infoterre fermé), analyses de houle CANDHIS par site (page sans contenu lisible), règlements des PPR.
+Non ouvertes : article de Stockdon et al. 2006 (403), textes des décrets sur Légifrance (403), rapport BRGM 2012 sur les submersions (Infoterre fermé), analyses de houle CANDHIS par site (page sans contenu lisible), règlements des PPR (en ligne sur le site de la préfecture, non lus).
+
+Non refaits au contrôle, donc non vérifiés une seconde fois : le test 4.1 et les surfaces par commune du § 3.2.

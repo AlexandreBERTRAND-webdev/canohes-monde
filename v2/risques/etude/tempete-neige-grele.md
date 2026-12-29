@@ -2,6 +2,8 @@
 
 Accès testés le 29/12/2026. « Notre calcul » signale un chiffre produit pour cette étude à partir de fichiers publics ; ce n'est pas une valeur officielle. « Non vérifié » signale ce que nous n'avons pas pu ouvrir. Heures en UTC. Sauf mention contraire, les rafales sont des rafales sur 3 secondes (champ `FXI3S`).
 
+**Corrigé au contrôle.** Avant une date propre à chaque station, `FXI3S` n'est pas une mesure : Météo-France le calcule à partir de la rafale instantanée (`STATUS_FXI3S` = 1, « calculé à partir d'une fonction de transfert » [17]). C'est le cas de **toutes** les stations du 66 pour Klaus. Détail au § 3.1.
+
 Le quota de recherche web de la session était épuisé au moment de cette étude. Les sources viennent d'adresses connues, de liens suivis et du catalogue data.gouv.fr. Des études locales ont pu nous échapper, surtout sur les dégâts de 1986 et de 1992.
 
 Le vent courant, les fréquences de tramontane et les pluies sont dans `meteo-vent-pluie.md`. La houle et la submersion sont dans `submersion-trait-de-cote.md`, les avalanches dans `sols-avalanches.md`.
@@ -23,9 +25,9 @@ Le vent courant, les fréquences de tramontane et les pluies sont dans `meteo-ve
 Quatre résultats changent la conception de l'outil.
 
 1. **Xynthia et Leslie n'étaient pas des tempêtes de tramontane dans le 66.** Le vent venait du sud-est ou du sud. Xynthia a donné 85 km/h à Perpignan et 124 km/h à Sainte-Léocadie. Pour Leslie, le fait marquant à Perpignan est la pluie (111 mm du 13 au 15/10/2018). Les bonnes références de tramontane sont Klaus (24/01/2009) et **Nils (12/02/2026)**, que Météo-France décrit comme « la tempête la plus intense depuis Klaus en 2009 » [1].
-2. **La référence « neige en plaine » est janvier 1992.** Au moins 222 communes sur 226 ont été reconnues en catastrophe naturelle pour les 22-25 janvier 1992, contre aucune au titre de la neige pour 1986 et 2010. Il y avait 60 cm à Canohès et 75 cm à Canet.
+2. **La référence « neige en plaine » est janvier 1992.** Au moins 222 communes sur 226 ont été reconnues en catastrophe naturelle pour les 22-25 janvier 1992, contre aucune au titre de la neige pour 1986 et 2010 (précision du contrôle : deux arrêtés « Avalanche » existent pour le 30/01/1986). Il y avait 60 cm à Canohès et 75 cm à Canet.
 3. **L'altitude ne suffit pas à prévoir la neige.** Quand la neige vient de la mer, la Cerdagne est abritée : en janvier 1992, 13 cm à Latour-de-Carol (1 246 m) contre 100 cm à Corsavy (1 160 m).
-4. **Klaus a très peu touché les forêts du 66.** 98 % des points de forêt observés étaient sans dégât [2], avec 164 km/h à Perpignan. Transposer les images des Landes serait faux.
+4. **Klaus a très peu touché les forêts du 66.** 98 % des points de forêt observés étaient sans dégât [2], avec une rafale instantanée mesurée de 184 km/h à Perpignan (corrigé au contrôle : les 164 km/h écrits d'abord sont une valeur calculée, voir § 3.1). Transposer les images des Landes serait faux.
 
 ## 2. Données
 
@@ -59,7 +61,7 @@ Préfixe commun `[MF]` : `https://meteofrance.s3.sbg.io.cloud.ovh.net/data`
 
 ### 3.1 Tempêtes de vent : ce qui a été mesuré
 
-Rafales maximales en km/h, notre lecture des fichiers horaires et quotidiens.
+Rafales maximales sur 3 secondes, en km/h, notre lecture des fichiers horaires et quotidiens. **Corrigé au contrôle** : la colonne Klaus est entièrement calculée par Météo-France, la colonne Nils est mesurée ; pour Xynthia et Leslie, seuls Perpignan et le Cap Béar sont mesurés.
 
 | Station (altitude) | Klaus, 24/01/2009 | Nils, 12/02/2026 | Xynthia, 27-28/02/2010 | Leslie, 14-15/10/2018 |
 |---|---|---|---|---|
@@ -72,11 +74,13 @@ Rafales maximales en km/h, notre lecture des fichiers horaires et quotidiens.
 | Cerdagne | 114 (Sainte-Léocadie) | 135 (Targasonne) | 124 (Sainte-Léocadie) | 40 (Targasonne) |
 | Direction en plaine | 290° | 270-290° | 130-150° | 100-120° |
 
-- **Deux mesures de rafale coexistent.** Les bulletins et la presse citent la rafale instantanée : 184 km/h à Perpignan pour Klaus [3], 149 pour Nils [1]. Sur 3 secondes, ce sont 164 et 134 km/h. Il faut toujours écrire laquelle on affiche.
+- **Deux mesures de rafale coexistent.** Les bulletins et la presse citent la rafale instantanée : 184 km/h à Perpignan pour Klaus [3], 149 pour Nils [1]. Sur 3 secondes, le fichier donne 164 et 134 km/h. Il faut toujours écrire laquelle on affiche.
+- **Corrigé au contrôle : 164 et 134 ne se comparent pas.** Le 164 de Klaus est calculé, le 134 de Nils est mesuré. La seule comparaison entre deux mesures est 184 contre 149, en rafale instantanée. La mesure sur 3 secondes commence le 28/04/2009 à Perpignan, le 27/11/2009 au Cap Béar, fin septembre 2019 à Saint-Paul, Vivès, Targasonne, Formiguères et Serralongue, le 11/10/2024 à Torreilles (champ `STATUS_FXI3S` [17]).
+- **Ajout du contrôle : la plus forte rafale de Nils dans le 66 manque au tableau.** C'est Caixas, 180 km/h en instantané ; Saint-Paul-de-Fenouillet a eu 164 [1].
 - **Perpignan, Klaus :** la station n'enregistre plus de rafale après 12 h. Le maximum réel est inconnu. Pour rejouer la suite, prendre le Cap Béar.
 - **Durée.** Nils à Perpignan : 12 heures au-dessus de 90 km/h, 9 au-dessus de 110, pic entre 7 h et 10 h. Klaus au Cap Béar : 11 heures au-dessus de 110 km/h, pic entre 14 h et 17 h.
 
-**Fréquence (notre calcul, jours par an depuis 2005)**
+**Fréquence (notre calcul, jours par an depuis 2005).** Corrigé au contrôle : ce tableau mélange des valeurs calculées et des valeurs mesurées, sauf au Cap Béar et à Perpignan après 2009. À Saint-Paul, Vivès et Targasonne, tout ce qui précède septembre 2019 est calculé. À donner comme un ordre de grandeur.
 
 | Rafale atteinte | Perpignan | Saint-Paul | Vivès | Targasonne (9 ans) | Cap Béar (jusqu'en 09/2025) |
 |---|---|---|---|---|---|
@@ -151,7 +155,9 @@ w = P corrigée / 1,7        V = √(U² + 1,7²)        adhérence = V^(−0,5)
 
 La fourchette à 90 % va de 0,6 à 1,8 fois le résultat. Les auteurs donnent pour Perpignan une charge de retour 50 ans de **3,7 à 6,6 kg par mètre** (classe R5), parmi les plus fortes de France, et citent des événements sévères en 1981, 1986 et 1992, ce dernier avec de nombreux pylônes tombés.
 
-Notre calcul sur les données horaires du 8 mars 2010, avec un cylindre de 30 mm (valeur usuelle de la norme ISO, non vérifiée) : **2,2 kg/m à Perpignan** [1,3 à 4,0], accumulés entre 0 h et 13 h. L'accrochage s'arrête quand l'air passe sous −0,2 °C, puis la tramontane se lève le lendemain (74 km/h à Perpignan, 109 au Cap Béar). Le calcul est impossible pour 1986 et 1992 : la pluie horaire manque.
+Notre calcul sur les données horaires du 8 mars 2010, avec un cylindre de 30 mm (valeur usuelle de la norme ISO, non vérifiée) : **2,2 kg/m à Perpignan** [1,3 à 4,0], accumulés entre 0 h et 13 h. L'accrochage s'arrête à 14 h, à −0,2 °C, parce que l'humidité (96 %) passe sous le seuil de la formule (corrigé au contrôle : la température seule n'arrête rien), puis la tramontane se lève le lendemain (74 km/h à Perpignan, 109 au Cap Béar). Le calcul est impossible pour 1986 et 1992 : la pluie horaire manque.
+
+Limite ajoutée au contrôle : les auteurs écrivent que la formule de captage vaut pour le pluviomètre de Hellmann, qui n'est pas celui du réseau français [8]. La correction des précipitations, donc la charge, est plus incertaine que la fourchette ne le dit.
 
 Ne jamais afficher les tronçons de lignes « qui casseraient ». Le résultat se donne à l'échelle d'une plaine ou d'une commune.
 
@@ -194,8 +200,8 @@ Seuils de dégâts cités par Météo-France [12] : 5 mm pour les cultures, 2 cm
 
 | Scénario | Vent | Neige ou pluie | Durée | Fréquence à afficher |
 |---|---|---|---|---|
-| Tramontane tempétueuse, type Nils | 134 km/h en plaine, 147 en Fenouillèdes, 270-290° | sols humides | 9 h au-dessus de 110 km/h | 130 km/h atteints 2 jours en 22 ans à Perpignan |
-| Tramontane extrême, type Klaus | au moins 164 km/h en plaine, 172 au Cap Béar | peu de pluie | 11 h au-dessus de 110 km/h (Cap Béar) | plus forte rafale 3 s mesurée à Perpignan depuis 1981 |
+| Tramontane tempétueuse, type Nils | 134 km/h sur 3 s en plaine (149 instantané), 147 en Fenouillèdes (164), 270-290° | sols humides | 9 h au-dessus de 110 km/h | 130 km/h atteints 2 jours en 22 ans à Perpignan |
+| Tramontane extrême, type Klaus | 184 km/h instantané mesuré en plaine, 191 au Cap Béar ; 164 et 172 sur 3 s, valeurs calculées | peu de pluie | 11 h au-dessus de 110 km/h (Cap Béar) | corrigé au contrôle : plus forte rafale instantanée du fichier à Perpignan, devant 180 (04/04/1958) et 173 (16/01/1955) [17] |
 | Neige de plaine, type 2010 | 74 km/h le lendemain | 35 cm à Canohès | une journée | au moins 20 cm : 5 fois depuis 1952 à Perpignan |
 | Neige lourde, type 1992 | non étudié | 60 cm à Canohès, 205 mm d'eau | 2 à 3 jours | une fois depuis 1982 pour l'arrêté « Poids de la neige » |
 | Neige du piémont, type 1986 | non étudié | 20 cm à Canohès, 75 à 160 cm entre 300 et 600 m | 2 jours | non calculée |
@@ -211,7 +217,7 @@ Seuils de dégâts cités par Météo-France [12] : 5 mm pour les cultures, 2 cm
 
 ## 5. Limites et ce qu'il ne faut pas affirmer
 
-- **Une absence d'arrêté ne veut pas dire absence de dégâts.** Dans le 66, les libellés « Tempête » (207 communes, novembre 1982) et « Poids de la neige » (157 communes, janvier 1992) n'apparaissent qu'une fois. Les 65 autres communes de 1992, dont Canohès, sont classées « Divers » aux mêmes dates. Les règles d'assurance qui l'expliqueraient n'ont pas été vérifiées.
+- **Une absence d'arrêté ne veut pas dire absence de dégâts.** Dans le 66, les libellés « Tempête » (**212** communes, 6-10 novembre 1982 ; corrigé au contrôle, 207 était faux : 227 lignes dans GASPAR, dont 15 communes en double) et « Poids de la neige » (157 communes, janvier 1992) n'apparaissent qu'une fois. Les 65 autres communes de 1992, dont Canohès, sont classées « Divers » aux mêmes dates. Les règles d'assurance qui l'expliqueraient n'ont pas été vérifiées.
 - **Ne pas compter Klaus comme un événement de vagues dans tout le département.** L'arrêté de janvier 2009 porte « chocs mécaniques liés à l'action des vagues » pour les 226 communes, montagne comprise.
 - **Une station n'est pas une commune.** Écrire « rafale mesurée à Perpignan-Rivesaltes », pas « rafale à Canohès ».
 - **Ne pas dire « cette route sera coupée ».** Dire « ce tronçon est à 1 550 m, où l'on compte une soixantaine de jours de neige au sol par an sur terrain naturel ». La chaussée est déneigée et salée.
@@ -249,6 +255,8 @@ Ordre conseillé : Nils et Klaus, puis neige 2010 et 1992, puis routes par altit
 - [15] Météo-France, bulletin climatique régional Occitanie, janvier 2023 : https://meteofrance.s3.sbg.io.cloud.ovh.net/data/BULLETIN/BULLETIN_CLIMATIQUE/BCMR/2023/BCMR_11_202301.pdf
 - [16] Vigneau, 1987, 1986 dans les Pyrénées orientales, première page seule : https://www.persee.fr/doc/rgpso_0035-3221_1987_num_58_1_4969
 - Météo-France, descriptif des champs quotidiens : https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT/Q_descriptif_champs_autres-parametres.csv
+- [17] Météo-France, descriptif des champs quotidiens de vent (codes de `STATUS_FXI3S`), lu au contrôle : https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT/Q_descriptif_champs_RR-T-Vent.csv ; valeurs : `Q_66_previous-1950-2024_RR-T-Vent.csv.gz`
+- Préfecture, page « Neige abondante en plaine », qui cite un plan départemental neige et verglas (ajout du contrôle, plan non lu) : https://www.pyrenees-orientales.gouv.fr/Actions-de-l-Etat/Environnement-eau-risques-naturels-et-technologiques/Risques-naturels-et-technologiques/Les-risques-naturels2/Neige-Abondante-en-Plaine
 - Géorisques, API des arrêtés : https://georisques.gouv.fr/api/v1/gaspar/catnat
 - Géorisques, fiche tempête : https://www.georisques.gouv.fr/minformer-sur-un-risque/tempete
 - ForestGALES, Forest Research : https://www.forestresearch.gov.uk/tools-and-resources/fthr/forestgales/

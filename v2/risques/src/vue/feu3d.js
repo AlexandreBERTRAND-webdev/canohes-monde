@@ -9,7 +9,7 @@ attribute vec4 aP; attribute vec2 aS; uniform float uT; uniform vec2 uVent; vary
 void main() {
   vU = uv; vG = aS.x; float s = aS.x * 6.2832, t; vec3 p = aP.xyz; float r;
   ${fumee
-    ? `t = fract(aS.x * 7.3 + uT * .045); r = aP.w * (8. + 60. * t); p.y += 12. + t * 420. * (.5 + aS.y); p.xz += uVent * (t * 16. + t * t * 20.); vA = smoothstep(0., .12, t) * (1. - t) * (1. - t);`
+    ? `t = fract(aS.x * 7.3 + uT * .045); r = aP.w * (14. + 130. * t); p.y += 12. + t * 420. * (.5 + aS.y); p.xz += uVent * (t * 16. + t * t * 20.); vA = smoothstep(0., .12, t) * (1. - t) * (1. - t);`
     : `t = fract(aS.x * 13.7 + uT * (1.1 + aS.y)); r = aP.w; vA = 1.;`}
   vec3 d = normalize(cameraPosition - (modelMatrix * vec4(p, 1.)).xyz), x = normalize(vec3(d.z, 0., -d.x)), y = ${fumee ? 'normalize(cross(d, x))' : 'vec3(0., 1., 0.)'};
   ${fumee ? 'float c = cos(s + t), n = sin(s + t); vec2 q = mat2(c, n, -n, c) * position.xy;' : 'vec2 q = vec2(position.x * .55, position.y + .5); p.xz += uVent * .03 * r * q.y;'}
@@ -36,7 +36,7 @@ uniform float uT, uJour; varying vec2 vU; varying float vA, vG; ${BRUIT}`;
 const FF = `${TETE} void main() { vec2 p = vU; float n = br(vec2(p.x * 3. + vG * 40., p.y * 2.6 - uT * 2.4 + vG * 9.)) * .6 + br(vec2(p.x * 7. + vG * 9., p.y * 6. - uT * 4.)) * .4;
   float f = (1. - abs(p.x - .5) * 2. * (.8 + p.y)) * (1.15 - p.y) * 1.5 - n * (.35 + p.y); if (f < .06) discard; f = clamp(f, 0., 1.);
   gl_FragColor = vec4(mix(vec3(1.9, .32, .03), vec3(4.5, 2.4, .7), f * f) , smoothstep(.06, .4, f));${FIN}`;
-const FS = `${TETE} void main() { vec2 p = vU - .5; float n = br(vU * 3.2 + vG * 30.) * .6 + br(vU * 7. + vG * 11.) * .4, r = length(p) * 2. + (n - .5) * .7; float a = (1. - smoothstep(.25, 1., r)) * vA * .5; if (a < .004) discard;
+const FS = `${TETE} void main() { vec2 p = vU - .5; float n = br(vU * 3.2 + vG * 30.) * .6 + br(vU * 7. + vG * 11.) * .4, r = length(p) * 2. + (n - .5) * .7; float a = (1. - smoothstep(.25, 1., r)) * vA * .8; if (a < .004) discard;
   gl_FragColor = vec4(mix(vec3(.05, .045, .04), vec3(.42, .37, .33), clamp(n * .9 + vA * .1, 0., 1.)) * uJour, a);${FIN}`;
 
 function lot(n, fumee, u) {

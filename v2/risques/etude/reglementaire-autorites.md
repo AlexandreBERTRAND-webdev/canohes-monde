@@ -15,7 +15,7 @@ Le besoin existe et il est écrit dans la loi :
 - Les plans communaux de sauvegarde (PCS) doivent être testés par un exercice au moins tous les cinq ans, avec un retour d'expérience.
 - **Les 226 communes du 66 entrent dans le champ du PCS et du DICRIM**, car toutes sont en zone de sismicité 3 ou 4 (158 et 68, voir `seisme-alea.md`), et la zone 3 suffit (CSI R. 731-1, code de l'environnement R. 125-10).
 - Le délai pour adopter les plans intercommunaux (PICS) a pris fin le 25/11/2026. Douze intercommunalités ont au moins une commune dans le 66 (calcul de l'étude, geo.api.gouv.fr).
-- La base nationale GASPAR ne référence un DICRIM que pour **128 communes sur 226**, dont **7 seulement datés de 2022 ou après**, alors que la révision est due tous les cinq ans.
+- La base nationale GASPAR ne référence un DICRIM que pour **128 communes sur 226**, dont **7 seulement datés de 2022 ou après**, alors que la révision est due tous les cinq ans. Corrigé au contrôle : GASPAR sous-estime. Le [DDRM, édition 2023](https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/47803/364931/file/Rapport+DDRM66+-+2024-11-06.pdf) compte **156 communes avec DICRIM et 149 avec PCS** (§ 2.2).
 
 Quatre points corrigent ou précisent le cahier des charges de départ :
 
@@ -36,13 +36,13 @@ Quatre points corrigent ou précisent le cahier des charges de départ :
 | Arrêtés de catastrophe naturelle | idem | `https://georisques.gouv.fr/api/v1/gaspar/catnat?code_insee=66038` | JSON | commune | oui | continue | idem | 200, 14 lignes pour Canohès |
 | TRI par commune | idem | `https://georisques.gouv.fr/api/v1/gaspar/tri?code_insee=66136` | JSON | commune | **non** | sans objet | idem | 200 mais vide, même pour Perpignan : ne pas utiliser |
 | Rapport de risques officiel | idem | `https://georisques.gouv.fr/api/v1/rapport_pdf?code_insee=66038` | PDF | commune ou adresse | oui | du jour | idem | 200, 1,25 Mo ; porte la mention « délivré à titre informatif » |
-| Vigilance crues par tronçon | Vigicrues (SCHAPI, SPC) | `https://www.vigicrues.gouv.fr/services/1/InfoVigiCru.geojson` | GeoJSON | tronçon | Agly, Têt, Réart, Tech | temps réel | Licence Ouverte 2.0 | 200, 1,09 Mo ; pas de CORS, donc appel par un serveur |
-| Territoire du SPC | idem | `https://www.vigicrues.gouv.fr/services/v1.1/TerEntVigiCru.json?CdEntVigiCru=21&TypEntVigiCru=5` | JSON | territoire | oui | temps réel | idem | 200 ; l'ancienne route `/services/1/` donne 404 |
+| Vigilance crues par tronçon | Vigicrues (SCHAPI, SPC) | `https://www.vigicrues.gouv.fr/services/InfoVigiCru.geojson` (corrigé au contrôle : l'adresse avec `/1/` répond 302 vers celle-ci) | GeoJSON | tronçon | Agly, Têt, Réart, Tech | temps réel | Licence Ouverte 2.0 | 200, 1,09 Mo ; pas de CORS, donc appel par un serveur |
+| Territoire du SPC | idem | `https://www.vigicrues.gouv.fr/services/TerEntVigiCru.json?CdEntVigiCru=21&TypEntVigiCru=5` (corrigé au contrôle : l'adresse avec `/v1.1/` répond 302 vers celle-ci) | JSON | territoire | oui | temps réel | idem | 200 ; l'ancienne route `/services/1/` donne 404 |
 | Règlement du SPC Méditerranée Ouest | DREAL Occitanie | `https://www.vigicrues.gouv.fr/uploads/RIC/RIC_SPC_MO.pdf` | PDF, 18,7 Mo, 117 p. | commune, station | 89 communes en vigilance, 43 en Vigicrues Flash | septembre 2024 | idem | 200, lu |
 | Schéma de prévision des crues Rhône-Méditerranée | DREAL de bassin | `https://www.vigicrues.gouv.fr/uploads/SDPC/SDPC_Rhone-Mediterranee.pdf` | PDF, 26,2 Mo, 90 p. | station | oui | septembre 2025 | idem | 200, lu en partie |
 | Bilan 2025 de la vigilance crues | Vigicrues | `https://www.vigicrues.gouv.fr/uploads/bilan_annuel_vigilance.pdf` | PDF, 24 p. | France | non détaillée | juillet 2026 | idem | 200, lu |
 | Carte APIC et Vigicrues Flash | Météo-France, Vigicrues | `https://apic-vigicruesflash.fr/?mode=vf&area=fr` | page web | commune | 43 communes | temps réel | conditions propres au site | 200 ; aucun flux de données ouvert trouvé |
-| DDRM 66 | Préfecture | `https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/47803/364931/file/Rapport+DDRM66+-+2024-11-06.pdf` | PDF | commune | oui | 06/11/2024 selon l'adresse | non vérifiée | **échec**, connexion coupée ; document **non lu** |
+| DDRM 66 | Préfecture | `https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/47803/364931/file/Rapport+DDRM66+-+2024-11-06.pdf` | PDF, 10,2 Mo, 190 p. | commune | oui | « édition 2023 », fichier créé le 09/09/2024 | non vérifiée | corrigé au contrôle : **200**, document public ; lus au contrôle le tableau DICRIM et PCS (à partir de la p. 13) et quelques passages |
 | SDACR 66, 2023-2028 | SDIS 66 | `https://www.sdis66.fr/nous-connaitre/organisation/sdacr-2023-2028/` | page web | département | oui | 2023-2028 | non vérifiée | 200 ; le document lui-même n'a pas été trouvé dans la page |
 | Base LEGI | DILA | `https://echanges.dila.gouv.fr/OPENDATA/LEGI/` | XML | article | sans objet | quotidienne | Licence Ouverte | 200 ; archive de 1,2 Go non téléchargée |
 
@@ -51,7 +51,8 @@ Quatre points corrigent ou précisent le cahier des charges de départ :
 - **Géorisques ferme préventivement.** Son bandeau annonce une fermeture du 24 au 27 décembre et du 31 décembre au 3 janvier, à cause d'un « niveau de menace informatique très élevé ». Un outil présenté à une commune doit donc fonctionner avec une copie locale datée.
 - **L'année « 1900 » dans la table des DICRIM est une valeur par défaut.** Elle touche 9 communes, dont Canohès. Afficher « date inconnue », jamais « 1900 ».
 - **Une absence dans GASPAR ne prouve pas l'absence de document** : la base dépend de ce que les services y saisissent. Dire « non référencé », jamais « la commune n'a pas fait son DICRIM ».
-- Aucune route de l'API ne donne les PCS (`/gaspar/pcs` : 404). L'état des PCS du 66 est **non vérifié** ; seule la préfecture peut le fournir.
+- Aucune route de l'API ne donne les PCS (`/gaspar/pcs` : 404). Corrigé au contrôle : l'état des PCS est public, dans le tableau « Risques technologiques et particuliers – DICRIM – PCS » du [DDRM](https://www.pyrenees-orientales.gouv.fr/contenu/telechargement/47803/364931/file/Rapport+DDRM66+-+2024-11-06.pdf), à partir de la p. 13. Comptage automatique du tableau, contrôlé à l'œil sur la p. 13 : 156 communes ont un DICRIM, 149 un PCS, 138 les deux, 59 ni l'un ni l'autre. Les 77 communes sans PCS totalisent 30 588 habitants. Canohès a les deux.
+- Ajouté au contrôle : 41 communes ont un DICRIM dans le DDRM et pas dans GASPAR, 13 sont dans le cas inverse. Croiser les deux sources. L'état est celui de l'édition 2023 : écrire « non signalé dans le DDRM 2023 », jamais « n'a pas de PCS ». L'état à fin 2026 reste à demander à la préfecture.
 
 ### 2.3 Qui surveille quoi dans le 66 (calcul de l'étude, annexes 8 et 9 du règlement du SPC)
 
@@ -195,7 +196,7 @@ Conserver pour chaque calcul : identifiant, date, version du code, empreinte des
 | Contrôle | Résultat |
 |---|---|
 | Quel SPC pour le 66 ? | Méditerranée Ouest : page du territoire 21, API et règlement concordent |
-| DICRIM des 226 communes | 128 référencés ; 9 dates fausses ; 2023 : 5 ; 2024 : 2 ; plus gros lot en 2014 (47) |
+| DICRIM des 226 communes | 128 référencés dans GASPAR ; 9 dates fausses ; 2023 : 5 ; 2024 : 2 ; plus gros lot en 2014 (47) ; 156 dans le DDRM, édition 2023 (ajouté au contrôle) |
 | Canohès | plan inondation présent dans GASPAR, zone sismique 3, Vigicrues Flash oui, vigilance crues non, DICRIM daté « 1900 » |
 | API TRI | vide pour Canohès et pour Perpignan, pourtant dans un TRI : la route est inutilisable |
 | Seuils de marché | fiche officielle et code consolidé concordent (60 000 €) |
@@ -228,12 +229,12 @@ Ces critères sont un choix de l'étude. Aucun texte lu ne fixe de seuil de vali
 - « Prévoit », « alerte », « temps réel », « vous avez X minutes ».
 - « Votre maison est hors zone », ou tout document ressemblant à un état des risques. Renvoyer vers Géorisques.
 - « Remplace Vigicrues, APIC, FR-Alert, le PPRI ou le DDRM. »
-- « La commune X n'a pas de PCS » ou « pas de DICRIM » sur la seule foi de GASPAR.
+- « La commune X n'a pas de PCS » ou « pas de DICRIM » sur la seule foi de GASPAR ou du DDRM de 2023.
 
 **Ce que cette étude n'a pas pu établir**
 
-- Contenu du DDRM 66 de 2024 et du SDACR 66 : non lus.
-- Nombre de PCS et de PICS adoptés dans le 66 : non vérifié.
+- Contenu du SDACR 66 : non lu. Le DDRM 66 est accessible (corrigé au contrôle), mais n'a été lu qu'en partie.
+- Nombre de PCS à fin 2026 : non vérifié ; 149 dans le DDRM, édition 2023. Nombre de PICS adoptés : non vérifié.
 - Texte d'origine du décret 2022-907, arrêté technique de FR-Alert, règles NIS 2 pour les communes, statut d'un logiciel au regard des produits défectueux : non vérifiés.
 - Doctrine du ministère de l'Intérieur sur les exercices : site inaccessible aux requêtes (403).
 - Cerema : seule la page d'offre sur les inondations a été lue. Elle confirme un appui à la préparation de crise, sans critère de validation. L'outil public OSIRIS-Inondation était injoignable (503) ; à examiner, car il peut couvrir une partie du besoin.

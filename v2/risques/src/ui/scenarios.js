@@ -12,7 +12,7 @@ const SRC = {
   brgm: S('Méthode RISK-UE reprise par le BRGM, rapport RP-69806-FR', 'https://infoterre.brgm.fr/'),
   emod: S('Profondeurs marines : EMODnet Bathymetry', 'https://emodnet.ec.europa.eu/en/bathymetry'),
   audusse: S('Audusse et al. (2004), équations de Saint-Venant complètes', 'https://doi.org/10.1137/S1064827503431090'),
-  insee: S('Population 2023, INSEE, répartie par logement', 'https://www.insee.fr/'),
+  insee: S('Population 2023 et carreaux de 200 m (2021), INSEE', 'https://www.insee.fr/'),
   ztae: S('Zone à évacuer officielle en cas de tsunami, carte de l’université Paul-Valéry Montpellier 3', 'https://um3.maps.arcgis.com/apps/webappviewer/index.html?id=e4e6a3ffc8a647b7ab3742dd20dadc83'),
   pref: S('Plan communal de sauvegarde, annexe tsunami, préfecture des Pyrénées-Orientales', 'https://www.pyrenees-orientales.gouv.fr/'),
 };
@@ -42,7 +42,7 @@ export const RISQUES = [
   {
     id: 'submersion', nom: 'Mer', titre: 'Submersion par une tempête', couleur: '#0f4a96',
     champs: [
-      ch('cas', 'Niveau de la mer à l’arrière des plages', '2', [['0.6', 'Coup de mer courant : 0,60 m'], ['1.25', 'Type mars 2018 : 1,25 m'], ['1.3', 'Décennal officiel : 1,30 m'], ['2', 'Centennal officiel : 2,00 m'], ['2.4', 'Centennal, climat 2100 : 2,40 m'], ['2.8', 'Extrême officiel : 2,80 m']]),
+      ch('cas', 'Niveau de la mer à l’arrière des plages', '2', [['0.6', 'Coup de mer courant : 0,60 m'], ['1.25', 'Mars 2018, relevé à Port-la-Nouvelle : 1,25 m'], ['1.3', 'Décennal officiel : 1,30 m'], ['2', 'Centennal officiel : 2,00 m'], ['2.4', 'Centennal, climat 2100 : 2,40 m'], ['2.8', 'Extrême officiel : 2,80 m']]),
       ch('methode', 'Méthode', 'statique', [['statique', 'Niveau projeté, comme les cartes de l’État'], ['dynamique', 'Avec le temps de remplissage (24 h)']]),
     ],
     demande: f => ({ pic: +f.cas, methode: f.methode, duree: 24, tri: { 1.3: '03_01FOR', 2: '03_02MOY', 2.4: '03_03MCC', 2.8: '03_04FAI' }[+f.cas] }),
@@ -90,7 +90,7 @@ export const RISQUES = [
     besoinPoint: f => f.cas === 'libre',
     vitesse: 1,
     methode: ['Personne ne sait prédire la date, le lieu ou la force d’un séisme. On suppose un séisme et on en estime les effets.', 'Résultats par quartier de 200 m, jamais par maison. Le nombre de victimes n’est pas calculé : les modèles se trompent trop souvent d’un facteur dix.', 'L’intensité est juste à un demi-degré près environ, ce qui double ou divise par deux les dommages.'],
-    controle: 'Séisme de 1996 : 83 % des 23 localités vérifiées à moins d’un degré d’intensité. Dommages : méthode employée par le BRGM, non calée sur le bâti du Roussillon ; au Teil en 2019, elle a sous-estimé les dommages graves.',
+    controle: 'Séisme de 1996 : 83 % de 23 localités à moins d’un degré d’intensité, d’après des observations lues dans une copie archivée de SisFrance, à revérifier auprès du BRGM. Dommages : méthode employée par le BRGM, non calée sur le bâti du Roussillon ; au Teil en 2019, elle semble avoir sous-estimé les dommages graves. À relire par un sismologue avant tout usage officiel.',
     sources: [SRC.baumont, SRC.brgm, SRC.ign, SRC.insee],
   },
   {

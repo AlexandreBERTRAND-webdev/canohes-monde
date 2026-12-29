@@ -100,8 +100,8 @@ function acces(R) {
   return [
     $('h3', {}, 'Routes et secours'),
     R.troncons !== undefined ? $('p', {}, `${rond(R.km)} km de voies coupées${R.principales.length ? ', dont ' + R.principales.slice(0, 6).join(', ') : ''}.`) : '',
-    $('table', {}, $('thead', {}, $('tr', {}, $('th', {}, 'Accès depuis'), $('th', { class: 'n' }, 'Coupés'), $('th', { class: 'n' }, '+ 5 min et plus'), $('th', { class: 'n' }, 'Trajet, min'))), $('tbody', {}, l('la caserne', R.secours), l('l’hôpital', R.hopital))),
-    R.troncons !== undefined ? $('p', { class: 'note' }, 'Coupés, + 5 min et plus : nombre d’habitants. Une voie est comptée coupée dès que le danger la touche, à n’importe quel moment (eau : plus de 30 cm). Les ponts ne sont pas jugés.') : '',
+    $('table', {}, $('thead', {}, $('tr', {}, $('th', {}, 'Accès depuis'), $('th', { class: 'n' }, 'Coupés'), $('th', { class: 'n' }, '+ 5 min'), $('th', { class: 'n' }, 'Trajet, min'))), $('tbody', {}, l('la caserne', R.secours), l('l’hôpital', R.hopital))),
+    R.troncons !== undefined ? $('p', { class: 'note' }, 'Coupés, + 5 min : nombre d’habitants, le second pour un trajet allongé d’au moins 5 min. Une voie est comptée coupée dès que le danger la touche, à n’importe quel moment (eau : plus de 30 cm). Les ponts ne sont pas jugés.') : '',
   ];
 }
 function droite() {
