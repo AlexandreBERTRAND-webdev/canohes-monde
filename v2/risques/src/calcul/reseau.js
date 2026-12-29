@@ -22,10 +22,17 @@ export function temps(R, departs, coupe, { retour = false, max = 5400, facteur =
   }
   return t;
 }
-/** Noeud routier le plus proche (300 m au plus par défaut). */
+/** Noeuds du réseau principal : on peut y arriver et en repartir. Les bouts de voie sans issue (parkings, sens uniques mal saisis) n'en font pas partie. */
+export function principal(R) {
+  const suit = (n0, retour) => { const v = new Uint8Array(R.nn), F = [n0]; v[n0] = 1; while (F.length) { const n = F.pop(); for (let k = R.S0[n]; k < R.S0[n + 1]; k++) { const a = R.S[k], e = a >> 1; if (!R.ouvert[retour ? a ^ 1 : a]) continue; const m = a & 1 ? R.A[e] : R.B[e]; if (!v[m]) { v[m] = 1; F.push(m); } } } return v; };
+  let mieux = null, nb = 0;
+  for (let essai = 0; essai < 60 && nb < R.nn / 2; essai++) { const n = Math.floor((R.nn * (essai + 0.5)) / 60), a = suit(n, false), r = suit(n, true); let c = 0; for (let i = 0; i < R.nn; i++) c += a[i] &= r[i]; if (c > nb) { nb = c; mieux = a; } }
+  return mieux;
+}
+/** Noeud le plus proche sur le réseau principal (600 m au plus par défaut). */
 export function creeProche(R) {
-  const P = 200, G = new Map();
-  for (let n = 0; n < R.nn; n++) { const c = Math.floor(R.X[n] / P) * 1e5 + Math.floor(R.Y[n] / P); if (!G.has(c)) G.set(c, []); G.get(c).push(n); }
+  const P = 200, G = new Map(), bon = principal(R);
+  for (let n = 0; n < R.nn; n++) { if (!bon[n]) continue; const c = Math.floor(R.X[n] / P) * 1e5 + Math.floor(R.Y[n] / P); if (!G.has(c)) G.set(c, []); G.get(c).push(n); }
   return (x, y, rmax = 600) => {
     let m = -1, d = rmax;
     const i = Math.floor(x / P), j = Math.floor(y / P);
@@ -34,33 +41,33 @@ export function creeProche(R) {
     return m;
   };
 }
-/** Tronçons du cadre touchés : dit(k) → vrai si la case k coupe la route. Les ponts ne sont pas jugés : leur tablier est au-dessus du calcul. */
+/** Tronçons du cadre touchés, du premier coupé au dernier : [{ e, t }]. dit(k) → moment où la case k coupe la route, ou Infinity. Les ponts ne sont pas jugés : leur tablier est au-dessus du calcul. */
 export function touches(R, D, dit) {
   const L = [], x1 = D.x0 + D.nx * D.dx, y1 = D.y0 + D.ny * D.dx;
   for (let e = 0; e < R.ne; e++) {
     const a = R.A[e], b = R.B[e];
     if (Math.max(R.X[a], R.X[b]) < D.x0 || Math.min(R.X[a], R.X[b]) > x1 || Math.max(R.Y[a], R.Y[b]) < D.y0 || Math.min(R.Y[a], R.Y[b]) > y1 || R.niv[e] > 0) continue;
-    let oui = false;
-    for (let i = R.D[e]; i < R.D[e + 1] - 1 && !oui; i++) {
+    let t = Infinity;
+    for (let i = R.D[e]; i < R.D[e + 1] - 1; i++) {
       const l = Math.hypot(R.PX[i + 1] - R.PX[i], R.PY[i + 1] - R.PY[i]), n = Math.max(1, Math.ceil(l / 12));
-      for (let s = 0; s < n; s++) { const x = R.PX[i] + ((R.PX[i + 1] - R.PX[i]) * (s + 0.5)) / n, y = R.PY[i] + ((R.PY[i + 1] - R.PY[i]) * (s + 0.5)) / n, u = Math.floor((x - D.x0) / D.dx), v = Math.floor((y - D.y0) / D.dx); if (u >= 0 && v >= 0 && u < D.nx && v < D.ny && dit(v * D.nx + u)) { oui = true; break; } }
+      for (let s = 0; s < n; s++) { const x = R.PX[i] + ((R.PX[i + 1] - R.PX[i]) * (s + 0.5)) / n, y = R.PY[i] + ((R.PY[i + 1] - R.PY[i]) * (s + 0.5)) / n, u = Math.floor((x - D.x0) / D.dx), v = Math.floor((y - D.y0) / D.dx); if (u >= 0 && v >= 0 && u < D.nx && v < D.ny) t = Math.min(t, dit(v * D.nx + u)); }
     }
-    if (oui) L.push(e);
+    if (t < Infinity) L.push({ e, t });
   }
-  return L;
+  return L.sort((a, b) => a.t - b.t);
 }
-/** Habitants par noeud routier (bâtiments du domaine). */
+/** Habitants par noeud routier (bâtiments du domaine) ; H.loin : ceux qui n'ont aucune route à moins de 600 m. */
 export function habitants(D, proche) {
-  const H = new Map(), B = D.bat;
-  for (let b = 0; b < B.length; b += BAT.n) { if (!(B[b + BAT.pop] > 0)) continue; const n = proche(B[b], B[b + 1]); if (n >= 0) H.set(n, (H.get(n) || 0) + B[b + BAT.pop]); }
+  const H = new Map(), B = D.bat; H.loin = 0;
+  for (let b = 0; b < B.length; b += BAT.n) { if (!(B[b + BAT.pop] > 0)) continue; const n = proche(B[b], B[b + 1]); if (n >= 0) H.set(n, (H.get(n) || 0) + B[b + BAT.pop]); else H.loin += B[b + BAT.pop]; }
   return H;
 }
 /** Accès avant et après coupure depuis des lieux (casernes, hôpitaux). Rend les habitants isolés et ceux dont le trajet s'allonge de plus de 5 et 15 min. */
 export function acces(R, H, lieux, coupe, options = {}) {
-  const t0 = temps(R, lieux, null), t1 = temps(R, lieux, coupe, options), r = { isoles: 0, cinq: 0, quinze: 0, total: 0, m0: 0, m1: 0, t0, t1 };
+  const t0 = temps(R, lieux, null), t1 = temps(R, lieux, coupe, options), r = { avant: H.loin || 0, isoles: 0, cinq: 0, quinze: 0, total: 0, m0: 0, m1: 0, t0, t1 };
   let vus = 0;
   for (const [n, p] of H) {
-    if (t0[n] === Infinity) continue;
+    if (t0[n] === Infinity) { r.avant += p; continue; }
     r.total += p;
     if (t1[n] === Infinity) r.isoles += p;
     else { const d = t1[n] - t0[n]; if (d > 900) r.quinze += p; if (d > 300) r.cinq += p; r.m0 += t0[n] * p; r.m1 += t1[n] * p; vus += p; }

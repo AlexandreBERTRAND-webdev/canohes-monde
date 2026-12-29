@@ -22,7 +22,6 @@ void main() {
 const FS = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
-#include <tonemapping_pars_fragment>
 uniform float uTemps, uAnalyse, uMer, uPas; uniform vec2 uTaille; uniform vec3 uSoleil, uClair; uniform vec4 uPal[6]; uniform float uSeuils[5];
 varying vec4 vEau; varying vec2 vXy;
 float bruit(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -51,7 +50,7 @@ void main() {
     for (int i = 0; i < 5; i++) if (q >= uSeuils[i]) k = i + 1;
     c = uPal[k].rgb * (.75 + .35 * dot(n, uSoleil)); o = uPal[k].a;
     // sur la mer elle-même, la profondeur ne dit rien : on montre son niveau pour un tsunami, rien pour une tempête
-    if (uMer > 0. && vEau.r - d < -.4) { if (uMer < .9) discard; c = mix(vec3(.01, .05, .13), vec3(.8, .93, 1.), smoothstep(-.7, .7, vEau.r - .2)); o = .85 * smoothstep(0., 12., min(min(vXy.x, uTaille.x * uPas - vXy.x), min(vXy.y, uTaille.y * uPas - vXy.y)) / uPas); }
+    if (uMer > 0. && vEau.r - d < -.4) { if (uMer < .9) discard; float ecart = vEau.r - .2; c = ecart > 0. ? vec3(.8, .93, 1.) : vec3(.06, .02, .22); o = .85 * smoothstep(.04, .5, abs(ecart)) * smoothstep(0., 12., min(min(vXy.x, uTaille.x * uPas - vXy.x), min(vXy.y, uTaille.y * uPas - vXy.y)) / uPas); }
   }
   vec2 au = min(vXy, uTaille * uPas - vXy) / uPas; float large = smoothstep(0., 12., min(au.x, au.y)); // le bord du calcul s'efface
   if (uAnalyse < .5) o *= large * (1. - min(1., uMer / .75) * smoothstep(2., 7., d) * (1. - smoothstep(.25, .8, v)));

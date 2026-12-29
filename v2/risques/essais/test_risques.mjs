@@ -57,6 +57,17 @@ if (!voulus.length || voulus.includes('telephone')) {
   await p.getByRole('button', { name: 'Réglages' }).click();
   await p.screenshot({ path: `${dos}/tel_reglages.jpg`, type: 'jpeg', quality: 80 });
   dit(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.haut button, .bas button, .bas select')].filter(e => e.offsetParent && !e.closest('.plans')).every(e => e.getBoundingClientRect().right <= innerWidth + 1)), 'téléphone : pas de débordement');
+  // la qualité basse suit un autre chemin de rendu : un feu et une montée de la mer doivent s'y dessiner sans erreur de shader
+  for (const [nom, q] of [['feu', 'commune=66215&risque=incendie&px=660071&py=6179012&vent=40&duree=2'], ['mer', 'commune=66037&risque=submersion']]) {
+    const err = [], ecoute = m => { if (m.type() === 'error' && !/p\.jpg|ERR_FAILED/.test(m.text())) err.push(m.text()); }; p.on('console', ecoute);
+    await p.goto(`${url}risques/?essai&q=0&${q}`, { waitUntil: 'domcontentloaded' });
+    await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 240000 }).catch(() => err.push('la page ne démarre pas'));
+    await p.evaluate(() => { window.__R.film = true; window.__R.lance(); });
+    await p.waitForFunction(() => window.__R.etat === 'fini', null, { timeout: 600000 }).catch(() => err.push('le calcul ne finit pas'));
+    await p.evaluate(async () => { const R = window.__R; R.mode = 'reel'; R.habille(); R.lecture = false; R.regle(R.duree); R.camera.choisis('front'); for (let i = 0; i < 40; i++) { R.image(0.1, performance.now(), true); await new Promise(f => setTimeout(f, 20)); } R.dessine(0.1); });
+    await p.screenshot({ path: `${dos}/tel_${nom}.jpg`, type: 'jpeg', quality: 80 });
+    dit(!err.length, `téléphone, ${nom} : aucune erreur ${[...new Set(err)].join(' ;; ').slice(0, 500)}`); p.off('console', ecoute);
+  }
   await p.close();
 }
 await nav.close();

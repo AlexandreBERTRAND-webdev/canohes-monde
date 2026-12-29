@@ -80,7 +80,7 @@ export function pose(D, mode, remplis) {
 }
 export const efface = () => { calque[7] = 0; };
 export const force = f => { calque[6] = f; };
-export const heure = (h, braise = 0.35) => { calque[8] = h; calque[9] = braise; };
+export const heure = (h, braise = 0.14) => { calque[8] = h; calque[9] = braise; };
 const teinte = new THREE.Color();
 /** couleurs : [[hexa, opacité], ...], classe 1 en premier. */
 export function palette(couleurs) {

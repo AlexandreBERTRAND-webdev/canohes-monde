@@ -3,6 +3,8 @@ import { debits, creuse, hydrogramme, manning } from './crue.js';
 import { creeEau } from './eau.js';
 import { aireKm2 } from './grille.js';
 
+/** Niveau de la mer pendant une crue, m NGF : celui que l'État retient pour la Têt. Seule valeur par défaut de l'outil. */
+export const MER_CRUE = 1.5;
 export const PERIODES = {
   10: { nom: 'Crue décennale', rapport: 0.44, phrase: 'une chance sur dix chaque année' },
   30: { nom: 'Crue trentennale', rapport: 0.71, phrase: 'une chance sur trente chaque année' },
@@ -116,6 +118,6 @@ export function crue(D, o) {
   const tp = o.tp || montee(grand || 1),
     S = [];
   for (const k of R.ordre) if (R.apport[k] > 0.02) { const q = R.apport[k]; S.push({ k, q: o.debit ? t => q * o.debit(t, D.bas[k]) : t => q * hydrogramme(t, tp) }); }
-  const E = creeEau({ nx: D.nx, ny: D.ny, dx: D.dx, z: L.z, est: L.est, nord: L.nord, n, mer: D.mer, niveauMer: typeof o.mer === 'function' ? o.mer : () => o.mer ?? 0.3, sources: S });
+  const E = creeEau({ nx: D.nx, ny: D.ny, dx: D.dx, z: L.z, est: L.est, nord: L.nord, n, mer: D.mer, niveauMer: typeof o.mer === 'function' ? o.mer : () => o.mer ?? MER_CRUE, sources: S });
   return { E, R, lit: L.z, tp, duree: o.duree || 3.2 * tp, grand, kg, pointe: kg >= 0 ? R.Q[kg] : 0 };
 }

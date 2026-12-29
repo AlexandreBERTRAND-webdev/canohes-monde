@@ -1,6 +1,6 @@
 # Communes et intercommunalités des Pyrénées-Orientales : à quoi l'outil peut servir
 
-Étude du 29/12/2026. Les accès marqués d'un code HTTP ont été interrogés ce jour-là depuis le serveur, sans compte. « Notre calcul » : chiffre produit ici à partir des données citées, à refaire avant toute publication. « Proposition » : choix de l'étude, sans source. « Non vérifié » : source pas ouverte. Le quota de recherche web était épuisé : tout vient de sources ouvertes directement, donc un rapport utile a pu nous échapper. Les numéros entre crochets renvoient au § 7.
+Étude du 29/12/2026, relue le même jour par un contradicteur : les changements portent la mention « corrigé au contrôle » ou « ajouté au contrôle ». Les accès marqués d'un code HTTP ont été interrogés ce jour-là depuis le serveur, sans compte. « Notre calcul » : chiffre produit ici à partir des données citées, à refaire avant toute publication. « Proposition » : choix de l'étude, sans source. « Non vérifié » : source pas ouverte. Le quota de recherche web était épuisé : tout vient de sources ouvertes directement, donc un rapport utile a pu nous échapper. Les numéros entre crochets renvoient au § 7.
 
 ## 1. Verdict de faisabilité
 
@@ -11,7 +11,7 @@
 Les constats qui comptent le plus :
 
 1. **Les 226 communes entrent dans le champ du plan communal de sauvegarde (PCS)**, au moins parce qu'elles sont toutes en zone sismique 3 ou 4. L'obligation court à partir de la notification du préfet. Un exercice est dû au moins tous les cinq ans [24].
-2. **Le département est fait de très petites communes** : 117 sur 226 ont moins de 500 habitants, 138 moins de 1 000 (notre calcul). L'AMF écrit que 80 % des communes françaises en retard sur leur PCS sont sous ce seuil de 1 000 habitants [4].
+2. **Le département est fait de très petites communes** : 117 sur 226 ont moins de 500 habitants, 138 moins de 1 000 (notre calcul). L'AMF écrit que 80 % des communes françaises en retard sur leur PCS sont sous ce seuil de 1 000 habitants [4]. Ajouté au contrôle : cette page de l'AMF dit encore le PCS obligatoire « uniquement » pour les communes à PPR, alors que l'article L. 731-3 du code de la sécurité intérieure prévoit aujourd'hui sept cas ; le pourcentage est donc à dater avant tout usage.
 3. **Argelès-sur-Mer avait les cartes de son PCS « mais pas de recensement précis des populations concernées ».** La chambre régionale des comptes a dû faire le calcul elle-même : 1 600 à 2 000 habitants permanents et 1 266 logements en risque fort [13]. C'est un compte que l'outil sait faire.
 4. **123 communes sur 226 n'ont aucun plan de prévention des risques naturels (PPR) référencé**, dont 96 de moins de 500 habitants (notre calcul). Or le fonds Barnier finance les actions des collectivités dans les communes couvertes par un PPR prescrit ou approuvé, ou celles qui leur profitent [25]. Ces 123 communes ont pourtant toutes eu au moins un arrêté de catastrophe naturelle pour inondation.
 5. **Une commune de moins de 500 habitants dégage environ 36 000 € d'épargne nette par an** (médiane, notre calcul). L'AMF décrit des petites communes sans ingénierie et des élus exposés au pénal [3]. Proposition : passer par les 12 intercommunalités, les syndicats de rivière, le Département et l'association des maires, plutôt que commune par commune.
@@ -26,8 +26,8 @@ Les données d'aléa, de population, de routes et de chantiers sont décrites da
 |---|---|---|---|---|---|---|---|
 | **Communes et intercommunalités** | DINUM, données INSEE | `https://geo.api.gouv.fr/departements/66/communes?fields=nom,code,population,codeEpci,epci&format=json` | JSON | commune | 226 communes, 496 855 habitants, 12 intercommunalités | non vérifiée | 200, lu |
 | **DICRIM référencés** (GASPAR) | ministère chargé de l'environnement, Géorisques | `https://www.georisques.gouv.fr/api/v1/gaspar/dicrim?code_insee=66136` (10 codes par appel) | JSON | commune | 128 communes ; dates souvent anciennes, « 1900 » par défaut dans 9 cas | non vérifiée ici | 23 appels, 200 |
-| **PPR naturels** (GASPAR) | idem | `https://www.georisques.gouv.fr/api/v1/gaspar/pprn?codeInsee=66136` | JSON | commune | 103 communes, 131 fiches ; l'état « prescrit » ou « approuvé » n'est pas renvoyé | idem | 226 appels, 200. Avec `code_insee=`, la réponse est vide : piège |
-| **Arrêtés CatNat** (GASPAR) | idem | `https://www.georisques.gouv.fr/api/v1/gaspar/catnat?code_insee=66136&page_size=100` | JSON | commune, événement | 226 communes, depuis 1982 | idem | 41 appels, 200 |
+| **PPR naturels** (GASPAR) | idem | `https://www.georisques.gouv.fr/api/v1/gaspar/pprn?codeInsee=66136` | JSON | commune | 103 communes, 131 fiches ; l'état « prescrit » ou « approuvé » n'est pas renvoyé | idem | 226 appels, 200. Piège (corrigé au contrôle) : avec `code_insee=`, le filtre est ignoré et la réponse est la liste nationale (6 676 fiches), pas une réponse vide |
+| **Arrêtés CatNat** (GASPAR) | idem | `https://www.georisques.gouv.fr/api/v1/gaspar/catnat?code_insee=66136&page_size=100` | JSON | commune, événement | 226 communes, depuis 1982 | idem | 200. Corrigé au contrôle : à 10 codes par appel, la pagination répète des lignes et en perd ; interroger une commune à la fois (226 appels, 2 520 lignes uniques) |
 | **PCS** (GASPAR) | idem | `https://www.georisques.gouv.fr/api/v1/gaspar/pcs` | sans objet | sans objet | **aucune liste ouverte des PCS du 66 trouvée** | sans objet | 404 (test de la note `reglementaire-autorites`) |
 | **Zonage sismique** | idem | `https://www.georisques.gouv.fr/api/v1/zonage_sismique?code_insee=66136` | JSON | commune | 158 communes en zone 3, 68 en zone 4 | idem | 23 appels, 200 |
 | **Comptes des communes** | Observatoire des finances et de la gestion publique locales (OFGL) | `https://data.ofgl.fr/api/explore/v2.1/catalog/datasets/ofgl-base-communes-consolidee/records?where=dep_code%3D%2266%22&limit=1` | JSON, CSV | commune, année | 87 476 lignes, 2018 à 2025 | non vérifiée | 200, lu |
@@ -56,7 +56,7 @@ Un usage est retenu quand quatre réponses existent : qui décide, quoi, avec qu
 |---|---|---|
 | 2 ans après la notification du préfet | adopter le PCS | CSI R. 731-3 |
 | après chaque renouvellement du conseil | présenter le PCS aux élus | CSI R. 731-3 |
-| 5 ans au plus | exercice communal ; la participation à un exercice intercommunal suffit ; un événement réel ayant activé le plan le remplace | CSI L. 731-3, D. 731-9 à D. 731-14 |
+| 5 ans au plus | exercice communal ; la participation à un exercice intercommunal suffit ; un événement réel ayant activé le plan le remplace | CSI L. 731-3, D. 731-9 à D. 731-13 (corrigé au contrôle : D. 731-14 porte sur le correspondant incendie et secours) |
 | après chaque exercice | retour d'expérience | CSI D. 731-12 |
 | 5 ans au plus | évaluation et révision du PCS et du DICRIM | CSI R. 731-8 ; code de l'environnement R. 125-13 |
 | 2 ans au plus | actions de communication sur les risques majeurs | code de l'environnement R. 125-13 |
@@ -99,7 +99,7 @@ Exemple : une étude de 100 000 € aidée au maximum légal laisse 20 000 €, 
 L'outil peut comparer des variantes sur des grandeurs physiques : habitants, logements, écoles et accès dans la zone, avant et après. Pour l'argent, la méthode est celle de l'État, et l'outil n'y prépare que les entrées.
 
 - Dommage évité moyen annuel : `DEMA = ∫ [D_sans(p) − D_avec(p)] dp`, où `p` est la probabilité annuelle de la crue et `D` le dommage.
-- Valeur nette : `VAN = −C0 + Σ (DEMA − C_entretien) / (1 + r)^t`. Le taux `r` et les courbes de dommage viennent du guide national, que nous n'avons pas ouvert : non vérifié.
+- Valeur nette : `VAN = −C0 + Σ (DEMA − C_entretien) / (1 + r)^t`. Le taux `r` est de 1,6 %, à tester de 1,2 à 3,2 % (corrigé au contrôle, « non vérifié » avant : note du ministère du 17/09/2025, https://www.ecologie.gouv.fr/sites/default/files/documents/Note_taux_actualisation_VF.pdf). Les courbes de dommage du guide national sont lues dans `dommages-economie`.
 - Le cahier des charges PAPI de 2021 impose une analyse multicritères au-dessus de 5 M€ HT de travaux cohérents, et une analyse simplifiée ou coût-bénéfice entre 2 et 5 M€ HT. Il demande quatre scénarios de crue : premiers dommages, dimensionnement, fin d'effet des ouvrages, extrême [30]. La version de 2023 existe, mais son PDF ne contient pas de texte lisible : seuils à confirmer.
 
 ### 3.6 Dérouler un exercice
@@ -139,7 +139,7 @@ Une commune volontaire de moins de 1 000 habitants, une de plus de 5 000 et une 
 
 ## 5. Limites et ce qu'il ne faut pas affirmer
 
-- **« X communes du 66 n'ont pas de PCS ».** On ne le sait pas. Les seuls chiffres locaux trouvés datent de 2016 à 2020 : dans le bassin de la Têt, 36 PCS faits et 2 en cours parmi les communes alors obligées ; parmi les autres, 24 faits, 9 en cours et 30 sans plan [16, p. 90]. Dans celui de l'Agly, communes audoises comprises, vers 2016 : 21 faits sur 21 parmi les communes alors obligées ; parmi les autres, 14 faits, 3 en cours et 27 sans plan [17].
+- **« X communes du 66 n'ont pas de PCS ».** On ne le sait pas. Les seuls chiffres locaux trouvés datent de 2016 à 2020 : dans le bassin de la Têt, 36 PCS faits et 2 en cours parmi les communes alors obligées ; parmi les autres, 24 faits, 9 en cours et 30 sans plan [16, p. 90]. Le document se contredit (ajouté au contrôle) : son texte annonce 65 communes dotées d'un PCS, son tableau 11 en donne 36 + 24 = 60. Dans celui de l'Agly, communes audoises comprises, vers 2016 : 21 faits sur 21 parmi les communes alors obligées ; parmi les autres, 14 faits, 3 en cours et 27 sans plan [17].
 - **« 98 communes n'ont pas de DICRIM ».** La base GASPAR n'en référence pas. Saint-Cyprien y figure avec un document de 2007, Canohès avec la date par défaut « 1900 ». L'absence dans la base ne prouve pas l'absence en mairie.
 - **« 123 communes sont sans PPR ».** Même prudence : dire « sans PPR référencé dans GASPAR le 29/12/2026 », et faire confirmer par la DDTM.
 - **« La 3D fait mieux comprendre le risque ».** Non démontré ici. L'étude trouvée (Auckland, 2026) a interrogé neuf professionnels sur leur compréhension perçue, et aucun habitant [33, résumé seul]. Le Cerema prévient qu'une information sur le risque peut angoisser et mener au déni : il faut une animation locale (repris dans [1]).
@@ -182,7 +182,7 @@ Vingt et un cas. Les renvois entre parenthèses désignent les notes voisines o�
 - Données : risques simultanés, inventaire des moyens, réseau routier.
 - Écran : carte des communes avec état, demandes et moyens restants ; une commune peut être déclarée injoignable.
 - Difficulté : moyen pour l'outil, difficile pour l'organisation.
-- Preuve : le Cerema présente les exercices comme l'étape suivante des plans intercommunaux et cite un « manque d'exercices » après l'incendie de Lédenon, dans l'agglomération de Nîmes [6]. Dans la consultation du Sénat, 72 % des élus déclarent que leur commune n'est pas couverte par un PICS [1].
+- Preuve : le Cerema présente les exercices comme l'étape suivante des plans intercommunaux et cite un « manque d'exercices » après l'incendie de Lédenon, dans l'agglomération de Nîmes [6]. Dans la consultation du Sénat, 57 % des élus répondent que leur commune n'est pas couverte par un PICS, 22 % qu'elle l'est et 20 % ne savent pas (552, 216 et 195 réponses). Corrigé au contrôle : les 72 % cités avant laissaient de côté les « ne sait pas » [1].
 
 **4. Écoles : mettre à l'abri et retenir les parents**
 - Qui : maire, directeur d'école, parents délégués, transport scolaire.
@@ -240,7 +240,7 @@ Vingt et un cas. Les renvois entre parenthèses désignent les notes voisines o�
 - Données : la fiche de la commune, ses obligations avec leurs dates.
 - Écran : parcours de 30 minutes, « ce que le maire doit savoir », puis un mini-exercice.
 - Difficulté : facile.
-- Preuve : les conseils municipaux ont été renouvelés en 2026 (https://amf66.fr/), et le PCS doit être présenté aux nouveaux élus (CSI R. 731-3 [24]). 20,93 % des élus consultés par le Sénat disent ne pas connaître assez le risque de leur commune [1]. Après l'incendie de 2026, le Département prévoit une action de culture du risque pour les élus des communes forestières [19]. Il anime déjà des ateliers d'élus sur l'inondation [23].
+- Preuve : les conseils municipaux ont été renouvelés en 2026 (https://amf66.fr/), et le PCS doit être présenté aux nouveaux élus (CSI R. 731-3 [24]). 20,93 % des élus qui ont répondu à cette question du Sénat (220 sur 1 051, précisé au contrôle) disent ne pas connaître assez le risque de leur commune [1]. Après l'incendie de 2026, le Département prévoit une action de culture du risque pour les élus des communes forestières [19]. Il anime déjà des ateliers d'élus sur l'inondation [23].
 
 **11. Messages et seuils préparés d'avance**
 - Qui : maire, agent d'astreinte, service communication.
@@ -300,7 +300,7 @@ Vingt et un cas. Les renvois entre parenthèses désignent les notes voisines o�
 - Données : présence d'un PPR, taux du § 3.4, comptes OFGL, projets déjà aidés.
 - Écran : « ce que votre commune peut demander », reste à charge comparé à l'épargne nette, fiche des enjeux à joindre.
 - Difficulté : moyen ; les règles changent, il faut les dater.
-- Preuve : selon la Cour des comptes, le manque d'ingénierie freine les petites collectivités et l'argent va surtout aux plus structurées [11, p. 37 et 48]. De 2023 à 2025, le fonds vert a engagé dans le 66 environ 2,55 M€ sur 54 dossiers incendie, 1,05 M€ sur 17 dossiers inondation, 0,51 M€ sur 9 dossiers montagne et 0,30 M€ sur 9 dossiers littoral (notre calcul). Seize de ces dossiers équipent des réserves communales ou intercommunales. Une loi du 19 mai 2026 crée une réserve d'ingénierie et un référent préfectoral pour les communes sinistrées [29].
+- Preuve : selon la Cour des comptes, le manque d'ingénierie freine les petites collectivités et l'argent va surtout aux plus structurées [11, p. 37 et 48]. De 2023 à 2025, le fonds vert a engagé dans le 66 environ 2,55 M€ sur 54 dossiers incendie, 1,05 M€ sur 17 dossiers inondation, 0,51 M€ sur 9 dossiers montagne et 0,30 M€ sur 9 dossiers littoral (notre calcul). Seize de ces dossiers équipent des réserves communales ou intercommunales. Une loi du 19 mai 2026 permet aux collectivités d'instituer une réserve d'ingénierie, et au préfet d'élargir la mission du référent déjà prévu par le code des assurances (L. 125-1-2). Corrigé au contrôle : elle ne crée ni l'une ni l'autre d'office [29].
 
 **18. Chantiers et déviations**
 - Qui : services techniques, gestionnaires de voirie, police municipale.
@@ -334,7 +334,7 @@ Vingt et un cas. Les renvois entre parenthèses désignent les notes voisines o�
 - Données : TRI de Perpignan, bus, ponts, chantiers ; parkings souterrains, à fournir par la ville.
 - Écran : poste de commandement avec un écran par service et une main courante commune.
 - Difficulté : difficile ; il faut des droits d'accès, un hébergement contrôlé et une convention. La simulation rue par rue est à exclure sans étude locale (`methode-inondation`).
-- Preuve : 121 616 habitants, 23 arrêtés CatNat, DICRIM en ligne [31]. Les constats trouvés portent sur la métropole, pas sur un manque de la ville elle-même.
+- Preuve : 121 616 habitants (population 2023 ; 122 761 en 2025, précisé au contrôle), 23 arrêtés CatNat, DICRIM en ligne [31]. Les constats trouvés portent sur la métropole, pas sur un manque de la ville elle-même.
 
 ### Ordre proposé
 
@@ -353,7 +353,7 @@ Les cas 9 et 20 s'ajoutent quand une commune apporte ses repères ou son dossier
 Pages et documents ouverts le 29/12/2026 (HTTP 200), sauf mention.
 
 **Rapports nationaux**
-- [1] Sénat, rapport n° 775 (2023-2024), inondations de 2023 et début 2024 : https://www.senat.fr/rap/r23-775/r23-775_mono.html. Consultation de 1 135 élus, 24/04 au 22/05/2024. La part d'élus qui disent mal connaître le risque est de 20,93 % en annexe et de 23 % dans le corps du rapport ; 23 % correspond au calcul sans les « ne se prononce pas » (220 sur 958, notre calcul).
+- [1] Sénat, rapport n° 775 (2023-2024), inondations de 2023 et début 2024 : https://www.senat.fr/rap/r23-775/r23-775_mono.html. Consultation de 1 135 élus, 24/04 au 22/05/2024. La part d'élus qui disent mal connaître le risque est de 20,93 % en annexe et de 23 % dans le corps du rapport ; 23 % correspond au calcul sans les « ne se prononce pas » (220 sur 958, notre calcul). Les 20,93 % portent sur 1 051 réponses, pas sur 1 135 (précisé au contrôle).
 - [2] Sénat, rapport n° 856 (2021-2022), feux de forêt : https://www.senat.fr/rap/r21-856/r21-856_mono.html
 - [3] AMF, dossier risques : https://www.amf.asso.fr/m/dossiers/risque.php
 - [4] AMF, généralisation des PCS et PICS : https://www.amf.asso.fr/documents-vers-la-generalisation-pcs-pcis-/43345. 22 000 communes soumises, un peu plus de 17 000 dotées. Le Sénat [1] en comptait 13 724 en 2024.
@@ -384,13 +384,13 @@ Pages et documents ouverts le 29/12/2026 (HTTP 200), sauf mention.
 - [32] Association des maires du 66, vade-mecum sur le plan de gestion des risques d'inondation, 35 p. : https://amf66.fr/wp-content/uploads/2021/10/Vademecum_PGRI-AMF66.pdf
 
 **Textes** (copie codes.droit.org, à contrôler sur Légifrance)
-- [24] Code de la sécurité intérieure, L. 731-3, L. 731-4, R. 731-1 à R. 731-8, D. 731-9 à D. 731-14, R. 732-22 : https://codes.droit.org/payloads/Code%20de%20la%20s%C3%A9curit%C3%A9%20int%C3%A9rieure.xml
-- [25] Code de l'environnement, L. 125-2, R. 125-10 à R. 125-19, L. 561-3, D. 561-12-1 à D. 561-12-11, L. 563-3 : https://codes.droit.org/payloads/Code%20de%20l%27environnement.xml
+- [24] Code de la sécurité intérieure, L. 731-3, L. 731-4, R. 731-1 à R. 731-8, D. 731-9 à D. 731-13 (exercices), D. 731-14 (correspondant incendie et secours, corrigé au contrôle), R. 732-22 : https://codes.droit.org/payloads/Code%20de%20la%20s%C3%A9curit%C3%A9%20int%C3%A9rieure.xml
+- [25] Code de l'environnement, L. 125-2, R. 125-10 à R. 125-19, L. 561-3 (modifié par la loi n° 2026-1158 du 11/12/2026, en vigueur le 12/12/2026 ; la condition de PPR du II est inchangée à cette lecture, ajouté au contrôle), D. 561-12-1 à D. 561-12-11, L. 563-3 : https://codes.droit.org/payloads/Code%20de%20l%27environnement.xml
 - [26] Code de l'urbanisme, R. 111-2, L. 443-2 : https://codes.droit.org/payloads/Code%20de%20l%27urbanisme.xml
 - [27] Code forestier, L. 134-6 à L. 134-9 : https://codes.droit.org/payloads/Code%20forestier%20(nouveau).xml
 - [28] Code général des collectivités territoriales, L. 1111-10, L. 2212-2, L. 2212-4 : https://codes.droit.org/payloads/Code%20g%C3%A9n%C3%A9ral%20des%20collectivit%C3%A9s%20territoriales.xml
 - [29] Loi n° 2026-381 du 19/05/2026 : https://aida.ineris.fr/reglementation/loi-ndeg-2026-381-190526-visant-a-soutenir-collectivites-territoriales-prevention
 
-**Non ouverts ou non trouvés** : guide national d'analyse multicritères, guide Cerema sur les passages à gué, liste préfectorale des PCS du 66, communes du 66 en rupture d'eau en 2022-2023, nombre d'évacués de Gloria, DDRM du 66 (serveur de la préfecture coupé).
+**Non ouverts ou non trouvés** : guide Cerema sur les passages à gué, liste préfectorale des PCS du 66, communes du 66 en rupture d'eau en 2022-2023, nombre d'évacués de Gloria, DDRM du 66 (serveur de la préfecture coupé).
 
 **Notes voisines utilisées** : `reglementaire-autorites`, `population-enjeux`, `routes-trafic`, `chantiers-publics`, `inondation-officiel`, `methode-inondation`, `crues-historiques`, `incendie-donnees`, `incendie-modele`, `incendies-historiques`, `submersion-trait-de-cote`, `tsunami`, `canicule-secheresse-eau`, `meteo-vent-pluie`.

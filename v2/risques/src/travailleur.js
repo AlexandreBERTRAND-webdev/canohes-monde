@@ -1,6 +1,6 @@
 // Travailleur : lit la carte, lance le calcul choisi, envoie les images au fur et à mesure.
 import { creeCarte, gunzip, BAT, aireKm2 } from './calcul/grille.js';
-import { crue, demi, PERIODES, pointe } from './calcul/scenario_eau.js';
+import { crue, demi, PERIODES, pointe, MER_CRUE } from './calcul/scenario_eau.js';
 import { submersion, statique, tsunami } from './calcul/mer.js';
 import { incendie } from './calcul/scenario_feu.js';
 import { seisme } from './calcul/seisme.js';
@@ -39,13 +39,13 @@ async function rue(id, x, y, vise = null, dit = null) {
   if (id === tour) envoie('rue', { id, rue: m });
 }
 
-async function routesCoupees(D, dit, dehors = null) {
+async function routesCoupees(D, dit) {
   await reseau();
-  const L = routes.touches(R, D, dit), coupe = new Uint8Array(R.ne);
+  const T = routes.touches(R, D, dit), L = T.map(q => q.e), coupe = new Uint8Array(R.ne);
   for (const e of L) coupe[e] = 1;
   const H = routes.habitants(D, proche), s = routes.acces(R, H, noeuds(['pompiers']), coupe), h = routes.acces(R, H, noeuds(['hopital']), coupe);
-  const net = q => ({ isoles: q.isoles, cinq: q.cinq, quinze: q.quinze, total: q.total, m0: q.m0, m1: q.m1 });
-  return { troncons: L.length, km: L.reduce((a, e) => a + R.L[e], 0) / 1000, principales: [...new Set(L.filter(e => R.imp[e] <= 3).map(e => R.nums[R.num[e]] || R.noms[R.nom[e]]).filter(Boolean))].slice(0, 12), traces: traces(L), secours: net(s), hopital: net(h) };
+  const net = q => ({ avant: q.avant, isoles: q.isoles, cinq: q.cinq, quinze: q.quinze, total: q.total, m0: q.m0, m1: q.m1 });
+  return { troncons: L.length, km: L.reduce((a, e) => a + R.L[e], 0) / 1000, principales: [...new Set(L.filter(e => R.imp[e] <= 3).map(e => R.nums[R.num[e]] || R.noms[R.nom[e]]).filter(Boolean))].slice(0, 12), traces: traces(L).map((q, i) => ({ ...q, t: T[i].t })), secours: net(s), hopital: net(h) };
 }
 
 /** Mer à niveau constant, projetée sur le relief comme sur les cartes de l'État : on montre la montée du niveau, pas une durée. */
@@ -53,14 +53,14 @@ async function niveau(id, P) {
   const tri = P.tri ? [P.tri] : [], D = await carte.domaine(...P.cadre, { couches: ['est', 'nord', 'veg', 'bati', 'dir', 'aire', 'mer', 'bas'], tri }), N = D.nx * D.ny, dep = 0.2, n = 24;
   if (id !== tour) return;
   let lit = D.z, h = null;
-  const ta = new Float32Array(N).fill(Infinity), zero = new Float32Array(N), depart = statique(D, dep);
+  const ta = new Float32Array(N).fill(Infinity), t30 = new Float32Array(N).fill(Infinity), zero = new Float32Array(N), depart = statique(D, dep);
   for (let q = 0; q <= n; q++) {
     const s = dep + ((P.pic - dep) * q) / n;
     const r = statique(D, s, true);
     h = r.h;
     if (!q) { lit = r.z; envoie('domaine', { id, D: { x0: D.x0, y0: D.y0, nx: D.nx, ny: D.ny, dx: D.dx, z: D.z, mer: D.mer, officiel: P.tri ? D['t' + P.tri] : null, horsCarte: D.horsCarte }, lit: Float32Array.from(r.z), duree: n, niveaux: [dep, P.pic] }); }
     const u = new Uint16Array(N);
-    for (let k = 0; k < N; k++) { u[k] = h[k] * 100; if (h[k] > 0.05 && ta[k] === Infinity) ta[k] = q; }
+    for (let k = 0; k < N; k++) { u[k] = h[k] * 100; if (h[k] > 0.05 && ta[k] === Infinity) ta[k] = q; if (h[k] > 0.3 && t30[k] === Infinity) t30[k] = q; }
     envoie('image', { id, t: q, h: u, v: new Uint8Array(N), part: q / n });
     await souffle();
     if (id !== tour) return;
@@ -71,7 +71,7 @@ async function niveau(id, P) {
   envoie('fin', { id, max: { h, v: zero, dv: zero, ta }, bilan });
   const ici = (x, y) => { const k = Math.floor((y - D.y0) / D.dx) * D.nx + Math.floor((x - D.x0) / D.dx); return h[k] > 0.3 && !deja[k]; };
   if (bilan.foyer) await rue(id, bilan.foyer.x, bilan.foyer.y, null, ici);
-  const r = await routesCoupees(D, k => h[k] > 0.3 && !deja[k]);
+  const r = await routesCoupees(D, k => (deja[k] ? Infinity : t30[k]));
   if (id === tour) envoie('routes', { id, ...r });
 }
 
@@ -81,10 +81,10 @@ async function eau(id, P) {
   const F = await carte.domaine(...P.cadre, { couches: ['est', 'nord', 'veg', 'bati', 'dir', 'aire', 'mer', 'bas'], tri }), D = P.fin || P.risque === 'tsunami' && P.fin ? F : demi(F);
   if (id !== tour) return;
   let S;
-  if (P.risque === 'crue') S = crue(D, { periode: P.periode, tp: P.montee ? P.montee * 3600 : 0, petits: P.petits || 0, mer: P.mer ?? 0.8, lit: P.lit || 0.067, loi: P.debits ? (s, x, y, b) => (P.debits[b] ? P.debits[b].q * Math.min(1.3, (s / P.debits[b].s) ** 0.7) : pointe(s, b, x, P.periode)) : undefined });
+  if (P.risque === 'crue') S = crue(D, { periode: P.periode, tp: P.montee ? P.montee * 3600 : 0, petits: P.petits || 0, mer: P.mer ?? MER_CRUE, lit: P.lit || 0.067, loi: P.debits ? (s, x, y, b) => (P.debits[b] ? P.debits[b].q * Math.min(1.3, (s / P.debits[b].s) ** 0.7) : pointe(s, b, x, P.periode)) : undefined });
   else if (P.risque === 'submersion') S = submersion(D, P);
   else S = tsunami(D, P);
-  const { E } = S, N = D.nx * D.ny, pasImage = S.duree / (P.images || 110), hm = new Float32Array(N), vm = new Float32Array(N), dv = new Float32Array(N), ta = new Float32Array(N).fill(Infinity);
+  const { E } = S, N = D.nx * D.ny, pasImage = S.duree / (P.images || 110), hm = new Float32Array(N), vm = new Float32Array(N), dv = new Float32Array(N), ta = new Float32Array(N).fill(Infinity), t30 = new Float32Array(N).fill(Infinity);
   const plein = []; for (let k = 0; k < N; k++) if (E.h[k] > 0.05) plein.push(k);
   const suivi = S.kg >= 0 && S.R ? { q: S.pointe, km2: S.grand, tp: S.tp } : null;
   envoie('domaine', { id, D: { x0: D.x0, y0: D.y0, nx: D.nx, ny: D.ny, dx: D.dx, z: D.z, mer: D.mer, officiel: P.tri ? D['t' + P.tri] : null, horsCarte: D.horsCarte }, lit: Float32Array.from(S.lit), duree: S.duree, suivi });
@@ -92,7 +92,7 @@ async function eau(id, P) {
   while (E.t < S.duree) {
     if (E.t >= suivante) { suivante += pasImage; image(); }
     E.avance();
-    if (E.t >= juge) { juge += Math.max(60, pasImage / 4); for (let k = 0; k < N; k++) { const h = E.h[k]; if (h < 0.05 || D.mer[k]) continue; if (h > hm[k]) hm[k] = h; if (h > 0.1 && ta[k] === Infinity) ta[k] = E.t; const v = E.vitesse(k); if (v > vm[k]) vm[k] = v; if (v * h > dv[k]) dv[k] = v * h; } }
+    if (E.t >= juge) { juge += Math.max(60, pasImage / 4); for (let k = 0; k < N; k++) { const h = E.h[k]; if (h < 0.05 || D.mer[k]) continue; if (h > hm[k]) hm[k] = h; if (h > 0.1 && ta[k] === Infinity) ta[k] = E.t; if (h > 0.3 && t30[k] === Infinity) t30[k] = E.t; const v = E.vitesse(k); if (v > vm[k]) vm[k] = v; if (v * h > dv[k]) dv[k] = v * h; } }
     if (performance.now() - souff > 120) { await souffle(); souff = performance.now(); if (id !== tour) return; }
   }
   image();
@@ -108,7 +108,7 @@ async function eau(id, P) {
   dernier = { D, hm, ta };
   envoie('fin', { id, max: { h: hm, v: vm, dv, ta }, bilan, controle: { entre: E.entre, sorti: E.sorti, pas: E.pas } });
   if (bilan.foyer) await rue(id, bilan.foyer.x, bilan.foyer.y, null, (x, y) => { const k = Math.floor((y - D.y0) / D.dx) * D.nx + Math.floor((x - D.x0) / D.dx); return hm[k] > 0.3 && !deja[k]; });
-  try { const r = await routesCoupees(D, k => hm[k] > 0.3 && !deja[k]); if (id === tour) envoie('routes', { id, ...r }); } catch (e) { envoie('routes', { id, erreur: e.message }); }
+  try { const r = await routesCoupees(D, k => (deja[k] ? Infinity : t30[k])); if (id === tour) envoie('routes', { id, ...r }); } catch (e) { envoie('routes', { id, erreur: e.message }); }
 }
 
 async function feu(id, P) {
@@ -135,7 +135,7 @@ async function feu(id, P) {
     for (let q = 0; q < C.t.length; q++) { const e = Math.abs(C.t[q] - duree * 0.55); if (e < duree * 0.03) { const s = -(((q % D.nx) * D.dx + D.x0 - P.depart[0]) * Math.sin(a) + ((((q / D.nx) | 0) * D.dx + D.y0 - P.depart[1]) * Math.cos(a))); if (s < note) { note = s; m = q; } } }
     if (m >= 0) await rue(id, D.x0 + (m % D.nx) * D.dx, D.y0 + ((m / D.nx) | 0) * D.dx, P.depart);
   }
-  const r = await routesCoupees(D, q => C.t[q] < Infinity);
+  const r = await routesCoupees(D, q => C.t[q]);
   if (id === tour) envoie('routes', { id, ...r });
 }
 
@@ -170,7 +170,7 @@ async function route(id, P) {
   const s = routes.acces(R, H, noeuds(['pompiers']), coupe, opt), h = routes.acces(R, H, noeuds(['hopital']), coupe, opt), a = R.A[e0], b = R.B[e0];
   // trajet de part et d'autre : le détour imposé à qui passait ici
   const avant = routes.trajet(R, a, b, null) || routes.trajet(R, b, a, null), apres = routes.trajet(R, a, b, coupe, facteur) || routes.trajet(R, b, a, coupe, facteur);
-  const net = q => ({ isoles: q.isoles, cinq: q.cinq, quinze: q.quinze, total: q.total, m0: q.m0, m1: q.m1 }), G = D.nx * D.ny, allonge = new Uint8Array(G);
+  const net = q => ({ avant: q.avant, isoles: q.isoles, cinq: q.cinq, quinze: q.quinze, total: q.total, m0: q.m0, m1: q.m1 }), G = D.nx * D.ny, allonge = new Uint8Array(G);
   for (const [n] of H) { const d = h.t1[n] === Infinity ? 1e9 : h.t1[n] - h.t0[n], u = Math.floor((R.X[n] - D.x0) / D.dx), v = Math.floor((R.Y[n] - D.y0) / D.dx), c = d > 1e8 ? 5 : d > 900 ? 4 : d > 300 ? 3 : d > 60 ? 2 : 0; if (!c || h.t0[n] === Infinity) continue; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const x = u + i, y = v + j; if (x >= 0 && y >= 0 && x < D.nx && y < D.ny && i * i + j * j <= 10) allonge[y * D.nx + x] = Math.max(allonge[y * D.nx + x], c); } }
   if (id !== tour) return;
   envoie('domaine', { id, D: { x0: D.x0, y0: D.y0, nx: D.nx, ny: D.ny, dx: D.dx, z: D.z, mer: D.mer, horsCarte: D.horsCarte }, duree: 0 });

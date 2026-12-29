@@ -60,12 +60,13 @@ const RECOIT = {
   feu(m) {
     E.feu = m; E.bilan = m.bilan; E.part = 1; E.etat = 'fini'; E.duree = m.duree;
     feu3d.ouvre(J, E.D, m);
+    { let i0 = 1e9, i1 = 0, j0 = 1e9, j1 = 0; for (let k = 0; k < m.t.length; k++) if (m.t[k] < Infinity) { const i = k % E.D.nx, j = (k / E.D.nx) | 0; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); } if (i1 >= i0) Object.assign(camera.lieu, { x: E.D.x0 + ((i0 + i1) / 2) * E.D.dx, y: E.D.y0 + ((j0 + j1) / 2) * E.D.dx, taille: Math.min(16000, Math.max(3500, Math.max(i1 - i0, j1 - j0) * E.D.dx * 1.4)) }); } // la vue d'ensemble cadre le feu
     const T = [...feu3d.ordre()].map(k => m.t[k]), ha = (E.D.dx * E.D.dx) / 1e4; E.serie = Array.from({ length: 121 }, (_, i) => { const t = (m.duree * i) / 120; let a = 0, b = T.length; while (a < b) { const q = (a + b) >> 1; if (T[q] <= t) a = q + 1; else b = q; } return [t, a * ha]; });
     habille(); ui.frise(); ui.rafraichis();
   },
   seisme(m) { E.seisme = m; E.part = 1; E.etat = 'fini'; E.duree = Math.max(8, ...[0, E.D.nx - 1, E.D.nx * (E.D.ny - 1), E.D.nx * E.D.ny - 1].map(k => m.arrivee[k])) + 4; E.mode = 'dommage'; habille(); ui.rafraichis(); },
   chantier(m) { E.chantier = m; E.part = 1; E.etat = 'fini'; E.lecture = false; traces.pose(J, 'chantier', m.traces, '#ec4647', 7); if (m.detour) traces.pose(J, 'detour', m.detour.traces, '#257de0', 5); E.mode = 'allonge'; habille(); ui.rafraichis(); },
-  routes(m) { E.routes = m; if (!m.erreur) traces.pose(J, 'coupees', m.traces, '#ec4647', 3.5); traces.montre('coupees', E.voitRoutes !== false); ui.rafraichis(); },
+  routes(m) { E.routes = m; if (!m.erreur) traces.pose(J, 'coupees', m.traces, '#ec4647', 2.5); traces.montre('coupees', E.voitRoutes !== false); ui.rafraichis(); },
   erreur(m) { console.error(m.pile || m.message); E.etat = 'repos'; ui.message(m.message.length < 120 ? m.message : 'Le calcul a échoué.'); ui.rafraichis(); },
 };
 
@@ -76,16 +77,16 @@ const eauDe = id => ['crue', 'submersion', 'tsunami'].includes(id);
 /** Chaque mode : { nom, titre, classes: [[texte, couleur]], pour(risque), lis(k) → classe, nappe: 0..2 } */
 export const MODES = {
   reel: { nom: 'Aspect réel', si: r => eauDe(r) || r === 'incendie' },
-  hauteur: { nom: 'Hauteur d’eau, à l’instant', titre: 'Hauteur d’eau', note: r => (r === 'tsunami' ? 'En mer : clair, niveau au-dessus de la normale ; foncé, au-dessous.' : ''), si: eauDe, nappe: 1, seuils: [0.5, 1, 2, 4], c: BLEUS, textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', '2 à 4 m', 'plus de 4 m'] },
+  hauteur: { nom: 'Hauteur d’eau, à l’instant', titre: 'Hauteur d’eau', note: r => (r === 'tsunami' ? 'En mer : clair, niveau au-dessus de la normale ; violet, au-dessous.' : ''), si: eauDe, nappe: 1, seuils: [0.5, 1, 2, 4], c: BLEUS, textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', '2 à 4 m', 'plus de 4 m'] },
   vitesse: { nom: 'Vitesse, à l’instant', titre: 'Vitesse de l’eau', si: r => eauDe(r) && E.demande?.methode !== 'statique', nappe: 2, seuils: [0.2, 0.5, 1, 2], c: ORANGES, textes: ['moins de 0,2 m/s, lente', '0,2 à 0,5 m/s, moyenne', '0,5 à 1 m/s, rapide', '1 à 2 m/s', 'plus de 2 m/s'] },
   max: { nom: 'Hauteur maximale', titre: 'Hauteur maximale atteinte', si: r => eauDe(r) && E.max, c: BLEUS, textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', '2 à 4 m', 'plus de 4 m'], lis: k => { const h = sec(k); return h < 0.1 ? 0 : h < 0.5 ? 1 : h < 1 ? 2 : h < 2 ? 3 : h < 4 ? 4 : 5; } },
   danger: { nom: 'Danger pour les personnes', titre: 'Danger (hauteur et vitesse)', si: r => eauDe(r) && E.max && E.demande?.methode !== 'statique', c: ORANGES.slice(0, 4), textes: ['gênant', 'enfants et voitures emportés', 'adultes emportés', 'bâtiments menacés'], lis: k => (sec(k) < 0.1 ? 0 : danger(sec(k), E.max.dv[k])) },
-  arrivee: { nom: 'Heure d’arrivée', titre: 'Heure d’arrivée', si: r => (eauDe(r) && E.max && E.demande?.methode !== 'statique') || r === 'incendie', c: VIOLETS, textes: () => [1, 2, 3, 4, 5].map(i => 'avant ' + ui.duree((E.duree * i) / 5)), lis: k => { const t = E.feu ? E.feu.t[k] : sec(k) < 0.1 ? Infinity : E.max.ta[k]; return t < Infinity ? Math.min(5, 1 + Math.floor((t / E.duree) * 5)) : 0; } },
+  arrivee: { nom: 'Heure d’arrivée', titre: 'Heure d’arrivée', si: r => (eauDe(r) && E.max && E.demande?.methode !== 'statique') || r === 'incendie', c: VIOLETS, textes: () => [1, 2, 3, 4, 5].map(i => 'avant ' + ui.duree((E.duree * i) / 5)), lis: k => { const t = E.feu ? E.feu.t[k] : sec(k) < 0.1 ? Infinity : E.max.ta[k]; return t < Infinity ? Math.min(5, 1 + Math.floor((t / E.duree) * 5)) : 0; }, temps: k => (E.feu ? E.feu.t[k] : E.max.ta[k]) / 3600 },
   etat: { nom: 'Carte de l’État', titre: 'Carte officielle (TRI)', si: () => E.D?.officiel && E.max, c: BLEUS.slice(0, 4), textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', 'plus de 2 m'], lis: k => E.D.officiel[k] },
   ecart: { nom: 'Écart avec la carte de l’État', titre: 'Calcul et carte officielle', si: () => E.D?.officiel && E.max, c: TROIS, textes: ['inondé dans les deux', 'dans le calcul seulement', 'dans la carte de l’État seulement'], lis: k => { const a = sec(k) > 0.1, b = E.D.officiel[k] > 0; return a && b ? 1 : a ? 2 : b && !E.plein[k] ? 3 : 0; } },
   intensite: { nom: 'Puissance du feu', titre: 'Puissance du front (kW/m)', si: r => r === 'incendie', c: ORANGES, textes: ['moins de 500', '500 à 2 000', '2 000 à 4 000, limite des engins au sol', '4 000 à 10 000', 'plus de 10 000, hors de contrôle'], lis: k => { if (E.feu.t[k] === Infinity) return 0; const i = E.feu.I[k]; return i < 500 ? 1 : i < 2000 ? 2 : i < 4000 ? 3 : i < 10000 ? 4 : 5; } },
   fourchette: { nom: 'Fourchette des deux hypothèses', titre: 'Surface parcourue', si: r => r === 'incendie', c: [['#e76624', 0.85], ['#fbd2ac', 0.75]], textes: ['dans les deux hypothèses', 'dans une seule'], lis: k => { const a = E.feu.t[k] < Infinity, b = E.feu.autre[k] < Infinity; return a && b ? 1 : a || b ? 2 : 0; } },
-  dommage: { nom: 'Logements inutilisables', titre: 'Part estimée des logements inutilisables, par quartier de 200 m', si: r => r === 'seisme', c: ORANGES, textes: ['moins de 1 %', '1 à 3 %', '3 à 10 %', '10 à 25 %', 'plus de 25 %'], lis: k => E.seisme.classe[k], temps: k => E.seisme.arrivee[k] },
+  dommage: { nom: 'Logements inutilisables', titre: 'Part estimée des logements inutilisables, par quartier de 200 m', si: r => r === 'seisme', c: ORANGES.map(([h], i) => [h, [0.45, 0.6, 0.7, 0.8, 0.85][i]]), textes: ['moins de 1 %', '1 à 3 %', '3 à 10 %', '10 à 25 %', 'plus de 25 %'], lis: k => E.seisme.classe[k], temps: k => E.seisme.arrivee[k] },
   mmi: { nom: 'Intensité', titre: 'Intensité calculée (EMS-98), à un demi-degré près', si: r => r === 'seisme', c: VIOLETS.slice().reverse(), textes: ['moins de V', 'V', 'VI', 'VII', 'VIII et plus'], lis: k => Math.min(5, Math.max(1, Math.round(E.seisme.I[k]) - 3)), temps: k => E.seisme.arrivee[k] },
   allonge: { nom: 'Accès à l’hôpital', titre: 'Trajet vers l’hôpital le plus proche', si: r => r === 'route', c: [['#fbe3c8', 0], ['#f7b27a', 0.8], ['#e76624', 0.85], ['#a33a06', 0.9], ['#5e1f00', 0.95]], textes: [null, 'allongé de 1 à 5 min', 'allongé de 5 à 15 min', 'allongé de plus de 15 min', 'coupé'], lis: k => E.chantier.allonge[k] },
 };
@@ -164,6 +165,7 @@ camera.lieu.sujet = () => {
   }
   if (E.bilan?.foyer) return { ...E.bilan.foyer, a: Math.PI / 2 + 0.6 };
   if (E.chantier) { const t = E.chantier.traces[0]; return { x: t.x, y: t.y, a: Math.PI / 2 }; }
+  if (E.seisme && E.commune) return { x: E.commune.x, y: E.commune.y, a: Math.PI / 2 };
   if (E.point) return { x: E.point[0], y: E.point[1], a: Math.PI / 2 };
   return null;
 };
@@ -188,6 +190,7 @@ function avance(dt, t) {
   if (E.feu) { feu3d.maj(J, dt, E.mode === 'reel' ? E.t : -1, E.vent); }
   surcouche.heure(E.seisme ? E.t : E.t / 3600);
   surcouche.maj(J);
+  traces.jusqua('coupees', E.t);
   traces.maj(J);
   traces.cache(!E.quatre && camera.V.plan === 'sol');
 }
@@ -251,5 +254,5 @@ async function demarre() {
   if (prm.has('auto')) lance();
 }
 // ce dont les essais et le tournage des films se servent
-Object.assign(E, { prepareFiche: ui.prepareFiche, texteHeure: ui.texteHeure, lance, regle, image, dessine, habille, camera, reprend() { E.film = false; }, change });
+Object.assign(E, { prepareFiche: ui.prepareFiche, bandeau: ui.bandeau, montreRoutes(oui) { E.voitRoutes = oui; traces.montre('coupees', oui); }, texteHeure: ui.texteHeure, lance, regle, image, dessine, habille, camera, reprend() { E.film = false; }, change });
 demarre().catch(e => { console.error(e); window.__erreur = String(e); ui.etape(/webgl/i.test(e.message) ? 'Cet appareil ne peut pas afficher la 3D (WebGL 2 manque).' : 'Chargement impossible : ' + e.message + '. Rechargez la page.', 100); });

@@ -107,7 +107,7 @@ Même annexe, partie VII. C'est la formule de 2013, qui s'inspirait de l'article
 
 `surplus = 2 × chambres d'hôtel + 3 × emplacements de passage + 5 × résidences secondaires + 1 × logements occasionnels + lits en hébergement collectif`
 
-Corrigé au contrôle : l'article R. 133-33, dans sa version en vigueur depuis le 22/02/2026 (décret n° 2026-121), ne donne pas cette formule. Il compte **tous** les emplacements de camping × 3, ajoute les **logements meublés × 4**, les **chambres d'hôtes × 2** et les **anneaux de plaisance × 4**, et ne parle pas de logements occasionnels. Le résultat ci-dessous est donc « selon la méthode TRI de 2013 », pas « selon le code du tourisme ». Meublés et résidences secondaires peuvent se recouvrir : ne pas les additionner sans contrôle. Source : copie du code, https://codes.droit.org/payloads/Code%20du%20tourisme.xml
+Corrigé au contrôle : l'article R. 133-33, dans sa version en vigueur depuis le 22/02/2026 (décret n° 2026-121), ne donne pas cette formule. Il compte **tous** les emplacements de camping × 3, ajoute les **logements meublés × 4**, les **chambres d'hôtes × 2** et les **anneaux de plaisance × 4**, et ne parle pas de logements occasionnels. Le résultat ci-dessous est donc « selon la méthode TRI de 2013 », pas « selon le code du tourisme ». L'annexe dit ne pas pouvoir séparer locations saisonnières et résidences secondaires : ne pas additionner les deux sans contrôle. Source : copie du code, https://codes.droit.org/payloads/Code%20du%20tourisme.xml
 
 Résultat 2026 (notre calcul ; les logements occasionnels, non séparés dans la source, sont comptés à 5) :
 
@@ -120,7 +120,7 @@ Résultat 2026 (notre calcul ; les logements occasionnels, non séparés dans la
 | Collioure | 18 496 | 14 187 | 2 831 |
 | Sainte-Marie-la-Mer | 17 620 | 16 014 | 5 361 |
 
-Département : 617 316 lits théoriques, dont 81 % en résidences secondaires. **C'est une capacité, bien au-dessus de la présence réelle** (corrigé au contrôle : « plafond » était inexact, puisque les meublés, les chambres d'hôtes et les ports de plaisance n'y sont pas). Les campings ont enregistré 7,84 millions de nuitées pendant la saison 2025. Sur 183 jours (avril à septembre, durée supposée), cela fait environ 43 000 personnes par nuit, la moitié des 82 377 lits théoriques. Les hôtels : 286 600 nuitées en août 2025 (9 200 personnes par nuit), 85 800 en novembre.
+Département : 617 316 lits théoriques, dont 81 % en résidences secondaires. **C'est une capacité, bien au-dessus de la présence réelle** (corrigé au contrôle : « plafond » était inexact ; l'annexe laisse de côté les chambres d'hôtes et les ports de plaisance, et compte les locations saisonnières avec les résidences secondaires). Les campings ont enregistré 7,84 millions de nuitées pendant la saison 2025. Sur 183 jours (avril à septembre, durée supposée), cela fait environ 43 000 personnes par nuit, la moitié des 82 377 lits théoriques. Les hôtels : 286 600 nuitées en août 2025 (9 200 personnes par nuit), 85 800 en novembre.
 
 Placement dans la zone : campings par le polygone de la BD TOPO, au prorata de la surface touchée ; résidences secondaires par la règle du § 3.2 ; hôtels et résidences de tourisme à l'adresse.
 

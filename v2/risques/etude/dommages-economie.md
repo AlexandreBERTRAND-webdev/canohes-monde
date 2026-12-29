@@ -1,6 +1,6 @@
 # Coût des dommages : inondation, séisme, feu, et données économiques par commune (Pyrénées-Orientales)
 
-Étude du 29/12/2026. Les accès marqués d'un code HTTP ont été interrogés ce jour-là depuis le serveur, sans compte. « Notre calcul » : chiffre produit ici à partir des données citées, à refaire avant toute publication. « Non vérifié » : source pas ouverte. Le quota de recherche web était épuisé au début du travail. Les sources ont donc été atteintes par leur adresse directe, par le catalogue data.gouv.fr et par l'index bibliographique Crossref ; un travail récent a pu échapper à l'étude.
+Étude du 29/12/2026, relue le même jour par un contradicteur : les changements portent la mention « corrigé au contrôle » ou « ajouté au contrôle ». Les accès marqués d'un code HTTP ont été interrogés ce jour-là depuis le serveur, sans compte. « Notre calcul » : chiffre produit ici à partir des données citées, à refaire avant toute publication. « Non vérifié » : source pas ouverte. Le quota de recherche web était épuisé au début du travail. Les sources ont donc été atteintes par leur adresse directe, par le catalogue data.gouv.fr et par l'index bibliographique Crossref ; un travail récent a pu échapper à l'étude.
 
 ## 1. Verdict de faisabilité
 
@@ -16,7 +16,7 @@
 
 Trois faits à retenir avant de coder :
 
-1. Sur un essai complet (Bompas, § 4.1), le même calcul officiel donne de 10 à 69 M€ selon trois hypothèses que l'on ne connaît pas à l'échelle d'une commune : hauteur du plancher, position dans la classe de hauteur d'eau, durée. Un chiffre seul serait trompeur.
+1. Sur un essai complet (commune de la plaine, § 4.1), le même calcul officiel donne de 10 à 69 M€ selon trois hypothèses que l'on ne connaît pas à l'échelle d'une commune : hauteur du plancher, position dans la classe de hauteur d'eau, durée. Un chiffre seul serait trompeur.
 2. Les courbes européennes du JRC ont surestimé les dommages de 143 à 417 % sur trois crues italiennes. Elles ne doivent pas remplacer les tables françaises.
 3. Les coûts assurés par commune existent (ONRN), mais leur serveur coupe la connexion depuis notre machine. Aucune valeur n'a été lue. C'est le meilleur contrôle possible et il reste à faire.
 
@@ -45,7 +45,7 @@ Page d'entrée : [évaluation économique des projets de gestion des risques nat
 | Nom | Producteur | Accès exact | Format | Résolution | Couverture 66, date | Licence | Test du 29/12/2026 |
 |---|---|---|---|---|---|---|---|
 | **Sinistralité ONRN** : coût moyen, coût cumulé, fréquence, ratio sinistres sur primes, coût par habitant ; inondation, sécheresse, mouvement de terrain, séisme | CCR, assureurs, État | [page ONRN](https://www.georisques.gouv.fr/observatoire-national-des-risques-naturels) ; fichiers `https://files.georisques.fr/onrn/2025/ONRN_CoutMoyen_INON_9521.xlsx`, `ONRN_CoutCumu_INON_9521.xlsx`, `ONRN_Frequence_INON_9521.xlsx`, `ONRN_SsurP_INON_9521.xlsx`, `ONRN_CoutCumu_INON_Hab_9521.xlsx` | XLSX, fiche PDF | commune | 1995-2021, mise à jour de mars 2025 | voir `usages-etat-secours-assurance` ; non relue ici | page 200, définitions lues. **Fichiers : connexion coupée** sur 18 adresses, et de même avec un second outil. Valeurs du 66 non lues |
-| **Arrêtés CatNat (GASPAR)** | Ministère, Géorisques | `https://www.georisques.gouv.fr/api/v1/gaspar/catnat?code_insee=66038&page_size=100` (10 codes par appel) | JSON | commune, événement | 226 communes, 1982 à janvier 2026 | Licence Ouverte ([fiche](https://www.data.gouv.fr/datasets/base-nationale-de-gestion-assistee-des-procedures-administratives-relatives-aux-risques-gaspar)) | 200 ; 41 appels, 2 520 lignes. Site fermé du 31/12 au 03/01 |
+| **Arrêtés CatNat (GASPAR)** | Ministère, Géorisques | `https://www.georisques.gouv.fr/api/v1/gaspar/catnat?code_insee=66038&page_size=100` (une commune par appel, corrigé au contrôle) | JSON | commune, événement | 226 communes, 1982 à janvier 2026 | Licence Ouverte ([fiche](https://www.data.gouv.fr/datasets/base-nationale-de-gestion-assistee-des-procedures-administratives-relatives-aux-risques-gaspar)) | 200 ; 226 appels, 2 520 lignes uniques. Corrigé au contrôle : à 10 codes par appel, on reçoit aussi 2 520 lignes, mais 2 492 seulement sont différentes. Site fermé du 31/12 au 03/01 |
 | **Bilan CatNat 1982-2025** | CCR | [rapport, juin 2026](https://www.ccr.fr/wp-content/uploads/2026/06/20260622-rapport_Bilan_Cat_Nat_BD.pdf) | PDF, 10 Mo | national | aucun chiffre propre au 66 trouvé | **reproduction et réutilisation interdites sans accord écrit** ([mentions légales](https://www.ccr.fr/wp-content/uploads/2026/03/Mentions-Legales-site-CCR-02_02_2026-1.pdf)) | 200 ; lu par mots clés |
 | **Carte publique CCR** (coût des sinistres par commune) | CCR | [page](https://www.ccr.fr/portail-catastrophes-naturelles/visualiser/) | carte web | commune | - | idem | page 200 ; données non extraites, à cause de la licence |
 | **Prix de vente, DVF géolocalisées** | DGFiP, data.gouv.fr | `https://files.data.gouv.fr/geo-dvf/latest/csv/2025/departements/66.csv.gz` ; par commune `.../2025/communes/66/66038.csv` | CSV | mutation, parcelle | 2021 à 2025 ; 15 377 mutations en 2025 | Licence Ouverte 2.0, **avec deux conditions** (§ 3.8) | 200 ; années 2024 et 2025 lues |
@@ -57,10 +57,10 @@ Les enjeux à croiser (BD TOPO, Sirene, parcelles agricoles, population) sont d�
 
 ### 2.3 Ce que disent les données du 66 (notre calcul)
 
-- Inondation : 1 642 des 2 520 lignes CatNat du département. Les 226 communes en ont au moins une, la médiane est de 7. Perpignan en compte 17, Canohès 9.
-- Événements les plus étendus, par mois de début : janvier 2009 (224 communes), janvier 1992 (222), novembre 1982 (220), septembre 1992 (186), novembre 2014 (140), novembre 1999 (100), janvier 2020 (97).
+- Inondation : 1 641 des 2 520 lignes CatNat du département (1 640 inondations et coulées de boue, 1 remontée de nappe ; corrigé au contrôle, 1 642 avant). Les 226 communes en ont au moins une, la médiane est de 7. Perpignan en compte 17, Canohès 9.
+- Événements les plus étendus, par mois de début : janvier 2009 et novembre 1982 (les 226 communes ; corrigé au contrôle, 224 et 220 avant, à cause de la pagination), janvier 1992 (222), septembre 1992 (186), novembre 2014 (140), novembre 1999 (100), janvier 2020 (97).
 - Aucune ligne ne porte sur un feu de forêt. GASPAR et l'ONRN ne diront donc rien du coût d'un incendie.
-- Prix médians des maisons, ventes de 2024 et 2025 comportant un seul local bâti : 2 524 €/m² pour le département (10 304 ventes, moitié centrale de 1 812 à 3 250), 2 752 à Canohès (156 ventes), 2 166 à Perpignan, 4 085 à Saint-Cyprien, 1 542 à Prats-de-Mollo (19 ventes).
+- Prix médians des maisons, ventes de 2024 et 2025 portant sur une seule maison, dépendances admises (corrigé au contrôle : la note disait « un seul local bâti » ; cette définition stricte donnerait 7 872 ventes et 2 337 €/m²) : 2 524 €/m² pour le département (10 304 ventes, moitié centrale de 1 812 à 3 250), 2 752 à Canohès (156 ventes), 2 166 à Perpignan, 4 085 à Saint-Cyprien, 1 542 à Prats-de-Mollo (19 ventes).
 - Seules 84 communes ont au moins 30 ventes de maisons sur ces deux ans ; 94 en ont moins de 10 ou aucune. Afficher un prix médian y serait fragile.
 
 ## 3. Méthode et formules
@@ -135,7 +135,7 @@ Le guide signale que le registre parcellaire oublie une partie de la vigne, faut
 
 - Bâti : indice du coût de la construction. Moyenne 2016 : 1 631 ; T3 2026 : 2 113. **Facteur 1,295.**
 - Équipements, stocks et mobilier : prix à la consommation. **Facteur 1,237** entre la moyenne 2016 et novembre 2026. Il est approché : les bases 2015 et 2025 ont été raccordées sur décembre 2025 (120,9 et 100,09).
-- Exemple, maison de plain-pied, moins de 48 h : environ 21 400 € à 0,5 m, 30 700 € à 1 m, 39 300 € à 2 m.
+- Exemple, maison de plain-pied, moins de 48 h : environ 21 400 € à 0,5 m, 30 600 € à 1 m (corrigé au contrôle : 10 288 × 1,2953 + 13 996 × 1,2373 = 30 643), 39 300 € à 2 m.
 
 La notice prescrit ces deux indices pour les entreprises. Les appliquer aux logements est notre choix, cohérent avec le guide, qui admet l'un ou l'autre. Écrire toujours l'année des euros à l'écran.
 
@@ -171,9 +171,11 @@ Contrôle sur le feu de Trévillach (juillet 2026, Copernicus EMSR889) : 3 265 h
 
 ## 4. Cas de validation
 
-### 4.1 Essai complet fait pour cette étude : Bompas
+### 4.1 Essai complet fait pour cette étude, sur une commune de la plaine
 
-Hauteurs du TRI de Perpignan (débordement, version la plus récente par cours d'eau), bâtiments résidentiels de la BD TOPO d'au moins 30 m², emprise moins 25 %, tables du ministère. C'est un **test de sensibilité technique, sans valeur de prévision pour la commune**, et à ne pas publier sous son nom.
+Non vérifié au contrôle : cet essai n'a pas été refait. Seules les tables qu'il emploie ont été relues dans les fichiers du ministère.
+
+Hauteurs du TRI de Perpignan (débordement, version la plus récente par cours d'eau), bâtiments résidentiels de la BD TOPO d'au moins 30 m², emprise moins 25 %, tables du ministère. C'est un **test de sensibilité technique, sans valeur de prévision pour la commune**; son nom est retiré exprès.
 
 | Hypothèse | Scénario moyen : 2 678 bâtiments, 3 012 logements | Scénario rare : 2 870 bâtiments, 3 263 logements |
 |---|---|---|
@@ -241,7 +243,7 @@ Lancé en Python sur les services ouverts, le calcul prend moins de dix minutes,
 
 1. **Comparer avant et après un aménagement.** Même commune, mêmes hypothèses, deux lames d'eau. L'écart relatif est plus solide que chaque total, car l'erreur sur les planchers joue dans le même sens des deux côtés. Afficher la fourchette et les postes manquants.
 2. **Montrer l'effet d'un plancher surélevé.** Dans l'essai, 50 cm de plus enlèvent 28 à 47 % des dommages aux logements. Utile pour expliquer une règle de PPRI ou un diagnostic de vulnérabilité, sans désigner d'adresse.
-3. **Préparer une saison agricole.** Même crue en août, en novembre ou en février sur la vigne et le maraîchage : les tables donnent des écarts de 1 à 14 selon la saison et la durée. À discuter avec la chambre d'agriculture avant tout affichage.
+3. **Préparer une saison agricole.** Même crue en août, en novembre ou en février sur la vigne et le maraîchage : les tables donnent des écarts de 1 à 14 selon la saison jusqu'à 10 jours d'inondation, et jusqu'à 1 à 23 entre 11 et 20 jours (vigne : 46 300 €/ha en été contre 2 000 en hiver ; corrigé au contrôle). À discuter avec la chambre d'agriculture avant tout affichage.
 4. **Fiche économique communale honnête.** Arrêtés CatNat depuis 1982, sinistres assurés 1995-2021 dès que l'ONRN est lisible, médiane des prix si au moins 30 ventes. Trois sources officielles, aucune simulation.
 
 Ordre conseillé : la fiche communale d'abord, puis la comparaison avant et après. Une première démarche utile est d'ouvrir les fichiers ONRN depuis un poste ordinaire après le 3 janvier et d'en garder une copie datée. La seconde est de demander à la DDTM les hauteurs d'eau des PPRI, plus fines que les classes du TRI.

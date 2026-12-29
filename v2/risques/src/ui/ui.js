@@ -4,7 +4,7 @@ import { cherche } from '../../../jeu/src/interface/adresses.js';
 import { nomType } from '../calcul/bilan.js';
 import * as camera from '../vue/camera.js';
 import * as traces from '../vue/traces.js';
-import { RISQUES } from './scenarios.js';
+import { RISQUES, AVERTISSEMENT, COURT } from './scenarios.js';
 import { E, MODES, habille, lance, arrete, change, regle, choisisCommune, quatre } from '../app.js';
 
 const H = {}, $ = (t, p, ...e) => el(t, p, ...e), svg = (t, a) => { const n = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in a) n.setAttribute(k, a[k]); return n; };
@@ -50,7 +50,7 @@ export function construit() {
   H.ui = ui;
   ui.append(
     H.lieux,
-    $('header', { class: 'haut' }, $('strong', {}, 'Risques 66'), form, H.commune, $('button', { class: 'mobile', type: 'button', on: { click: bascule('reglages') } }, 'Réglages'), $('button', { class: 'mobile', type: 'button', on: { click: bascule('bilan') } }, 'Bilan'), $('span', { class: 'avert' }, 'Simulation d’étude. Ne pas utiliser pour décider d’une alerte ou d’une évacuation.')),
+    $('header', { class: 'haut' }, $('strong', {}, 'Risques 66'), form, H.commune, $('button', { class: 'mobile', type: 'button', on: { click: bascule('reglages') } }, 'Réglages'), $('button', { class: 'mobile', type: 'button', on: { click: bascule('bilan') } }, 'Bilan'), $('span', { class: 'avert', title: AVERTISSEMENT }, COURT)),
     H.gauche, $('div', { class: 'vue' }, H.affichage, H.message, H.legende), H.droite,
     $('footer', { class: 'bas' }, $('div', { class: 'temps' }, H.joue, H.heure, H.vitesse), H.frise, $('div', { class: 'plans' }, H.plan, H.quatre, H.film), $('div', { class: 'credit' }, 'Données : IGN, Géorisques, INSEE, EMODnet, Copernicus, Sentinel-2 cloudless par EOX, © OpenStreetMap. Projet personnel non officiel.')),
   );
@@ -89,8 +89,7 @@ function gauche() {
   );
 }
 const chiffre = (nom, v, sous) => $('div', {}, $('dt', {}, nom), $('dd', {}, v, sous ? $('small', {}, sous) : ''));
-const lieu = e => $('button', { type: 'button', on: { click: () => camera.va(e.x, e.y, 500) } }, e.nom || nomType(e.type));
-/** Les établissements sont montrés à la commune ou au type ; les ouvrages d'eau restent hors de la liste. */
+/** Les établissements sont comptés par type, sans nom ni hauteur : la liste nominative revient à la mairie et aux secours. Les ouvrages d'eau restent dehors. */
 const publics = L => L.filter(e => e.type !== 'epuration');
 
 function acces(R) {
@@ -101,6 +100,7 @@ function acces(R) {
     $('h3', {}, 'Routes et secours'),
     R.troncons !== undefined ? $('p', {}, `${rond(R.km)} km de voies coupées${R.principales.length ? ', dont ' + R.principales.slice(0, 6).join(', ') : ''}.`) : '',
     $('table', {}, $('thead', {}, $('tr', {}, $('th', {}, 'Accès depuis'), $('th', { class: 'n' }, 'Coupés'), $('th', { class: 'n' }, '+ 5 min'), $('th', { class: 'n' }, 'Trajet, min'))), $('tbody', {}, l('la caserne', R.secours), l('l’hôpital', R.hopital))),
+    R.hopital.avant >= 1 ? $('p', { class: 'note' }, `${rond(R.hopital.avant)} habitants du cadre n’ont pas d’accès dans le réseau de l’IGN avant même l’événement (chemin privé, lacune des données). Ils ne sont pas comptés ici.`) : '',
     R.troncons !== undefined ? $('p', { class: 'note' }, 'Coupés, + 5 min : nombre d’habitants, le second pour un trajet allongé d’au moins 5 min. Une voie est comptée coupée dès que le danger la touche, à n’importe quel moment (eau : plus de 30 cm). Les ponts ne sont pas jugés.') : '',
   ];
 }
@@ -129,7 +129,8 @@ function droite() {
   }
   if (r !== 'seisme') X.push(...acces(E.chantier || E.routes));
   const L = B && publics(B.etablissements);
-  if (L) { X.push($('h3', {}, `Établissements touchés (${L.length})`)); if (L.length) X.push($('table', {}, $('tbody', {}, ...L.slice(0, 25).map(e => $('tr', {}, $('td', {}, lieu(e)), $('td', { class: 'n' }, e.h ? dec(e.h) + ' m' : duree(e.t))))))); if (L.length > 25) X.push($('p', { class: 'note' }, `et ${L.length - 25} autres.`)); }
+  if (L) { X.push($('h3', {}, `Établissements touchés (${L.length})`)); const T = new Map(); for (const e of L) T.set(e.type, (T.get(e.type) || 0) + 1);
+    if (L.length) X.push($('table', {}, $('tbody', {}, ...[...T].sort((a, b) => b[1] - a[1]).map(([t, n]) => $('tr', {}, $('td', {}, nomType(t)), $('td', { class: 'n' }, String(n)))))), $('p', { class: 'note' }, 'Comptés par type. La liste nominative, avec les hauteurs, se remet à la mairie et aux secours.')); }
   X.push(prudence);
   X.push($('button', { type: 'button', class: 'fiche-bouton', on: { click: fiche } }, 'Fiche à imprimer ou en PDF'));
   if (E.D?.horsCarte > 100) X.push($('p', { class: 'fort' }, 'Une partie du cadre est hors du département : le calcul s’arrête à cette limite.'));
@@ -144,7 +145,7 @@ export function prepareFiche() {
   const regl = r.champs.filter(q => !q.si || q.si(V)).map(q => `${q.nom} : ${q.type === 'choix' ? q.choix.find(o => o[0] === V[q.id])?.[1] : q.type === 'case' ? (V[q.id] ? 'oui' : 'non') : NF.format(V[q.id]) + ' ' + q.unite}`);
   document.getElementById('fiche')?.remove();
   document.body.append($('article', { id: 'fiche' },
-    $('h1', {}, `${r.titre} : ${E.commune.n}`), $('p', { class: 'fort' }, 'Simulation d’étude, pas une prévision. Ne pas utiliser pour décider d’une alerte ou d’une évacuation. Document non officiel.'),
+    $('h1', {}, `${r.titre} : ${E.commune.n}`), $('p', { class: 'fort' }, AVERTISSEMENT + ' Document non officiel.'),
     $('p', {}, regl.join(' · ')), $('img', { src: c.toDataURL('image/jpeg', 0.85), alt: `Vue du scénario, ${temps(E.t)}` }), $('p', { class: 'note' }, r.id === 'route' ? M.titre : `${M.nom}. Moment montré : ${temps(E.t)}.`), leg || '', bilan,
     $('h3', {}, 'Méthode et limites'), $('ul', {}, ...r.methode.map(t => $('li', {}, t))), $('p', {}, $('b', {}, 'Contrôle. '), r.controle), $('h3', {}, 'Sources'), $('ul', {}, ...r.sources.map(q => $('li', {}, `${q.t}. ${q.u}`))),
     $('p', { class: 'note' }, `Risques 66, fiche du ${new Date().toLocaleDateString('fr-FR')}. Données : IGN, Géorisques, INSEE, EMODnet, Copernicus, Sentinel-2 cloudless par EOX, © OpenStreetMap.`)));
@@ -197,6 +198,17 @@ export function maj(t) {
   for (let i = 0; i < P.length; i++) { const l = P[i], v = J.monde.versScene(l.x, l.y, Math.max(0, J.monde.solEn(l.x, l.y) || 0) + 12), d = v.distanceTo(J.camera.position); v.project(J.camera); const oui = v.z <= 1 && v.z >= -1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && d < (l.c === 'depart' ? 60000 : 9000); S[i].style.display = oui ? '' : 'none'; if (oui) S[i].style.transform = `translate(${(((v.x + 1) / 2) * w).toFixed(0)}px, ${(((1 - v.y) / 2) * h).toFixed(0)}px) translate(-50%, -100%)`; }
 }
 
+/** Bas d'une image exportée (1280 × 720) : titre, heure, avertissement, et la légende si la vue porte des couleurs. */
+export function bandeau(g, legende = true) {
+  const fond = (x, y, w, h) => { g.fillStyle = 'rgba(22,32,46,.82)'; g.fillRect(x, y, w, h); g.fillStyle = '#fff'; }, M = MODES[E.mode], T = legende && M && (typeof M.textes === 'function' ? M.textes() : M.textes);
+  fond(0, 672, 1280, 48); g.textAlign = 'left'; g.font = '600 18px system-ui, sans-serif'; g.fillText(`${E.risque.titre}, ${E.commune.n} · ${temps(E.t)}`, 18, 702, 690);
+  g.textAlign = 'right'; g.font = '14px system-ui, sans-serif'; g.fillText(COURT + ' Données IGN.', 1262, 702, 530); g.textAlign = 'left';
+  if (!T) return;
+  const L = T.map((t, i) => [t, M.c[i]]).filter(q => q[0]).concat(E.mode === 'hauteur' && E.risque.id === 'tsunami' ? [['mer plus haute que la normale', ['#ccedff']], ['mer plus basse que la normale', ['#4a3fae']]] : []), titre = M.titre.split(',')[0];
+  g.font = '600 15px system-ui, sans-serif'; let w = g.measureText(titre).width; g.font = '15px system-ui, sans-serif'; for (const [t] of L) w = Math.max(w, g.measureText(t).width + 30);
+  const h = 34 + L.length * 22, y = 660 - h; fond(14, y, w + 24, h); g.font = '600 15px system-ui, sans-serif'; g.fillText(titre, 26, y + 22); g.font = '15px system-ui, sans-serif';
+  L.forEach(([t, [c]], i) => { g.fillStyle = c; g.fillRect(26, y + 33 + i * 22, 20, 14); g.fillStyle = '#fff'; g.fillText(t, 56, y + 45 + i * 22); });
+}
 /** Vidéo : l'image 3D, un titre, l'heure et l'avertissement, dans un fichier du navigateur. */
 let film = null;
 function filme() {
@@ -209,7 +221,7 @@ function filme() {
   E.apresImage = () => {
     if (!actif) return;
     if (E.quatre) [...document.querySelectorAll('#vues canvas')].forEach((q, i) => pose(q, (i % 2) * 641, (i >> 1) * 361, 639, 359)); else pose(E.J.renderer.domElement, 0, 0, 1280, 720);
-    g.fillStyle = 'rgba(22,32,46,.8)'; g.fillRect(0, 676, 1280, 44); g.fillStyle = '#fff'; g.font = '600 18px system-ui, sans-serif'; g.textAlign = 'left'; g.fillText(`${E.risque.titre}, ${E.commune.n} · ${temps(E.t)}`, 18, 704); g.font = '14px system-ui, sans-serif'; g.textAlign = 'right'; g.fillText('Simulation d’étude, pas une prévision · Données IGN', 1262, 703);
+    bandeau(g);
   };
   r.ondataavailable = e => M.push(e.data);
   r.onstop = () => { actif = false; E.apresImage = null; film = null; H.film.textContent = 'Enregistrer une vidéo'; const a = $('a', { href: URL.createObjectURL(new Blob(M, { type })), download: `risques66-${E.risque.id}-${sans(E.commune.n).replace(/ /g, '-')}.${type.includes('mp4') ? 'mp4' : 'webm'}` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
