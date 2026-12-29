@@ -153,10 +153,16 @@ def decrits(ctx, T, nd, pir, vif, F):
     return np.concatenate([T, np.array(plus).reshape(-1, 11)])
 
 
+def vus():
+    """Arbres pointés un par un par quelqu'un qui les a vus (Lambert-93) : palmiers par lieu, et « _autres » : x, y, essence, d'où on le sait."""
+    f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "donnees66", "palmiers_vus.json")
+    return json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}
+
+
 def palmiers(ctx, T, nd, pir, F):
     """Palmiers pointés un par un sur la photo aérienne (donnees66/palmiers_vus.json) : le laser n'attrape qu'une partie de ces troncs minces. La couronne la plus proche, à moins de 3 m, devient un palmier ; sinon il est planté, à la hauteur que le laser lit autour,
     au point permis le plus proche, et pas du tout si la chaussée ou un toit le repousse de plus de 1,6 m. Renvoie les couronnes et les palmiers ajoutés."""
-    f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "donnees66", "palmiers_vus.json"); d = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}
+    d = vus()
     P = np.array([p for k, L in d.items() if k[0] != "_" for p in L], float).reshape(-1, 2) - (ctx.XO, ctx.YO); P = P[(np.abs(P - COTE / 2) < COTE / 2 + 12).all(1)]; plus, pris = [], 0
     if not len(P):
         return T, plus
@@ -187,8 +193,8 @@ GENRES = {g: ESSENCES.index(e) for e, G in dict(PLATANE="Platanus", PIN="Pinus",
 
 
 def releves(ctx):
-    """Arbres relevés un par un dans OpenStreetMap : x, y, essence (-1 si elle n'est pas dite)."""
-    f = os.path.join(ctx.D, "osm.json"); L = []
+    """Arbres relevés un par un dans OpenStreetMap, ou vus par nous sur photo : x, y, essence (-1 si elle n'est pas dite)."""
+    f = os.path.join(ctx.D, "osm.json"); L = [(x - ctx.XO, y - ctx.YO, ESSENCES.index(e)) for x, y, e, _ in vus().get("_autres", ())]
     for x, y, t in json.load(open(f)) if os.path.exists(f) else ():
         if t.get("natural") == "tree":
             nom = t.get("species") or t.get("taxon") or t.get("genus") or ""; g = (t.get("genus") or nom.split(" ")[0]).capitalize()
