@@ -298,3 +298,9 @@ Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les t
 - Fiches de `styles/batiments.json`, « particuliers » : « coupe » (un contour de la BD TOPO qui réunit deux bâtiments est coupé par une ligne, la partie droite prend la fiche `<cleabs>b`), « volumes », « pas », « facades » (une lettre par travée), « niveaux » (nombre d'étages relevé, rez-de-chaussée compris), « balcons » et « garde » ; dans « facades », G est une porte de garage. « volets » est toujours une liste. Une fiche se remplit d'après une photo, dont on écrit la date.
 - Tour d'entrée d'un magasin (`magasins_corrections.json`, « tour ») : toute vitrée, en mur-rideau (`batiments_magasins.verriere`, cellules SERRE), jamais en vitrines de rayon.
 - Clôture (`jeu/src/objets/clotures.js`) : son pied se lit toujours dans le relief de son propre bloc, coordonnées ramenées dans 0..2000 ; un bout posé sur le bord était lu chez le voisin, pas encore chargé, d'où de grandes pointes.
+
+### Décor réuni : ce que les domaines se doivent (29/12/2026)
+- Un arbre ne se plante pas dans un bassin : l'eau commence au mur du quai (`ctx.quais["devant"]`, lu par `nature_couronnes.interdits` et `nature_arbres.construire`), même là où le masque de l'eau s'arrête plus loin.
+- On ne se gare pas devant une entrée. Voitures en long : `decor_garees.Place` écarte portails, garages et portillons. Places peintes sur la chaussée : `decor_jardins._voitures` libère le passage de chaque portail (`_sorties`).
+- Un portillon suit les règles d'un portail : il monte avec la clôture qui le touche, pose sur un seuil de béton à sa largeur, et s'en va d'un parvis de magasin.
+- Ordre de peinture de `ctx.sol` : Routes (chaussées et centres d'îlots), puis Nature sur ce qui est resté vide, puis les quais, tout à la fin, sur leur propre emprise.
