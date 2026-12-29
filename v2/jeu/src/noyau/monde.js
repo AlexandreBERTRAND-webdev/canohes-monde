@@ -24,7 +24,7 @@ export async function init(J) {
     w.onerror = e => { e.preventDefault?.(); w.terminate?.(); trav[i] = null; for (const [id, p] of [...promesses]) if (p.i === i) { promesses.delete(id); p.non(new Error('travailleur tombé')); } }; return w; };
   for (let i = 0; i < nbT; i++) travailleur(i);
   // demande : objet qui retient le téléchargement en cours, pour pouvoir l'annuler
-  const lit = (url, cel, demande) => new Promise((oui, non) => { const id = ++suiv, i = tour++ % nbT, w = travailleur(i); promesses.set(id, { oui, non, i }); demande.arrete = () => w.postMessage({ annule: id }); w.postMessage({ id, url: new URL(url, location.href).href, cel, encore: demande.encore }); });
+  const lit = (url, cel, demande) => new Promise((oui, non) => { const id = ++suiv, i = tour++ % nbT, w = travailleur(i); promesses.set(id, { oui, non, i }); demande.arrete = () => w.postMessage({ annule: id }); w.postMessage({ id, url: new URL(url, document.baseURI).href, cel, encore: demande.encore }); });
 
   // ── index partagés du relief : un tampon d'indices par niveau de détail ──
   const indices = new Map();

@@ -37,6 +37,8 @@ async function photo(p, nom, { u = null, pas = 60 } = {}) {
   await p.waitForTimeout(1200);
   await p.screenshot({ path: `${dos}/${nom}.jpg`, type: 'jpeg', quality: 82, timeout: 180000 });
   if (reste) console.log('   ', nom, 'blocs encore attendus :', reste);
+  // un bloc introuvable ne lève aucune erreur : sans ce contrôle, un monde sans maisons ni relief fin passait pour bon
+  if (/_pres$|^prets_/.test(nom)) { const n = await p.evaluate(() => { const M = window.__J.monde; return [...M.blocs.values()].filter(b => b.pret).length + M.legers.size; }); dit(n > 0, `${nom} : les blocs du monde sont là (${n})`); }
 }
 const texte = p => p.evaluate(() => document.querySelector('#r66 .r-corps').innerText.replace(/\n+/g, ' | '));
 /** Lisible : rien ne sort de l'écran, aucun texte sous 14 px, aucun bouton trop petit, rien ne recouvre le panneau. */
