@@ -16,18 +16,29 @@ const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swifts
 let rate = 0; const dit = (ok, t) => { console.log(ok ? 'ok   ' : 'RATÉ ', t); if (!ok) rate++; };
 for (const [nom, c] of Object.entries(CAS)) {
   if (voulus.length && !voulus.includes(nom)) continue;
-  const p = await nav.newPage({ viewport: { width: 1440, height: 810 } }), err = [];
+  const p = await nav.newPage({ viewport: { width: 1440, height: 810 } }), err = []; p.setDefaultTimeout(180000);
   p.on('pageerror', e => err.push(String(e))); p.on('console', m => { if (m.type() === 'error') err.push(m.text()); });
   const t0 = Date.now();
   await p.goto(`${url}risques/?essai&q=2&${c.q}`, { waitUntil: 'domcontentloaded' });
   await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 240000 }).catch(() => err.push('la page ne démarre pas'));
-  await p.screenshot({ path: `${dos}/${nom}_0_accueil.jpg`, type: 'jpeg', quality: 80 }).catch(() => {});
-  await p.evaluate(() => window.__R.lance());
+  await p.evaluate(() => { window.__R.film = true; window.__R.lance(); }); // pas d'affichage pendant le calcul : il irait dix fois moins vite
   await p.waitForFunction(() => window.__R.etat === 'fini' && (window.__R.routes || window.__R.risque.id === 'seisme' || window.__R.risque.id === 'route'), null, { timeout: 600000 }).catch(() => err.push('le calcul ne finit pas'));
   console.log(nom, 'calcul fini en', ((Date.now() - t0) / 1000).toFixed(0), 's');
   const ok = await p.evaluate(f => { try { return new Function('return ' + f)()(window.__R); } catch (e) { return String(e); } }, c.attendu.toString());
   dit(ok === true, `${nom} : résultat plausible ${ok === true ? '' : ok}`);
-  const fige = async (plan, u, fichier) => { await p.evaluate(async ([plan, u]) => { const R = window.__R; R.lecture = false; R.regle(R.duree * u); R.camera.choisis(plan); await new Promise(f => setTimeout(f, 100)); for (let i = 0; i < 60; i++) R.image(0.1, performance.now() + i, true); await new Promise(f => setTimeout(f, 4000)); }, [plan, u]); await p.screenshot({ path: `${dos}/${nom}_${fichier}.jpg`, type: 'jpeg', quality: 82, timeout: 120000 }); };
+  // la boucle d'affichage est arrêtée pendant les photos : sans carte graphique, elle occupe tout et la photo sort blanche
+  const fige = async (plan, u, fichier) => {
+    const reste = await p.evaluate(async ([plan, u]) => {
+      const R = window.__R, J = window.__J; R.film = true; R.lecture = false; R.regle(R.duree * u); R.camera.choisis(plan);
+      const t0 = performance.now(); let i = 0;
+      while (performance.now() - t0 < 60000) { R.image(0.1, performance.now(), true); if (++i > 20 && !J.monde.enAttente()) break; await new Promise(f => setTimeout(f, 5)); }
+      for (let k = 0; k < 3; k++) { R.image(0.1, performance.now(), true); R.dessine(0.1); await new Promise(f => setTimeout(f, 300)); }
+      return J.monde.enAttente();
+    }, [plan, u]);
+    await p.waitForTimeout(1500);
+    await p.screenshot({ path: `${dos}/${nom}_${fichier}.jpg`, type: 'jpeg', quality: 82, timeout: 180000 });
+    if (reste) console.log('   ', fichier, 'blocs encore attendus :', reste);
+  };
   for (const m of c.modes) { await p.evaluate(m => { window.__R.mode = m; window.__R.habille(); }, m); await fige('ensemble', nom === 'seisme' ? 1 : 0.55, 'mode_' + m); }
   await p.evaluate(m => { window.__R.mode = m; window.__R.habille(); }, c.modes[0]);
   for (const plan of ['oblique', 'rasante', 'sol', 'front']) await fige(plan, nom === 'seisme' ? 1 : nom === 'crue' ? 0.45 : 0.5, 'plan_' + plan);
@@ -35,7 +46,17 @@ for (const [nom, c] of Object.entries(CAS)) {
   dit(!err.length, `${nom} : aucune erreur de page ${[...new Set(err)].slice(0, 4).join(' ;; ').slice(0, 900)}`);
   await p.close();
 }
-// téléphone : rien ne dépasse, les deux panneaux s'ouvrent
-{ const p = await nav.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); await p.goto(`${url}risques/?essai&q=0&commune=66136`, { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 240000 }).catch(() => {}); await p.screenshot({ path: `${dos}/tel_carte.jpg`, type: 'jpeg', quality: 80 }); await p.getByRole('button', { name: 'Réglages' }).click(); await p.screenshot({ path: `${dos}/tel_reglages.jpg`, type: 'jpeg', quality: 80 }); dit(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'téléphone : pas de débordement'); await p.close(); }
+// téléphone : rien ne dépasse, le panneau des réglages s'ouvre
+if (!voulus.length || voulus.includes('telephone')) {
+  const p = await nav.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); p.setDefaultTimeout(180000);
+  await p.goto(`${url}risques/?essai&q=0&commune=66136`, { waitUntil: 'domcontentloaded' });
+  await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 240000 }).catch(() => {});
+  await p.evaluate(() => { window.__R.film = true; }); await p.waitForTimeout(3000);
+  await p.screenshot({ path: `${dos}/tel_carte.jpg`, type: 'jpeg', quality: 80 });
+  await p.getByRole('button', { name: 'Réglages' }).click();
+  await p.screenshot({ path: `${dos}/tel_reglages.jpg`, type: 'jpeg', quality: 80 });
+  dit(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.haut button, .bas button, .bas select')].filter(e => e.offsetParent && !e.closest('.plans')).every(e => e.getBoundingClientRect().right <= innerWidth + 1)), 'téléphone : pas de débordement');
+  await p.close();
+}
 await nav.close();
 console.log(rate ? `RATÉ : ${rate}` : 'Tout est bon'); process.exit(rate ? 1 : 0);

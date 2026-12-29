@@ -11,6 +11,7 @@ const H = {}, $ = (t, p, ...e) => el(t, p, ...e), svg = (t, a) => { const n = do
 const NF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 /** Un chiffre estimé s'arrondit : 6 732 habitants laisserait croire à un recensement. */
 export const rond = n => { if (n < 1) return '0'; const p = n < 20 ? 1 : n < 200 ? 10 : n < 2000 ? 50 : n < 20000 ? 100 : 1000; return NF.format(Math.round(n / p) * p); };
+const entre = (a, b) => (rond(a) === rond(b) ? rond(a) : `${rond(a)} à ${rond(b)}`);
 const dec = (n, c = 1) => n.toLocaleString('fr-FR', { minimumFractionDigits: c, maximumFractionDigits: c });
 export const duree = s => (s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h${s % 3600 >= 60 ? ' ' + String(Math.floor((s % 3600) / 60)).padStart(2, '0') : ''}`);
 const sans = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -59,7 +60,7 @@ export function construit() {
 
 function champs(r) {
   const V = E.valeurs[r.id];
-  return r.champs.map(c => {
+  return r.champs.filter(c => !c.si || c.si(V)).map(c => {
     const aide = c.aide && $('p', { class: 'aide' }, c.aide);
     if (c.type === 'choix') return $('label', {}, $('span', {}, c.nom), $('select', { on: { change: e => { V[c.id] = e.target.value; if (r.besoinPoint) rafraichis(); } } }, ...c.choix.map(([v, t]) => $('option', { value: v, selected: v === V[c.id] ? '' : null }, t))), aide || '');
     if (c.type === 'case') return $('label', { class: 'case' }, (() => { const i = $('input', { type: 'checkbox', on: { change: e => { V[c.id] = e.target.checked; } } }); i.checked = V[c.id]; return i; })(), $('span', {}, c.nom));
@@ -70,7 +71,7 @@ function champs(r) {
 }
 let dessine = '';
 function gauche() {
-  const r = E.risque, veutPoint = r.point || r.besoinPoint?.(E.valeurs[r.id]), cle = [r.id, E.etat, E.point?.join(), veutPoint].join('|');
+  const r = E.risque, veutPoint = r.point || r.besoinPoint?.(E.valeurs[r.id]), cle = [r.id, E.etat, E.point?.join(), veutPoint, r.champs.map(c => !c.si || c.si(E.valeurs[r.id]))].join('|');
   document.documentElement.style.setProperty('--risque', r.couleur);
   document.body.classList.toggle('vise', !!veutPoint && !E.point);
   if (cle === dessine) return;
@@ -119,14 +120,14 @@ function droite() {
     X.push($('p', { class: 'note' }, B.Imax > 4000 ? 'Au-delà de 4 000 kW/m environ, une attaque directe au sol n’est plus tenable. C’est le cas sur une partie du front.' : 'Front sous 4 000 kW/m : une attaque au sol reste en principe possible.'));
   } else if (r === 'seisme') {
     const C = E.seisme.communes.sort((a, b) => b.haut - a.haut), m = C.find(c => c.nom === E.commune.n) || C[0], pc = q => (q < 0.01 ? '< 1 %' : Math.round(q * 100) + ' %');
-    if (m) X.push($('h2', {}, m.nom), $('dl', { class: 'chiffres' }, chiffre('Intensité', dec(m.I), 'à un demi-degré près'), chiffre('Logements inutilisables', `${rond(m.bas)} à ${rond(m.haut)}`, `sur ${rond(m.log)}`), chiffre('Habitants à reloger', `${rond(m.popBas)} à ${rond(m.popHaut)}`), chiffre('Bâti d’avant 1946', pc(m.ancien / m.log), 'le plus fragile')));
-    X.push($('h3', {}, 'Communes du cadre'), $('table', {}, $('thead', {}, $('tr', {}, $('th', {}, 'Commune'), $('th', { class: 'n' }, 'Intensité'), $('th', { class: 'n' }, 'Logements inutilisables'))), $('tbody', {}, ...C.filter(c => c.bat >= 100).slice(0, 14).map(c => $('tr', {}, $('td', {}, c.nom), $('td', { class: 'n' }, dec(c.I)), $('td', { class: 'n' }, `${rond(c.bas)} à ${rond(c.haut)}`))))));
+    if (m) X.push($('h2', {}, m.nom), $('dl', { class: 'chiffres' }, chiffre('Intensité', dec(m.I), 'à un demi-degré près'), chiffre('Logements inutilisables', entre(m.bas, m.haut), `sur ${rond(m.log)}`), chiffre('Habitants à reloger', entre(m.popBas, m.popHaut)), chiffre('Bâti d’avant 1946', pc(m.ancien / m.log), 'le plus fragile')));
+    X.push($('h3', {}, 'Communes du cadre'), $('table', {}, $('thead', {}, $('tr', {}, $('th', {}, 'Commune'), $('th', { class: 'n' }, 'Intensité'), $('th', { class: 'n' }, 'Logements inutilisables'))), $('tbody', {}, ...C.filter(c => c.bat >= 100).slice(0, 14).map(c => $('tr', {}, $('td', {}, c.nom), $('td', { class: 'n' }, dec(c.I)), $('td', { class: 'n' }, entre(c.bas, c.haut)))))));
   } else {
     const C = E.chantier, d = C.detour;
     X.push($('h2', {}, C.voie), $('dl', { class: 'chiffres' }, chiffre('Longueur touchée', rond(C.longueur) + ' m'), chiffre('Détour', C.regime !== 'ferme' ? 'aucun' : d ? `+ ${dec(Math.max(0, d.m - d.m0) / 1000)} km` : 'aucun chemin', d ? `+ ${dec(Math.max(0, d.s - d.s0) / 60)} min pour traverser` : ''), chiffre('Habitants à plus de 5 min de détour', rond(C.hopital.cinq), 'vers l’hôpital'), chiffre('Habitants coupés', rond(C.hopital.isoles))));
     X.push($('p', { class: 'note' }, 'Le trafic, les livraisons et les bus ne sont pas comptés : ces données ne sont pas ouvertes ici.'));
   }
-  X.push(...acces(E.chantier || E.routes));
+  if (r !== 'seisme') X.push(...acces(E.chantier || E.routes));
   const L = B && publics(B.etablissements);
   if (L) { X.push($('h3', {}, `Établissements touchés (${L.length})`)); if (L.length) X.push($('table', {}, $('tbody', {}, ...L.slice(0, 25).map(e => $('tr', {}, $('td', {}, lieu(e)), $('td', { class: 'n' }, e.h ? dec(e.h) + ' m' : duree(e.t))))))); if (L.length > 25) X.push($('p', { class: 'note' }, `et ${L.length - 25} autres.`)); }
   X.push(prudence);

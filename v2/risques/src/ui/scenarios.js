@@ -13,6 +13,7 @@ const SRC = {
   emod: S('Profondeurs marines : EMODnet Bathymetry', 'https://emodnet.ec.europa.eu/en/bathymetry'),
   audusse: S('Audusse et al. (2004), équations de Saint-Venant complètes', 'https://doi.org/10.1137/S1064827503431090'),
   insee: S('Population 2023, INSEE, répartie par logement', 'https://www.insee.fr/'),
+  ztae: S('Zone à évacuer officielle en cas de tsunami, carte de l’université Paul-Valéry Montpellier 3', 'https://um3.maps.arcgis.com/apps/webappviewer/index.html?id=e4e6a3ffc8a647b7ab3742dd20dadc83'),
   pref: S('Plan communal de sauvegarde, annexe tsunami, préfecture des Pyrénées-Orientales', 'https://www.pyrenees-orientales.gouv.fr/'),
 };
 const VENTS = [['320', 'Tramontane (nord-ouest)'], ['300', 'Ouest-nord-ouest'], ['110', 'Marinade (est-sud-est)'], ['170', 'Sud'], ['270', 'Ouest'], ['0', 'Nord'], ['45', 'Nord-est']];
@@ -27,7 +28,7 @@ export const RISQUES = [
       ch('cas', 'Scénario', 'moyen', [['30', 'Trentennale (débits estimés)'], ['100', 'Centennale (débits estimés)'], ['moyen', 'Scénario moyen de l’État (type 1940 et 1992)'], ['gloria', 'Janvier 2020, tempête Gloria'], ['1000', 'Exceptionnelle (débits estimés)'], ['orage', 'Orage local, ruisseaux seuls']]),
       nb('montee', 'Durée de montée', 9, 1, 24, 1, 'h', 'Temps entre le début et la pointe. Environ 3 h pour le Réart, 9 h ou plus pour la Têt.'),
       nb('mer', 'Niveau de la mer', 1.5, 0, 2.8, 0.1, 'm NGF', 'L’État retient 1,50 m pendant une crue de la Têt et 2,00 m pour l’Agly.'),
-      ch('maille', 'Finesse du calcul', '50', [['50', '50 m (une à trois minutes)'], ['25', '25 m (dix à vingt fois plus long)']]),
+      ch('maille', 'Finesse du calcul', '50', [['50', '50 m (une à trois minutes)'], ['25', '25 m (cinq à dix fois plus long)']], 'La maille fine montre mieux les rues, elle n’est pas plus juste.'),
     ],
     demande: f => {
       const c = { 30: { periode: 30, tri: '01_01FOR' }, 100: { periode: 100, tri: '01_02MOY' }, moyen: { periode: 100, debits: TETE, tri: '01_02MOY' }, gloria: { periode: 10, debits: { 1: { q: 937, s: 1047 }, 2: { q: 1282, s: 1300 }, 3: { q: 700, s: 700 }, 4: { q: 80, s: 150 } } }, 1000: { periode: 1000, tri: '01_04FAI' }, orage: { periode: 100, petits: 60 } }[f.cas];
@@ -35,7 +36,7 @@ export const RISQUES = [
     },
     vitesse: 3600,
     methode: ['Écoulement en deux dimensions sur le relief laser de l’IGN moyenné à 25 ou 50 m, digues et remblais gardés comme des crêtes.', 'Débits du scénario moyen : rapport du TRI (Agly 2 300 m³/s, Têt et Tech 3 600, Réart 1 000). Les autres scénarios viennent d’une loi régionale, juste à un facteur 1,3 à 2 près.', 'Les digues tiennent. Une rupture de digue ou de barrage n’est pas simulée. Le réseau d’eaux pluviales n’est pas pris en compte.'],
-    controle: 'Janvier 2020, Têt et Agly aval, maille de 50 m : là où le calcul met de l’eau, l’écart médian aux repères nivelés est de 0,37 m, et le calcul est en général trop bas. Un repère sur trois environ reste au sec dans le calcul. Un seul réglage a été ajusté : la rugosité du lit.',
+    controle: 'Janvier 2020, Têt et Agly aval, maille de 50 m : là où le calcul met de l’eau, l’écart médian aux repères nivelés est de 0,32 m, et le calcul est en général trop bas. Un repère sur trois environ reste au sec dans le calcul. La maille de 25 m, essayée sur la même crue, fait moins bien (0,54 m). Un seul réglage a été ajusté : la rugosité du lit.',
     sources: [SRC.triR, SRC.tri, SRC.ign, SRC.bates, SRC.insee],
   },
   {
@@ -60,7 +61,7 @@ export const RISQUES = [
     vitesse: 60,
     methode: ['Risque faible mais réel. Aucune source lue ne donne plus de 1,5 m à la côte dans le département.', 'La vague entre par le large, par 50 à 80 m de fond, puis le calcul la mène à terre avec les équations de Saint-Venant complètes. Sa hauteur au large est déduite des hauteurs publiées à la côte.', 'Les 5 m de la zone à évacuer sont une altitude de sécurité. Ce n’est pas la hauteur attendue. En cas d’alerte, suivre FR-Alert et la signalétique, jamais cette carte.'],
     controle: 'Code vérifié sur des cas connus : rupture de barrage de Stoker et de Ritter, loi de Green, lac au repos. Aucun tsunami n’a été mesuré dans le département : la hauteur à terre n’est pas validée.',
-    sources: [SRC.pref, SRC.emod, SRC.audusse, SRC.ign],
+    sources: [SRC.ztae, SRC.pref, SRC.emod, SRC.audusse, SRC.ign],
   },
   {
     id: 'incendie', nom: 'Incendie', titre: 'Feu de forêt et de garrigue', couleur: '#f47230', point: 'Cliquez sur la carte pour placer le départ du feu.',
@@ -82,8 +83,8 @@ export const RISQUES = [
     id: 'seisme', nom: 'Séisme', titre: 'Séisme : scénario supposé', couleur: '#6a4ce2',
     champs: [
       ch('cas', 'Séisme', '1996', [['1996', 'Comme en 1996, Saint-Paul-de-Fenouillet'], ['1428', 'Comme en 1428, Camprodon'], ['libre', 'Épicentre choisi sur la carte']]),
-      nb('mw', 'Magnitude (épicentre choisi)', 5.5, 4, 6.5, 0.1, 'Mw', 'Au plus 6,5 : au-delà, rien ne l’étaye ici.'),
-      nb('prof', 'Profondeur (épicentre choisi)', 10, 5, 20, 1, 'km'),
+      { ...nb('mw', 'Magnitude', 5.5, 4, 6.5, 0.1, 'Mw', 'Au plus 6,5 : au-delà, rien ne l’étaye ici.'), si: v => v.cas === 'libre' },
+      { ...nb('prof', 'Profondeur', 10, 5, 20, 1, 'km'), si: v => v.cas === 'libre' },
     ],
     demande: (f, e) => ({ source: f.cas === '1996' ? { x: 664471, y: 6181626, prof: 10, mw: 5 } : f.cas === '1428' ? { x: 643974, y: 6130783, prof: 10, mw: 6.5 } : { x: e.point?.[0], y: e.point?.[1], prof: f.prof, mw: f.mw } }),
     besoinPoint: f => f.cas === 'libre',

@@ -22,7 +22,7 @@ import * as ui from './ui/ui.js';
 
 const prm = new URLSearchParams(location.search), tactile = matchMedia('(pointer: coarse)').matches, niveau = scene.niveauDepart(prm, tactile), N = scene.NIVEAUX;
 const J = (window.__J = {
-  prm, bus: bus(), options: { heure: 10.5 }, charge: true, pause: false, etapes: [], entrees: {}, auto: { actif: false }, objets: {},
+  prm, bus: bus(), options: { heure: 10.5, tramontane: true }, charge: true, pause: false, etapes: [], entrees: {}, auto: { actif: false }, objets: {},
   qualite: { niveau, tactile, ombres: niveau > 0, pixel: Math.min(devicePixelRatio || 1, N.pixel[niveau]), rayon: N.rayon[niveau], rayonLeger: N.rayonLeger[niveau] },
   joueur: { mode: 'exploration', x: 690600, y: 6177600, z: 30, cap: Math.PI / 2, v: 0, dir: 0, tangage: 0, roulis: 0, hauteurSol: 3000, auSol: false },
 });
@@ -215,6 +215,8 @@ async function demarre() {
   J.monde.planifie();
   ui.etape('Construction du relief', 40);
   for (const m of MODULES.slice(1)) try { await m.init?.(J); } catch (e) { console.error(e); MODULES.splice(MODULES.indexOf(m), 1); }
+  // pas de nuages : ils passeraient entre l'œil et la carte
+  for (const S of new Set([J.scene, J.lointain, ...Object.values(J).filter(o => o?.isScene)])) S?.traverse?.(o => { if (o.geometry?.getAttribute?.('lieu') && o.geometry.getAttribute('forme')) o.material.visible = false; });
   camera.init(J, { clic(p, e) { if (E.risque.point || E.risque.besoinPoint?.(E.valeurs[E.risque.id])) { E.point = [p.x, p.y]; ui.message(''); ui.rafraichis(); } } });
   J.bus.ecoute('plan', () => ui.rafraichis());
   ui.construit();

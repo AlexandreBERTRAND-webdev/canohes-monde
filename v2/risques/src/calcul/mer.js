@@ -50,5 +50,5 @@ export function tsunami(D, { hauteur, periode, creux = false, repos = 0.2, vague
   const T = periode * 60, s = creux ? -1 : 1, onde = t => { if (t < 0 || t > T * vagues) return repos; const env = Math.min(1, t / (T * 0.25)) * (1 - (t / (T * vagues)) * 0.6); return repos + s * hauteur * env * Math.sin((2 * Math.PI * t) / T); };
   const E = creeVague({ nx: D.nx, ny: D.ny, dx: D.dx, z, n, bords: { e: onde } });
   for (let k = 0; k < z.length; k++) E.h[k] = D.mer[k] ? Math.max(0, repos - z[k]) : etang(D, k, repos, z);
-  return { E, lit: z, duree: Math.max(2, (vagues * periode) / 60 + 1) * 3600, niveau: onde };
+  return { E, lit: z, duree: Math.max(1.25, (vagues * periode) / 60 + 0.75) * 3600, niveau: onde };
 }
