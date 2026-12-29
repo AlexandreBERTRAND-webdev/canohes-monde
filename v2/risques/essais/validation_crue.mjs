@@ -1,0 +1,20 @@
+// Compare le calcul à la carte officielle (TRI) et aux repères de crue nivelés de janvier 2020 (Gloria).
+// node validation_crue.mjs <gloria|q100|q30> <50|25> [rugosité, 0,067 : celle de l'outil] [part de plein bord]
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { carte } from './lis.mjs';
+import { crue, demi } from '../src/calcul/scenario_eau.js';
+const [quoi = 'gloria', pas = '50', rug = '0.067', pb = '0.01', cadre = '684000,6173000,706000,6191000'] = process.argv.slice(2), B = cadre.split(',').map(Number);
+const TRI = { q30: '01_01FOR', q100: '01_02MOY', q1000: '01_04FAI' }[quoi];
+let D = await carte.domaine(...B, { couches: ['est', 'nord', 'veg', 'bati', 'dir', 'aire', 'mer', 'bas'], tri: TRI ? [TRI] : [], batiments: false }); const F = D; if (pas === '50') D = demi(D);
+const o = quoi === 'gloria' ? { periode: 1, tp: 9 * 3600, mer: 0.8, loi: (S, x, y, b) => ({ 1: 937 * (S / 1047) ** 0.7, 2: 1282 * (S / 1300) ** 0.7 })[b] ?? 2.5 * S ** 0.7, duree: 24 * 3600 }
+  : { periode: +quoi.slice(1), mer: 1.5 };
+const C = crue(D, { ...o, lit: +rug, pleinBord: +pb }), E = C.E, hm = new Float32Array(D.nx * D.ny); let p = 0; const t0 = performance.now();
+const V0 = E.volume(); while (E.t < C.duree) { E.avance(); if (E.t >= p) { p += 300; for (let k = 0; k < hm.length; k++) if (E.h[k] > hm[k]) hm[k] = E.h[k]; } }
+console.log(`${quoi} ${pas} m rug ${rug} plein ${pb} : pointe ${C.pointe.toFixed(0)} m³/s, montée ${(C.tp / 3600).toFixed(1)} h, ${E.pas} pas, ${((performance.now() - t0) / 1000).toFixed(0)} s, entré ${(E.entre / 1e6).toFixed(0)} hm³, bilan ${((V0 + E.entre + E.mer - E.sorti - E.volume()) / E.entre).toFixed(4)}`);
+// cote de l'eau au-dessus du relief fin
+const cote = (x, y, r = 1) => { const i = Math.floor((x - D.x0) / D.dx), j = Math.floor((y - D.y0) / D.dx); let m = null, dm = 1e9; for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const k = (j + b) * D.nx + i + a; if (hm[k] > 0.05 && Math.hypot(a, b) < dm) { dm = Math.hypot(a, b); m = C.lit[k] + hm[k]; } } return m; };
+if (TRI) { let tp = 0, fp = 0, fn = 0; const cl = [0, 0, 0], tab = Array.from({ length: 5 }, () => [0, 0, 0, 0, 0]); for (let j = 0; j < F.ny; j++) for (let i = 0; i < F.nx; i++) { const k = j * F.nx + i; if (F.mer[k] || F.bas[k] > 2 || F.aire[k] > 60) continue; const c = cote(F.x0 + (i + .5) * 25, F.y0 + (j + .5) * 25, 0), h = c === null ? 0 : c - F.z[k], a = h > 0.1, b = F['t' + TRI][k] > 0; if (a && b) tp++; else if (a) fp++; else if (b) fn++; tab[F['t' + TRI][k]][h <= 0.1 ? 0 : h < .5 ? 1 : h < 1 ? 2 : h < 2 ? 3 : 4]++; }
+  console.log(`emprise : CSI ${(tp / (tp + fp + fn)).toFixed(2)}, détection ${(tp / (tp + fn)).toFixed(2)}, fausses alertes ${(fp / (tp + fp)).toFixed(2)} ; officiel ${((tp + fn) * 625e-6).toFixed(1)} km², calcul ${((tp + fp) * 625e-6).toFixed(1)}`); let ok = 0, n = 0; for (let a = 1; a < 5; a++) for (let b = 1; b < 5; b++) { n += tab[a][b]; if (Math.abs(a - b) <= 1) ok += tab[a][b]; } console.log('classe de hauteur juste à une près :', (ok / n).toFixed(2)); }
+else { const { Transformer } = {}; const L = JSON.parse(readFileSync(new URL('../../essais/tmp/reperes/2020_l93.json', import.meta.url))); const e = [], R2 = { 'La Têt': [], "L'Agly": [] }; let hors = 0; for (const q of L) { if (q.x < B[0] + 300 || q.y < B[1] + 300 || q.x > B[2] || q.y > B[3]) continue; const c = cote(q.x, q.y); if (c === null) { hors++; continue; } e.push(c - q.z); (R2[q.h] ||= []).push([q.x, c - q.z]); }
+  for (const r in R2) console.log(r, R2[r].sort((a, b) => a[0] - b[0]).map(v => (v[0] / 1000).toFixed(1) + ':' + v[1].toFixed(1)).join(' '));
+  e.sort((a, b) => a - b); const m = e.reduce((s, v) => s + v, 0) / e.length, ab = e.map(Math.abs).sort((a, b) => a - b); console.log(`repères : ${e.length} touchés, ${hors} laissés au sec ; biais ${m.toFixed(2)} m, médiane ${e[e.length >> 1].toFixed(2)}, erreur absolue médiane ${ab[ab.length >> 1].toFixed(2)} m, à moins de 0,5 m : ${(100 * ab.filter(v => v < .5).length / (e.length + hors)).toFixed(0)} %, à moins de 1 m : ${(100 * ab.filter(v => v < 1).length / (e.length + hors)).toFixed(0)} %`); }

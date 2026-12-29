@@ -1,0 +1,25 @@
+# Risques 66 : où on en est
+
+## Refonte du 29/12/2026 (tâche 44f1e481, fil R-991cd6) : l'outil dans le monde du jeu
+Retour d'alex du 29/12 à 12 h 01 : « Mais le risque 66 devait être 100% la même chose que le jeux mais version risqué et aussi planification projet. Par une photo ariene et un ux illisible. »
+- `/risques/` est maintenant la page du jeu (même `main.js`, même adresse de départ, même exploration, voiture et avion), avec un module de plus : `src/entree.js` → `src/module.js`. Le jeu n'a que des raccords inertes sans ce module (`__EN_PLUS`, `MOTS`, `monde.crue`).
+- `src/simulation.js` : les six risques joués dans la scène ; `src/projet.js` et `src/vue/maquettes.js` : poser un projet ; `src/ui/panneau.js`, `textes.js`, `risques.css` : le panneau.
+- « Planification de projet » : lecture retenue, aucune trace plus précise dans la demande d'origine. Poser un bâtiment, un lotissement, une route, un équipement ou un événement, et voir à quels risques il est exposé avec les données de l'étude.
+- Retirés avec l'ancienne page : quatre angles à la fois, enregistrement vidéo, fiche à imprimer.
+- Essai : workflow « Essai du jeu », vues « risques [crue submersion tsunami incendie seisme route projet conduite accueil telephone] ».
+- SHA prêt : 6d04d7f7e280e1161f579fd650b8bbddcce91a3d. Pas publié : il faut un nouveau GO d'alex. Publication : ref = ce SHA, runs=51867703067, sites=6. Retour arrière : ref=bf14c88e1b8f656a4c8d6e5af97b37ff080b6080, mêmes runs et sites.
+- Essais sur ce SHA, « Tout est bon » : crue et mer 52522237046 ; tsunami, incendie, séisme, route 52522250154 ; projets 52522262791 ; conduite, accueil, téléphone 52522274913 ; parcours du jeu 52522288152 ; calculs test_eau, test_feu, test_feu2, test_projet. Conduite libre du jeu, essai instable sur tablette simulée, comparée à la version en ligne (bf14c88) : 3 ratés sur 8 ici (52522300898 et 52533181374 trottoir, 52525177864 croisement ; bons 52515898290, 52525190223, 52533208820, 52533234967, 52533260106), 2 ratés sur 9 en ligne, les deux mêmes contrôles (52530609033 trottoir, 52533195622 croisement). Les raccords du jeu sont sans effet tant que `monde.crue` n'existe pas.
+- Piège : l'essai fige l'affichage pendant le calcul ; `waitForFunction` doit avoir `polling`, sinon il attend une image qui ne vient pas.
+- Reste : vrai téléphone ; relecture par un sismologue, la DDTM et le SDIS avant une mairie.
+
+## Version refusée (bf14c88, encore en ligne)
+29/12/2026, reprise après la coupure (tâche c97d178e, fil R-a0cbcf).
+
+- Essais sur 1ec34e0 : test_eau, test_feu, test_feu2 « Tout est bon » ; navigateur « Tout est bon » pour crue (52492549068), submersion (52492556201), tsunami (52492563909), incendie (52492571216), séisme (52492578091), routes (52492584950), téléphone (52492591618). Parcours du jeu (52492597974) : seul le raté connu « contre le mur », sans rapport avec cet outil.
+- Rejeux refaits : crue de janvier 2020 à 50 m, écart médian 0,32 m, 58 repères sur 182 au sec, eau conservée ; feux de Trévillach, Saint-André et Cerbère. Le texte de Cerbère disait 27 à 95 ha, le rejeu donne 27 à 52 : corrigé.
+- Incendie (52497603388) et téléphone (52497608173) rejoués sur bf14c88 : « Tout est bon ».
+- Fait : synthèse et films dans la tour (https://bertrand.al/tour/recherches/fd43a28e-ab64-403c-815e-b2b8bdf274bd), mail à alex, journal du coffre.
+- En ligne depuis le 29/12/2026 à 11 h 33 (Paris), GO d'alex « Go risqué 66 » (fil R-0f2f06) : https://alexandrebertrand-webdev.github.io/canohes-monde-essai/risques/ , version bf14c88e1b8f656a4c8d6e5af97b37ff080b6080, publication 52501522558 (runs=51867703067, sites=6).
+- Rejoué sur l'adresse publique, « Tout est bon » partout : crue 52503038363, incendie 52503061499, téléphone 52503083604, submersion 52503106073, tsunami 52503127584, séisme 52503151221, routes 52503174704 ; jeu : parcours 52503196291, conduite libre sur ordinateur 52503218855. Les 161 fichiers de données en ligne sont identiques au commit.
+- Retour arrière : workflow « Publier l'essai » de canohes-monde-essai, ref=7b7b20ca244b34537090dea9eaf0cd5e9bf96b49, runs=51867703067, sites=6.
+- Reste : essai sur un vrai téléphone ; avant une mairie, relecture par un sismologue, la DDTM et le SDIS.

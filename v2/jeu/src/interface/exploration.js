@@ -344,7 +344,7 @@ export function init(jeu) {
   J = jeu;
   construit();
   gestes(J.renderer.domElement);
-  J.explore = { entre, allerA, vue: V, actif: () => actif };
+  J.explore = { entre, allerA, vole, vue: V, actif: () => actif };
 }
 
 let prochain = 0;

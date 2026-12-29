@@ -8,6 +8,9 @@ export const MODES = [
   ['voiture', 'Jeu de voiture', 'Tu roules dans les rues', '🚗'],
 ];
 
+/** Les mots de l'écran d'entrée : une autre page du même monde (Risques 66) les change, comme la liste des modes. */
+export const MOTS = { titre: 'Les Pyrénées-Orientales en 3D', regle: 'Fonctionne seulement dans les Pyrénées-Orientales (66).' };
+
 const STYLE = `
 #depart { position: fixed; inset: 0; z-index: 100; display: flex; justify-content: center; align-items: flex-start; overflow-y: auto; touch-action: pan-y;
   padding: max(16px, 4dvh) 14px 24px; background: linear-gradient(#aee3f5, #e9f6d9); color: #1d2b4f; font-family: "Baloo 2", system-ui, sans-serif; }
@@ -39,8 +42,8 @@ export function demandeDepart() {
       el(
         'div',
         { class: 'carte-depart' },
-        el('h1', {}, 'Les Pyrénées-Orientales en 3D'),
-        el('p', { class: 'dep-regle' }, 'Fonctionne seulement dans les Pyrénées-Orientales (66).'),
+        el('h1', {}, MOTS.titre),
+        el('p', { class: 'dep-regle' }, MOTS.regle),
         corps,
         el('footer', {}, 'Projet personnel non officiel créé par Alexandre BERTRAND. Données : IGN, RPG, cadastre, Copernicus, Sentinel-2 cloudless par EOX, © contributeurs OpenStreetMap.'),
       ),
@@ -53,10 +56,10 @@ export function demandeDepart() {
     const mode = lieu => {
       corps.replaceChildren(
         el('h2', {}, 'Départ : ' + lieu.nom),
-        ...MODES.map(([id, nom, sous, image]) =>
+        ...MODES.map(([id, nom, sous, image, suite]) =>
           el(
             'button',
-            { class: 'dep-mode', 'data-mode': id, on: { click: () => { ecran.remove(); fini({ ...lieu, mode: id }); } } },
+            { class: 'dep-mode', 'data-mode': id, 'data-suite': suite, on: { click: () => { ecran.remove(); fini({ ...lieu, mode: id, suite }); } } },
             el('i', { 'aria-hidden': 'true' }, image),
             el('span', {}, el('b', {}, nom), el('small', {}, sous)),
           ),

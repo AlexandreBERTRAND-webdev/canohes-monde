@@ -459,7 +459,7 @@ export function creeVoiture(monde) {
 
   // ── eau et blocage ──
   function eauEtBlocage(dt, cmd) {
-    const eau = !e.route && estEau(monde, e.x, e.y);
+    const eau = (!e.route || monde.crue?.(e.x, e.y) > e.z + 0.1) && estEau(monde, e.x, e.y); // une route inondée est dans l'eau, un pont au-dessus non
     if (eau) {
       e.enEau += dt;
       if (e.surface0 === null || n % 12 === 0) {
