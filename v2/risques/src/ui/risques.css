@@ -105,7 +105,7 @@ body:not(.r66-vue) #r66 .r-court { display: none; }
   body.r66-ouvert #r66 .r-tete { border-radius: 18px 18px 0 0; border-left: 0; border-right: 0; }
   #r66 .r-corps { border-width: 0; border-radius: 0; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
   #r66 .r-temps { left: 8px; right: 8px; bottom: calc(54dvh + 8px); }
-  body.r66-vue:not(.r66-ouvert) #r66 .r-temps { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+  body.r66-vue:not(.r66-ouvert) #r66 .r-temps { bottom: calc(190px + env(safe-area-inset-bottom, 0px)); }
   #r66 .r-heure { font-size: 21px; min-width: 88px; }
   #r66 .r-court { font-size: 14px; line-height: 1.1; }
   body.r66-vue #explore .ex-bas, body.r66-vue #explore .ex-credit { display: none; }

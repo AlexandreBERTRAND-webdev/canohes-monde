@@ -185,10 +185,20 @@ function sousLeJeu() {
   H.racine.style.setProperty('--sous', Math.round(bas + 10) + 'px');
 }
 
+/** Panneau ouvert, le lieu regardé se place au milieu de ce qui reste visible : à droite du panneau, ou au-dessus sur téléphone. */
+let cadrage = '';
+function cadre(v) {
+  const tel = innerWidth <= 760, x = v && ouvert && !tel ? -Math.round(H.panneau.offsetWidth / 2) : 0, y = v && ouvert && tel ? Math.round(innerHeight * 0.26) : 0, c = [x, y, innerWidth, innerHeight].join();
+  if (c === cadrage) return;
+  cadrage = c;
+  if (x || y) J.camera.setViewOffset(innerWidth, innerHeight, x, y, innerWidth, innerHeight); else J.camera.clearViewOffset();
+}
+
 export function maj(jeu, t) {
   const v = enVue();
   if (v !== vue) { if (vue !== null || !v) ouvert = v; vue = v; dessine(true); } // au volant et en vol, on laisse la place à la conduite
-  const lieu = onglet === 'projet' ? null : E.point;
+  cadre(v);
+  const lieu = onglet === 'projet' || E.chantier ? null : E.point;
   H.point.hidden = !lieu || !v;
   if (lieu && v) {
     const q = J.monde.versScene(lieu[0], lieu[1], Math.max(0, altitude(lieu[0], lieu[1])) + 3).project(J.camera), oui = q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1;
