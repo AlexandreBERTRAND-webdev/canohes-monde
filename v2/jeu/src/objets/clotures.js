@@ -77,9 +77,10 @@ export function monteDe(monde, x, y, z, ux, uy) {
 
 /**
  * Seuil de béton sous un portail monté au niveau du trottoir : le relief reste plus bas, et l'on voyait le jour sous les vantaux. Il part du trottoir, passe sous le portail et redescend dans la cour en un mètre.
+ * W : de l'axe au milieu d'un pilier, moins pour un portillon.
  * Rien si le portail est déjà au ras du relief, ou si le trottoir dessiné continue derrière lui. (x, y) dans le bloc, z : pied du portail, cap : vers la rue.
  */
-export function seuil(t, monde, x, y, z, cap) {
+export function seuil(t, monde, x, y, z, cap, W = 1.62) {
   const c = Math.cos(cap),
     s = Math.sin(cap),
     X = t.b.x0 + x,
@@ -87,8 +88,7 @@ export function seuil(t, monde, x, y, z, cap) {
     ici = (u, v) => [X + c * u - s * v, Y + s * u + c * v],
     lit = (u, v) => monde.basCote?.(...ici(u, v), z);
   if (z - monde.solEn(X, Y) < 0.08 || lit(-0.6, 0) > z - 0.1) return false;
-  const W = 1.62, // jusqu'au milieu des piliers
-    P = (u, v, h) => [x - t.u0 + c * u - s * v, y - t.v0 + s * u + c * v, h],
+  const P = (u, v, h) => [x - t.u0 + c * u - s * v, y - t.v0 + s * u + c * v, h],
     bas = (u, v) => monde.solEn(...ici(u, v)),
     R = [[-0.15, z - 0.02, z - 0.02], [-1.15, ...[-W, W].map(v => Math.max(bas(-1.15, v) - 0.03, z - 0.7))]]; // rangées de la rue vers la cour : distance au portail, dessus à droite et à gauche
   // le bord du trottoir le plus proche du portail, sur toute sa largeur : le seuil passe juste dessous, et ne va jamais plus loin

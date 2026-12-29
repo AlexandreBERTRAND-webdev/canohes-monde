@@ -221,7 +221,7 @@ function pose(L, cle, g, x, y, z, cap, p) {
 
 /** Altitude où poser un objet du générateur : sur le trottoir dessiné. Un portail, au ras du trottoir, monte comme la clôture qui le touche : il regarde la rue, on lit le trottoir devant lui. */
 export function piedDessine(M, g, x, y, z, cap) {
-  if (g !== 'portail' && g !== 'piliers') return surTrottoir(M, x, y, z);
+  if (g !== 'portail' && g !== 'piliers' && g !== 'portillon') return surTrottoir(M, x, y, z);
   return z + hausse(M.basCote?.(x + Math.cos(cap) * ECART, y + Math.sin(cap) * ECART, z) - z);
 }
 
@@ -317,6 +317,7 @@ export async function init(J) {
     for (const [g, x, y, z, cap, p] of t.elements('mob')) {
       pose(L, t, g, t.b.x0 + x, t.b.y0 + y, z, cap, p);
       if (g === 'portail') seuil(t, J.monde, x, y, z, cap);
+      else if (g === 'portillon') seuil(t, J.monde, x, y, z, cap, 0.62);
       if (g === 'sucette' || g === 'morris') affiches(t, g, x - t.u0, y - t.v0, z, cap);
       if (++n % 60 === 0) yield;
     }
