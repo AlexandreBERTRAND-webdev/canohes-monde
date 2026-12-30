@@ -2,7 +2,7 @@
 // node test_lot1.mjs <url du site> <dossier de captures> [12 13 14 15 20 23 26 28 30 31 32 35]   (21 : test_risques.mjs projet ; 27 et 31 se lisent dans plusieurs essais ; 74 : les essais du jeu)
 import { ouvre } from './outils.mjs';
 const [url, dos, ...voulus] = process.argv.slice(2), veut = n => !voulus.length || voulus.includes(String(n));
-const { nav, dit, page, prete, avance, photo, regarde, texte, lisible, fin, erreurs, calcule, danger, ecran, touche, ferme } = await ouvre(url, dos);
+const { nav, dit, page, prete, avance, photo, regarde, texte, lisible, fin, erreurs, calcule, danger, legendes, ecran, touche, ferme } = await ouvre(url, dos);
 const COLLIOURE = 'x=706936&y=6158493', CANET = 'x=702400&y=6177300', FEU = [660071, 6179012];
 const commune = p => p.evaluate(() => window.__L.commune?.n), nomme = async (p, nom) => p.selectOption('.r-corps select', { label: nom });
 const etape = (p, id) => p.click(`[data-etape=${id}]`);
@@ -75,10 +75,7 @@ if (veut(14) || veut(20) || veut(27)) {
   dit(v.index.length && v.index.every(n => n.split('?')[0] === url + 'blocs.json') && v.charges > 0, `CDC-20 les blocs viennent de l'index à la racine du site, celui du jeu ${JSON.stringify(v)}`);
   await p.click('[data-outil=aspect]'); dit(!(await etat()).ombres, 'CDC-14 revenir à la carte recoupe les ombres'); erreurs(p, 'CDC-14');
   // CDC-27 : la légende dans toutes les vues colorées, panneau ouvert puis fermé
-  if (await p.$('.r-autres')) await p.click('.r-autres'); const M = await p.evaluate(() => [...document.querySelectorAll('[data-mode]')].map(e => e.dataset.mode));
-  for (const m of M) { await p.click(`[data-mode=${m}]`); for (const ferme of [false, true]) { if (ferme) await p.click('.r-plie'); await p.waitForTimeout(150);
-    const G = await p.evaluate(() => { const e = document.querySelector('.r-legende'), b = e.getBoundingClientRect(), d = document.elementFromPoint(b.left + 20, b.top + 14); return { vue: b.width > 60 && b.top > 0 && b.bottom <= innerHeight && e.contains(d), t: e.innerText.replace(/\n+/g, ' | '), n: e.querySelectorAll('li').length }; });
-    dit(G.vue && G.n > 1, `CDC-27 feu, vue « ${m} », panneau ${ferme ? 'fermé' : 'ouvert'} : ${G.t}`); if (ferme) { if (m === 'intensite') await photo(p, 'cdc27_feu_panneau_ferme', { u: 0.5, pas: 5 }); await p.click('.r-plie'); } } }
+  await legendes(p, 'feu', async m => { if (m === 'intensite') await photo(p, 'cdc27_feu_panneau_ferme', { u: 0.5, pas: 5 }); });
   await mots(p, 'bilan du feu'); await lisible(p, 'CDC-14 et 27'); await fin(p, 'CDC-27 feu');
 }
 if (veut(23)) {

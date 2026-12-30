@@ -2,7 +2,7 @@
 // node test_risques.mjs <url du site> <dossier de captures> [crue submersion tsunami incendie seisme route projet telephone prets]
 // prets : crue et tempête de Collioure déjà calculées (donnees/pretes), rejouées sans attendre ; seulement si on le demande.
 import { ouvre } from './outils.mjs';
-const [url, dos, ...voulus] = process.argv.slice(2), veut = n => !voulus.length || voulus.includes(n), { dit, page, prete, photo, texte, lisible, fin, calcule, danger, avance, touche, ferme } = await ouvre(url, dos);
+const [url, dos, ...voulus] = process.argv.slice(2), veut = n => !voulus.length || voulus.includes(n), { dit, page, prete, photo, texte, lisible, fin, calcule, danger, legendes, avance, touche, ferme } = await ouvre(url, dos);
 /** u : moment photographié (part de la durée) ; vues : les couleurs à essayer ; attendu : le résultat est plausible. */
 const CAS = {
   crue: { ou: 'x=690700&y=6177900', u: 0.55, vues: ['hauteur', 'danger'], attendu: E => E.bilan.pop > 500 && E.bilan.officiel?.accord > 0.35 },
@@ -25,6 +25,7 @@ for (const [nom, c] of Object.entries(CAS)) {
   await photo(p, `${nom}_1_pres`, { u: c.u });
   await lisible(p, nom); console.log('    ' + (await texte(p)).slice(0, 900));
   for (const v of c.vues) { if (!(await p.$(`[data-mode=${v}]`))) await p.click('.r-autres'); await p.click(`[data-mode=${v}]`); await photo(p, `${nom}_2_${v}`, { u: c.u, pas: 5 }); }
+  if (nom !== 'route') await legendes(p, nom); // une route coupée n'a pas de palette : sa légende est celle des repères
   await p.click('.r-puce'); await p.getByRole('button', { name: 'Voir le lieu le plus touché' }).click(); await photo(p, `${nom}_3_touche`, { u: c.u });
   if (nom === 'crue') { // fermer pendant que les routes arrivent ne laisse rien derrière
     await p.getByRole('button', { name: 'Fermer cette simulation' }).click(); dit(await p.evaluate(() => !window.__R.D && !window.__J.scene.getObjectByName('nappe')), 'fermer retire l’eau');

@@ -74,10 +74,23 @@ export async function ouvre(url, dos) {
     console.log(nom, 'calcul fini en', ((Date.now() - t0) / 1000).toFixed(0), 's');
   }
   const danger = async (p, id) => { await p.click('[data-etape=danger]'); if (!(await p.$('[data-risque]'))) await p.getByRole('button', { name: 'Autre danger' }).click(); await p.click(`[data-risque=${id}]`); };
+  /** CDC-27 : une légende dans toutes les vues en couleurs, panneau ouvert puis fermé. */
+  async function legendes(p, nom, fait) {
+    if (await p.$('.r-autres')) await p.click('.r-autres');
+    for (const m of await p.evaluate(() => [...document.querySelectorAll('[data-mode]')].map(e => e.dataset.mode))) {
+      await p.click(`[data-mode=${m}]`); const R = [];
+      for (const ferme of [false, true]) {
+        if (ferme) await p.click('.r-plie'); await p.waitForTimeout(150);
+        R.push(await p.evaluate(() => { const e = document.querySelector('.r-legende'), b = e.getBoundingClientRect(), d = document.elementFromPoint(b.left + 20, b.top + 14), t = e.innerText.replace(/\n+/g, ' | '); return { vue: b.width > 60 && b.top > 0 && b.bottom <= innerHeight && e.contains(d) && e.querySelectorAll('section').length > 1 && e.querySelectorAll('li').length > 1, t }; }));
+        if (ferme) { await fait?.(m); await p.click('.r-plie'); }
+      }
+      dit(R.every(r => r.vue), `CDC-27 ${nom}, vue « ${m} », panneau ouvert et fermé : ${R[0].t}`);
+    }
+  }
   /** Point de l'écran d'un point du terrain. */
   const ecran = (p, x, y) => p.evaluate(([x, y]) => window.__C.projette(x, y), [x, y]);
   /** Touche le terrain par un vrai clic. */
   async function touche(p, x, y) { const q = await ecran(p, x, y); if (!q) return false; await p.mouse.click(q[0], q[1]); return true; }
   const ferme = async () => { await nav.close(); console.log(rate ? `RATÉ : ${rate}` : 'Tout est bon'); process.exit(rate ? 1 : 0); };
-  return { nav, dit, page, prete, avance, photo, regarde, texte, lisible, fin, erreurs, calcule, danger, ecran, touche, ferme };
+  return { nav, dit, page, prete, avance, photo, regarde, texte, lisible, fin, erreurs, calcule, danger, legendes, ecran, touche, ferme };
 }
