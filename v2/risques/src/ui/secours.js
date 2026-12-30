@@ -66,6 +66,7 @@ function nimes() {
 }
 const bascule = (oui, non, etat, f, cle) => bouton(etat ? non : oui, () => { f(!etat); redessine(); }, 'r-second r-large', { 'aria-pressed': String(etat), 'data-cle': cle });
 /** Le résultat de l'étape, et si l'heure des renforts est passée. */
+const boiteDetours = r => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const d of r?.routes?.detours || []) for (const q of d?.traces || []) for (let k = 0; k < q.p.length; k += 2) { const x = q.x + q.p[k], y = q.y + q.p[k + 1]; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } return b[0] < Infinity ? [b[0] - 300, b[1] - 300, b[2] + 300, b[3] + 300] : null; };
 const passe = r => { const n = ar.renforts(r); return !!n && E.t >= n.t; };
 export const etape = {
   id: 'secours', nom: 'Secours', faite: () => !!vue.courant()?.secours?.centres?.length,
@@ -78,7 +79,7 @@ export const etape = {
       n && (passe(r) ? $('p', { class: 'r-alerte r-renforts', role: 'status' }, `${ar.RENFORTS} : ${n.pourquoi}. Les délais ci-dessous supposent encore un équipage libre. `, marque('supposé', ar.SOURCE_RENFORTS)) : note(`Les moyens locaux suffisent probablement jusqu’à ${quand(n.t)}. Ensuite, ${n.pourquoi}. `, marque('supposé', ar.SOURCE_RENFORTS))),
       arrivee(r), pointVise(), $('h3', {}, 'Réglages'), heureAppel(r), champ(REGLAGES.miseEnRoute, S.secours, suit),
       deplie(`Centres indisponibles : ${I.length || 'aucun'}`, panne ? [note('La liste des centres n’a pas pu être lue.'), bouton('Réessayer', () => { panne = false; redessine(); }, 'r-second')] : [...pres.slice(0, 8), ...pres.slice(8).filter(c => I.includes(c.nom))].map(coche)),
-      E.risque && E.risque.id !== 'route' && [$('h3', {}, 'Routes coupées'), D.map(([t, s, o]) => $('p', { class: 'r-consigne r-detour' }, `${t} `, marque(s, o))), !D.length && note('Aucune route coupée par vous. Celles que le danger ferme sont déjà comptées.'), !E.niveaux && bouton('Couper une route sur la carte', commence, 'r-second r-large', { 'data-cle': 'coupe-route' })],
+      E.risque && E.risque.id !== 'route' && [$('h3', {}, 'Routes coupées'), D.map(([t, s, o]) => $('p', { class: 'r-consigne r-detour' }, `${t} `, marque(s, o))), D.length > 0 && boiteDetours(r) && bouton('Voir le détour', () => carte.voirBoite(boiteDetours(r)), 'r-second r-large', { 'data-cle': 'voir-detour' }), !D.length && note('Aucune route coupée par vous. Celles que le danger ferme sont déjà comptées.'), !E.niveaux && bouton('Couper une route sur la carte', commence, 'r-second r-large', { 'data-cle': 'coupe-route' })],
       nimes(),
       $('h3', {}, 'Sur la carte'),
       bascule('Montrer les casernes', 'Cacher les casernes', carte.couche('pompiers'), v => carte.couche('pompiers', v), 'casernes'), bascule('Montrer les trajets', 'Cacher les trajets', vue.visible(), vue.visible, 'trajets'), bascule('Montrer les zones à 10, 15 et 20 min', 'Cacher les zones à 10, 15 et 20 min', carte.couche('zones'), v => carte.couche('zones', v), 'zones'),
