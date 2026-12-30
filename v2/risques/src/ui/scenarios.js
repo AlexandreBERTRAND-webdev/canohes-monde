@@ -66,7 +66,7 @@ export const RISQUES = [
     demande: f => ({ ...{ algerie: { hauteur: 0.35, periode: 18, arrivee: '70 à 100 min après le séisme' }, lion: { hauteur: 0.22, periode: 12, arrivee: '60 à 80 min après le séisme' }, canyon: { hauteur: 0.55, periode: 10, arrivee: '13 à 80 min selon les études' } }[f.cas], creux: f.creux }),
     vitesse: 60,
     methode: ['Risque faible mais réel. Aucune source lue ne donne plus de 1,5 m à la côte dans le département.', 'La vague entre par le large, par 50 à 80 m de fond, puis le calcul la mène à terre avec les équations de Saint-Venant complètes. Sa hauteur au large est déduite des hauteurs publiées à la côte.', 'L’heure d’arrivée d’un glissement proche n’est pas tranchée : 13 à 31 min d’après nos calculs, 45 à 80 min d’après le document de la préfecture. À faire vérifier par le CENALT ou le BRGM.', 'Les 5 m de la zone à évacuer sont une altitude de sécurité. Ce n’est pas la hauteur attendue. En cas d’alerte, suivre FR-Alert et la signalétique, jamais cette carte.'],
-    controle: 'Code vérifié sur des cas connus : rupture de barrage de Stoker et de Ritter, loi de Green, lac au repos. Aucun tsunami n’a été mesuré dans le département : la hauteur à terre n’est pas validée.',
+    controle: 'Code vérifié sur des cas connus : rupture de barrage de Stoker et de Ritter, loi de Green, lac au repos. Aucun tsunami n’a été mesuré dans le département : la hauteur à terre n’est pas contrôlée.',
     sources: [SRC.ztae, SRC.pref, SRC.emod, SRC.audusse, SRC.ign],
   },
   {
@@ -81,7 +81,7 @@ export const RISQUES = [
     ],
     demande: (f, e) => ({ depart: e.point, duree: f.duree, secheresse: f.secheresse, jeu: f.jeu, debrousse: f.debrousse, vents: [{ t: 0, vent: f.vent, vient: +f.vient }] }),
     vitesse: 600,
-    methode: ['Vitesse, forme et intensité du feu selon Rothermel, avec 32 types de peuplements de la BD Forêt traduits en combustibles méditerranéens.', 'Le feu avance sans pompiers, sans avions et avec un vent constant : la surface est surestimée au fil des heures.', 'Les maisons sont traitées comme des surfaces qui ne brûlent pas : le calcul ne dit rien de l’incendie d’une maison. Une zone non touchée n’est pas une zone sûre.'],
+    methode: ['Vitesse, forme et intensité du feu selon Rothermel, avec 32 types de peuplements de la BD Forêt traduits en combustibles méditerranéens.', 'Le feu avance sans pompiers ni moyens aériens, avec un vent constant : la surface est surestimée au fil des heures.', 'Les maisons sont traitées comme des surfaces qui ne brûlent pas : le calcul ne dit rien de l’incendie d’une maison. Une zone non touchée n’est pas une zone sûre.'],
     controle: 'Trois feux réels rejoués sans réglage. Trévillach 2026 : 233 ha calculés en 2 h 14, 220 mesurés ; ensuite le calcul dépasse largement, car les pompiers ont contenu le feu. Saint-André 2023 : 26 à 96 ha, 66 mesurés. Cerbère 2023 : échec, 27 à 52 ha calculés contre 668, le vent local n’étant pas celui de la station.',
     sources: [SRC.roth, SRC.sb, SRC.ign, SRC.insee],
   },

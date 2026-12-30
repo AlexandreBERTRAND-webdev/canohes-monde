@@ -45,5 +45,6 @@ export function dessine() {
   for (const q of N) { const x = q.x * k + T.dx, y = -q.y * k + T.dy, fort = q === L.commune || q === survol; g.font = `${fort ? 700 : 500} ${fort ? 17 : 14}px ${POLICE}`; const w = g.measureText(q.n).width; if (x - w / 2 < F.g + 4 || x + w / 2 > F.g + F.l - 4 || y < F.h + 10 || y > F.b - 30 || pris.some(b => Math.abs(b[0] - x) < (b[2] + w) / 2 + 6 && Math.abs(b[1] - y) < 19)) continue; pris.push([x, y, w]); g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(q.n, x, y); g.fillStyle = '#1b2733'; g.fillText(q.n, x, y); }
   let e = 1; for (let d = 0; d < 6; d++) for (const r of [1, 2, 5]) if (r * 10 ** d * k <= 160) e = r * 10 ** d;
   const X = F.g + F.l - 24 - e * k, Y = F.b - 22; g.fillStyle = '#1b2733'; g.fillRect(X, Y, e * k, 4); g.font = `600 14px ${POLICE}`; g.fillText(e >= 1000 ? `${e / 1000} km` : `${e} m`, X + (e * k) / 2, Y - 11); g.fillText('N', F.g + F.l - 26, F.h + 40); g.beginPath(); g.moveTo(F.g + F.l - 26, F.h + 12); g.lineTo(F.g + F.l - 19, F.h + 30); g.lineTo(F.g + F.l - 33, F.h + 30); g.fill();
+  globalThis.__PLANVERS = nom => { const q = D.communes.find(e => e.n === nom); return [q.x * T.k + T.dx, -q.y * T.k + T.dy]; };
   globalThis.__PLAN = { commune: c?.n || null, communes: D.communes.length, t: performance.now() };
 }

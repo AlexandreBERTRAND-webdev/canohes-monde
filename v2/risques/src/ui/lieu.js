@@ -35,7 +35,7 @@ function choix() {
       $('button', { type: 'submit', class: 'r-second' }, 'Chercher')),
     message && $('p', { class: 'r-note', role: 'status' }, message),
     reponses.length > 0 && $('ul', { class: 'r-reponses' }, reponses.map(r => $('li', {}, bouton(r.nom, () => prend(r))))),
-    bouton(carte.planOuvert() ? 'Touchez une commune sur la carte' : 'Ou choisir sur la carte du département', () => carte.plan(!carte.planOuvert()), 'r-second r-large', { 'aria-pressed': String(carte.planOuvert()), disabled: !L.commune }),
+    L.commune && bouton(carte.planOuvert() ? 'Touchez une commune sur la carte' : 'Ou choisir sur la carte du département', () => carte.plan(!carte.planOuvert()), 'r-second r-large', { 'aria-pressed': String(carte.planOuvert())}),
   ];
 }
 function precise() {

@@ -75,7 +75,7 @@ export const MODES = {
   reel: { nom: 'Aspect réel', si: r => r !== 'seisme', titre: r => (r === 'incendie' ? 'Incendie à cet instant' : 'Eau à cet instant'), signes: r => (r === 'incendie' ? [['zone brûlée', '#2b2623'], ['front actif', '#f47230']] : eauDe(r) ? [['eau, sans échelle de hauteur', '#6b5a3c']] : null) },
   hauteur: { nom: 'Hauteur d’eau', titre: 'Hauteur d’eau à cet instant', note: r => (r === 'tsunami' ? 'En mer : clair, plus haut que la normale ; violet, plus bas.' : ''), si: eauDe, nappe: 1, seuils: [0.5, 1, 2, 4], c: BLEUS, textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', '2 à 4 m', 'plus de 4 m'] },
   max: { nom: 'Hauteur la plus forte', titre: 'Hauteur d’eau la plus forte', si: r => eauDe(r) && E.max, c: BLEUS, textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', '2 à 4 m', 'plus de 4 m'], lis: k => { const h = sec(k); return h < 0.1 ? 0 : h < 0.5 ? 1 : h < 1 ? 2 : h < 2 ? 3 : h < 4 ? 4 : 5; } },
-  danger: { nom: 'Danger pour les gens', titre: 'Danger pour les personnes (hauteur, vitesse)', si: r => eauDe(r) && E.max && E.demande?.methode !== 'statique', c: ORANGES.slice(0, 4), textes: ['gênant', 'enfants et voitures emportés', 'adultes emportés', 'bâtiments menacés'], lis: k => (sec(k) < 0.1 ? 0 : danger(sec(k), E.max.dv[k])) },
+  danger: { nom: 'Danger pour les gens', titre: 'Danger pour les personnes (hauteur, vitesse)', si: r => eauDe(r) && E.max && E.demande?.methode !== 'statique', c: ORANGES.slice(0, 4), textes: ['gênant', 'enfants et véhicules emportés', 'adultes emportés', 'bâtiments menacés'], lis: k => (sec(k) < 0.1 ? 0 : danger(sec(k), E.max.dv[k])) },
   vitesse: { nom: 'Vitesse de l’eau', titre: 'Vitesse de l’eau à cet instant', si: r => eauDe(r) && E.demande?.methode !== 'statique', nappe: 2, seuils: [0.2, 0.5, 1, 2], c: ORANGES, textes: ['lente, moins de 0,2 m/s', '0,2 à 0,5 m/s', 'rapide, 0,5 à 1 m/s', '1 à 2 m/s', 'plus de 2 m/s'] },
   intensite: { nom: 'Puissance du feu', titre: 'Puissance du front (kW/m)', si: r => r === 'incendie', c: ORANGES, textes: ['moins de 500', '500 à 2 000', '2 000 à 4 000, limite au sol', '4 000 à 10 000', 'plus de 10 000, hors de contrôle'], lis: k => { if (E.feu.t[k] === Infinity) return 0; const i = E.feu.I[k]; return i < 500 ? 1 : i < 2000 ? 2 : i < 4000 ? 3 : i < 10000 ? 4 : 5; } },
   arrivee: { nom: 'Heure d’arrivée', titre: 'Arrive avant', si: r => (eauDe(r) && E.max && E.demande?.methode !== 'statique') || r === 'incendie', c: VIOLETS, textes: () => [1, 2, 3, 4, 5].map(i => heures((E.duree * i) / 5)), lis: k => { const t = E.feu ? E.feu.t[k] : sec(k) < 0.1 ? Infinity : E.max.ta[k]; return t < Infinity ? Math.min(5, 1 + Math.floor((t / E.duree) * 5)) : 0; }, temps: k => (E.feu ? E.feu.t[k] : E.max.ta[k]) / 3600 },
@@ -119,7 +119,7 @@ export function manque() {
   if (!E.risque) return 'Choisissez un danger.';
   if (impossible(E.risque)) return `${L.commune.n} ne touche pas la mer.`;
   if (veutPoint() && !E.point) return { incendie: 'Placez le départ du feu sur la carte.', seisme: 'Placez l’épicentre sur la carte.' }[E.risque.id] || 'Placez la coupure sur la carte.';
-  return E.J ? '' : 'La vue 3D se charge.';
+  return E.J ? '' : globalThis.__erreur ? 'La vue 3D n’est pas disponible sur ce poste.' : 'La vue 3D se charge.';
 }
 /** Lance le calcul pour la commune choisie. sansVol : la caméra ne bouge pas (projet). lieu : { x, y } à la place de la mairie. */
 export function lance({ sansVol = false, lieu = null } = {}) {

@@ -23,7 +23,7 @@ body.r66 #interface, body.r66 #commandes, body.r66 #charge, body.r66 #depart, bo
 /* boutons et champs */
 #r66 h2 { margin: 0; font-size: 21px; line-height: 1.2; font-weight: 700; }
 #r66 h3 { margin: 20px 0 0; font-size: 16px; font-weight: 700; }
-#r66 p { margin: 10px 0 0; }
+#r66 p:not(.r-bandeau) { margin-top: 10px; margin-bottom: 0; }
 #r66 button, .r-second { font: 600 16px/1.25 var(--police); color: var(--encre); cursor: pointer; min-height: 44px; border-radius: 4px; }
 #r66 button:disabled { cursor: not-allowed; color: #5c6b78; background: #e8ecef; border-color: #c3ccd4; }
 #r66 :focus-visible, .ex-b:focus-visible { outline: 3px solid #0b63c5 !important; outline-offset: 2px; box-shadow: 0 0 0 2px #fff; }
@@ -34,6 +34,7 @@ body.r66 #interface, body.r66 #commandes, body.r66 #charge, body.r66 #depart, bo
 #r66 .r-go:disabled, #r66 .r-fort:disabled { background: #e8ecef; color: #5c6b78; border-color: #c3ccd4; }
 #r66 .r-corps > .r-go { width: 100%; margin-top: 16px; }
 #r66 .r-lien { border: 0; background: none; color: var(--bleu); text-decoration: underline; text-underline-offset: 3px; padding: 6px 4px; }
+#r66 .r-lien:disabled { background: none; }
 #r66 .r-large { width: 100%; }
 #r66 .r-corps > .r-second, #r66 .r-plus > .r-second { margin-top: 12px; }
 #r66 .r-rang { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -55,7 +56,7 @@ body:not(.r66-ouvert) #r66 .r-panneau { bottom: auto; border-bottom: 1px solid v
 #r66 .r-corps { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 16px; outline-offset: -3px !important; }
 #r66 .r-pied { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--filet); background: var(--fond2); }
 #r66 .r-pied > button { flex: 1 1 auto; }
-#r66 .r-pied > p, #r66 .r-avance { flex: 1 1 100%; margin: 0; }
+#r66 .r-pied > p.r-manque, #r66 .r-avance { flex: 1 1 100%; margin: 0; }
 #r66 .r-manque { font-size: 15px; }
 #r66 .r-titre { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
 #r66 .r-titre h2 { padding-top: 9px; }
@@ -111,6 +112,7 @@ body:not(.r66-ouvert) #r66 .r-panneau { bottom: auto; border-bottom: 1px solid v
 #r66 .r-nx { background: var(--fond2); }
 
 /* par-dessus la carte */
+#r66 p.r-ou, #r66 p.r-mesure, #r66 p.r-etat { margin: 0; }
 #r66 .r-ou { position: absolute; left: calc(var(--libre-gauche, 0px) + 12px); top: calc(var(--ban) + 12px); margin: 0; padding: 7px 14px; background: var(--fond); border: 1px solid var(--filet); font-weight: 700; font-size: 17px; }
 #r66 .r-ou:empty { display: none; }
 body:has(.r-plan:not([hidden])) #r66 .r-ou { display: none; }
