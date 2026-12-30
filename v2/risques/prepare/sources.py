@@ -112,8 +112,8 @@ def bdtopo(S):
     u = "https://data.geopf.fr/wfs/ows"
     F = wfs(u, "BDTOPO_V3:zone_d_activite_ou_d_interet", OUTPUTFORMAT="application/json", SRSNAME="EPSG:2154", CQL_FILTER="nature IN ('Camping','Caserne de pompiers') AND BBOX(geometrie,590000,6130000,716000,6212000,'EPSG:2154')")
     garde = ("cleabs", "nature", "toponyme", "etat_de_l_objet", "insee_commune", "code_insee_du_departement", "date_modification")
-    L = [{"type": "Feature", "properties": {k: f["properties"].get(k) for k in garde if f["properties"].get(k)}, "geometry": {"type": f["geometry"]["type"], "coordinates": arrondi(f["geometry"]["coordinates"], 1)}} for f in F]
-    ecrit(S, "bdtopo_campings_casernes.geojson.gz", {"type": "FeatureCollection", "features": L}, "IGN, BD TOPO, zones d'activité ou d'intérêt", u + " BDTOPO_V3:zone_d_activite_ou_d_interet", LO, max(q["properties"].get("date_modification", "") for q in L)[:10], "Lambert-93")
+    L = [{"type": "Feature", "properties": {k: f["properties"].get(k) for k in garde if f["properties"].get(k) and not (k == "toponyme" and f["properties"]["nature"] != "Camping")}, "geometry": {"type": f["geometry"]["type"], "coordinates": arrondi(f["geometry"]["coordinates"], 1)}} for f in F]
+    ecrit(S, "bdtopo_campings_casernes.geojson.gz", {"type": "FeatureCollection", "features": L}, "IGN, BD TOPO, zones d'activité ou d'intérêt", u + " BDTOPO_V3:zone_d_activite_ou_d_interet", LO, max(q["properties"].get("date_modification", "") for q in L)[:10], "Lambert-93 ; pas de nom pour les casernes, certaines portent celui d'une personne")
 
 
 if __name__ == "__main__":

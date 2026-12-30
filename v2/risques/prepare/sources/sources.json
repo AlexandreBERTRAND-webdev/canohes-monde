@@ -5,9 +5,9 @@
   "licence": "Licence Ouverte 2.0",
   "date_des_donnees": "2026-09-10",
   "copie_le": "2026-12-30",
-  "octets": 64016,
-  "sha256": "79c68605528094caa8b661c3e6a31eeb72d7b2a4ae5dae0166c842e132e7b158",
-  "note": "Lambert-93"
+  "octets": 63233,
+  "sha256": "14b6dab3ccd5cef54dd14cbaa7d6458993d6dd0f50e5ec7271857cf9cea75d02",
+  "note": "Lambert-93 ; pas de nom pour les casernes, certaines portent celui d'une personne"
  },
  "data_es_66.json": {
   "source": "Ministère des Sports, recensement des équipements sportifs (Data ES)",
