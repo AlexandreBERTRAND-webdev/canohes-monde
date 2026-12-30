@@ -24,7 +24,7 @@ function lignes() {
     Y.push([A.feu ? 'Habitants à moins de 100 m du feu' : 'Habitants dans l’eau', rond(p[0]), rond(p[1]), ecart(...p), 'estimé', 'INSEE, carreaux de 200 m'], [A.feu ? 'Bâtiments à moins de 100 m du feu' : 'Bâtiments dans l’eau', rond(l[0]), rond(l[1]), ecart(...l), 'estimé', 'bâtiments IGN']);
   }
   const M = [A, B].map(r => reperes(r).filter(q => !q.evenement)), ids = [...new Set(M.flat().map(q => q.id))], h = q => (q ? sim.heures(q.t) : 'jamais');
-  for (const id of ids) { const [a, b] = M.map(L => L.find(q => q.id === id)), n = { batiment: A.feu ? 'Feu à 100 m d’un logement' : 'Premier logement dans l’eau', route: 'Première route coupée', pointe: 'Pointe', secours: 'Secours possibles' }[id] || (a || b).nom; Y.push([n, h(a), h(b), a && b ? signe(minute(b.t) - minute(a.t), sim.heures(Math.abs(minute(b.t) - minute(a.t)))) : 'diffère', (a || b).statut, (a || b).source]); }
+  for (const id of ids) { const [a, b] = M.map(L => L.find(q => q.id === id)), n = { batiment: A.feu ? 'Feu à 100 m d’un logement' : 'Premier logement dans l’eau', route: 'Première route coupée', pointe: 'Pointe', secours: 'Secours possibles', renforts: 'Renforts nécessaires', appareil: 'Appareil venu de Nîmes' }[id] || (a || b).nom; Y.push([n, h(a), h(b), a && b ? signe(minute(b.t) - minute(a.t), sim.heures(Math.abs(minute(b.t) - minute(a.t)))) : 'diffère', (a || b).statut, (a || b).source]); }
   return { X, Y };
 }
 const rangee = ([quoi, a, b, e, statut, source]) => $('tr', {}, $('th', { scope: 'row' }, quoi, marque(statut, source)), $('td', {}, a), $('td', {}, b), $('td', {}, e));

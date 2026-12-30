@@ -66,7 +66,7 @@ function liste() {
 let heure = -1;
 export const ecran = {
   id: 'deroule', nom: 'Déroulé',
-  cle: () => [E.etat, E.rythme, E.nom, !!E.branche, !!R.B, JSON.stringify(S.evenements), S.heureDebut, !!E.local, !!E.routes, R.B?.routes?.noms?.join(), !!E.secours, JSON.stringify(BROUILLON.actif), E.risque?.id].join(),
+  cle: () => [E.etat, E.rythme, E.nom, !!E.branche, !!R.B, JSON.stringify(S.evenements), S.heureDebut, !!E.local, !!E.routes, R.B?.routes?.noms?.join(), E.secours?.no, JSON.stringify(S.secours), JSON.stringify(BROUILLON.actif), E.risque?.id].join(),
   contenu: () => { heure = E.t; return BROUILLON.actif ? formulaire(BROUILLON.actif) : liste(); },
   vise: () => !!BROUILLON.actif && !!TYPES[BROUILLON.actif.type].pose, touche,
   maj: () => { if (!E.lecture && !BROUILLON.actif && E.t !== heure) redessine(); }, // « changer à partir de » suit la frise arrêtée

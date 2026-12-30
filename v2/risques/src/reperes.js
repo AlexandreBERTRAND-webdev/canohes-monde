@@ -1,12 +1,11 @@
 // Les moments clés d'un scénario, pour la frise et le bilan : [{ id, t, nom, statut, source, evenement }], dans l'ordre des heures.
-// Un lot ajoute les siens avec `fournit` : l'arrivée réelle des secours (lot 6), la fin de l'évacuation (lot 7).
+// Un lot ajoute les siens avec `fournit` : l'arrivée des secours, les renforts et l'appareil de Nîmes (src/arrivee.js), la fin de l'évacuation (lot 7).
 import { TYPES, titreEvenement } from './scenario.js';
 import { dansLeLieu } from './lieu.js';
 
 const SOURCES = new Map();
 /** f(r) : la liste des repères de ce résultat (r : R.A ou R.B, voir simulation.js). Un même id remplace le précédent. */
 export const fournit = (id, f) => SOURCES.set(id, f);
-export const TEMPS_APPEL = 180; // traitement de l'appel, secondes (SDIS)
 
 fournit('batiment', r => (r.local?.premier < Infinity && r.local.premier >= 0 ? [{ t: r.local.premier, nom: r.feu ? 'Feu à 100 m d’un logement' : 'Premier logement dans l’eau', statut: 'estimé', source: 'calcul de l’outil, bâtiments IGN' }] : []));
 /** Une route se compte dans le lieu choisi si l'un de ses points y est. */
@@ -17,7 +16,6 @@ fournit('route', r => {
   const q = r.premiere; return q ? [{ t: q.t, nom: `Première route coupée${q.nom ? ' : ' + q.nom : ''}`, statut: 'estimé', source: 'calcul de l’outil, routes IGN' }] : [];
 });
 fournit('pointe', r => { if (!r.max || !r.serie.length) return []; let m = r.serie[0]; for (const q of r.serie) if (q[1] > m[1]) m = q; return m[1] > 0 ? [{ t: m[0], nom: 'Pointe : eau la plus étendue', statut: 'estimé', source: 'calcul de l’outil' }] : []; });
-fournit('secours', r => (r.secours?.s ? [{ t: TEMPS_APPEL + r.scenario.secours.miseEnRoute * 60 + r.secours.s, nom: `Secours possibles sur place : ${r.secours.nom}`, statut: 'supposé', source: `3 min d’appel, ${r.scenario.secours.miseEnRoute} min de mise en route, ${Math.round(r.secours.s / 60)} min de route libre` }] : []));
 
 /** court : le mot de la frise, où la phrase entière ne tient pas. */
 export const SANS_ROUTE = 'Aucune route à moins de 200 m : rien n’est coupé';

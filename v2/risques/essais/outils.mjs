@@ -63,7 +63,7 @@ export async function ouvre(url, dos) {
         if (/^(BUTTON|H2|DT|DD|B)$/.test(e.tagName) && e.scrollWidth > e.clientWidth + 2 && e.clientWidth) D.push('texte coupé : ' + e.textContent.slice(0, 40));
       }
       if (/\[object|undefined|NaN|Infinity/.test(document.querySelector('#r66').textContent)) D.push('texte cassé');
-      const B = ['.r-bandeau', '.r-panneau', '.r-temps', '.r-legende', '.r-ou', '.r-outils-rang', '.r-menu', '.r-echelle', '.r-mesure'].map(s => document.querySelector('#r66 ' + s)).filter(e => e && vu(e)), autres = [...document.querySelectorAll('#explore .ex-b, #interface button, #depart')].filter(vu);
+      const B = ['.r-bandeau', '.r-panneau', '.r-temps', '.r-legende', '.r-ou', '.r-outils-rang', '.r-menu', '.r-echelle', '.r-mesure', '.r-avis'].map(s => document.querySelector('#r66 ' + s)).filter(e => e && vu(e)), autres = [...document.querySelectorAll('#explore .ex-b, #interface button, #depart')].filter(vu);
       const croise = (a, b) => { const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); return Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2; };
       B.forEach((a, i) => { for (const b of [...B.slice(i + 1), ...autres]) if (croise(a, b)) D.push(`${a.className} recouvre ${b.id || b.className || b.textContent || b.tagName}`); });
       return [...new Set(D)];

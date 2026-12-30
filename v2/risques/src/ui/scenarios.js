@@ -102,8 +102,8 @@ export const RISQUES = [
       nb('longueur', 'Longueur touchée', 200, 20, 3000, 20, 'm'),
     ],
     demande: (f, e) => ({ risque: 'route', rayon: 200, point: e.point, regime: f.regime, longueur: f.longueur, objet: f.objet }),
-    methode: ['Temps de parcours sur le réseau routier de l’IGN, sens uniques compris, sans circulation ni bouchons.', 'Hypothèses : 65 % de la vitesse limite en ville, 85 % hors agglomération ; attente moyenne de 45 s pour un alternat.', 'Les accès des secours partent des casernes de la BD TOPO. La base en compte 44 dans le département, le SDIS 41. Les moyens réellement disponibles ne sont pas connus.'],
-    controle: 'Temps non comparés à des trajets réels. À lire en écart, avant et après fermeture, et non en valeur absolue.',
+    methode: ['Temps de parcours sur le réseau routier de l’IGN, sens uniques compris, sans circulation ni bouchons.', 'Vitesse moyenne de l’IGN pour chaque tronçon ; attente moyenne de 45 s pour un alternat.', 'Les accès des secours partent des 41 centres du SDIS 66. Les moyens réellement disponibles ne sont pas connus.'],
+    controle: 'Temps comparés au service d’itinéraire de l’IGN, à moins de 15 % près sur six trajets de contrôle, mais pas à des trajets réels. À lire en écart, avant et après fermeture.',
     sources: [SRC.ign, SRC.insee],
   },
 ];
