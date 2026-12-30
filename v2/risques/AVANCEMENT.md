@@ -7,6 +7,12 @@
 - Six trajets comparés à l'itinéraire de l'IGN (`test_secours.mjs --ign`) : de 0 à 5 % d'écart, sauf Port-Vendres vers Collioure, 15 % de moins (12,5 contre 14,7 min).
 - LES RÉSULTATS CALCULÉS D'AVANCE RESTENT PÉRIMÉS (`calcul/reseau.js`, `travailleur.js`). Relancer `pretes=tout` avant de publier, après le lot 5.
 - Limites : véhicule léger sans circulation, effectifs inconnus, action des secours sur le danger non calculée. Les renforts sont une règle simple : une centaine d'hectares, ou un hectare dans une deuxième commune.
+- EN PAUSE le 30/12/2026, sur demande d'alex. Le code du lot est écrit et réuni avec le lot 4 ; il n'est ni relu, ni fusionné dans `jeu-v3`, ni publié.
+- Essais sur 947a019, « Tout est bon » : lot6 06 50 53 55 crue (52788872418), lot2 37 10 39 25 (52788900378), lot4 entier (52788928915), crue, submersion et incendie (52788941741), lot1 12 15 30 32 (52788955335). Sur af78384, avant le changement de l'ordre des repères de la frise : lot6 entier (52785339226, 52785351972). Sur 890bed2 : séisme et téléphone (52779726378), tsunami (52779740162), route et projet (52779755304).
+- RESTE, dans l'ordre :
+  1. Un raté sur 947a019 (52788886490) : « CDC-54 le message est aussi dans l'étape Secours ». L'avis sur la carte, lui, est bon. Le même contrôle passait sur af78384, où CDC-55 s'exécutait avant. Cause non trouvée. Piste à vérifier : le panneau n'est pas encore redessiné quand l'essai le lit. Rejouer « lot6 54 » seul.
+  2. Lire le résultat de lot2 16 32 70 75 08 (52788914981), encore en cours au moment de la pause.
+  3. Réunir de nouveau avec `jeu-v3` s'il a avancé, rejouer lot6, puis clore avec le tableau des exigences.
 - Pas d'essai sur un vrai téléphone, ni avec une vraie carte graphique.
 
 ## Lot 4 du cahier des charges (30/12/2026) : l'incendie

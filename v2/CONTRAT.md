@@ -353,6 +353,7 @@ Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les t
 - Un équipage ne connaît que les routes déjà coupées à l'heure où il passe ; une coupure devant lui le fait repartir de là où il est. Arrêté par le feu à moins d'un kilomètre du point, il est arrivé (« contact »). Sinon il va au plus près (« bord ») et la distance est dite. Un niveau de mer sans heures ferme ses routes d'emblée.
 - Partout les 41 centres de `secours.json` et les vitesses de l'IGN (`Q.facteur`), pour les routes coupées et les projets aussi.
 - Renforts : 100 ha brûlés, ou 1 ha dans une deuxième commune. L'avis est posé sur la carte (`src/ui/avis.js`) à partir de cette heure seulement.
+- Frise trop étroite : les repères cèdent leur place dans l'ordre `CEDENT` de `src/ui/frise.js`, puis le dernier, et les changements de l'utilisateur en tout dernier. Un repère long porte un `court`.
 - L'appareil venu de Nîmes n'est qu'un temps de vol : il n'agit jamais sur le feu, et le mot « avion » ne s'affiche pas.
 - Dessiner sur la carte : ajouter un objet à `carte.calques` (`dessous`, `lignes`, `dessine`, `legende`, `legendes`), appeler `carte.salit()` quand il change.
 - Essais : vues « lot6 [06 47 50 ...] » (`essais/test_lot6.mjs`) ; sans navigateur, `test_secours.mjs <reseau.bin>`, et `--ign` pour comparer six trajets à l'itinéraire de l'IGN (15 % au plus).
