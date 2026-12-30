@@ -2,6 +2,7 @@
 import { nomType } from '../calcul/bilan.js';
 import { heures } from '../simulation.js';
 import { L, nomDuLieu } from '../lieu.js';
+import { longueurDe } from '../scenario.js';
 
 const NF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 export const nombre = n => NF.format(n);
@@ -10,6 +11,10 @@ export const nombre = n => NF.format(n);
 export const arrondi = n => { if (n < 1) return 0; const p = n < 20 ? 1 : n < 200 ? 10 : n < 2000 ? 50 : n < 20000 ? 100 : 1000; return Math.round(n / p) * p; };
 export const rond = n => NF.format(arrondi(n));
 export const entre = (a, b) => (rond(a) === rond(b) ? rond(a) : `${rond(a)} à ${rond(b)}`);
+/** Une surface de feu s'écrit toujours en fourchette : les deux hypothèses de végétation. Si l'arrondi les confond, on arrondit moins ; si elles sont vraiment égales, on le dit. */
+const pareil = (a, b) => rond(a) === rond(b) && Math.round(a) === Math.round(b);
+const bornes = (a, b) => { const [x, y] = [a, b].sort((p, q) => p - q); return rond(x) !== rond(y) ? `${rond(x)} à ${rond(y)}` : pareil(x, y) ? rond(y) : `${NF.format(Math.round(x))} à ${NF.format(Math.round(y))}`; };
+export const fourchette = (a, b) => bornes(a, b) + (pareil(a, b) && Math.max(a, b) >= 1 ? ' (les deux hypothèses)' : '');
 export const dec = (n, c = 1) => n.toLocaleString('fr-FR', { minimumFractionDigits: c, maximumFractionDigits: c });
 const loin = m => (m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${dec(m / 1000)} km`);
 const min = s => `${Math.max(1, Math.round(s / 60))} min`;
@@ -17,6 +22,16 @@ const gens = n => (n < 1 ? 'Aucun habitant' : `${rond(n)} habitants`);
 
 // D'où viennent les chiffres (cahier des charges, partie 7). Chaque phrase qui porte un chiffre porte un de ces couples.
 const CALCUL = ['estimé', 'calcul de l’outil'], SANS = ['estimé', 'calcul de l’outil, sans intervention'], GENS = ['estimé', 'INSEE, carreaux de 200 m'], BATI = ['estimé', 'calcul de l’outil, bâtiments IGN'], ROUTES = ['estimé', 'calcul de l’outil, routes IGN'];
+/** Ce que l'utilisateur a supposé et qui change le feu : à lire avec le bilan, et à reprendre dans la fiche. [[texte, statut, source]] */
+export function hypotheses(E) {
+  if (!E.feu) return []; const s = E.scenario, H = ['supposé', 'votre hypothèse'], quand = t => (t ? `à partir de ${heures(t)}` : 'dès le début');
+  return [
+    ...s.evenements.filter(e => e.type === 'ligne').map(e => [`Hypothèse : une ligne d’arrêt de ${loin(longueurDe(e.valeur.points))} est tenue ${quand(e.t)}. Le feu ne la traverse pas. L’outil ne dit pas avec quels moyens.`, ...H]),
+    ...(E.feu.sansFeu || []).map(n => [`Le départ de feu n° ${n + 1} ne prend pas : rien ne brûle assez à moins de 250 m.`, 'estimé', 'calcul de l’outil']),
+  ];
+}
+/** Heure par heure, depuis le début : [{ t, ha, pop, bat }], en texte et en fourchette. */
+export const parHeure = B => (B?.prudent?.heures || []).map((h, i) => { const v = B.severe.heures[i], deux = c => entre(...[h[c], v[c]].sort((x, y) => x - y)); return { t: h.t, ha: bornes(h.ha, v.ha), pop: deux('pop'), bat: deux('bat') }; });
 /** Bilan d'une simulation, pour le lieu choisi (E.local, voir bilan_lieu.js) : { phrase: [texte, statut, source], chiffres: [[valeur, quoi, statut, source]], detail: [[texte, statut, source]], apart : ce qui se passe hors du lieu, même forme, ou null }. Sans chiffre, ni statut ni source. */
 export function bilan(E) {
   const r = E.risque.id, attend = !!(E.bilan || E.seisme) && !E.local, T0 = E.bilan, B = attend || E.local?.erreur ? null : E.local, D = [], nom = B ? nomDuLieu() : E.commune.n, ou = L.selection ? `${nom} : ` : `À ${nom}, `, dit = (t, q = []) => D.push([t, ...q]); // « À le Brasilia » ne se dit pas
@@ -24,13 +39,14 @@ export function bilan(E) {
   if (attend) phrase = ['Décompte du lieu en cours…'];
   else if (E.local?.erreur) phrase = ['Le décompte n’a pas pu se faire : la connexion s’est coupée.'];
   else if (B && r === 'incendie') {
-    const [a, b] = [B.prudent.ha, B.severe.ha].sort((x, y) => x - y);
-    phrase = [b < 1 ? `${ou}le feu n’arrive pas en ${heures(E.duree)}, sans intervention.` : `${ou}sans intervention, le feu parcourt ${entre(a, b)} hectares en ${heures(E.duree)}.`, ...SANS];
-    C = [[entre(a, b) + ' ha', 'brûlés', ...SANS], [rond(B.pop), 'habitants à moins de 100 m du feu', ...GENS], [rond(B.bat), 'bâtiments à moins de 100 m du feu', ...BATI]];
-    dit(`Après une heure : ${rond(B.ha1)} ha. Flammes les plus hautes du scénario : ${rond(B.Lmax)} m.`, SANS);
-    if (B.premier < Infinity) dit(`Premier bâtiment habité à moins de 100 m du feu : ${heures(B.premier)} après le départ.`, BATI);
+    const P = B.prudent, V = B.severe, b = Math.max(P.ha, V.ha), deux = c => entre(...[P[c], V[c]].sort((x, y) => x - y));
+    phrase = [b < 0.5 ? `${ou}le feu n’arrive pas en ${heures(E.duree)}, sans intervention.` : `${ou}sans intervention, le feu parcourt ${bornes(P.ha, V.ha)} hectares en ${heures(E.duree)}${pareil(P.ha, V.ha) ? ', dans les deux hypothèses de végétation' : ''}.`, ...SANS];
+    C = [[bornes(P.ha, V.ha) + ' ha', `brûlés, sans intervention${pareil(P.ha, V.ha) ? ', dans les deux hypothèses' : ''}`, ...CALCUL], [deux('pop'), 'habitants menacés : à moins de 100 m du feu', ...GENS], [deux('bat'), 'bâtiments menacés : à moins de 100 m du feu', ...BATI]];
+    dit(`Flammes les plus hautes du scénario : ${rond(B.Lmax)} m.`, SANS);
+    if (B.premier < Infinity) dit(`Premier bâtiment habité à moins de 100 m du feu : ${heures(B.premier)} après le début.`, BATI);
     dit(B.Imax > 4000 ? 'Une partie du front dépasse 4 000 kW/m : on ne peut plus l’attaquer depuis le sol.' : 'Le front reste sous 4 000 kW/m : une attaque au sol reste en principe possible.', CALCUL);
-    const h = Math.max(T0.prudent.ha, T0.severe.ha) - b; if (h >= 1) apart = [`Hors de ce lieu, jusqu’à ${rond(h)} ha brûlés de plus, comptés à part.`, ...SANS];
+    dit('Les deux bouts de chaque fourchette sont l’hypothèse prudente et l’hypothèse sévère sur la végétation. Le vent réel peut faire sortir le feu de cette fourchette.');
+    const h = [T0.prudent.ha - P.ha, T0.severe.ha - V.ha]; if (Math.max(...h) >= 1) apart = [`Hors de ce lieu, ${bornes(...h)} ha brûlés de plus, comptés à part.`, ...SANS];
   } else if (B && !E.seisme) {
     phrase = [B.pop < 1 ? `${ou}aucun logement n’est dans l’eau dans ce scénario.` : `${ou}${gens(B.pop)} ont de l’eau chez eux.`, ...GENS];
     C = [[rond(B.pop), 'habitants dans l’eau', ...GENS], [rond(B.popHaut), 'avec plus d’un mètre d’eau', ...GENS], [(!B.km2 ? '0' : B.km2 < 0.005 ? '< 0,01' : dec(B.km2, B.km2 < 1 ? 2 : 1)) + ' km²', 'sous l’eau', ...CALCUL]];
