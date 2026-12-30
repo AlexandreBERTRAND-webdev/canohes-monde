@@ -1,6 +1,7 @@
 // Les phrases du bilan et du verdict d'un projet. Rien ici ne touche à l'écran : on lit un résultat, on rend des mots.
 import { nomType } from '../calcul/bilan.js';
 import { heures } from '../simulation.js';
+import { L, nomDuLieu } from '../lieu.js';
 
 const NF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 export const nombre = n => NF.format(n);
@@ -14,21 +15,21 @@ const gens = n => (n < 1 ? 'Aucun habitant' : `${rond(n)} habitants`);
 
 /** Bilan d'une simulation, pour le lieu choisi (E.local, voir bilan_lieu.js) : { phrase, chiffres: [[valeur, quoi]], detail: [phrases], apart : ce qui se passe hors du lieu }. */
 export function bilan(E) {
-  const r = E.risque.id, attend = !!(E.bilan || E.seisme) && !E.local, T0 = E.bilan, B = attend || E.local?.erreur ? null : E.local, D = [], nom = B?.nom || E.commune.n;
+  const r = E.risque.id, attend = !!(E.bilan || E.seisme) && !E.local, T0 = E.bilan, B = attend || E.local?.erreur ? null : E.local, D = [], nom = B ? nomDuLieu() : E.commune.n, ou = L.selection ? `${nom} : ` : `À ${nom}, `; // « À le Brasilia » ne se dit pas
   let phrase = '', C = [], apart = '';
   if (attend) phrase = 'Décompte du lieu en cours…';
   else if (E.local?.erreur) phrase = 'Le décompte n’a pas pu se faire. Vérifiez la connexion, puis relancez.';
   else if (B && r === 'incendie') {
     const [a, b] = [B.prudent.ha, B.severe.ha].sort((x, y) => x - y);
-    phrase = b < 1 ? `Le feu n’atteint pas ${nom} en ${heures(E.duree)}, sans intervention.` : `Sans intervention, le feu parcourt ${entre(a, b)} hectares à ${nom} en ${heures(E.duree)}.`;
+    phrase = b < 1 ? `${ou}le feu n’arrive pas en ${heures(E.duree)}, sans intervention.` : `${ou}sans intervention, le feu parcourt ${entre(a, b)} hectares en ${heures(E.duree)}.`;
     C = [[entre(a, b) + ' ha', 'brûlés, estimation'], [rond(B.pop), 'habitants à moins de 100 m du feu, estimation'], [rond(B.bat), 'bâtiments à moins de 100 m du feu, estimation']];
     D.push(`Après une heure : ${rond(B.ha1)} ha. Flammes les plus hautes du scénario : ${rond(B.Lmax)} m.`);
     if (B.premier < Infinity) D.push(`Premier bâtiment habité à moins de 100 m du feu : ${heures(B.premier)} après le départ.`);
     D.push(B.Imax > 4000 ? 'Une partie du front dépasse 4 000 kW/m : on ne peut plus l’attaquer depuis le sol.' : 'Le front reste sous 4 000 kW/m : une attaque au sol reste en principe possible.');
     const h = Math.max(T0.prudent.ha, T0.severe.ha) - b; if (h >= 1) apart = `Hors de ce lieu, jusqu’à ${rond(h)} ha brûlés de plus, comptés à part.`;
   } else if (B && !E.seisme) {
-    phrase = B.pop < 1 ? `À ${nom}, aucun logement n’est dans l’eau dans ce scénario.` : `À ${nom}, ${gens(B.pop)} ont de l’eau chez eux.`;
-    C = [[rond(B.pop), 'habitants dans l’eau, estimation'], [rond(B.popHaut), 'avec plus d’un mètre d’eau, estimation'], [dec(B.km2, B.km2 < 1 ? 2 : 1) + ' km²', 'sous l’eau, calcul']];
+    phrase = B.pop < 1 ? `${ou}aucun logement n’est dans l’eau dans ce scénario.` : `${ou}${gens(B.pop)} ont de l’eau chez eux.`;
+    C = [[rond(B.pop), 'habitants dans l’eau, estimation'], [rond(B.popHaut), 'avec plus d’un mètre d’eau, estimation'], [(B.km2 < 0.005 ? '0' : dec(B.km2, B.km2 < 1 ? 2 : 1)) + ' km²', 'sous l’eau, calcul']];
     D.push(`Logements touchés : ${rond(B.log)}.`);
     if (E.suivi) D.push(`Débit de pointe retenu sur le plus grand cours d’eau : ${rond(E.suivi.q)} m³/s.`);
     if (E.demande.arrivee) D.push(`Première vague : ${E.demande.arrivee}.`);
@@ -36,7 +37,7 @@ export function bilan(E) {
     const h = T0.pop - B.pop; if (h >= 10) apart = `Hors de ce lieu, le même calcul compte environ ${rond(h)} habitants dans l’eau. Ils ne sont pas dans ces chiffres.`;
   } else if (E.seisme && B) {
     const G = [...E.seisme.communes].sort((a, b) => b.haut - a.haut), m = B;
-    phrase = `À ${nom}, l’intensité estimée est de ${dec(m.I)} : ${m.I < 5 ? 'secousse ressentie, sans dégâts' : m.I < 6 ? 'forte secousse, peu de dégâts' : m.I < 7 ? 'fissures, chutes de cheminées' : m.I < 8 ? 'dégâts sérieux aux maisons anciennes' : 'maisons anciennes détruites en partie'}.`;
+    phrase = `${ou}l’intensité estimée est de ${dec(m.I)} : ${m.I < 5 ? 'secousse ressentie, sans dégâts' : m.I < 6 ? 'forte secousse, peu de dégâts' : m.I < 7 ? 'fissures, chutes de cheminées' : m.I < 8 ? 'dégâts sérieux aux maisons anciennes' : 'maisons anciennes détruites en partie'}.`;
     C = [[dec(m.I), 'intensité, à un demi-degré près'], [entre(m.bas, m.haut), 'logements inutilisables, estimation'], [entre(m.popBas, m.popHaut), 'habitants à reloger, estimation']];
     D.push('Communes les plus touchées : ' + G.slice(0, 6).map(c => `${c.nom} (${entre(c.bas, c.haut)} logements)`).join(', ') + '.');
   } else if (E.chantier) {

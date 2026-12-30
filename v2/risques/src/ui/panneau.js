@@ -103,6 +103,7 @@ function cadre() {
   document.documentElement.style.setProperty('--libre-bas', Math.round(innerHeight - q.b) + 'px');
   document.documentElement.style.setProperty('--panneau-haut', Math.round(innerHeight - H.panneau.getBoundingClientRect().top) + 'px');
   document.documentElement.style.setProperty('--libre-gauche', Math.round(q.g) + 'px');
+  document.documentElement.style.setProperty('--titre-gauche', (tel.matches ? 0 : Math.round(H.panneau.getBoundingClientRect().right)) + 'px'); // réduit, le panneau garde sa tête en haut à gauche
   if (!J || c === cadrage) return;
   cadrage = c;
   for (const q of [J.camera, J.cameraLoin]) if (x || y) q.setViewOffset(innerWidth, innerHeight, x, y, innerWidth, innerHeight); else q.clearViewOffset(); // le lointain a sa propre caméra : sans elle, il glisse sous la carte

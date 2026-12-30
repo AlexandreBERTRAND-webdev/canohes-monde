@@ -113,7 +113,7 @@ body:not(.r66-ouvert) #r66 .r-panneau { bottom: auto; border-bottom: 1px solid v
 
 /* par-dessus la carte */
 #r66 p.r-ou, #r66 p.r-mesure, #r66 p.r-etat { margin: 0; }
-#r66 .r-ou { position: absolute; left: calc(var(--libre-gauche, 0px) + 12px); top: calc(var(--ban) + 12px); margin: 0; padding: 7px 14px; background: var(--fond); border: 1px solid var(--filet); font-weight: 700; font-size: 17px; }
+#r66 .r-ou { position: absolute; left: calc(var(--titre-gauche, 0px) + 12px); top: calc(var(--ban) + 12px); margin: 0; padding: 7px 14px; background: var(--fond); border: 1px solid var(--filet); font-weight: 700; font-size: 17px; max-width: calc(100vw - var(--titre-gauche, 0px) - 690px); box-sizing: border-box; min-width: 200px; line-height: 1.25; }
 #r66 .r-ou:empty { display: none; }
 body:has(.r-plan:not([hidden])) #r66 .r-ou { display: none; }
 #r66 .r-outils { position: absolute; right: 12px; top: calc(var(--ban) + 12px); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
@@ -123,7 +123,7 @@ body:has(.r-plan:not([hidden])) #r66 .r-ou { display: none; }
 #r66 .r-menu { display: none; }
 #r66 .r-couches { background: var(--fond); border: 1px solid #71808d; padding: 6px 14px 10px; width: 330px; max-height: 60vh; overflow-y: auto; box-sizing: border-box; }
 #r66 .r-couches small { display: block; font-size: 14px; color: var(--gris); line-height: 1.25; }
-#r66 .r-mesure { position: absolute; left: calc(var(--libre-gauche, 0px) + 12px); top: calc(var(--ban) + 62px); margin: 0; padding: 8px 14px; background: var(--encre); color: #fff; max-width: 340px; }
+#r66 .r-mesure { position: absolute; left: calc(var(--titre-gauche, 0px) + 12px); top: calc(var(--ban) + 96px); margin: 0; padding: 8px 14px; background: var(--encre); color: #fff; max-width: 340px; }
 #r66 .r-legende { position: absolute; left: calc(var(--libre-gauche, 0px) + 12px); bottom: 12px; max-width: 270px; max-height: 60vh; overflow-y: auto; padding: 10px 12px; background: var(--fond); border: 1px solid var(--filet); font-size: 15px; box-sizing: border-box; }
 #r66 .r-legende section + section { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--filet); }
 #r66 .r-legende ul { list-style: none; margin: 4px 0 0; padding: 0; }
@@ -163,7 +163,7 @@ body.r66 #perte::after { content: 'L’affichage 3D s’est interrompu. Il repre
   #r66 .r-temps { right: 12px; }
   #r66 .r-echelle { bottom: 100px; }
 }
-@media (min-width: 761px) and (max-width: 1100px) { #r66 .r-ou { top: calc(var(--ban) + 66px); } #r66 .r-mesure { top: calc(var(--ban) + 116px); } #r66 .r-outil { padding: 8px 8px; } #r66 .r-temps { left: calc(var(--libre-gauche, 0px) + 12px); } #r66 .r-legende { bottom: 100px; } }
+@media (min-width: 761px) and (max-width: 1100px) { #r66 .r-ou { top: calc(var(--ban) + 66px); max-width: 300px; } #r66 .r-mesure { top: calc(var(--ban) + 116px); } #r66 .r-outil { padding: 8px 8px; } #r66 .r-temps { left: calc(var(--libre-gauche, 0px) + 12px); } #r66 .r-legende { bottom: 100px; } }
 @media (max-width: 760px) {
   :root { --ban: 48px; }
   .r-bandeau { font-size: 14px; line-height: 18px; min-height: 48px; }
@@ -179,7 +179,7 @@ body.r66 #perte::after { content: 'L’affichage 3D s’est interrompu. Il repre
   #r66 .r-legende { left: 8px; top: calc(var(--ban) + 52px); bottom: auto; max-width: 190px; max-height: 34dvh; padding: 6px 8px; font-size: 14px; }
   #r66 .r-legende small { display: none; }
   #r66 .r-legende li { line-height: 1.3; }
-  #r66 .r-ou { left: 8px; top: calc(var(--ban) + 8px); font-size: 15px; padding: 6px 10px; max-width: calc(100vw - 120px); box-sizing: border-box; }
+  #r66 .r-ou { left: 8px; top: calc(var(--ban) + 8px); font-size: 15px; padding: 6px 10px; max-width: calc(100vw - 120px); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #r66 .r-mesure { left: 8px; right: 64px; top: auto; bottom: calc(var(--libre-bas, 0px) + 84px); font-size: 14px; }
   #r66 .r-outils { top: calc(var(--ban) + 8px); right: 8px; max-width: calc(100vw - 16px); }
   #r66 .r-menu { display: block; }

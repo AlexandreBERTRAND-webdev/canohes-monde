@@ -82,7 +82,7 @@ export async function ouvre(url, dos) {
       for (const ferme of [false, true]) {
         if (ferme) await p.click('.r-plie'); await p.waitForTimeout(150);
         R.push(await p.evaluate(() => { const e = document.querySelector('.r-legende'), b = e.getBoundingClientRect(), d = document.elementFromPoint(b.left + 20, b.top + 14), t = e.innerText.replace(/\n+/g, ' | '); return { vue: b.width > 60 && b.top > 0 && b.bottom <= innerHeight && e.contains(d) && e.querySelectorAll('section').length > 1 && e.querySelectorAll('li').length > 1, t }; }));
-        if (ferme) { await fait?.(m); await p.click('.r-plie'); }
+        if (ferme) { if (!m.localeCompare('arrivee') || m === 'mmi') await lisible(p, `${nom}, panneau réduit`); await fait?.(m); await p.click('.r-plie'); }
       }
       dit(R.every(r => r.vue), `CDC-27 ${nom}, vue « ${m} », panneau ouvert et fermé : ${R[0].t}`);
     }

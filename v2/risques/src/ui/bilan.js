@@ -33,6 +33,6 @@ function resultat() {
 }
 export const etape = {
   id: 'bilan', nom: 'Bilan', faite: () => E.etat === 'fini',
-  cle: () => [E.etat, E.mode, !!E.routes, !!E.bilan, E.local?.nom, !!E.local, L.selection?.nom, plus, projet.enAttente()].join(),
+  cle: () => [E.etat, E.mode, !!E.routes, !!E.bilan, !!E.local, L.selection?.nom, plus, projet.enAttente()].join(),
   contenu: () => (E.etat === 'fini' ? resultat() : [$('h2', {}, 'Bilan'), E.etat === 'calcul' ? consigne('Le calcul est en cours. Le bilan s’affichera ici.') : note('Choisissez un danger, puis lancez la simulation.')]),
 };
