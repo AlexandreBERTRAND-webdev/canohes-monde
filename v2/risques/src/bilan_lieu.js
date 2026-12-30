@@ -23,7 +23,11 @@ function garde(bat, G, dedans) {
 function surface(D, touchee) { let n = 0; for (let k = 0; k < D.nx * D.ny; k++) if (touchee(k) && dansLeLieu(D.x0 + ((k % D.nx) + 0.5) * D.dx, D.y0 + (((k / D.nx) | 0) + 0.5) * D.dx)) n++; return (n * D.dx * D.dx) / 1e6; }
 
 /** L'heure où la vague gagne vraiment la terre : un dixième de l'étendue la plus forte. */
-function arrive(serie) { const m = Math.max(...serie.map(q => q[1])); return m > 0 ? serie.find(q => q[1] >= m / 10)[0] : Infinity; }
+function arrive(serie) {
+  // les bas-fonds au bord d'un étang se remplissent à leur niveau de repos dans les trois premières minutes, bien avant la vague
+  const repos = Math.max(0, ...serie.filter(q => q[0] <= 180).map(q => q[1])), m = Math.max(0, ...serie.map(q => q[1]));
+  return m > repos ? serie.find(q => q[1] >= repos + (m - repos) / 10)[0] : Infinity;
+}
 const centre = (D, k) => [D.x0 + ((k % D.nx) + 0.5) * D.dx, D.y0 + (((k / D.nx) | 0) + 0.5) * D.dx];
 /** De l'eau gagne-t-elle la terre à moins de r mètres de ce point ? */
 function mouillee(D, h, deja, x, y, r) { const n = Math.ceil(r / D.dx), c = caseDe(D, x, y); if (c < 0) return false; for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const u = (c % D.nx) + i, v = ((c / D.nx) | 0) + j; if (u < 0 || v < 0 || u >= D.nx || v >= D.ny || Math.hypot(i, j) * D.dx > r) continue; const k = v * D.nx + u; if (!deja[k] && h[k] > 0.1) return true; } return false; }
@@ -31,10 +35,10 @@ function mouillee(D, h, deja, x, y, r) { const n = Math.ceil(r / D.dx), c = case
 function zone(D, Z, h, foyer) {
   if (!Z.length) return null;
   let f = foyer; if (!f) { const G = new Map(); for (const k of Z) { const [x, y] = centre(D, k), c = Math.floor(x / 1000) * 1e5 + Math.floor(y / 1000), g = G.get(c) || G.set(c, { x: 0, y: 0, n: 0 }).get(c), p = Math.min(2, h[k]); g.x += x * p; g.y += y * p; g.n += p; } const g = [...G.values()].sort((a, b) => b.n - a.n)[0]; f = { x: g.x / g.n, y: g.y / g.n }; }
-  // le plus large des trois cadres où l'eau occupe encore une bonne place : une vallée étroite se regarde de plus près qu'une plaine
+  // le plus large des cadres où l'eau occupe encore une bonne place : une vallée étroite se regarde de plus près qu'une plaine
   const C = Z.map(k => centre(D, k)), a = D.dx * D.dx; let boite = null;
-  for (const r of [1200, 800, 500]) {
-    const P = C.filter(([x, y]) => Math.hypot(x - f.x, y - f.y) < r), bord = i => { const V = P.map(p => p[i]).sort((a, b) => a - b), q = f[i ? 'y' : 'x'], u = V.length ? V[Math.floor(V.length * 0.03)] : q, v = V.length ? V[Math.ceil(V.length * 0.97) - 1] : q, m = Math.max(50, (600 - (v - u)) / 2); return [u - m, v + m]; }, [xa, xb] = bord(0), [ya, yb] = bord(1);
+  for (const r of [1200, 800, 500, 350]) {
+    const P = C.filter(([x, y]) => Math.hypot(x - f.x, y - f.y) < r), bord = i => { const V = P.map(p => p[i]).sort((a, b) => a - b), q = f[i ? 'y' : 'x'], u = V.length ? V[Math.floor(V.length * 0.03)] : q, v = V.length ? V[Math.ceil(V.length * 0.97) - 1] : q, m = Math.max(40, (450 - (v - u)) / 2); return [u - m, v + m]; }, [xa, xb] = bord(0), [ya, yb] = bord(1);
     boite = [xa, ya, xb, yb]; if (P.length * a > 0.2 * (xb - xa) * (yb - ya)) break;
   }
   return boite;

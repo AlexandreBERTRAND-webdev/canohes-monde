@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { ici, enVue } from './ou.js';
 
 const VS = 'attribute vec2 aU; uniform float uP; varying vec2 vU; varying float vD; void main() { vec4 v = modelViewMatrix * vec4(position, 1.); float d = length(v.xyz), r = max(3.1, d * uP * 2.2); vU = vec2(aU.x, aU.y * r); vD = d; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * r + vec3(0., .3 + d * .004, 0.), 1.); }';
-const FS = 'uniform vec3 uC; uniform float uRaye, uO; varying vec2 vU; varying float vD; void main() { float b = step(.5, fract((vU.x + vU.y) / 5.)); gl_FragColor = vec4(mix(uC, vec3(1.), b * uRaye * (1. - smoothstep(120., 500., vD))), .86 * mix(uO, 1., smoothstep(60., 420., vD))); }';
+const FS = 'uniform vec3 uC; uniform float uRaye, uO; varying vec2 vU; varying float vD; void main() { float b = step(.5, fract((vU.x + vU.y) / 5.)); gl_FragColor = vec4(mix(uC, vec3(1.), b * uRaye * (1. - smoothstep(120., 500., vD))), .86 * mix(uO, .75, smoothstep(60., 420., vD))); }';
 const L = new Map(); // nom → { m, pts, x0, y0, bouts, libre : ni une route coupée ni un détour, ce ruban a son propre bouton }
 let vus = -1, prochain = 0, montre = true, fx = 0, fy = 0;
 

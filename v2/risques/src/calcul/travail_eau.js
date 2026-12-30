@@ -5,6 +5,7 @@ import { crue, demi, pointe, MER_CRUE } from './scenario_eau.js';
 import { submersion, statique, tsunami } from './mer.js';
 import { bilanEau } from './bilan.js';
 import { hydrogramme } from './crue.js';
+import { rivage } from './rivage.js';
 import './coupees.js'; // les routes coupées sont rangées avec le résultat
 
 const COUCHES = ['est', 'nord', 'veg', 'bati', 'dir', 'aire', 'mer', 'bas'];
@@ -76,7 +77,7 @@ export async function eau(X, id, P) {
     for (let k = 0; k < N; k++) { h[k] = Math.min(65535, E.h[k] * 100); if (h[k] > 5) v[k] = Math.min(255, E.vitesse(k) * 10); }
     envoie('image', { id, t: E.t, h, v, part: part() }, [h.buffer, v.buffer]);
   }
-  const deja = new Uint8Array(N); // étangs et lit des rivières : l'eau y est chez elle
+  const deja = rivage(D, S.lit); // mer et son bord, étangs, lit des rivières : l'eau y est chez elle
   for (let k = 0; k < N; k++) if (D.mer[k] || D.veg[k] === 103 || aireKm2(D.aire[k]) > 20) deja[k] = 1;
   for (const k of plein) deja[k] = 1;
   const bilan = bilanEau(D, F, S.lit, hm, vm, dv, ta, deja, X.carte.index, P.tri);

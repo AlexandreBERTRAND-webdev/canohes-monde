@@ -14,6 +14,7 @@ import * as carte from './vue/carte.js';
 import * as etat from './vue/etat.js';
 import { divergence, prepareReprise } from './calcul/reprise.js';
 import { sonde, hauteur } from './sonde.js';
+import { rivage } from './calcul/rivage.js';
 import { S, relie, copie, complete, memeCalcul, ventA, vide as videScenario, dit as ditScenario } from './scenario.js';
 
 /** Un résultat : tout ce que le calcul d'un scénario a rendu. `cle` : ce qui a été demandé ; deux résultats de même clé partagent le même danger. */
@@ -74,7 +75,7 @@ const RECOIT = {
     lecture(E.risque.id !== 'route');
   },
   image(m, r) {
-    if (!r.plein) { r.plein = new Uint8Array(m.h.length); for (let k = 0; k < m.h.length; k++) if (m.h[k] > 5 || r.D.mer[k]) r.plein[k] = 1; }
+    if (!r.plein) { r.plein = rivage(r.D, r.lit); for (let k = 0; k < m.h.length; k++) if (m.h[k] > 5) r.plein[k] = 1; }
     r.images.push({ t: m.t, h: m.h, v: m.v }); r.serie.push(etendue(r, r.images.at(-1))); E.part = m.part;
   },
   rue(m, r) { for (const q of jumeaux(r)) q.rue = m.rue; dit(); },
@@ -173,7 +174,7 @@ export const MODES = {
   fourchette: { nom: 'Prudent ou sévère', titre: 'Surface brûlée', si: r => r === 'incendie', c: [['#e76624', 0.85], ['#fbd2ac', 0.75]], textes: ['dans les deux hypothèses', 'dans une seule'], lis: k => { const a = E.feu.t[k] < Infinity, b = E.feu.autre[k] < Infinity; return a && b ? 1 : a || b ? 2 : 0; } },
   etat: { nom: 'Carte de l’État', titre: 'Carte officielle (TRI)', si: r => eauDe(r) && E.D?.officiel && E.max, c: BLEUS.slice(0, 4), textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', 'plus de 2 m'], lis: k => E.D.officiel[k] },
   ecart: { nom: 'Calcul contre État', titre: 'Zone sous l’eau', si: r => eauDe(r) && E.D?.officiel && E.max, c: TROIS, textes: ['dans les deux', 'dans le calcul seulement', 'dans la carte de l’État seulement'], lis: k => { const a = sec(k) > 0.1, b = E.D.officiel[k] > 0; return a && b ? 1 : a ? 2 : b && !E.plein[k] ? 3 : 0; } },
-  dommage: { nom: 'Logements abîmés', titre: 'Logements inutilisables, par quartier de 200 m', si: r => r === 'seisme', c: ORANGES.map(([h], i) => [h, [0.12, 0.6, 0.7, 0.8, 0.85][i]]), textes: ['moins de 1 %', '1 à 3 %', '3 à 10 %', '10 à 25 %', 'plus de 25 %'], lis: k => E.seisme.classe[k], temps: k => E.seisme.arrivee[k] },
+  dommage: { nom: 'Logements abîmés', titre: 'Logements inutilisables, par quartier de 200 m', si: r => r === 'seisme', c: ORANGES.map(([h], i) => [h, [0.45, 0.65, 0.75, 0.82, 0.88][i]]), textes: ['moins de 1 %', '1 à 3 %', '3 à 10 %', '10 à 25 %', 'plus de 25 %'], lis: k => E.seisme.classe[k], temps: k => E.seisme.arrivee[k] },
   mmi: { nom: 'Force ressentie', titre: 'Intensité (EMS-98)', si: r => r === 'seisme', c: VIOLETS.slice().reverse(), textes: ['moins de V', 'V, fort', 'VI, dégâts légers', 'VII, dégâts', 'VIII et plus'], lis: k => Math.min(5, Math.max(1, Math.round(E.seisme.I[k]) - 3)), temps: k => E.seisme.arrivee[k] },
   ab: { nom: 'A et B', titre: 'Zone atteinte pendant tout le scénario', si: r => r !== 'route' && r !== 'seisme' && !!R.A && !!R.B, c: TROIS, textes: ['dans A et dans B', 'dans A seulement', 'dans B seulement'], prepare: () => { ab = [atteint(R.A), atteint(R.B)]; }, lis: k => { const x = E.D.x0 + ((k % E.D.nx) + 0.5) * E.D.dx, y = E.D.y0 + (((k / E.D.nx) | 0) + 0.5) * E.D.dx, a = ab[0](x, y), b = ab[1](x, y); return a && b ? 1 : a ? 2 : b ? 3 : 0; } },
   allonge: { nom: 'Accès à l’hôpital', titre: 'Trajet vers l’hôpital', si: r => r === 'route' && E.chantier, c: [['#fbe3c8', 0], ['#f7b27a', 0.8], ['#e76624', 0.85], ['#a33a06', 0.9], ['#5e1f00', 0.95]], textes: [null, '1 à 5 min de plus', '5 à 15 min de plus', 'plus de 15 min de plus', 'coupé'], lis: k => E.chantier.allonge[k] },

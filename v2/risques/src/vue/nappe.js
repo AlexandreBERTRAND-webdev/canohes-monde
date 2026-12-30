@@ -1,5 +1,6 @@
 // Nappe d'eau d'un calcul : un maillage à la cote de l'eau. Le rivage n'est pas dessiné : il apparaît là où la nappe coupe le relief laser, plus fin que la maille du calcul.
 import * as THREE from 'three';
+import { rivage } from '../calcul/rivage.js';
 
 let M = null; // { mesh, D, A, B, u }
 const VS = /* glsl */ `
@@ -72,7 +73,7 @@ export function ouvre(J, D, { mer = 0 } = {}) {
   const { nx, ny } = D,
     pos = new Float32Array(nx * ny * 3),
     ind = new Uint32Array((nx - 1) * (ny - 1) * 6);
-  for (let k = 0; k < nx * ny; k++) { pos[k * 3] = k % nx; pos[k * 3 + 1] = (k / nx) | 0; pos[k * 3 + 2] = D.mer?.[k] ? 1 : 0; }
+  for (let k = 0; k < nx * ny; k++) { pos[k * 3] = k % nx; pos[k * 3 + 1] = (k / nx) | 0; }
   let q = 0;
   for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const k = j * nx + i; ind[q++] = k; ind[q++] = k + 1; ind[q++] = k + nx; ind[q++] = k + 1; ind[q++] = k + nx + 1; ind[q++] = k + nx; }
   const g = new THREE.BufferGeometry();
@@ -128,17 +129,12 @@ function ecris(cote, im, lit) {
   }
   cote.t.needsUpdate = true;
 }
-/** La mer et ses abords déjà mouillés au départ : au pied d'une falaise, une case à cheval sur la côte est de la mer, pas de l'eau qui monte. */
-function marqueLaMer(im) {
-  const { nx, ny, mer } = M.D, p = M.mesh.geometry.attributes.position, N = nx * ny; M.marquee = true; if (!mer) return;
-  let bord = []; for (let k = 0; k < N; k++) if (mer[k]) bord.push(k);
-  for (let r = 0; r < 3; r++) { const suite = []; for (const k of bord) { const i = k % nx; for (const [q, ok] of [[k - 1, i > 0], [k + 1, i < nx - 1], [k - nx, k >= nx], [k + nx, k < N - nx]]) if (ok && !p.array[3 * q + 2] && im.h[q] > 5) { p.array[3 * q + 2] = 1; suite.push(q); } } bord = suite; }
-  p.needsUpdate = true;
-}
+/** La mer et son bord ne se peignent pas (calcul/rivage.js). */
+function marqueLaMer(lit) { const p = M.mesh.geometry.attributes.position, R = rivage(M.D, lit); for (let k = 0; k < R.length; k++) p.array[3 * k + 2] = R[k]; p.needsUpdate = true; M.marquee = true; }
 /** images : liste triée par t ; t : heure du calcul (s). */
 export function montre(images, lit, t) {
   if (!M || !images.length) return;
-  if (!M.marquee) marqueLaMer(images[0]);
+  if (!M.marquee) marqueLaMer(lit);
   let i = 0, f = images.length - 1;
   while (i < f) { const m = (i + f + 1) >> 1; if (images[m].t <= t) i = m; else f = m - 1; }
   const j = Math.min(images.length - 1, i + 1);
