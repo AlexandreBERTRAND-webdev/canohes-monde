@@ -77,7 +77,7 @@ export function renforts(r) {
   if (!r?.feu) return null; if (r.renfortsDe === r.feu) return r.renforts;
   const { D, feu } = r, parHa = 1e4 / (D.dx * D.dx), O = []; for (let k = 0; k < feu.t.length; k++) if (feu.t[k] < Infinity) O.push(k); O.sort((a, b) => feu.t[a] - feu.t[b]);
   const n = Math.ceil(HA * parHa), dans = (c, x, y) => c.contours.some((p, i) => { const b = c.boites[i]; return x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] && dedans(x, y, p); });
-  let q = O.length >= n ? { t: feu.t[O[n - 1]], pourquoi: `le feu dépasse ${HA} hectares` } : null, premiere = null; const autres = new Map();
+  let q = O.length >= n ? { t: feu.t[O[n - 1]], pourquoi: 'le feu dépasse la centaine d’hectares' } : null, premiere = null; const autres = new Map();
   if (FOND.communes.length) for (const k of O.slice(0, n)) {
     const x = D.x0 + ((k % D.nx) + 0.5) * D.dx, y = D.y0 + (((k / D.nx) | 0) + 0.5) * D.dx; if (premiere && dans(premiere, x, y)) continue; const c = communeEn(x, y); if (!c) continue; if (!premiere) { premiere = c; continue; }
     const m = (autres.get(c) || 0) + 1; autres.set(c, m); if (m >= parHa) { if (!q || feu.t[k] < q.t) q = { t: feu.t[k], pourquoi: `le feu touche une deuxième commune, ${c.n}` }; break; }
