@@ -11,7 +11,7 @@ Copies faites le 30/12/2026 par `sources.py`. Le détail (adresse exacte, date d
 | Tronçons de route du 66 et à 15 km autour | IGN, BD TOPO | données communes du jeu | Licence Ouverte 2.0 | artefact `communs` des calculs « Blocs » |
 | Routes d'Espagne et d'Andorre | OpenStreetMap, extraits Geofabrik | jour du calcul | ODbL, © contributeurs OpenStreetMap | dans `donnees/routes.bin` |
 | Habitants | Insee, Filosofi 2021, déjà dans les carreaux | 2021 | Licence Ouverte 2.0 | `donnees/*_*.bin` |
-| Cartes d'inondation de l'État | Géorisques, territoires à risque important | 2020 | Licence Ouverte 2.0 | trop lourd pour le dépôt : artefact du calcul CALCUL_GEORISQUES |
+| Cartes d'inondation de l'État | Géorisques, territoires à risque important | 2020 | Licence Ouverte 2.0 | trop lourd pour le dépôt : artefact `blocs-343_3086` du calcul 52709653492 (87 Mo, gardé jusqu’au 29/01/2027) |
 
 Géorisques est fermé du 31/12/2026 au 03/01/2027. Ce lot ne s'en sert pas ; la copie sert aux carreaux (`officiel.py`) et au lot de l'eau.
 
