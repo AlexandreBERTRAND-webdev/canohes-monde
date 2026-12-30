@@ -95,6 +95,7 @@ export function trajet(R, a, b, coupe, facteur) {
 }
 /** Le détour qu'impose un tronçon coupé à qui le suivait de bout en bout : { m, s, m0, s0, arcs }, ou null sans autre chemin. coupe : tout ce qui est fermé, ce tronçon compris ; avant : les vitesses d'avant, si elles changent. */
 export function detour(R, e, coupe, facteur, avant = facteur) {
-  const a = R.A[e], b = R.B[e], sens = R.ouvert[2 * e] ? [a, b] : [b, a], p = trajet(R, ...sens, coupe, facteur); if (!p) return null;
-  const o = trajet(R, ...sens, null, avant); return { ...p, m0: o?.m || 0, s0: o?.s || 0 };
+  const a = R.A[e], b = R.B[e];
+  for (const [de, vers, arc] of [[a, b, 2 * e], [b, a, 2 * e + 1]]) { const p = R.ouvert[arc] && trajet(R, de, vers, coupe, facteur); if (!p) continue; const o = trajet(R, de, vers, null, avant); return { ...p, m0: o?.m || 0, s0: o?.s || 0 }; }
+  return null;
 }

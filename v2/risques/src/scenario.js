@@ -3,7 +3,7 @@
 //
 // Format commun à tous les lots (v2/CONTRAT.md, « Risques 66 : le scénario ») :
 //   { version, lieu: { commune, selection }, danger: { type, reglages, departs: [{ x, y, t }] },
-//     evenements: [{ t, type, valeur }], secours: { indisponibles, miseEnRoute }, population: { zones, destinations, saison, part }, heureDebut, parent }
+//     evenements: [{ t, type, valeur }], secours: { indisponibles, miseEnRoute, point?, appel?, avion? }, population: { zones, destinations, saison, part }, heureDebut, parent }
 // Temps : secondes depuis le début. Coordonnées : mètres, Lambert 93.
 import { RISQUES } from './ui/scenarios.js';
 import { B } from './bus.js';
@@ -52,7 +52,7 @@ export function ajoute(type, t, valeur = {}) { const e = { t: Math.max(0, Math.r
 export function retire(e) { S.evenements = S.evenements.filter(q => q !== e); }
 export function deplace(e, t) { e.t = Math.max(0, Math.round(t)); trie(); }
 /** Tout ce qui n'est pas lié à un résultat revient à sa valeur par défaut. */
-export function vide() { S.evenements = []; S.parent = null; BROUILLON.actif = null; }
+export function vide() { S.evenements = []; S.parent = null; BROUILLON.actif = null; delete S.secours.appel; delete S.secours.avion; }
 
 // ── heures ──
 /** Heure du scénario : « 16 h 30 », et le jour s'il a changé. precis : avec les secondes. */
@@ -121,7 +121,9 @@ export function verifie(o, enfant = false) {
     version: VERSION, lieu: { commune: lieu.commune, selection },
     danger: { type: r?.id ?? null, reglages: r ? Object.fromEntries(r.champs.map(c => [c.id, reglage(c, g[c.id])])) : {}, departs: liste(danger.departs, 10).map(d => ({ x: X(d?.x), y: Y(d?.y), t: nombre(d.t ?? 0, 0, 5 * JOUR) })) },
     evenements: liste(o.evenements, 100).map(e => { objet(e); if (!Object.hasOwn(TYPES, String(e.type)) || !r || !TYPES[e.type].risques.includes(r.id)) throw new Error(REFUS); return { t: Math.round(nombre(e.t, 0, 5 * JOUR)), type: e.type, valeur: valeurDe(e.type, objet(e.valeur)) }; }).sort((a, b) => a.t - b.t),
-    secours: { indisponibles: liste(sec.indisponibles, 60).map(n => mots(n, 80)), miseEnRoute: reglage(REGLAGES.miseEnRoute, sec.miseEnRoute) },
+    secours: { indisponibles: liste(sec.indisponibles, 60).map(n => mots(n, 80)), miseEnRoute: reglage(REGLAGES.miseEnRoute, sec.miseEnRoute),
+      // point : où vont les secours ; appel : l'heure de l'appel, en secondes ; avion : l'appareil demandé à Nîmes. Absents tant que l'utilisateur ne les a pas choisis
+      ...(sec.point ? { point: { x: X(objet(sec.point).x), y: Y(sec.point.y) } } : {}), ...(sec.appel !== undefined ? { appel: Math.round(nombre(sec.appel, 0, 5 * JOUR)) } : {}), ...(sec.avion ? { avion: { type: objet(sec.avion).type === 'dash' ? 'dash' : 'canadair', t: Math.round(nombre(sec.avion.t, 0, 5 * JOUR)) } } : {}) },
     population: { zones: lieux(pop.zones), destinations: lieux(pop.destinations), saison: reglage(REGLAGES.saison, pop.saison), part: reglage(REGLAGES.part, pop.part) },
     heureDebut: /^([01]\d|2[0-3]):[0-5]\d$/.test(o.heureDebut) ? o.heureDebut : D.heureDebut,
     parent: o.parent && !enfant ? verifie(o.parent, true) : null,
