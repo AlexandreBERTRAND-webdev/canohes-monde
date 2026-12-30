@@ -103,6 +103,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund # l'empreinte assemble le calcul de l'eau
+        working-directory: v2/jeu
       - uses: actions/download-artifact@v4
         with: { name: donnees, path: donnees }
       - run: if [ "$P" = tout ]; then node v2/risques/prepare/pretes.mjs donnees pretes "part=$K/24"; else node v2/risques/prepare/pretes.mjs donnees pretes "communes=$P"; fi
@@ -118,6 +120,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund # l'empreinte assemble le calcul de l'eau
+        working-directory: v2/jeu
       - uses: actions/download-artifact@v4
         with: { name: donnees, path: donnees }
       - uses: actions/download-artifact@v4

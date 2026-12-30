@@ -1,18 +1,22 @@
-// Empreinte de tout ce dont dépendent les résultats prêts : le calcul de l'eau et ce qu'il importe, le format des fichiers, le réseau routier, les carreaux et leur index. Le feu, le séisme, les secours, l'évacuation et les autres données
-// n'y entrent pas : les changer ne périme rien. Les réglages demandés sont dans le nom de chaque fichier. Les résultats d'une autre version ne sont jamais montrés.
+// Empreinte de tout ce dont dépendent les résultats prêts : le calcul de l'eau et les seules fonctions qu'il emploie, le format des fichiers, le réseau routier, les carreaux et leur index.
+// Le programme est assemblé sans ses commentaires ni ce qui ne sert pas : changer le feu, le séisme, les secours ou une fonction voisine dans un fichier partagé ne périme rien. Les réglages demandés sont dans le nom de chaque fichier. Les résultats d'une autre version ne sont jamais montrés.
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, dirname, resolve } from 'node:path';
-/** Un fichier et tous ceux qu'il importe, de proche en proche. */
-function avecImports(depart, vus = new Set()) {
-  const f = resolve(depart); if (vus.has(f)) return vus; vus.add(f);
-  for (const [, , r] of readFileSync(f, 'utf8').matchAll(/^\s*(import|export)\b[^'"\n]*['"](\.[^'"]+)['"]/gm)) avecImports(join(dirname(f), r), vus);
-  return vus;
+import { join, resolve } from 'node:path';
+
+/** Le programme dont dépendent les résultats, réduit à ce qui sert. */
+export function programme(risques) {
+  const esbuild = createRequire(resolve(risques, '../jeu/package.json'))('esbuild'), S = resolve(risques, 'src');
+  const r = esbuild.buildSync({
+    stdin: { contents: "export { eau } from './calcul/travail_eau.js'; export { traces, coupees } from './calcul/coupees.js'; export { touches, creeProche } from './calcul/reseau.js'; export { creeCarte } from './calcul/grille.js'; export * from './pretes.js'; export { prepareReseau } from '../../jeu/src/conduite/reseau_prepare.js';", resolveDir: S },
+    bundle: true, write: false, format: 'esm', treeShaking: true, minifyWhitespace: true, minifySyntax: true, legalComments: 'none', charset: 'utf8', logLevel: 'error',
+  });
+  return r.outputFiles[0].text;
 }
-export const fichiers = risques => { const S = join(risques, 'src'), vus = new Set(); for (const f of ['calcul/travail_eau.js', 'pretes.js', '../../jeu/src/conduite/reseau_prepare.js']) avecImports(join(S, f), vus); return [...vus].sort((a, b) => (a.slice(resolve(risques, '..').length) < b.slice(resolve(risques, '..').length) ? -1 : 1)); };
 /** risques : dossier v2/risques ; donnees : dossier des carreaux. */
 export function empreinte(risques, donnees = join(risques, 'donnees')) {
-  const h = createHash('sha256');
-  for (const f of [...fichiers(risques), ...readdirSync(donnees).filter(f => f === 'index.json' || /^\d+_\d+\.bin$/.test(f)).sort().map(f => join(donnees, f))]) h.update(readFileSync(f));
+  const h = createHash('sha256').update(programme(risques));
+  for (const f of readdirSync(donnees).filter(f => f === 'index.json' || /^\d+_\d+\.bin$/.test(f)).sort()) h.update(readFileSync(join(donnees, f)));
   return h.digest('hex').slice(0, 16);
 }
