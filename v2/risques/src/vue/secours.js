@@ -2,6 +2,7 @@
 // Tout se dessine sur la toile de carte.js : la position ne dépend que de l'heure montrée.
 import { E, R } from '../simulation.js';
 import * as carte from './carte.js';
+import * as coupures from './coupures.js';
 import { solo, position, appareil } from '../arrivee.js';
 import { NIMES } from '../calcul/secours.js';
 import { lisIsochrones } from '../preparees.js';
@@ -9,7 +10,7 @@ import { B } from '../bus.js';
 import { L } from '../lieu.js';
 import { S } from '../scenario.js';
 
-export const VERT = '#00705a', VERT2 = '#4d9b8b', CIEL = '#3b3f8f';
+export const VERT = '#00705a', VERT2 = '#4d9b8b', CIEL = '#3b3f8f', BLEU = '#1f6fe0';
 const ZONES = [[20, '#e3c65b'], [15, '#6fb39a'], [10, '#2f7f8f']];
 let montre = false, r0 = null, lignes = [], tVu = -1, zones = null, lecture = null, prochain = 0;
 export const visible = oui => { if (oui === undefined) return montre; montre = oui; carte.salit(); B.emet('carte'); };
@@ -37,9 +38,16 @@ function vehicule(g, [x, y], c, no, a = 1) {
   for (const d of [-6, 7]) { g.beginPath(); g.arc(x + d, y + 5, 2.6, 0, 7); g.fill(); }
   g.fillStyle = '#fff'; g.font = '700 9px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(no), x - 4, y - 1); g.globalAlpha = 1;
 }
+/** Les détours des routes coupées par l'utilisateur, une fois leur heure passée. Le ruban posé sur la chaussée ne se voit pas de loin. */
+let dDe = null, dL = [], dVu = null, nVu = 0;
+function detours() {
+  const q = E.etat === 'fini' && !E.chantier && coupures.estVisible() ? E.routes?.detours : null; if (!q) return [];
+  if (dDe !== q) { dDe = q; dL = q.filter(d => d?.traces).map(d => ({ t: d.t, lignes: d.traces.map(k => carte.seme(Array.from(k.p, (v, i) => v + (i % 2 ? k.y : k.x)), 40, false)) })); }
+  return dL.filter(d => E.niveaux || d.t <= E.t);
+}
 const calque = {
   dessous(o) { if (carte.couche('zones')) dessineZones(o); },
-  lignes({ trait }) { const r = actif(); if (!r) return; prepare(r); for (let i = lignes.length; i--; ) trait(lignes[i], i ? VERT2 : VERT, i ? 3 : 5); },
+  lignes({ trait }) { for (const d of detours()) for (const l of d.lignes) trait(l, BLEU, 3.5); const r = actif(); if (!r) return; prepare(r); for (let i = lignes.length; i--; ) trait(lignes[i], i ? VERT2 : VERT, i ? 3 : 5); },
   dessine(o) {
     const { g, projette, sol, mot } = o, r = actif();
     if (S.secours.point) { const q = projette(S.secours.point.x, S.secours.point.y, sol(S.secours.point.x, S.secours.point.y) + 2); if (q) { g.beginPath(); g.arc(q[0], q[1], 9, 0, 7); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = VERT; g.stroke(); mot('Arrivée demandée', q[0], q[1] - 34, 14, VERT, 700); } }
@@ -67,9 +75,10 @@ carte.calques.push(calque);
 /** À chaque image : le véhicule avance avec la frise, la ligne suit le relief qui se précise. */
 export function maj(t) {
   const r = actif(); if (!r && r0) { r0 = null; lignes = []; carte.salit(); }
-  if (!r && !(montre && E.scenario?.secours.avion)) return;
+  const D = detours(), k = D.length ? dDe : null; if (k !== dVu || D.length !== nVu) { dVu = k; nVu = D.length; prochain = 0; carte.salit(); }
+  if (!r && !D.length && !(montre && E.scenario?.secours.avion)) return;
   if (E.t !== tVu || (r && r0 !== r.secours)) { tVu = E.t; if (r) prepare(r); carte.salit(); }
-  if (t > prochain) { prochain = t + 2000; for (const l of lignes) carte.poseAltitudes(l); }
+  if (t > prochain) { prochain = t + 2000; for (const l of [...lignes, ...D.flatMap(d => d.lignes)]) carte.poseAltitudes(l); }
 }
 /** Cadre le trajet du premier centre. */
 export function voir() { const r = actif(); if (!r) return; prepare(r); const l = lignes[0], b = [Math.min(...l.x), Math.min(...l.y), Math.max(...l.x), Math.max(...l.y)], m = 300; carte.voirBoite([b[0] - m, b[1] - m, b[2] + m, b[3] + m]); }

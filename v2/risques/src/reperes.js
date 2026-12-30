@@ -13,9 +13,9 @@ const ici = q => { for (let i = 0; i < q.p.length; i += 2) if (dansLeLieu(q.x + 
 fournit('route', r => {
   if (!r.base?.traces) return [];
   if (r.premiereDe !== r.base || r.premiereLieu !== r.scenario.lieu) { r.premiereDe = r.base; r.premiereLieu = r.scenario.lieu; r.premiere = r.base.traces.find(q => q.t >= 0 && ici(q)); }
-  const q = r.premiere; return q ? [{ t: q.t, nom: `Première route coupée${q.nom ? ' : ' + q.nom : ''}`, statut: 'estimé', source: 'calcul de l’outil, routes IGN' }] : [];
+  const q = r.premiere; return q ? [{ t: q.t, nom: `Première route coupée${q.nom ? ' : ' + q.nom : ''}`, court: 'Première route coupée', statut: 'estimé', source: 'calcul de l’outil, routes IGN' }] : [];
 });
-fournit('pointe', r => { if (!r.max || !r.serie.length) return []; let m = r.serie[0]; for (const q of r.serie) if (q[1] > m[1]) m = q; return m[1] > 0 ? [{ t: m[0], nom: 'Pointe : eau la plus étendue', statut: 'estimé', source: 'calcul de l’outil' }] : []; });
+fournit('pointe', r => { if (!r.max || !r.serie.length) return []; let m = r.serie[0]; for (const q of r.serie) if (q[1] > m[1]) m = q; return m[1] > 0 ? [{ t: m[0], nom: 'Pointe : eau la plus étendue', court: 'Pointe de l’eau', statut: 'estimé', source: 'calcul de l’outil' }] : []; });
 
 /** court : le mot de la frise, où la phrase entière ne tient pas. */
 export const SANS_ROUTE = 'Aucune route à moins de 200 m : rien n’est coupé';

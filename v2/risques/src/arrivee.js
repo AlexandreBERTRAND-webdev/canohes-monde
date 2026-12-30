@@ -92,7 +92,7 @@ export function appareil(sc = S) { const v = sc.secours.avion, d = v && destinat
 
 // ── moments clés de la frise ──
 const aDesHeures = r => !r.niveaux && r.scenario.danger.type !== 'seisme';
-fournit('secours', r => { const c = r.secours?.centres?.[0]; if (!c || !aDesHeures(r)) return []; const f = detail(r, c); return [{ t: c.t, nom: `Secours possibles sur place : ${c.nom}`, statut: 'supposé', source: `${f.appel} min d’appel, ${f.miseEnRoute} min de mise en route, ${plage(f.route)} de route` }]; });
+fournit('secours', r => { const c = r.secours?.centres?.[0]; if (!c || !aDesHeures(r)) return []; const f = detail(r, c); return [{ t: c.t, nom: `Secours possibles sur place : ${c.nom}`, court: `Secours : ${c.nom}`, statut: 'supposé', source: `${f.appel} min d’appel, ${f.miseEnRoute} min de mise en route, ${plage(f.route)} de route` }]; });
 fournit('renforts', r => { const q = renforts(r); return q ? [{ t: q.t, nom: `${RENFORTS} : ${q.pourquoi}`, court: 'Renforts nécessaires', statut: 'supposé', source: SOURCE_RENFORTS }] : []; });
 fournit('appareil', r => { const q = aDesHeures(r) && appareil(r.scenario); return q ? [{ t: q.t, nom: `${q.nom} venu de Nîmes, temps de vol seul`, court: `${q.nom} : vol seul`, statut: 'supposé', source: `${Math.round(q.m / 1000)} km à ${q.kmh} km/h, sans décision, ni décollage, ni remplissage` }] : []; });
 
