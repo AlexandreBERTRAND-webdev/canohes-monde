@@ -23,6 +23,7 @@ export function emballe(messages) {
   /** Relief : au centimètre, écart à la prédiction gauche + dessous - diagonale. Le lit : écart au relief. */
   const relief = z => { const V = new Int32Array(z.length), Z = Int32Array.from(z, v => Math.round(v * 100)); for (let k = 0; k < V.length; k++) { const i = k % nx; V[k] = plie(Z[k] - (k < nx ? (i ? Z[k - 1] : 0) : i ? Z[k - 1] + Z[k - nx] - Z[k - nx - 1] : Z[k - nx])); } return { $: 'relief', k: pose(enPlans(V, 3)) }; };
   const cent = a => ({ $: 'cent', k: pose(enPlans(Uint16Array.from(a, v => Math.min(65535, Math.round(v * 100))), 2)) });
+  const heure = a => ({ $: 'heure', k: pose(enPlans(Uint16Array.from(a, t => (t === Infinity ? PLEIN : Math.round((t / duree) * 60000))), 2)), d: duree });
   const M = messages.map(m => {
     const { id, ...r } = m;
     if (r.type === 'domaine') {
@@ -35,7 +36,7 @@ export function emballe(messages) {
       h0 = r.h; v0 = r.v;
       return { ...r, h: { $: 'h', k: pose(enPlans(a, 2)) }, v: { $: 'v', k: pose([b]) } };
     }
-    if (r.type === 'fin') return { ...r, max: { h: cent(r.max.h), v: cent(r.max.v), dv: cent(r.max.dv), ta: { $: 'heure', k: pose(enPlans(Uint16Array.from(r.max.ta, t => (t === Infinity ? PLEIN : Math.round((t / duree) * 60000))), 2)), d: duree } } };
+    if (r.type === 'fin') return { ...r, max: { h: cent(r.max.h), v: cent(r.max.v), dv: cent(r.max.dv), ta: heure(r.max.ta), t30: heure(r.max.t30), deja: { $: 'octets', k: pose([r.max.deja]) } } };
     if (r.type === 'routes' && r.traces) { // tous les tracés bout à bout, au décimètre, en écarts
       const n = r.traces.map(t => t.p.length), V = [];
       for (const t of r.traces) { const q = [0, 0]; for (let i = 0; i < t.p.length; i++) { const v = Math.round(t.p[i] * 10); V.push(plie(v - q[i & 1])); q[i & 1] = v; } }
@@ -58,10 +59,11 @@ export async function* deballe(tampon) {
   let nx = 0, N = 0, h0 = null, v0 = null;
   const relief = r => { const V = dePlans(O, r.k, 3, N), z = new Float32Array(N); for (let k = 0; k < N; k++) { const i = k % nx; V[k] = deplie(V[k]) + (k < nx ? (i ? V[k - 1] : 0) : i ? V[k - 1] + V[k - nx] - V[k - nx - 1] : V[k - nx]); z[k] = V[k] / 100; } return z; };
   const cent = r => Float32Array.from(dePlans(O, r.k, 2, N), v => v / 100);
+  const heure = r => Float32Array.from(dePlans(O, r.k, 2, N), t => (t === PLEIN ? Infinity : (t / 60000) * r.d));
   for (const m of M) {
     if (m.type === 'domaine') { nx = m.D.nx; N = nx * m.D.ny; h0 = new Uint16Array(N); v0 = new Uint8Array(N); m.D.z = relief(m.D.z); m.D.mer = O[m.D.mer.k].slice(); m.D.officiel = m.D.officiel && O[m.D.officiel.k].slice(); { const V = dePlans(O, m.lit.k, 3, N), z = m.D.z; m.lit = Float32Array.from(V, (v, k) => (Math.round(z[k] * 100) + deplie(v)) / 100); } }
     else if (m.type === 'image') { const a = O[m.h.k], c = O[m.h.k + 1], d = O[m.v.k], h = new Uint16Array(N), v = new Uint8Array(N); for (let k = 0; k < N; k++) { h[k] = h0[k] + deplie(a[k] | (c[k] << 8)); v[k] = v0[k] + d[k]; } m.h = h0 = h; m.v = v0 = v; }
-    else if (m.type === 'fin') { const x = m.max, d = x.ta.d; m.max = { h: cent(x.h), v: cent(x.v), dv: cent(x.dv), ta: Float32Array.from(dePlans(O, x.ta.k, 2, N), t => (t === PLEIN ? Infinity : (t / 60000) * d)) }; }
+    else if (m.type === 'fin') { const x = m.max; m.max = { h: cent(x.h), v: cent(x.v), dv: cent(x.dv), ta: heure(x.ta), t30: heure(x.t30), deja: O[x.deja.k].slice() }; }
     else if (m.points) { const { n, k } = m.points, V = dePlans(O, k, 3, n.reduce((s, q) => s + q, 0)); let q = 0; m.traces.forEach((t, i) => { const p = new Float32Array(n[i]), c = [0, 0]; for (let j = 0; j < p.length; j++) p[j] = (c[j & 1] += deplie(V[q++])) / 10; t.p = p; }); delete m.points; }
     yield m;
   }

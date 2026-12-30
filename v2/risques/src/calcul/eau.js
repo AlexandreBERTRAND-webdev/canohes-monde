@@ -87,6 +87,13 @@ export function creeEau(o) {
       }
     }
   };
+  /** Repart d'un état connu : heure t, tirants d'eau en centimètres entiers. Les débits se déduisent de la pente de l'eau (Manning) : c'est l'équilibre vers lequel le schéma revient en quelques dizaines de secondes. */
+  E.reprend = (t, cm) => {
+    E.t = t;
+    for (let k = 0; k < N; k++) { h[k] = mer && mer[k] ? Math.max(0, o.niveauMer(t) - z[k]) : cm[k] ? (cm[k] + 0.5) / 100 : 0; if (h[k] > SEC && !(mer && mer[k])) marque(k); }
+    const q = (k, m, seuil) => { const a = z[k] + h[k], b = z[m] + h[m], hf = Math.max(a, b) - seuil, d = a - b; if (hf <= SEC || (h[k] <= SEC && h[m] <= SEC)) return 0; return Math.sign(d) * Math.min(froude * hf * Math.sqrt(G * hf), (hf ** (5 / 3) * Math.sqrt(Math.abs(d) / dx)) / (0.5 * (n[k] + n[m]))); };
+    for (let k = 0; k < N; k++) { qx[k] = k % nx < nx - 1 ? q(k, k + 1, seuilX[k]) : 0; qy[k] = k < N - nx ? q(k, k + nx, seuilY[k]) : 0; }
+  };
   // la mer est tenue à son niveau : seule sa lisière compte, peu profonde pour ne pas ralentir le calcul
   const lisiere = mer && new Uint8Array(N);
   if (mer)

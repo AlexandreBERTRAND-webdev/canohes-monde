@@ -1,19 +1,19 @@
 // Travailleur : lit la carte, lance le calcul choisi, envoie les images au fur et à mesure.
 import { creeCarte, gunzip, BAT, aireKm2 } from './calcul/grille.js';
 import { crue, demi, PERIODES, pointe, MER_CRUE } from './calcul/scenario_eau.js';
-import { submersion, statique, tsunami } from './calcul/mer.js';
+import { traces, coupees } from './calcul/coupees.js';
+import * as travailEau from './calcul/travail_eau.js';
 import { incendie } from './calcul/scenario_feu.js';
 import { seisme } from './calcul/seisme.js';
 import { prepareReseau } from '../../jeu/src/conduite/reseau_prepare.js';
 import * as routes from './calcul/reseau.js';
-import { bilanEau, bilanFeu } from './calcul/bilan.js';
+import { bilanFeu } from './calcul/bilan.js';
 import * as projets from './calcul/projet.js';
 import { cle, deballe } from './pretes.js';
-import { hydrogramme } from './calcul/crue.js';
 import { completeReseau, lisIsochrones } from './preparees.js';
 
 const EMPREINTE = typeof __EMPREINTE_RISQUES__ === 'string' ? __EMPREINTE_RISQUES__ : ''; // posée par outils/assembler.mjs
-let carte = null, base = '', R = null, proche = null, tour = 0, dernier = null;
+let carte = null, base = '', R = null, proche = null, tour = 0;
 /** Une lecture qui échoue ou qui n'en finit pas se dit : sans cela, le calcul attendrait pour toujours. */
 const lit = async nom => { try { const r = await fetch(base + nom, { signal: AbortSignal.timeout(90000) }); if (!r.ok) throw new Error('réponse ' + r.status); return await r.arrayBuffer(); } catch (e) { throw Object.assign(new Error(nom + ' : ' + e.message), { reseau: true }); } };
 const envoie = (type, d, t = []) => postMessage({ type, ...d }, t);
@@ -24,9 +24,6 @@ async function reseau() {
   return R;
 }
 const noeuds = types => carte.index.etablissements.filter(e => types.includes(e[0])).map(e => proche(e[2], e[3], 800)).filter(n => n >= 0);
-/** Tracés à dessiner : arêtes → tableaux de points Lambert-93 et altitudes. */
-const traces = L => L.map(e => { const p = new Float32Array((R.D[e + 1] - R.D[e]) * 2), a = R.PX[R.D[e]], b = R.PY[R.D[e]]; for (let i = 0; i < p.length / 2; i++) { p[2 * i] = R.PX[R.D[e] + i] - a; p[2 * i + 1] = R.PY[R.D[e] + i] - b; } return { e, x: a, y: b, p, l: R.L[e], nom: R.noms[R.nom[e]] || R.nums[R.num[e]] || '', imp: R.imp[e] }; });
-
 /** Une chaussée près du lieu le plus touché, et son axe : la vue du sol s'y place, loin des murs. vise : point à regarder, sinon l'axe de la rue. */
 async function rue(id, x, y, vise = null, dit = null) {
   try { await reseau(); } catch { return; } // la vue de près est un plus : son échec se dira avec les routes
@@ -45,20 +42,12 @@ async function rue(id, x, y, vise = null, dit = null) {
   if (id === tour) envoie('rue', { id, rue: m });
 }
 
-async function routesCoupees(D, dit) { await reseau(); return coupees(D, routes.touches(R, D, dit)); }
-/** T : tronçons coupés [{ e, t }], du premier au dernier. */
-function coupees(D, T) {
-  const L = T.map(q => q.e), coupe = new Uint8Array(R.ne);
-  for (const e of L) coupe[e] = 1;
-  const H = routes.habitants(D, proche), s = routes.acces(R, H, noeuds(['pompiers']), coupe), h = routes.acces(R, H, noeuds(['hopital']), coupe);
-  const net = q => ({ avant: q.avant, isoles: q.isoles, cinq: q.cinq, quinze: q.quinze, total: q.total, m0: q.m0, m1: q.m1 });
-  return { troncons: L.length, km: L.reduce((a, e) => a + R.L[e], 0) / 1000, principales: [...new Set(L.filter(e => R.imp[e] <= 3).map(e => R.nums[R.num[e]] || R.noms[R.nom[e]]).filter(Boolean))].slice(0, 12), traces: traces(L).map((q, i) => ({ ...q, t: T[i].t })), secours: net(s), hopital: net(h) };
-}
-
+/** Ce dont les routes coupées ont besoin (calcul/coupees.js). */
+const reseauX = async () => { await reseau(); return { R, proche, noeuds }; };
 /** Les routes du résultat. Si leur lecture échoue, le reste du résultat tient : on le dit, et la page peut les redemander (relis). */
-async function envoieRoutes(id, D, dit) { try { const r = await routesCoupees(D, dit); if (id === tour) envoie('routes', { id, ...r }); } catch (e) { if (id === tour) envoie('routes', { id, erreur: e.message }); } }
+async function envoieRoutes(id, D, dit) { try { const X = await reseauX(), r = coupees(X, D, routes.touches(R, D, dit)); if (id === tour) envoie('routes', { id, ...r }); } catch (e) { if (id === tour) envoie('routes', { id, erreur: e.message }); } }
 /** Les routes d'un résultat déjà rendu, relues à part. La page renvoie ce qu'il faut : rien n'est gardé ici, donc rien ne se mélange entre A et B. P : { cle, cadre, grille: { x0, y0, nx, ny, dx }, heures: heure de coupure par case } */
-async function relis(P) { try { await reseau(); const D = await carte.domaine(...P.cadre, { couches: ['mer'] }); envoie('routes', { cle: P.cle, ...coupees(D, routes.touches(R, P.grille, k => P.heures[k])) }); } catch (e) { envoie('routes', { cle: P.cle, erreur: e.message }); } }
+async function relis(P) { try { const X = await reseauX(), D = await carte.domaine(...P.cadre, { couches: ['mer'] }); envoie('routes', { cle: P.cle, ...coupees(X, D, routes.touches(R, P.grille, k => P.heures[k])) }); } catch (e) { envoie('routes', { cle: P.cle, erreur: e.message }); } }
 /** Tronçon le plus proche d'un point : [arête, rang du segment], ou [-1, 0] à plus de r0 mètres. */
 function troncon(x, y, r0) {
   let e0 = -1, d0 = r0, i0 = 0;
@@ -77,7 +66,7 @@ async function coupes(P) {
     await reseau();
     const D = await carte.domaine(...P.cadre, { couches: ['mer'] }), M = new Map(P.base.map(q => [q.e, q.t])), noms = [];
     for (const p of P.points) { const [e] = troncon(p.x, p.y, 200); noms.push(e < 0 ? null : R.noms[R.nom[e]] || R.nums[R.num[e]] || 'voie sans nom'); if (e >= 0) M.set(e, Math.min(M.get(e) ?? Infinity, p.t)); }
-    envoie('coupes', { ...qui, noms, ...coupees(D, [...M].map(([e, t]) => ({ e, t })).sort((a, b) => a.t - b.t)) });
+    envoie('coupes', { ...qui, noms, ...coupees({ R, proche, noeuds }, D, [...M].map(([e, t]) => ({ e, t })).sort((a, b) => a.t - b.t)) });
   } catch (e) { envoie('coupes', { ...qui, erreur: e.message }); }
 }
 /** Le centre de secours qui peut arriver le premier en un point, route libre : { nom, s (secondes de route) }. Le lot 6 en fera les trajets et les fourchettes. */
@@ -90,75 +79,6 @@ async function secours(P) {
     if (n >= 0) for (const c of L.filter(c => !P.indisponibles.includes(c.nom)).sort((a, b) => Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y)).slice(0, 4)) { const s = routes.temps(Q, [c.n], null, { facteur: Q.facteur })[n]; if (s < (m?.s ?? Infinity)) m = { nom: c.nom, s }; }
     envoie('secours', { pour: P.pour, no: P.no, ...(m || { aucun: true }) });
   } catch (e) { envoie('secours', { pour: P.pour, no: P.no, erreur: e.message }); }
-}
-
-/** Mer à niveau constant, projetée sur le relief comme sur les cartes de l'État : on montre la montée du niveau, pas une durée. */
-async function niveau(id, P) {
-  const tri = P.tri ? [P.tri] : [], D = await carte.domaine(...P.cadre, { couches: ['est', 'nord', 'veg', 'bati', 'dir', 'aire', 'mer', 'bas'], tri }), N = D.nx * D.ny, dep = 0.2, n = 24;
-  if (id !== tour) return;
-  let lit = D.z, h = null;
-  const ta = new Float32Array(N).fill(Infinity), t30 = new Float32Array(N).fill(Infinity), zero = new Float32Array(N), depart = statique(D, dep);
-  for (let q = 0; q <= n; q++) {
-    const s = dep + ((P.pic - dep) * q) / n;
-    const r = statique(D, s, true);
-    h = r.h;
-    if (!q) { lit = r.z; envoie('domaine', { id, D: { x0: D.x0, y0: D.y0, nx: D.nx, ny: D.ny, dx: D.dx, z: D.z, mer: D.mer, officiel: P.tri ? D['t' + P.tri] : null, horsCarte: D.horsCarte }, lit: Float32Array.from(r.z), duree: n, niveaux: [dep, P.pic] }); }
-    const u = new Uint16Array(N);
-    for (let k = 0; k < N; k++) { u[k] = h[k] * 100; if (h[k] > 0.05 && ta[k] === Infinity) ta[k] = q; if (h[k] > 0.3 && t30[k] === Infinity) t30[k] = q; }
-    envoie('image', { id, t: q, h: u, v: new Uint8Array(N), part: q / n });
-    await souffle();
-    if (id !== tour) return;
-  }
-  const deja = new Uint8Array(N);
-  for (let k = 0; k < N; k++) if (D.mer[k] || D.veg[k] === 103 || depart.h[k] > 0.05) deja[k] = 1;
-  const bilan = bilanEau(D, D, lit, h, zero, zero, ta, deja, carte.index, P.tri);
-  for (let k = 0; k < N; k++) if (deja[k]) t30[k] = Infinity;
-  envoie('fin', { id, max: { h, v: zero, dv: zero, ta, t30 }, bilan });
-  const ici = (x, y) => { const k = Math.floor((y - D.y0) / D.dx) * D.nx + Math.floor((x - D.x0) / D.dx); return h[k] > 0.3 && !deja[k]; };
-  if (bilan.foyer) await rue(id, bilan.foyer.x, bilan.foyer.y, null, ici);
-  await envoieRoutes(id, D, k => t30[k]);
-}
-
-/** Débit changé en route : la crue choisie, multipliée par le dernier facteur ; il s'établit en dix minutes. Avant le premier changement, rien ne bouge. */
-function debitDate(P) {
-  const tp = P.montee * 3600;
-  return t => { let f = 1; for (const q of P.debitsDates) if (t > q.t) f += (q.facteur - f) * Math.min(1, (t - q.t) / 600); return hydrogramme(t, tp) * f; };
-}
-async function eau(id, P) {
-  if (P.risque === 'submersion' && P.methode !== 'dynamique') return niveau(id, P);
-  const tri = P.tri ? [P.tri] : [];
-  const F = await carte.domaine(...P.cadre, { couches: ['est', 'nord', 'veg', 'bati', 'dir', 'aire', 'mer', 'bas'], tri }), D = P.fin || P.risque === 'tsunami' && P.fin ? F : demi(F);
-  if (id !== tour) return;
-  let S;
-  if (P.risque === 'crue') S = crue(D, { periode: P.periode, tp: P.montee ? P.montee * 3600 : 0, petits: P.petits || 0, mer: P.mer ?? MER_CRUE, lit: P.lit || 0.067, debit: P.debitsDates && debitDate(P), loi: P.debits ? (s, x, y, b) => (P.debits[b] ? P.debits[b].q * Math.min(1.3, (s / P.debits[b].s) ** 0.7) : pointe(s, b, x, P.periode)) : undefined });
-  else if (P.risque === 'submersion') S = submersion(D, P);
-  else S = tsunami(D, P);
-  const { E } = S, N = D.nx * D.ny, pasImage = S.duree / (P.images || 110), hm = new Float32Array(N), vm = new Float32Array(N), dv = new Float32Array(N), ta = new Float32Array(N).fill(Infinity), t30 = new Float32Array(N).fill(Infinity);
-  const plein = []; for (let k = 0; k < N; k++) if (E.h[k] > 0.05) plein.push(k);
-  const suivi = S.kg >= 0 && S.R ? { q: S.pointe, km2: S.grand, tp: S.tp } : null;
-  envoie('domaine', { id, D: { x0: D.x0, y0: D.y0, nx: D.nx, ny: D.ny, dx: D.dx, z: D.z, mer: D.mer, officiel: P.tri ? D['t' + P.tri] : null, horsCarte: D.horsCarte }, lit: Float32Array.from(S.lit), duree: S.duree, suivi });
-  let suivante = 0, juge = 0, souff = performance.now();
-  while (E.t < S.duree) {
-    if (E.t >= suivante) { suivante += pasImage; image(); }
-    E.avance();
-    if (E.t >= juge) { juge += Math.max(60, pasImage / 4); for (let k = 0; k < N; k++) { const h = E.h[k]; if (h < 0.05 || D.mer[k]) continue; if (h > hm[k]) hm[k] = h; if (h > 0.1 && ta[k] === Infinity) ta[k] = E.t; if (h > 0.3 && t30[k] === Infinity) t30[k] = E.t; const v = E.vitesse(k); if (v > vm[k]) vm[k] = v; if (v * h > dv[k]) dv[k] = v * h; } }
-    if (performance.now() - souff > 120) { await souffle(); souff = performance.now(); if (id !== tour) return; }
-  }
-  image();
-  function image() {
-    const h = new Uint16Array(N), v = new Uint8Array(N);
-    for (let k = 0; k < N; k++) { h[k] = Math.min(65535, E.h[k] * 100); if (h[k] > 5) v[k] = Math.min(255, E.vitesse(k) * 10); }
-    envoie('image', { id, t: E.t, h, v, part: E.t / S.duree }, [h.buffer, v.buffer]);
-  }
-  const deja = new Uint8Array(N); // étangs et lit des rivières : l'eau y est chez elle
-  for (let k = 0; k < N; k++) if (D.mer[k] || D.veg[k] === 103 || aireKm2(D.aire[k]) > 20) deja[k] = 1;
-  for (const k of plein) deja[k] = 1;
-  const bilan = bilanEau(D, F, S.lit, hm, vm, dv, ta, deja, carte.index, P.tri);
-  dernier = { D, hm, ta };
-  for (let k = 0; k < N; k++) if (deja[k]) t30[k] = Infinity; // t30 : heure où une route est coupée (30 cm d'eau)
-  envoie('fin', { id, max: { h: hm, v: vm, dv, ta, t30 }, bilan, controle: { entre: E.entre, sorti: E.sorti, pas: E.pas } });
-  if (bilan.foyer) await rue(id, bilan.foyer.x, bilan.foyer.y, null, (x, y) => { const k = Math.floor((y - D.y0) / D.dx) * D.nx + Math.floor((x - D.x0) / D.dx); return hm[k] > 0.3 && !deja[k]; });
-  await envoieRoutes(id, D, k => t30[k]);
 }
 
 /** Cases d'une ligne d'arrêt : deux de large, pour qu'aucun parcours du feu ne passe entre elles. */
@@ -199,7 +119,6 @@ async function feu(id, P) {
   envoie('domaine', { id, D: { x0: D.x0, y0: D.y0, nx: D.nx, ny: D.ny, dx: D.dx, z: D.z, mer: D.mer, horsCarte: D.horsCarte }, duree });
   const C = P.jeu === 'severe' ? B : A;
   const bilan = { ...bilanFeu(D, C, duree, carte.index), prudent: bilanFeu(D, A, duree, carte.index), severe: bilanFeu(D, B, duree, carte.index) };
-  dernier = { D, feu: C.t };
   envoie('feu', { id, t: C.t, I: C.I, L: C.L, ftype: C.type, autre: P.jeu === 'severe' ? A.t : B.t, duree, bilan });
   { // au sol : une route que le feu atteint vers la moitié du scénario, regard vers le départ
     const a = ((P.vents[0].vient + 180) * Math.PI) / 180; let m = -1, note = Infinity;
@@ -238,7 +157,7 @@ async function route(id, P) {
   if (id !== tour) return;
   envoie('domaine', { id, D: { x0: D.x0, y0: D.y0, nx: D.nx, ny: D.ny, dx: D.dx, z: D.z, mer: D.mer, horsCarte: D.horsCarte }, duree: 0 });
   { const i = i0; envoie('rue', { id, rue: { x: R.PX[i], y: R.PY[i], a: Math.atan2(R.PY[i + 1] - R.PY[i], R.PX[i + 1] - R.PX[i]) } }); }
-  envoie('chantier', { id, voie: nom(e0) || 'voie sans nom', regime: P.regime, longueur: [...pris].reduce((q, e) => q + R.L[e], 0), traces: traces([...pris]), detour: apres && P.regime === 'ferme' ? { m: apres.m, s: apres.s, m0: avant?.m || 0, s0: avant?.s || 0, traces: traces(apres.arcs.map(q => q >> 1)) } : null, sansIssue: !apres, secours: net(s), hopital: net(h), allonge });
+  envoie('chantier', { id, voie: nom(e0) || 'voie sans nom', regime: P.regime, longueur: [...pris].reduce((q, e) => q + R.L[e], 0), traces: traces(R, [...pris]), detour: apres && P.regime === 'ferme' ? { m: apres.m, s: apres.s, m0: avant?.m || 0, s0: avant?.s || 0, traces: traces(R, apres.arcs.map(q => q >> 1)) } : null, sansIssue: !apres, secours: net(s), hopital: net(h), allonge });
 }
 
 /** Tout ce qu'on sait dire d'un projet, du plus rapide au plus long ; chaque partie part dès qu'elle est prête. */
@@ -276,6 +195,9 @@ async function projet(id, P) {
 }
 const R0 = () => R;
 
+/** Crue, tempête, tsunami : tout est dans calcul/travail_eau.js, dont dépendent les résultats prêts. */
+const eau = (id, P) => travailEau.eau({ carte, envoie, souffle, actif: n => n === tour, routes: envoieRoutes }, id, P);
+
 // ── résultats calculés d'avance : une crue prend une à trois minutes, son résultat se télécharge en une seconde ──
 let pretes = null;
 const lisPretes = () => (pretes ||= fetch(base + 'donnees/pretes/index.json').then(r => (r.ok ? r.json() : null)).then(q => new Set(q && q.empreinte === EMPREINTE ? q.cles : [])).catch(() => { pretes = null; return new Set(); }));
@@ -301,10 +223,11 @@ globalThis.onmessage = async ({ data: P }) => {
     return envoie('pret', { index: { communes: carte.index.communes, etablissements: carte.index.etablissements }, periodes: PERIODES });
   }
   if (P.type === 'arrete') { tour++; return; }
+  if (P.type === 'prete') { const c = cle(P.demande); return envoie('prete', { cle: P.cle, oui: !!EMPREINTE && (await lisPretes()).has(c) }); }
   if (P.type === 'coupes') return coupes(P);
   if (P.type === 'secours') return secours(P);
   if (P.type === 'routes') return relis(P);
   if (P.type !== 'calcule') return;
   const id = (tour = P.id || tour + 1); // la page donne le numéro ; sinon on compte
-  try { if (EMPREINTE && P.risque !== 'projet' && (await rejoue(id, P))) return; if (id !== tour) return; await { crue: eau, submersion: eau, tsunami: eau, incendie: feu, seisme: terre, route, projet }[P.risque](id, P); } catch (e) { if (id === tour) envoie('erreur', { id, message: e.message, reseau: !!e.reseau, pile: e.stack }); }
+  try { if (EMPREINTE && P.risque !== 'projet' && !P.reprise && (await rejoue(id, P))) return; if (id !== tour) return; await { crue: eau, submersion: eau, tsunami: eau, incendie: feu, seisme: terre, route, projet }[P.risque](id, P); } catch (e) { if (id === tour) envoie('erreur', { id, message: e.message, reseau: !!e.reseau, pile: e.stack }); }
 };

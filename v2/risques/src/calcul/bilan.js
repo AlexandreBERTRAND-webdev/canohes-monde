@@ -14,37 +14,51 @@ export const nomType = t => TYPES[t] || t;
 
 const caseDe = (D, x, y) => { const i = Math.floor((x - D.x0) / D.dx), j = Math.floor((y - D.y0) / D.dx); return i < 0 || j < 0 || i >= D.nx || j >= D.ny ? -1 : j * D.nx + i; };
 
-/** Lieu à regarder : le carré de 200 m où le plus d'habitants sont touchés. */
+/** Lieu à regarder dans une commune : le carré de 200 m où le plus d'habitants sont touchés. */
 function foyer(m) { let b = null; for (const f of m.values()) if (!b || f.n > b.n) b = f; return b && { x: b.x / b.n, y: b.y / b.n }; }
 const ajoute = (m, x, y, n) => { const c = Math.floor(x / 200) * 1e5 + Math.floor(y / 200), f = m.get(c) || m.set(c, { x: 0, y: 0, n: 0 }).get(c); f.x += x * n; f.y += y * n; f.n += n; };
 
-/** F : domaine à 25 m (relief et bâtiments), lit et maxima sur le domaine de calcul D. */
+/** Hauteur d'eau au-dessus du sol fin (25 m) : la cote du calcul moins le relief. (x, y) → [hauteur, case du calcul]. */
+const auSol = (D, F, lit, hm) => (x, y) => { const k = caseDe(D, x, y), f = caseDe(F, x, y); if (k < 0 || f < 0 || hm[k] < 0.05) return [0, k]; return [Math.max(0, lit[k] + hm[k] - F.z[f]), k]; };
+/**
+ * Accord avec la carte de l'État (O : classes 0 à 4 sur la grille F), hors mer, étangs et lit des rivières. dans(x, y) : limite le compte à un lieu.
+ * Rend { km2 de l'État, accord, retrouve : part de sa zone que le calcul retrouve, enTrop, classe : hauteurs justes à une classe près }, ou null si l'État ne dessine presque rien ici (moins de `mini` cases de 25 m).
+ */
+export function accordEtat(D, F, lit, hm, deja, O, dans = null, mini = 500) {
+  const eau = auSol(D, F, lit, hm); let vp = 0, fp = 0, fn = 0, pres = 0;
+  for (let j = 0; j < F.ny; j++) for (let i = 0; i < F.nx; i++) {
+    const f = j * F.nx + i, x = F.x0 + (i + 0.5) * F.dx, y = F.y0 + (j + 0.5) * F.dx; if (F.mer[f]) continue;
+    const [h, k] = eau(x, y); if (k < 0 || deja[k]) continue;
+    const a = h > 0.1, o = O[f] > 0; if ((!a && !o) || (dans && !dans(x, y))) continue;
+    if (a && o) { vp++; const c = h < 0.5 ? 1 : h < 1 ? 2 : h < 2 ? 3 : 4; if (Math.abs(c - O[f]) <= 1) pres++; } else if (a) fp++; else fn++;
+  }
+  return vp + fn > mini ? { accord: vp / (vp + fp + fn), retrouve: vp / (vp + fn), enTrop: fp / (vp + fp || 1), classe: pres / (vp || 1), km2: ((vp + fn) * F.dx * F.dx) / 1e6 } : null;
+}
+/**
+ * F : domaine à 25 m (relief et bâtiments), lit et maxima sur le domaine de calcul D. Les totaux valent pour tout le rectangle calculé, communes voisines comprises :
+ * à l'écran, seul le compte d'une commune se lit. `communes` : [{ c : rang de la commune, pop, popHaut, log, bat, foyer }], la plus touchée d'abord ; chaque bâtiment compte dans la sienne et nulle part ailleurs.
+ */
 export function bilanEau(D, F, lit, hm, vm, dv, ta, deja, index, tri) {
   const B = F.bat, r = { pop: 0, log: 0, bat: 0, popHaut: 0, niveaux: [0, 0, 0, 0, 0], km2: 0, classes: [0, 0, 0, 0], etablissements: [], sansEtage: 0, premier: Infinity };
-  const M = new Map();
-  /** hauteur au-dessus du sol fin : la cote du calcul moins le relief à 25 m */
-  const eau = (x, y) => { const k = caseDe(D, x, y), f = caseDe(F, x, y); if (k < 0 || f < 0 || hm[k] < 0.05) return [0, k]; return [Math.max(0, lit[k] + hm[k] - F.z[f]), k]; };
+  const C = new Map(), eau = auSol(D, F, lit, hm);
   for (let b = 0; b < B.length; b += BAT.n) {
     const [h, k] = eau(B[b], B[b + 1]);
     if (h < 0.1) continue;
-    const d = danger(h, dv[k]);
-    r.bat++; r.log += B[b + BAT.log]; r.pop += B[b + BAT.pop]; r.niveaux[d] += B[b + BAT.pop];
-    if (B[b + BAT.pop]) ajoute(M, B[b], B[b + 1], B[b + BAT.pop] * Math.min(2, h));
-    if (h > 1) r.popHaut += B[b + BAT.pop];
-    if (h > 1 && B[b + BAT.etages] === 1) r.sansEtage += B[b + BAT.pop];
-    if (B[b + BAT.pop] && ta[k] < r.premier) r.premier = ta[k];
+    const d = danger(h, dv[k]), pop = B[b + BAT.pop], c = B[b + BAT.commune]; let q = C.get(c); if (!q) C.set(c, (q = { c, pop: 0, popHaut: 0, log: 0, bat: 0, M: new Map() }));
+    r.bat++; r.log += B[b + BAT.log]; r.pop += pop; r.niveaux[d] += pop;
+    q.bat++; q.log += B[b + BAT.log]; q.pop += pop;
+    if (pop) ajoute(q.M, B[b], B[b + 1], pop * Math.min(2, h));
+    if (h > 1) { r.popHaut += pop; q.popHaut += pop; }
+    if (h > 1 && B[b + BAT.etages] === 1) r.sansEtage += pop;
+    if (pop && ta[k] < r.premier) r.premier = ta[k];
   }
+  r.communes = [...C.values()].map(({ M, ...q }) => ({ ...q, foyer: foyer(M) })).sort((a, b) => b.pop - a.pop || b.bat - a.bat);
+  r.foyer = r.communes[0]?.foyer || null; // un compte limité à un lieu n'a qu'une commune : c'est là qu'il faut regarder
   const s = (D.dx * D.dx) / 1e6;
   for (let k = 0; k < hm.length; k++) if (!deja[k] && hm[k] > 0.1) { r.km2 += s; r.classes[hm[k] < 0.5 ? 0 : hm[k] < 1 ? 1 : hm[k] < 2 ? 2 : 3] += s; }
   for (const e of index.etablissements) { const [h, k] = eau(e[2], e[3]); if (h > 0.1) r.etablissements.push({ type: e[0], nom: e[1], x: e[2], y: e[3], h, t: ta[k] }); }
   r.etablissements.sort((a, b) => a.t - b.t);
-  r.foyer = foyer(M);
-  // accord avec la carte de l'État, à 25 m, hors lit mineur
-  if (tri && F['t' + tri]) {
-    const O = F['t' + tri]; let vp = 0, fp = 0, fn = 0, pres = 0, n = 0;
-    for (let j = 0; j < F.ny; j++) for (let i = 0; i < F.nx; i++) { const f = j * F.nx + i; if (F.mer[f]) continue; const [h, k] = eau(F.x0 + (i + 0.5) * F.dx, F.y0 + (j + 0.5) * F.dx); if (k < 0 || deja[k]) continue; const a = h > 0.1, o = O[f] > 0; if (a && o) { vp++; n++; const c = h < 0.5 ? 1 : h < 1 ? 2 : h < 2 ? 3 : 4; if (Math.abs(c - O[f]) <= 1) pres++; } else if (a) fp++; else if (o) fn++; }
-    if (vp + fn > 500) r.officiel = { accord: vp / (vp + fp + fn), retrouve: vp / (vp + fn), enTrop: fp / (vp + fp), classe: pres / (n || 1), km2: ((vp + fn) * F.dx * F.dx) / 1e6 };
-  }
+  if (tri && F['t' + tri]) { const o = accordEtat(D, F, lit, hm, deja, F['t' + tri]); if (o) r.officiel = o; }
   return r;
 }
 export function bilanFeu(D, S, duree, index) {

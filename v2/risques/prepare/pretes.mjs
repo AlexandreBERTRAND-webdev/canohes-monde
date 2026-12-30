@@ -70,7 +70,7 @@ async function verifie(b, M) {
     if (m.type !== o.type) throw new Error('ordre des messages');
     if (m.type === 'domaine') { memes(m.D.z, o.D.z, 0.006, 'relief'); memes(m.lit, o.lit, 0.006, 'lit'); memes(m.D.mer, o.D.mer, 0, 'mer'); if (o.D.officiel) memes(m.D.officiel, o.D.officiel, 0, 'officiel'); }
     else if (m.type === 'image') { memes(m.h, o.h, 0, 'hauteur'); memes(m.v, o.v, 0, 'vitesse'); }
-    else if (m.type === 'fin') { for (const c of ['h', 'v', 'dv']) memes(m.max[c], o.max[c], 0.006, 'max ' + c); memes(m.max.ta, o.max.ta, 2, 'arrivée'); if (JSON.stringify(m.bilan) !== JSON.stringify(o.bilan)) throw new Error('bilan'); }
+    else if (m.type === 'fin') { for (const c of ['h', 'v', 'dv']) memes(m.max[c], o.max[c], 0.006, 'max ' + c); for (const c of ['ta', 't30']) memes(m.max[c], o.max[c], 2, 'heure ' + c); memes(m.max.deja, o.max.deja, 0, 'eau permanente'); if (JSON.stringify(m.bilan) !== JSON.stringify(o.bilan)) throw new Error('bilan'); }
     else if (m.type === 'routes') m.traces.forEach((t, j) => memes(t.p, o.traces[j].p, 0.06, 'tracé'));
   }
   if (i !== M.length) throw new Error('messages manquants');
