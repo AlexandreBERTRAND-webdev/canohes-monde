@@ -5,7 +5,10 @@
 - LES RÉSULTATS CALCULÉS D'AVANCE SONT PÉRIMÉS par ce lot (`calcul/feu.js`, `calcul/scenario_feu.js`, `travailleur.js`). L'outil les ignore et calcule en direct : une crue prend environ 75 s. Relancer `pretes=tout` avant de publier, après le lot 5.
 - Provisoire : l'arrivée des secours est une estimation (appel, mise en route, trajet à vide, sans route coupée), le lot 6 la remplace. La fin de l'évacuation n'a pas encore de repère (lot 7). Les réglages de population et l'ordre d'évacuation sont enregistrés, mais n'agissent sur aucun chiffre. Un changement de débit refait la crue depuis le début (lot 5).
 - Rejeu des feux réels (`validation_feu`) : Cerbère redonne 27 à 52 ha, comme avant le lot.
-- Essais sur b6e4ccb, « Tout est bon » partout : lot2 (52742605037, 52742608749, 52742612340), lot1 (52742615985, 52742619474, 52742623247), crue et téléphone (52742626866), submersion, tsunami, incendie (52742630966), séisme, routes, projet (52742634770) ; sans navigateur : test_scenario, test_changements, test_feu, test_feu2, test_eau, test_projet.
+- Relecture du 30/12 corrigée : reprise d'un B arrêté pendant la lecture des routes de A ; routes relues pour le bon scénario ; coupure prévue avant un séisme appliquée et comptée ; coupure loin de toute route dite ; zones et salles oubliées avec la commune ; quartier renommé partout ; une courte route coupée se lit en mètres.
+- Essais, « Tout est bon » : sur la version finale de `src/`, lot2 10, 10s, 39, 25 (52760351593) et 08, 70 (52760355717). Sur bcd1ef5, identique sauf l'écriture des longueurs dans `textes.js` : lot2 75 (52754912881), 08, 70 et 32 (52754909466), crue, séisme et routes (52754920415), submersion, tsunami et incendie (52754924167), lot1 12, 13, 15 et 32 (52756585455). Lot2 16 et 37 : 52758817690. Lot2 36 et 38, bons dans 52754916639, dont le seul raté est CDC-16.
+- CDC-16 dépend de la machine d'essai : 60,0, 62,9 et 63,3 s, et une fois 69,3 s (52754916639). Sans carte graphique, elle s'arrête jusqu'à 9 s entre deux images. L'essai écrit maintenant cet arrêt et recommence une fois. À mesurer sur un vrai poste.
+- Sans navigateur : test_scenario, et test_changements avec reseau.bin.
 - Pas d'essai sur un vrai téléphone, ni avec une vraie carte graphique.
 
 ## Lot 1 du cahier des charges (30/12/2026) : l'écran, le lieu, l'aspect
