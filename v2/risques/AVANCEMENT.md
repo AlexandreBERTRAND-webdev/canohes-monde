@@ -1,5 +1,14 @@
 # Risques 66 : où on en est
 
+## Lot 6 du cahier des charges (30/12/2026) : l'arrivée des secours et les routes
+- L'étape « Secours » donne le premier centre possible, le détail (appel, mise en route, route, total en fourchette), les cinq premiers centres et la moyenne du département. Sur la carte : casernes, trajets, un véhicule repère qui avance avec la frise, zones à 10, 15 et 20 minutes. `src/calcul/secours.js`, `src/arrivee.js`, `src/vue/secours.js`, `src/ui/secours.js`, `src/ui/avis.js`. Règles : `v2/CONTRAT.md`, « Risques 66 : l'arrivée des secours ».
+- Une route coupée par le feu, par l'eau ou par l'utilisateur change le trajet, même en chemin, et la raison est écrite. Une coupure au clic donne son détour et les habitants qu'elle isole.
+- Réglages : destination, heure de l'appel, mise en route, centres indisponibles. Ils sont dans le bilan, le lien et le fichier. La fiche PDF (lot 8) reprendra `lignes(r)` de `src/arrivee.js`.
+- Six trajets comparés à l'itinéraire de l'IGN (`test_secours.mjs --ign`) : de 0 à 5 % d'écart, sauf Port-Vendres vers Collioure, 15 % de moins (12,5 contre 14,7 min).
+- LES RÉSULTATS CALCULÉS D'AVANCE RESTENT PÉRIMÉS (`calcul/reseau.js`, `travailleur.js`). Relancer `pretes=tout` avant de publier, après le lot 5.
+- Limites : véhicule léger sans circulation, effectifs inconnus, action des secours sur le danger non calculée. Les renforts sont une règle simple : une centaine d'hectares, ou un hectare dans une deuxième commune.
+- Pas d'essai sur un vrai téléphone, ni avec une vraie carte graphique.
+
 ## Lot 4 du cahier des charges (30/12/2026) : l'incendie
 - On choisit le départ sur la carte : à l'étape « Danger », un clic le pose, on le tire, on l'efface, « Lancer » attend qu'il y en ait un. Dix départs au plus, chacun à son heure, avec la végétation du point et sa source. `src/simulation.js`, `src/ui/danger.js`, `src/vegetation.js`, `src/depart.js`, `src/coordonnees.js`.
 - Vent et sécheresse visibles sans rien déplier, flèche du vent sur la carte ; les deux changent en cours de route (branche B). Vue « Avance du feu » par défaut : brûlé, front, atteint dans l'heure, lisible en gris. Bilan en fourchettes, heure par heure. Ligne d'arrêt citée comme hypothèse.

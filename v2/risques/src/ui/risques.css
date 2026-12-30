@@ -204,7 +204,7 @@ body:has(.r-plan:not([hidden])) #r66 .r-ou { display: none; }
 #r66 .r-secours { margin: 8px 0 0; padding-left: 20px; }
 #r66 .r-secours li { margin-top: 6px; font-size: 15px; }
 #r66 .r-corps > .r-large + .r-large { margin-top: 8px; }
-#r66 .r-avis { position: absolute; left: calc(var(--titre-gauche, 0px) + 12px); top: calc(var(--ban) + 130px); max-width: 330px; box-sizing: border-box; padding: 9px 12px; background: #fff4d6; border: 1px solid #71808d; border-left: 5px solid var(--rouge); font-size: 15px; pointer-events: none; }
+#r66 .r-avis { position: absolute; left: calc(var(--titre-gauche, 0px) + 12px); top: calc(var(--ban) + 62px); max-width: 460px; box-sizing: border-box; padding: 6px 12px; background: #fff4d6; border: 1px solid #71808d; border-left: 5px solid var(--rouge); font-size: 14px; line-height: 1.3; }
 
 /* boutons de déplacement du monde 3D */
 body.r66 #explore { font-family: var(--police); color: var(--encre); z-index: 14; }
@@ -220,7 +220,7 @@ body.r66 #perte::after { content: 'L’affichage 3D s’est interrompu. Il repre
 @media (min-width: 761px) and (max-width: 1240px) {
   #r66 .r-panneau { width: 360px; }
 }
-@media (min-width: 761px) and (max-width: 1100px) { #r66 .r-ou { top: calc(var(--ban) + 66px); max-width: 300px; } #r66 .r-mesure { top: calc(var(--ban) + 116px); } #r66 .r-outil { padding: 8px 8px; } #r66 .r-montre { min-width: 0; padding: 0 4px; } #r66 .r-change { padding: 8px 6px; } }
+@media (min-width: 761px) and (max-width: 1100px) { #r66 .r-ou { top: calc(var(--ban) + 66px); max-width: 300px; } #r66 .r-mesure { top: calc(var(--ban) + 116px); } #r66 .r-avis { top: calc(var(--ban) + 116px); max-width: 300px; } #r66 .r-outil { padding: 8px 8px; } #r66 .r-montre { min-width: 0; padding: 0 4px; } #r66 .r-change { padding: 8px 6px; } }
 @media (max-width: 760px) {
   :root { --ban: 48px; }
   .r-bandeau { font-size: 14px; line-height: 18px; min-height: 48px; }
