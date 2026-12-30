@@ -6,7 +6,7 @@ import { nomDuLieu, L } from '../lieu.js';
 import { $, bouton, titre, note, consigne, alerte, rang, deplie, sources, marque } from './commun.js';
 import { comparaison, maj as majComparaison } from './comparaison.js';
 import { enregistrer, cle as clePartage } from './partage.js';
-import { bilan, hypotheses, parHeure } from './textes.js';
+import { bilan, hypotheses, parHeure, sansQui } from './textes.js';
 import { redessine, va } from './panneau.js';
 import * as projet from './projet.js';
 import { S } from '../scenario.js';
@@ -19,7 +19,7 @@ let plus = false;
 /** L'incendie heure par heure : toucher une heure y mène. */
 function heures() {
   const L = E.feu ? parHeure(E.local) : []; if (!L.length) return null;
-  return $('table', { class: 'r-tableau r-heures' }, $('caption', {}, 'Heure par heure, depuis le début, sans intervention ', marque('estimé', 'calcul de l’outil, INSEE et bâtiments IGN')), $('thead', {}, $('tr', {}, ['Après', 'Hectares brûlés', 'Habitants menacés', 'Bâtiments menacés'].map(t => $('th', { scope: 'col' }, t)))),
+  return $('table', { class: 'r-tableau r-heures' }, $('caption', {}, `Heure par heure, depuis le début, ${sansQui(E)} `, marque('estimé', 'calcul de l’outil, INSEE et bâtiments IGN')), $('thead', {}, $('tr', {}, ['Après', 'Hectares brûlés', 'Habitants menacés', 'Bâtiments menacés'].map(t => $('th', { scope: 'col' }, t)))),
     $('tbody', {}, L.map((h, i) => $('tr', {}, $('th', { scope: 'row' }, bouton(sim.heures(h.t), () => sim.va(h.t), 'r-lien', { 'data-cle': `h${i}`, 'aria-label': `Aller à ${sim.heures(h.t)}` })), $('td', {}, h.ha), $('td', {}, h.pop), $('td', {}, h.bat)))));
 }
 function vues() {

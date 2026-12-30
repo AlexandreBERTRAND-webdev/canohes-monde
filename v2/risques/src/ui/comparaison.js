@@ -16,7 +16,7 @@ const signe = (n, texte) => (Math.abs(n) < 1e-9 || /^0(,0+)?$/.test(texte) ? 'é
 /** Les lignes : [quoi, valeur dans A, valeur dans B, écart, statut, source]. */
 function lignes() {
   const { A, B } = R, t = E.t, X = [], Y = [], uneDec = n => dec(n, 1), ecartEntre = (a, b) => { const [x, y] = [0, 1].map(i => arrondi(b[i]) - arrondi(a[i])), [u, v] = [ecart(a[0], b[0]), ecart(a[1], b[1])]; return x === y ? u : `${u} à ${v}`; };
-  if (A.feu) { const a = brule(A, t), b = brule(B, t); X.push(['Surface brûlée, hectares', ...[a, b].map(q => fourchette(...q)), ecartEntre(a, b), 'estimé', 'calcul de l’outil, sans intervention']); }
+  if (A.feu) { const a = brule(A, t), b = brule(B, t); X.push(['Surface brûlée, hectares', ...[a, b].map(q => fourchette(...q)), ecartEntre(a, b), 'estimé', 'calcul de l’outil, sans autre intervention que ce qui est supposé']); }
   else if (A.serie.length) { const a = inonde(A, t), b = inonde(B, t); X.push(['Surface sous l’eau, km²', uneDec(a), uneDec(b), signe(dixieme(b) - dixieme(a), uneDec(Math.abs(dixieme(b) - dixieme(a)))), 'estimé', 'calcul de l’outil']); }
   if (A.routes?.traces || B.routes?.traces) { const a = km(A, t), b = km(B, t); X.push(['Routes coupées, km', uneDec(a), uneDec(b), signe(dixieme(b) - dixieme(a), uneDec(Math.abs(dixieme(b) - dixieme(a)))), 'estimé', 'routes IGN, secteur calculé']); }
   if (A.local && B.local && !A.local.erreur && !B.local.erreur && A.feu) for (const [c, quoi, source] of [['pop', 'Habitants', 'INSEE, carreaux de 200 m'], ['bat', 'Bâtiments', 'bâtiments IGN']]) {

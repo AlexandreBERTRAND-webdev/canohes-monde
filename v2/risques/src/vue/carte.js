@@ -129,6 +129,7 @@ function dessine() {
   const vus = reperes.map(r => [r, projette(r.x, r.y, r.z + 4)]).filter(([, q]) => dansF(q));
   for (const [r, q] of vus) { pris.push([q[0], q[1], 24, 24]); g.beginPath(); g.arc(q[0], q[1], 11, 0, 7); g.fillStyle = r.couleur; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); g.font = `700 14px ${POLICE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(r.lettre, q[0], q[1] + 0.5); }
   if (vus.length < 45) for (const [r, q] of vus) if (r.nom) { g.font = `600 14px ${POLICE}`; const w = g.measureText(r.nom).width + 8; if (loge(q[0], q[1] + 22, w, 18)) mot(r.nom, q[0], q[1] + 22, 14, r.couleur); }
+  if (SIM.risque?.id === 'incendie') for (const d of departs()) { const q = projette(d.x, d.y, sol(d.x, d.y) + 2), r = SIM.etat !== 'fini'; if (q) pris.push([q[0], q[1] + (r ? 0 : -10), 180, r ? 76 : 56]); } // le nom d'un lieu ne passe pas sur un départ de feu
   if (allumees.has('noms')) for (const n of noms?.c === L.commune ? noms : []) { const q = projette(n.x, n.y, n.z + 6); if (!dansF(q)) continue; g.font = `600 14px ${POLICE}`; if (loge(q[0], q[1], g.measureText(n.nom).width + 24, 26)) mot(n.nom, q[0], q[1]); }
   const T = L.trace; if (T?.length) { const pts = T.map(([x, y]) => projette(x, y, sol(x, y) + 2)).filter(Boolean); g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.lineWidth = 3; g.strokeStyle = '#b3009b'; g.setLineDash([7, 4]); g.stroke(); g.setLineDash([]); for (const q of pts) point(q, '#b3009b'); }
   if (SIM.point && SIM.risque) { const [x, y] = SIM.point, q = projette(x, y, sol(x, y) + 2), n = { seisme: 'Épicentre', route: 'Coupure' }[SIM.risque.id]; if (q && n) { g.beginPath(); g.arc(q[0], q[1], 14, 0, 7); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#a3161f'; g.stroke(); point(q, '#a3161f'); mot(n, q[0], q[1] - 26, 15, '#a3161f', 700); } }
@@ -166,12 +167,12 @@ function foyers() {
 const ventVu = () => (SIM.etat === 'fini' && SIM.demande ? ventA(SIM.demande, SIM.t) : [SIM.valeurs.incendie.vent, +SIM.valeurs.incendie.vient]);
 /** La flèche va dans le sens où le vent pousse le feu, tournée comme la carte. */
 function fleche(F) {
-  const [v, de] = ventVu(), V = J.explore.vue, a = ((de + 180) * Math.PI) / 180, r = Math.max(20, V.d * 0.05), z = sol(V.x, V.y), p = projette(V.x - Math.sin(a) * r, V.y - Math.cos(a) * r, z), q = projette(V.x + Math.sin(a) * r, V.y + Math.cos(a) * r, z), l = 132, h = 118, x = F.g + F.l - 64 - l / 2, y = F.h + 66 + h / 2;
+  const [v, de] = ventVu(), V = J.explore.vue, a = ((de + 180) * Math.PI) / 180, r = Math.max(20, V.d * 0.05), z = sol(V.x, V.y), p = projette(V.x - Math.sin(a) * r, V.y - Math.cos(a) * r, z), q = projette(V.x + Math.sin(a) * r, V.y + Math.cos(a) * r, z), petit = F.l < 500, l = petit ? 118 : 132, h = petit ? 92 : 118, x = F.g + F.l - 64 - l / 2, y = F.h + 66 + h / 2;
   if (!p || !q) return; const m = Math.atan2(q[1] - p[1], q[0] - p[0]); H.vent = { v, de, m, x, y };
   g.fillStyle = '#fff'; g.fillRect(x - l / 2, y - h / 2, l, h); g.lineWidth = 1; g.strokeStyle = '#71808d'; g.strokeRect(x - l / 2, y - h / 2, l, h);
   const ecris = (t, dy, gras) => { g.font = `${gras} 14px ${POLICE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#1b2733'; g.fillText(t, x, y + dy); };
-  ecris(v ? `Vent ${v} km/h` : 'Vent nul', -46, 700); ecris(v ? nomVent(de) : '', 46, 400); if (!v) return;
-  g.save(); g.translate(x, y); g.rotate(m); g.beginPath(); g.moveTo(-30, -5); g.lineTo(8, -5); g.lineTo(8, -15); g.lineTo(32, 0); g.lineTo(8, 15); g.lineTo(8, 5); g.lineTo(-30, 5); g.closePath(); g.fillStyle = '#1f4e79'; g.fill(); g.restore();
+  ecris(v ? `Vent ${v} km/h` : 'Vent nul', 13 - h / 2, 700); ecris(v ? nomVent(de) : '', h / 2 - 13, 400); if (!v) return;
+  g.save(); g.translate(x, y); g.rotate(m); if (petit) g.scale(0.7, 0.7); g.beginPath(); g.moveTo(-30, -5); g.lineTo(8, -5); g.lineTo(8, -15); g.lineTo(32, 0); g.lineTo(8, 15); g.lineTo(8, 5); g.lineTo(-30, 5); g.closePath(); g.fillStyle = '#1f4e79'; g.fill(); g.restore();
 }
 
 // ── gestes et vues ──

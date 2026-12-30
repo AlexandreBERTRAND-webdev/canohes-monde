@@ -21,7 +21,7 @@ const min = s => `${Math.max(1, Math.round(s / 60))} min`;
 const gens = n => (n < 1 ? 'Aucun habitant' : `${rond(n)} habitants`);
 
 // D'où viennent les chiffres (cahier des charges, partie 7). Chaque phrase qui porte un chiffre porte un de ces couples.
-const CALCUL = ['estimé', 'calcul de l’outil'], SANS = ['estimé', 'calcul de l’outil, sans intervention'], GENS = ['estimé', 'INSEE, carreaux de 200 m'], BATI = ['estimé', 'calcul de l’outil, bâtiments IGN'], ROUTES = ['estimé', 'calcul de l’outil, routes IGN'];
+const CALCUL = ['estimé', 'calcul de l’outil'], GENS = ['estimé', 'INSEE, carreaux de 200 m'], BATI = ['estimé', 'calcul de l’outil, bâtiments IGN'], ROUTES = ['estimé', 'calcul de l’outil, routes IGN'];
 /** Ce que l'utilisateur a supposé et qui change le feu : à lire avec le bilan, et à reprendre dans la fiche. [[texte, statut, source]] */
 export function hypotheses(E) {
   if (!E.feu) return []; const s = E.scenario, H = ['supposé', 'votre hypothèse'], quand = t => (t ? `à partir de ${heures(t)}` : 'dès le début');
@@ -30,6 +30,8 @@ export function hypotheses(E) {
     ...(E.feu.sansFeu || []).map(n => [`Le départ de feu n° ${n + 1} ne prend pas : rien ne brûle assez à moins de 250 m.`, 'estimé', 'calcul de l’outil']),
   ];
 }
+/** Ce qui n'est pas compté dans le calcul du feu. Avec une ligne d'arrêt supposée tenue, « sans intervention » serait faux. */
+export const sansQui = E => (E.scenario?.evenements.some(e => e.type === 'ligne') ? 'sans autre intervention que la ligne supposée' : 'sans intervention');
 /** Heure par heure, depuis le début : [{ t, ha, pop, bat }], en texte et en fourchette. */
 export const parHeure = B => (B?.prudent?.heures || []).map((h, i) => { const v = B.severe.heures[i], deux = c => entre(...[h[c], v[c]].sort((x, y) => x - y)); return { t: h.t, ha: bornes(h.ha, v.ha), pop: deux('pop'), bat: deux('bat') }; });
 /** Bilan d'une simulation, pour le lieu choisi (E.local, voir bilan_lieu.js) : { phrase: [texte, statut, source], chiffres: [[valeur, quoi, statut, source]], detail: [[texte, statut, source]], apart : ce qui se passe hors du lieu, même forme, ou null }. Sans chiffre, ni statut ni source. */
@@ -39,9 +41,9 @@ export function bilan(E) {
   if (attend) phrase = ['Décompte du lieu en cours…'];
   else if (E.local?.erreur) phrase = ['Le décompte n’a pas pu se faire : la connexion s’est coupée.'];
   else if (B && r === 'incendie') {
-    const P = B.prudent, V = B.severe, b = Math.max(P.ha, V.ha), deux = c => entre(...[P[c], V[c]].sort((x, y) => x - y));
-    phrase = [b < 0.5 ? `${ou}le feu n’arrive pas en ${heures(E.duree)}, sans intervention.` : `${ou}sans intervention, le feu parcourt ${bornes(P.ha, V.ha)} hectares en ${heures(E.duree)}${pareil(P.ha, V.ha) ? ', dans les deux hypothèses de végétation' : ''}.`, ...SANS];
-    C = [[bornes(P.ha, V.ha) + ' ha', `brûlés, sans intervention${pareil(P.ha, V.ha) ? ', dans les deux hypothèses' : ''}`, ...CALCUL], [deux('pop'), 'habitants menacés : à moins de 100 m du feu', ...GENS], [deux('bat'), 'bâtiments menacés : à moins de 100 m du feu', ...BATI]];
+    const sans = sansQui(E), SANS = ['estimé', `calcul de l’outil, ${sans}`], P = B.prudent, V = B.severe, b = Math.max(P.ha, V.ha), deux = c => entre(...[P[c], V[c]].sort((x, y) => x - y));
+    phrase = [b < 0.5 ? `${ou}le feu n’arrive pas en ${heures(E.duree)}, ${sans}.` : `${ou}${sans}, le feu parcourt ${bornes(P.ha, V.ha)} hectares en ${heures(E.duree)}${pareil(P.ha, V.ha) ? ', dans les deux hypothèses de végétation' : ''}.`, ...SANS];
+    C = [[bornes(P.ha, V.ha) + ' ha', `brûlés, ${sans}${pareil(P.ha, V.ha) ? ', dans les deux hypothèses' : ''}`, ...CALCUL], [deux('pop'), 'habitants menacés : à moins de 100 m du feu', ...GENS], [deux('bat'), 'bâtiments menacés : à moins de 100 m du feu', ...BATI]];
     dit(`Flammes les plus hautes du scénario : ${rond(B.Lmax)} m.`, SANS);
     if (B.premier < Infinity) dit(`Premier bâtiment habité à moins de 100 m du feu : ${heures(B.premier)} après le début.`, BATI);
     dit(B.Imax > 4000 ? 'Une partie du front dépasse 4 000 kW/m : on ne peut plus l’attaquer depuis le sol.' : 'Le front reste sous 4 000 kW/m : une attaque au sol reste en principe possible.', CALCUL);

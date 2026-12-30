@@ -78,7 +78,7 @@ export const RISQUES = [
     ],
     demande: f => ({ duree: f.duree, secheresse: f.secheresse, jeu: f.jeu, debrousse: f.debrousse, vents: [{ t: 0, vent: f.vent, vient: +f.vient }] }),
     methode: ['Vitesse, forme et intensité du feu selon Rothermel, avec 32 types de peuplements de la BD Forêt traduits en combustibles méditerranéens.', 'Le feu avance sans pompiers ni moyens aériens, avec un vent constant tant que vous ne le changez pas : la surface est surestimée au fil des heures.', 'Les maisons sont traitées comme des surfaces qui ne brûlent pas : le calcul ne dit rien de l’incendie d’une maison. Une zone non touchée n’est pas une zone sûre.'],
-    controle: 'Trois feux réels rejoués sans réglage. Trévillach 2026 : 233 ha calculés en 2 h 14, 220 mesurés ; ensuite le calcul dépasse largement, car les pompiers ont contenu le feu. Saint-André 2023 : 26 à 96 ha, 66 mesurés. Cerbère 2023 : échec, 27 à 52 ha calculés contre 668, le vent local n’étant pas celui de la station.',
+    controle: 'Trois feux réels rejoués sans réglage. Trévillach 2026 : au bout de 2 h 14, le calcul donne 6 % de plus que les 220 ha mesurés ; ensuite le calcul dépasse largement, car les pompiers ont contenu le feu. Saint-André 2023 : 26 à 96 ha, 66 mesurés. Cerbère 2023 : échec, 27 à 52 ha calculés contre 668, le vent local n’étant pas celui de la station.',
     sources: [SRC.roth, SRC.sb, SRC.ign, SRC.insee],
   },
   {
