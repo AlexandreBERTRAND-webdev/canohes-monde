@@ -11,7 +11,7 @@ import * as aspect from './aspect.js';
 import * as plan2d from './plan.js';
 import { enVue } from './ou.js';
 import * as coupures from './coupures.js';
-import { E as SIM, R as AB, heures, pointLu } from '../simulation.js';
+import { E as SIM, R as AB, heures, quand, pointLu } from '../simulation.js';
 import { routesDuLieu } from '../routes_lieu.js';
 import * as etat from './etat.js';
 import { S, TYPES, BROUILLON } from '../scenario.js';
@@ -61,7 +61,7 @@ const metres = m => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toLocaleStr
 export function legendes() {
   if (!J || !L.commune) return [];
   const C = COUCHES.filter(c => allumees.has(c.id) && c.id !== 'noms');
-  return [{ titre: 'Repères', lignes: [['limite de commune', '#1b2733', 'trait'], ...(coupures.combien('coupees') && coupures.estVisible() ? [['route coupée', '#d5232f', 'plein'], ['coupée depuis cette heure', '#c8141f', 'sens']] : []), ...(coupures.combien('detour') && coupures.estVisible() ? [['détour', '#1f6fe0', 'plein']] : []), ...(etat.dessine() ? [['contour de la carte de l’État', etat.COULEUR, 'plein']] : []), ...(L.selection ? [['sélection', '#b3009b', 'trait']] : []), ...C.map(c => [c.lettre ? `${c.lettre} : ${c.nom.toLowerCase()}` : c.nom.toLowerCase(), c.couleur, c.lettre ? 'point' : 'plein'])] }];
+  return [{ titre: 'Repères', lignes: [['limite de commune', '#1b2733', 'trait'], ...(coupures.combien('coupees') && coupures.estVisible() ? [['route coupée', '#d5232f', 'plein'], [SIM.niveaux ? 'coupée à ce niveau de mer' : 'coupée depuis cette heure', '#c8141f', 'sens']] : []), ...(coupures.combien('detour') && coupures.estVisible() ? [['détour', '#1f6fe0', 'plein']] : []), ...(etat.dessine() ? [['contour de la carte de l’État', etat.COULEUR, 'plein']] : []), ...(L.selection ? [['sélection', '#b3009b', 'trait']] : []), ...C.map(c => [c.lettre ? `${c.lettre} : ${c.nom.toLowerCase()}` : c.nom.toLowerCase(), c.couleur, c.lettre ? 'point' : 'plein'])] }];
 }
 
 // ── ce qu'il faut dessiner ──
@@ -124,7 +124,7 @@ function dessine() {
   const vus = reperes.map(r => [r, projette(r.x, r.y, r.z + 4)]).filter(([, q]) => dansF(q));
   for (const [r, q] of vus) { pris.push([q[0], q[1], 24, 24]); g.beginPath(); g.arc(q[0], q[1], 11, 0, 7); g.fillStyle = r.couleur; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); g.font = `700 14px ${POLICE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(r.lettre, q[0], q[1] + 0.5); }
   if (vus.length < 45) for (const [r, q] of vus) if (r.nom) { g.font = `600 14px ${POLICE}`; const w = g.measureText(r.nom).width + 8; if (loge(q[0], q[1] + 22, w, 18)) mot(r.nom, q[0], q[1] + 22, 14, r.couleur); }
-  for (const r of fermees) { const q = projette(r.x, r.y, sol(r.x, r.y) + 3); if (dansF(q) && loge(q[0], q[1] + 9, 62, 44)) sensInterdit(q, heures(r.t)); }
+  for (const r of fermees) { const q = projette(r.x, r.y, sol(r.x, r.y) + 3); if (dansF(q) && loge(q[0], q[1] + 9, 62, 44)) sensInterdit(q, quand(r.t)); }
   if (allumees.has('noms')) for (const n of noms?.c === L.commune ? noms : []) { const q = projette(n.x, n.y, n.z + 6); if (!dansF(q)) continue; g.font = `600 14px ${POLICE}`; if (loge(q[0], q[1], g.measureText(n.nom).width + 24, 26)) mot(n.nom, q[0], q[1]); }
   const T = L.trace; if (T?.length) { const pts = T.map(([x, y]) => projette(x, y, sol(x, y) + 2)).filter(Boolean); g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.lineWidth = 3; g.strokeStyle = '#b3009b'; g.setLineDash([7, 4]); g.stroke(); g.setLineDash([]); for (const q of pts) point(q, '#b3009b'); }
   if (SIM.point && SIM.risque) { const [x, y] = SIM.point, q = projette(x, y, sol(x, y) + 2), n = { incendie: 'Départ du feu', seisme: 'Épicentre', route: 'Coupure' }[SIM.risque.id]; if (q) { g.beginPath(); g.arc(q[0], q[1], 14, 0, 7); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#a3161f'; g.stroke(); point(q, '#a3161f'); mot(n, q[0], q[1] - 26, 15, '#a3161f', 700); } }

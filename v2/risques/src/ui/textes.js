@@ -38,7 +38,7 @@ export function bilan(E) {
     dit(`Logements touchés : ${rond(B.log)}.`, GENS);
     if (E.suivi) dit(`Débit de pointe retenu sur le plus grand cours d’eau : ${rond(E.suivi.q)} m³/s.`, E.demande.tri === '01_02MOY' && E.demande.debits ? ['officiel', 'rapport du TRI, 2014, ajusté à la surface du bassin'] : ['supposé', 'loi régionale de débit']);
     if (r === 'tsunami') {
-      const V = premiereVague(E, B); C.unshift([V === Infinity ? 'aucune' : heures(V), V === Infinity ? 'eau à terre dans ce lieu' : 'avant l’eau à terre, vague partie du large', ...CALCUL]);
+      const V = B.arrivee; C.unshift([V === Infinity ? 'aucune' : heures(V), V === Infinity ? 'eau à terre dans ce lieu' : 'avant l’eau à terre, vague partie du large', ...CALCUL]);
       phrase = ['Consigne à donner : quitter le rivage à pied, tout de suite, vers une hauteur à plus de 5 m d’altitude, et y rester jusqu’à l’accord du maire ou du préfet.', 'officiel', 'altitude de la zone à évacuer de l’État'];
       dit(B.pop < 1 ? 'Aucun logement n’est dans l’eau dans ce scénario ; les plages et les ports restent dangereux.' : `${gens(B.pop)} ont de l’eau chez eux.`, B.pop < 1 ? [] : GENS);
       dit(`Première vague sur la côte : ${E.demande.arrivee}. L’heure affichée sur la frise part, elle, de l’entrée de la vague au large du département.`, ['supposé', 'études publiées']);
@@ -72,8 +72,6 @@ function voisines(T, B) {
   const moi = rangDe(L.commune), V = (T.communes || []).filter(c => c.c !== moi && c.pop >= 10).map(c => ({ ...c, nom: nomDuRang(c.c) })).filter(c => c.nom); if (!V.length) return null;
   const suite = V.slice(4).reduce((s, c) => s + c.pop, 0); return [`Communes voisines, comptées à part : ${V.slice(0, 4).map(c => `${c.nom}, ${rond(c.pop)} habitants dans l’eau`).join(' ; ')}${suite ? ` ; ${V.length - 4} autres, ${rond(suite)} habitants` : ''}. Aucun n’est dans les chiffres de ${L.commune.n}.`, ...GENS];
 }
-/** L'heure où l'eau gagne la terre pour la première fois dans le lieu, en secondes, d'après la surface image par image. */
-function premiereVague(E, B) { const q = B.serie?.find(q => q[1] > 0); return q ? q[0] : Infinity; }
 
 export const NIVEAUX = ['Rien repéré', 'Faible', 'Moyen', 'Fort'];
 const HAUTEUR = ['', 'moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', 'plus de 2 m'];

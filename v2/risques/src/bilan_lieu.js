@@ -22,6 +22,8 @@ function garde(bat, G, dedans) {
 /** Surface (km²) des cases de D touchées et dans le lieu. */
 function surface(D, touchee) { let n = 0; for (let k = 0; k < D.nx * D.ny; k++) if (touchee(k) && dansLeLieu(D.x0 + ((k % D.nx) + 0.5) * D.dx, D.y0 + (((k / D.nx) | 0) + 0.5) * D.dx)) n++; return (n * D.dx * D.dx) / 1e6; }
 
+/** L'heure où la vague gagne vraiment la terre : un dixième de l'étendue la plus forte. */
+function arrive(serie) { const m = Math.max(...serie.map(q => q[1])); return m > 0 ? serie.find(q => q[1] >= m / 10)[0] : Infinity; }
 const centre = (D, k) => [D.x0 + ((k % D.nx) + 0.5) * D.dx, D.y0 + (((k / D.nx) | 0) + 0.5) * D.dx];
 /** De l'eau gagne-t-elle la terre à moins de r mètres de ce point ? */
 function mouillee(D, h, deja, x, y, r) { const n = Math.ceil(r / D.dx), c = caseDe(D, x, y); if (c < 0) return false; for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const u = (c % D.nx) + i, v = ((c / D.nx) | 0) + j; if (u < 0 || v < 0 || u >= D.nx || v >= D.ny || Math.hypot(i, j) * D.dx > r) continue; const k = v * D.nx + u; if (!deja[k] && h[k] > 0.1) return true; } return false; }
@@ -29,8 +31,13 @@ function mouillee(D, h, deja, x, y, r) { const n = Math.ceil(r / D.dx), c = case
 function zone(D, Z, h, foyer) {
   if (!Z.length) return null;
   let f = foyer; if (!f) { const G = new Map(); for (const k of Z) { const [x, y] = centre(D, k), c = Math.floor(x / 1000) * 1e5 + Math.floor(y / 1000), g = G.get(c) || G.set(c, { x: 0, y: 0, n: 0 }).get(c), p = Math.min(2, h[k]); g.x += x * p; g.y += y * p; g.n += p; } const g = [...G.values()].sort((a, b) => b.n - a.n)[0]; f = { x: g.x / g.n, y: g.y / g.n }; }
-  const P = Z.map(k => centre(D, k)).filter(([x, y]) => Math.hypot(x - f.x, y - f.y) < 1200), bord = i => { const V = P.map(p => p[i]).sort((a, b) => a - b); return V.length ? [V[Math.floor(V.length * 0.03)], V[Math.ceil(V.length * 0.97) - 1]] : [f[i ? 'y' : 'x'], f[i ? 'y' : 'x']]; };
-  const elargit = ([a, b]) => { const m = Math.max(100, (800 - (b - a)) / 2); return [a - m, b + m]; }, [xa, xb] = elargit(bord(0)), [ya, yb] = elargit(bord(1)); return [xa, ya, xb, yb];
+  // le plus large des trois cadres où l'eau occupe encore une bonne place : une vallée étroite se regarde de plus près qu'une plaine
+  const C = Z.map(k => centre(D, k)), a = D.dx * D.dx; let boite = null;
+  for (const r of [1200, 800, 500]) {
+    const P = C.filter(([x, y]) => Math.hypot(x - f.x, y - f.y) < r), bord = i => { const V = P.map(p => p[i]).sort((a, b) => a - b), q = f[i ? 'y' : 'x'], u = V.length ? V[Math.floor(V.length * 0.03)] : q, v = V.length ? V[Math.ceil(V.length * 0.97) - 1] : q, m = Math.max(50, (600 - (v - u)) / 2); return [u - m, v + m]; }, [xa, xb] = bord(0), [ya, yb] = bord(1);
+    boite = [xa, ya, xb, yb]; if (P.length * a > 0.2 * (xb - xa) * (yb - ya)) break;
+  }
+  return boite;
 }
 /** La carte de l'État dans le lieu : l'accord avec le calcul, et son contour autour du lieu. { officiel, contour }, vides quand l'État n'a rien dessiné ici. */
 async function etat(E, C, deja) {
@@ -69,5 +76,7 @@ export async function decompte(E) {
   const m = E.max, deja = m.deja || E.plein, zero = new Float32Array(D.nx * D.ny), b = bilanEau(D, F, E.lit, m.h, zero, m.dv || zero, m.ta || zero, deja, index, null), a = (D.dx * D.dx) / 1e6, Z = [];
   for (let k = 0; k < deja.length; k++) if (!deja[k] && m.h[k] > 0.1 && dansLeLieu(...centre(D, k))) Z.push(k);
   const serie = E.images.map(q => { let n = 0; for (const k of Z) if (q.h[k] > 10) n++; return [q.t, n * a]; }), c = await etat(E, C, deja), plages = (await noms('Plage')).filter(p => dansLeLieu(p.x, p.y) || p.commune === L.commune.n && !S).filter(p => mouillee(D, m.h, deja, p.x, p.y, 125)).map(p => p.nom);
+  // un tsunami part du large : ce qui se mouille au bord avant lui n'est que la mer qui se met en place au début du calcul
+  if (E.risque.id === 'tsunami') { b.arrivee = arrive(serie); if (b.premier < b.arrivee) b.premier = b.arrivee; }
   return { ...b, nom, km2: Z.length * a, serie, zone: zone(D, Z, m.h, b.foyer), plages, ...c };
 }

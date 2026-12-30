@@ -155,6 +155,8 @@ B.ecoute('commune', () => { suite = null; videScenario(); S.population.zones = [
 const BLEUS = [['#8cc4ff', 0.88], ['#4d9df5', 0.9], ['#1f78e0', 0.92], ['#1557b0', 0.94], ['#0b3a80', 0.95]], ORANGES = [['#fbe3c8', 0.75], ['#f7b27a', 0.8], ['#e76624', 0.85], ['#a33a06', 0.9], ['#5e1f00', 0.92]], VIOLETS = [['#3d2a96', 0.88], ['#6a4ce2', 0.85], ['#9887ef', 0.82], ['#c4b9f7', 0.78], ['#e7e2fc', 0.75]];
 const TROIS = [['#257de0', 0.8], ['#f47230', 0.85], ['#00b894', 0.8]];
 export const heures = s => (s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h${s % 3600 >= 60 ? ' ' + String(Math.floor((s % 3600) / 60)).padStart(2, '0') : ''}`);
+/** Une heure en peu de place : le temps écoulé, ou le niveau de la mer quand le calcul n'a pas d'heures. */
+export const quand = t => (E.niveaux ? `+ ${(E.niveaux[0] + ((E.niveaux[1] - E.niveaux[0]) * t) / E.duree).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m` : t < 60 ? 'au début' : heures(t));
 const sec = k => (E.plein[k] ? 0 : E.max.h[k]); // hauteur maximale hors eau permanente
 /** Un point du terrain est-il touché dans ce résultat ? Les cadres de A et de B peuvent différer : on passe par les coordonnées. */
 const atteint = r => (x, y) => { const D = r.D, i = Math.floor((x - D.x0) / D.dx), j = Math.floor((y - D.y0) / D.dx); if (i < 0 || j < 0 || i >= D.nx || j >= D.ny) return false; const k = j * D.nx + i; return r.feu ? r.feu.t[k] < Infinity : !r.plein[k] && r.max.h[k] > 0.1; };

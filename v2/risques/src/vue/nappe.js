@@ -128,9 +128,17 @@ function ecris(cote, im, lit) {
   }
   cote.t.needsUpdate = true;
 }
+/** La mer et ses abords déjà mouillés au départ : au pied d'une falaise, une case à cheval sur la côte est de la mer, pas de l'eau qui monte. */
+function marqueLaMer(im) {
+  const { nx, ny, mer } = M.D, p = M.mesh.geometry.attributes.position, N = nx * ny; M.marquee = true; if (!mer) return;
+  let bord = []; for (let k = 0; k < N; k++) if (mer[k]) bord.push(k);
+  for (let r = 0; r < 3; r++) { const suite = []; for (const k of bord) { const i = k % nx; for (const [q, ok] of [[k - 1, i > 0], [k + 1, i < nx - 1], [k - nx, k >= nx], [k + nx, k < N - nx]]) if (ok && !p.array[3 * q + 2] && im.h[q] > 5) { p.array[3 * q + 2] = 1; suite.push(q); } } bord = suite; }
+  p.needsUpdate = true;
+}
 /** images : liste triée par t ; t : heure du calcul (s). */
 export function montre(images, lit, t) {
   if (!M || !images.length) return;
+  if (!M.marquee) marqueLaMer(images[0]);
   let i = 0, f = images.length - 1;
   while (i < f) { const m = (i + f + 1) >> 1; if (images[m].t <= t) i = m; else f = m - 1; }
   const j = Math.min(images.length - 1, i + 1);
