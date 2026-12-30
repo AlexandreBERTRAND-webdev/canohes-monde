@@ -34,7 +34,7 @@ const enJeu = r => (E.etat !== 'fini' || r.fictif ? true : E.t >= r.evac.debut);
 const calque = {
   lignes({ g, trait, projette, sol }) {
     const r = actif(); if (!r || !enJeu(r)) return; prepare(r); const t = heure(r), T = r.evac.trafic;
-    if (!T) { for (const { l } of lignes) trait(l, INDIGO, 2, [2, 5]); return; }
+    if (!T) { for (const { l } of lignes) trait(l, INDIGO, 4, [10, 5]); return; }
     const vus = []; for (const q of lignes) { const [v, f] = etatRoute(T, q.i, t); if (v >= 20 || f >= FILE) vus.push([q, v, f]); }
     for (const [q, v, f] of vus.sort((a, b) => a[1] - b[1])) { const e = Math.min(9, 2.5 + v / 130); if (f >= FILE) { trait(q.l, NOIR, Math.max(6, e)); trait(q.l, '#fff', 2, [6, 7], NOIR); } else trait(q.l, INDIGO, e); }
     let n = 0; const pris = []; for (const [q, v] of vus.reverse()) { // le sens du flux, sur les routes assez longues à l'écran
@@ -42,12 +42,13 @@ const calque = {
     }
   },
   dessine(o) {
-    const { g, projette, sol, mot } = o, r0 = courant(); if (!montre || !r0?.scenario) return; const r = actif(), pose = (x, y) => projette(x, y, sol(x, y) + 3), t = r && heure(r), T = r?.evac.trafic;
+    const { g, projette, sol } = o, r0 = courant(), places = [], mot = (t, x, y, ...s) => { // un mot qui en recouvrirait un autre ne s'écrit pas : s'approcher le montre
+      const l = t.length * 4.3; if (places.some(p => Math.abs(p[0] - x) < p[2] + l && Math.abs(p[1] - y) < 17)) return; places.push([x, y, l]); o.mot(t, x, y, ...s); }; if (!montre || !r0?.scenario) return; const r = actif(), pose = (x, y) => projette(x, y, sol(x, y) + 3), t = r && heure(r), T = r?.evac.trafic;
     if (!versHauteur(r0)) (r0.lieuxEvac || lieuxDe(r0)).forEach((d, i) => { const q = pose(d.x, d.y); if (!q) return; const [x, y] = q; g.beginPath(); g.moveTo(x - 13, y - 1); g.lineTo(x, y - 14); g.lineTo(x + 13, y - 1); g.lineTo(x + 9, y - 1); g.lineTo(x + 9, y + 11); g.lineTo(x - 9, y + 11); g.lineTo(x - 9, y - 1); g.closePath(); g.fillStyle = ACCUEIL; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke(); mot(d.nom, x, y - 26, 14, ACCUEIL, 700); const n = r?.evac.sims.retenu.parLieu?.[i]; if (n >= 1) mot(`${rond(n)} personnes à la fin${d.places ? `, ${rond(d.places[1])} places` : ''}`, x, y + 25, 14, ACCUEIL, 700); });
     if (!r || !enJeu(r)) return;
     if (r.evac.chemins) for (const c of r.evac.chemins) for (const [x, y] of marcheurs(c, r.evac, r.scenario.population.preparation * 60, t)) { const q = pose(x, y); if (!q) continue; g.beginPath(); g.arc(q[0], q[1], 3.5, 0, 7); g.fillStyle = INDIGO; g.fill(); g.lineWidth = 1.2; g.strokeStyle = '#fff'; g.stroke(); }
     if (T) { const F = lignes.map(l => [l, etatRoute(T, l.i, t)[1]]).filter(q => q[1] >= 10).sort((a, b) => b[1] - a[1]), pris = []; for (const [{ l }, f] of F) { if (pris.length >= 3) break; const k = l.x.length >> 1, q = pose(l.x[k], l.y[k]); if (!q || pris.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < 150)) continue; pris.push(q); mot(`File supposée : ${rond(f)} voitures`, q[0], q[1] - 16, 14, NOIR, 700); } }
-    for (const b of r.evac.bloques) { const n = b.L.reduce((s, [q, p]) => s + (r.fictif || q <= t ? p : 0), 0), q = n >= 1 && pose(b.x, b.y); if (!q) continue; g.beginPath(); g.arc(q[0], q[1], 12, 0, 7); g.fillStyle = NOIR; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(q[0] - 5, q[1] - 5 * s); g.lineTo(q[0] + 5, q[1] + 5 * s); g.stroke(); } mot(`Bloqués : ${rond(n)}`, q[0], q[1] + 23, 14, NOIR, 700); }
+    for (const [b, n] of r.evac.bloques.map(b => [b, b.L.reduce((s, [q, p]) => s + (r.fictif || q <= t ? p : 0), 0)]).sort((a, b) => b[1] - a[1])) { const q = n >= 1 && pose(b.x, b.y); if (!q) continue; g.beginPath(); g.arc(q[0], q[1], 12, 0, 7); g.fillStyle = NOIR; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(q[0] - 5, q[1] - 5 * s); g.lineTo(q[0] + 5, q[1] + 5 * s); g.stroke(); } mot(`Bloqués : ${rond(n)}`, q[0], q[1] + 23, 14, NOIR, 700); }
   },
   legende() {
     const r = actif(); if (!r) return []; const X = [];

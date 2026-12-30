@@ -11,6 +11,8 @@ import { deuxHeures } from './frise.js';
 import { dureePrevue } from './deroule.js';
 import { redessine, va } from './panneau.js';
 
+/** « rd 914 » s'écrit D914, comme sur les panneaux. */
+const nomDe = n => (/^r?[dn] ?\d/i.test(n) ? n.toUpperCase().replace(/^R?([DN]) ?/, '$1') : n[0].toUpperCase() + n.slice(1));
 const { E, R } = sim, H = {}; let vise = false, heureOrdre = null;
 const change = () => { sim.suitReglages(); redessine(); }, quand = t => { const [a, b] = deuxHeures(t); return a ? `${b} (${a})` : b; }, SOURCE = 'comportements et voitures supposés, habitants INSEE';
 /** Ce qui décrit le lieu et les réglages tant que rien n'est calculé : le résultat montré, sinon le scénario en cours. */
@@ -34,12 +36,14 @@ function quiPart(r) {
 }
 function combien(r) {
   const m = r.evac; if (!m) return consigne('Calcul de l’évacuation…'); if (m.erreur) return [alerte('L’évacuation n’a pas pu être calculée : lecture des routes interrompue.'), bouton('Réessayer', () => { ev.oublie(r); sim.populationSeule(); redessine(); }, 'r-second r-fort')];
-  const s = m.bilan.reduce((a, b) => ({ habitants: a.habitants + b.habitants, emplacements: a.emplacements + b.emplacements, campings: a.campings + b.campings, presents: a.presents + b.presents }), { habitants: 0, emplacements: 0, campings: 0, presents: 0 }), ete = r.scenario.population.saison === 'ete';
+  const s = m.bilan.reduce((a, b) => ({ habitants: a.habitants + b.habitants, emplacements: a.emplacements + b.emplacements, campings: a.campings + b.campings, inconnus: a.inconnus + b.inconnus, presents: a.presents + b.presents }), { habitants: 0, emplacements: 0, campings: 0, inconnus: 0, presents: 0 }), ete = r.scenario.population.saison === 'ete';
   const X = [s.habitants >= 1 && `${rond(s.habitants)} habitants`, s.emplacements > 0 && `${rond(s.emplacements * 3)} personnes dans ${s.campings} camping${s.campings > 1 ? 's' : ''}`, s.presents > 0 && `${nombre(s.presents)} personnes ajoutées par vous`].filter(Boolean);
   return [
     m.vide ? alerte(s.campings && !ete ? 'Personne ici hors saison : ce camping est compté l’été seulement.' : 'Personne à évacuer ici : aucun logement connu dans cette zone.') : m.sims && $('p', { class: 'r-phrase r-partants' }, `${ev.fourchetteDe(m, 'partent')} personnes partent${m.mode === 'pied' ? ', à pied' : `, avec ${ev.fourchetteDe(m, 'voitures')} voitures`}.`),
     m.sims && $('p', { class: 'r-note r-origine' }, marque('supposé', SOURCE)),
     X.length > 0 && note(`Présents dans ${ev.nomZones(r)} : ${X.join(', ')}. `, marque('estimé', 'INSEE 2023, bâtiments et campings IGN')),
+    ete && !s.campings && !s.inconnus && !m.vide && note('Aucun camping connu dans cette zone : l’outil y compte autant de monde l’été que hors saison.'),
+    ete && s.inconnus > 0 && note(`${s.inconnus} camping${s.inconnus > 1 ? 's' : ''} sans nombre d’emplacements connu : pas compté${s.inconnus > 1 ? 's' : ''}.`),
     ete && note('Résidences secondaires, hôtels et visiteurs d’un jour ne sont pas comptés : l’été, il y a plus de monde.'),
     m.loin >= 1 && note(`${rond(m.loin)} personnes habitent à plus de 600 m d’une route connue : elles ne sont pas dans ce calcul.`),
     m.sansLieu && alerte(m.mode === 'pied' ? 'Aucune hauteur assez grande dans les environs : baissez la hauteur demandée ou partez en voiture.' : 'Aucun lieu d’accueil : choisissez-en un.'),
@@ -82,13 +86,13 @@ const compteur = r => { const m = r.evac, c = ev.compteurs(m, E.t), f = v => nom
 function resultat(r) {
   const m = ev.bon(r); H.compte = null; if (!m) return null; const s = m.sims, pied = m.mode === 'pied', dur = h => sim.heures(s[h].fin - m.debut), X = ev.troisChoix(r), t = r.scenario.danger.type, rester = ev.RESTER[t];
   const temps = pied && note(`Temps de marche : ${sim.heures(m.temps.milieu)} pour la moitié des gens, ${sim.heures(m.temps.long)} pour les plus loin, à ${nombre(r.scenario.population.marche)} km/h. `, marque('supposé', 'relief IGN'));
-  const files = !pied && (m.attente.length ? [$('h3', {}, 'Files supposées'), $('ul', { class: 'r-files' }, m.attente.slice(0, 3).map(w => $('li', {}, `${w.nom[0].toUpperCase()}${w.nom.slice(1)} : jusqu’à ${rond(w.v)} voitures, ${sim.heures(w.s)} d’attente${r.fictif ? '' : ` à ${sim.heures(w.t)}`}. La route laisse entrer ${rond(w.capacite)} voitures par heure.`))), $('p', { class: 'r-note' }, marque('supposé', 'capacité des routes selon leur classe, sans carrefour réglé ni accident'))] : note('Aucune file : les routes suffisent à ce nombre de voitures.'));
+  const F = m.attente.filter(w => w.v >= 3 && w.s >= 60), files = !pied && (F.length ? [$('h3', {}, 'Files supposées'), $('ul', { class: 'r-files' }, F.slice(0, 3).map(w => $('li', {}, `${nomDe(w.nom)} : jusqu’à ${rond(w.v)} voitures, ${sim.heures(w.s)} d’attente${r.fictif ? '' : ` à ${sim.heures(w.t)}`}. La route laisse entrer ${rond(w.capacite)} voitures par heure.`))), $('p', { class: 'r-note' }, marque('supposé', 'capacité des routes selon leur classe, sans carrefour réglé ni accident'))] : note('Aucune file notable : les routes suffisent à ce nombre de voitures.'));
   if (r.fictif) return [$('h3', {}, 'Durée'), $('p', { class: 'r-phrase r-duree' }, `Durée minimale : ${ev.dureeEntre(s.bas.fin - m.debut, s.haut.fin - m.debut)}, de l’ordre au dernier arrivé.`), $('p', { class: 'r-note r-origine' }, marque('supposé', 'sans accident, ni panne, ni trafic de passage')), temps, s.retenu.bloques >= 1 && alerte(`${ev.fourchetteDe(m, 'bloques')} personnes n’ont aucun chemin ouvert.`), files];
   return [
     $('h3', {}, 'À l’heure de la frise'), compteur(r), $('p', { class: 'r-note' }, marque('supposé', 'hypothèse moyenne')),
     $('h3', {}, 'Avant ou après le danger'), $('p', { class: 'r-phrase r-marge' }, ev.phraseMarge(m)), $('p', { class: 'r-note r-origine' }, marque('supposé', 'de l’hypothèse la plus rapide à la plus lente')),
     note(`Derniers arrivés ${dur('retenu')} après l’ordre, entre ${dur('bas')} et ${dur('haut')} selon les hypothèses.${s.retenu.fin > E.duree ? ' C’est après la fin du scénario.' : ''}`),
-    m.dernier < Infinity ? $('p', { class: 'r-consigne r-dernier' }, `Dernier départ possible : ${quand(m.dernier)}. Ensuite, au moins 5 % des gens de la zone n’ont plus de sortie. `, marque('supposé', 'routes coupées par le danger ou par vous')) : note('Aucune route coupée ne ferme la sortie pendant ce scénario.'),
+    m.dernier < Infinity ? $('p', { class: 'r-consigne r-dernier' }, `Dernier départ possible : ${quand(m.dernier)}. Ensuite, au moins 5 % des gens de la zone n’ont plus de sortie. `, marque('supposé', 'routes coupées par le danger ou par vous')) : note(s.retenu.bloques >= 1 ? 'Moins de 5 % des gens de la zone perdent leur sortie : l’outil ne donne pas de dernier départ pour toute la zone. Évacuez la zone menacée ou un quartier pour le connaître.' : 'Dernier départ possible : aucun, la sortie reste ouverte pendant tout ce scénario.'),
     $('p', { class: 'r-consigne r-avancer' }, `${ev.phraseAvance(r)} `, marque('supposé', 'même calcul, ordre avancé')),
     s.retenu.bloques >= 1 && alerte(`${ev.fourchetteDe(m, 'bloques')} personnes restent bloquées, sans chemin ouvert. Elles sont marquées d’une croix sur la carte.`), temps, files,
     $('h3', {}, 'Partir ou rester'),

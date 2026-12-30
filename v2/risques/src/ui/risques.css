@@ -74,6 +74,7 @@ body:not(.r66-ouvert) #r66 .r-panneau { bottom: auto; border-bottom: 1px solid v
 #r66 input[type='range'] { width: 100%; height: 44px; margin: 0; accent-color: var(--bleu); cursor: pointer; }
 #r66 .r-aide { display: block; font-size: 15px; color: var(--gris); }
 #r66 .r-case { display: flex; gap: 10px; align-items: center; margin-top: 8px; min-height: 44px; }
+#r66 .r-case small { display: block; font-size: 14px; color: var(--gris); line-height: 1.3; }
 #r66 .r-case input { width: 22px; height: 22px; accent-color: var(--bleu); flex: none; }
 #r66 .r-cherche { display: flex; gap: 8px; align-items: flex-end; }
 #r66 .r-cherche .r-champ { flex: 1; min-width: 0; }

@@ -112,11 +112,11 @@ const dansPoly = (x, y, p) => { let d = false; for (let i = 0, j = p.length - 2;
 function semis(p, z) { const X = p.filter((_, i) => !(i % 2)), Y = p.filter((_, i) => i % 2), x0 = Math.min(...X), y0 = Math.min(...Y), l = Math.max(...X) - x0, h = Math.max(...Y) - y0, L = []; for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) { const x = x0 + (l * (i + 0.5)) / 5, y = y0 + (h * (j + 0.5)) / 5; if (dansPoly(x, y, p)) L.push([x, y]); } return L.length ? L : [[z.x, z.y]]; }
 /** Qui part : habitants (bâtiments), emplacements de camping l'été, personnes ajoutées. Un lieu ne compte que dans la première zone qui le contient. */
 async function partants(P, D) {
-  const pris = new Set(), O = [], bilan = P.zones.map(() => ({ habitants: 0, emplacements: 0, campings: 0, presents: 0 })), eau = P.genre === 'eau', T = P.grille;
+  const pris = new Set(), O = [], bilan = P.zones.map(() => ({ habitants: 0, emplacements: 0, campings: 0, inconnus: 0, presents: 0 })), eau = P.genre === 'eau', T = P.grille;
   for (const [i, z] of P.zones.entries()) {
     const met = (x, y, h, e) => O.push({ x, y, h, e, z: i, danger: ev.dangerEn(T, x, y, eau ? 0 : 100), ordre: z.ordre ?? Infinity, abri: z.abri ?? Infinity }), dedans = (x, y, c) => (z.rang >= 0 ? c === z.rang : dansPoly(x, y, z.poly)) && (!z.menace || ev.dangerEn(T, x, y, eau ? 50 : 300) < Infinity);
     if (!z.seul) for (let b = 0; b < D.bat.length; b += BAT.n) { const h = D.bat[b + BAT.pop], x = D.bat[b], y = D.bat[b + 1]; if (!(h > 0) || pris.has(b) || !dedans(x, y, D.bat[b + BAT.commune])) continue; pris.add(b); met(x, y, h, 0); bilan[i].habitants += h; }
-    if (!z.seul || z.camping) for (const [k, c] of P.campings.entries()) { if (pris.has('c' + k) || !(c.emplacements > 0) || !dedans(c.x, c.y, c.commune)) continue; pris.add('c' + k); bilan[i].campings++; if (P.saison !== 'ete') continue; bilan[i].emplacements += c.emplacements; met(c.x, c.y, 0, c.emplacements); }
+    if (!z.seul || z.camping) for (const [k, c] of P.campings.entries()) { if (pris.has('c' + k) || !dedans(c.x, c.y, c.commune)) continue; pris.add('c' + k); if (!(c.emplacements > 0)) { bilan[i].inconnus++; continue; } bilan[i].campings++; if (P.saison !== 'ete') continue; bilan[i].emplacements += c.emplacements; met(c.x, c.y, 0, c.emplacements); }
     if (z.presents > 0) { const S0 = z.seul || !z.poly ? [[z.x, z.y]] : semis(z.poly, z), terre = S0.filter(([x, y]) => !D.mer[Math.floor((y - D.y0) / D.dx) * D.nx + Math.floor((x - D.x0) / D.dx)]), S = terre.length ? terre : S0; for (const [x, y] of S) met(x, y, z.presents / S.length, 0); bilan[i].presents = z.presents; }
   }
   return { O, bilan };
