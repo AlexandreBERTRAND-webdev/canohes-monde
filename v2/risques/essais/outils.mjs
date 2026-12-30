@@ -43,6 +43,12 @@ export async function ouvre(url, dos) {
       return new Function('I', 'arg', `return (${code})(I, arg)`)({ l, h: im.height, lis: (x, y) => { const k = 4 * (Math.round(y) * l + Math.round(x)); return [d[k], d[k + 1], d[k + 2]]; } }, arg);
     }, [b.toString('base64'), f.toString(), arg]);
   }
+  /** Les couleurs du danger se voient sur la carte elle-même, hors légende et panneau : part des points bleus (eau) ou orangés. */
+  async function colore(p, b, nom, eau = true) {
+    const Q = await p.evaluate(() => { const Q = []; for (let y = 4; y < innerHeight; y += 5) for (let x = 4; x < innerWidth; x += 5) if (document.elementFromPoint(x, y)?.id === 'gl') Q.push([x, y]); return Q; });
+    const n = await regarde(b, (I, [Q, eau]) => Q.filter(q => { const [r, v, b] = I.lis(...q); return eau ? b > 165 && b > r + 45 && b > v + 18 : r > 150 && r > b + 70; }).length, [Q, eau]);
+    dit(n > 60, `${nom} : le danger se voit sur la carte (${n} points sur ${Q.length})`);
+  }
   const texte = p => p.evaluate(() => document.querySelector('#r66 .r-corps').innerText.replace(/\n+/g, ' | '));
   /** Lisible : rien ne sort de l'écran, aucun texte sous 14 px, aucune cible trop petite, rien ne recouvre le panneau. */
   async function lisible(p, nom) {
@@ -92,5 +98,5 @@ export async function ouvre(url, dos) {
   /** Touche le terrain par un vrai clic. */
   async function touche(p, x, y) { const q = await ecran(p, x, y); if (!q) return false; await p.mouse.click(q[0], q[1]); return true; }
   const ferme = async () => { await nav.close(); console.log(rate ? `RATÉ : ${rate}` : 'Tout est bon'); process.exit(rate ? 1 : 0); };
-  return { nav, dit, page, prete, avance, photo, regarde, texte, lisible, fin, erreurs, calcule, danger, legendes, ecran, touche, ferme };
+  return { nav, dit, page, prete, avance, photo, regarde, colore, texte, lisible, fin, erreurs, calcule, danger, legendes, ecran, touche, ferme };
 }

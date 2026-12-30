@@ -2,7 +2,7 @@
 // node test_lot1.mjs <url du site> <dossier de captures> [12 13 14 15 20 23 26 28 30 31 32 35]   (21 : test_risques.mjs projet ; 27 et 31 se lisent dans plusieurs essais ; 74 : les essais du jeu)
 import { ouvre } from './outils.mjs';
 const [url, dos, ...voulus] = process.argv.slice(2), veut = n => !voulus.length || voulus.includes(String(n));
-const { nav, dit, page, prete, avance, photo, regarde, texte, lisible, fin, erreurs, calcule, danger, legendes, ecran, touche, ferme } = await ouvre(url, dos);
+const { nav, dit, page, prete, avance, photo, regarde, colore, texte, lisible, fin, erreurs, calcule, danger, legendes, ecran, touche, ferme } = await ouvre(url, dos);
 const COLLIOURE = 'x=706936&y=6158493', CANET = 'x=702400&y=6177300', FEU = [660071, 6179012];
 const commune = p => p.evaluate(() => window.__L.commune?.n), nomme = async (p, nom) => p.selectOption('.r-corps select', { label: nom });
 const etape = (p, id) => p.click(`[data-etape=${id}]`);
@@ -139,7 +139,7 @@ if (veut(32)) {
   /** Part de l'écran où un doigt touche la carte, et hauteur entre le bandeau et le panneau. */
   const part = async nom => { const M = await p.evaluate(() => { let n = 0, t = 0; for (let y = 4; y < innerHeight; y += 8) for (let x = 4; x < innerWidth; x += 8) { t++; if (document.elementFromPoint(x, y)?.id === 'gl') n++; } const h = document.querySelector('.r-panneau').getBoundingClientRect().top - document.querySelector('.r-bandeau').getBoundingClientRect().bottom; return { libre: Math.round((100 * n) / t), carte: Math.round((100 * h) / innerHeight), deborde: document.documentElement.scrollWidth - innerWidth }; }); dit(M.carte >= 55 && M.deborde <= 0, `CDC-32 ${nom} : la carte tient ${M.carte} % de l'écran (${M.libre} % sans rien dessus), rien ne déborde`); await lisible(p, `CDC-32 ${nom}`); };
   await photo(p, 'cdc32_1_lieu'); await part('lieu'); await p.tap('[data-etape=danger]'); await part('dangers'); await p.tap('[data-risque=submersion]'); await photo(p, 'cdc32_2_reglages', { pas: 5 }); await part('réglages'); await bandeau(p, 'téléphone');
-  await calcule(p, 'CDC-32'); await photo(p, 'cdc32_3_bilan', { u: 1 }); await part('bilan'); await p.tap('[data-etape=secours]'); await part('secours'); await p.tap('[data-etape=population]'); await part('population'); await p.tap('.r-plie'); await photo(p, 'cdc32_4_panneau_reduit', { u: 1 }); await part('panneau réduit'); await p.tap('.r-menu'); await photo(p, 'cdc32_5_outils', { u: 1, pas: 5 }); await lisible(p, 'CDC-32 outils ouverts'); await p.tap('[data-outil=verticale]'); await p.tap('.r-menu'); await photo(p, 'cdc32_6_verticale', { u: 1, pas: 90 }); await lisible(p, 'CDC-32 verticale'); await mots(p, 'téléphone'); await fin(p, 'CDC-32');
+  await calcule(p, 'CDC-32'); await colore(p, await photo(p, 'cdc32_3_bilan', { u: 1 }), 'CDC-32 bilan'); await part('bilan'); await p.tap('[data-etape=secours]'); await part('secours'); await p.tap('[data-etape=population]'); await part('population'); await p.tap('.r-plie'); await photo(p, 'cdc32_4_panneau_reduit', { u: 1 }); await part('panneau réduit'); await p.tap('.r-menu'); await photo(p, 'cdc32_5_outils', { u: 1, pas: 5 }); await lisible(p, 'CDC-32 outils ouverts'); await p.tap('[data-outil=verticale]'); await p.tap('.r-menu'); await photo(p, 'cdc32_6_verticale', { u: 1, pas: 90 }); await lisible(p, 'CDC-32 verticale'); await mots(p, 'téléphone'); await fin(p, 'CDC-32');
 }
 if (veut(35)) {
   const p = await page(`essai&q=1&${CANET}`); await prete(p); await avance(p, { ms: 20000 }); await p.focus('#gl');

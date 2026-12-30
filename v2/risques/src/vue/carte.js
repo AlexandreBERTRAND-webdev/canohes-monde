@@ -164,7 +164,8 @@ function echelle(mpp) {
 /** À chaque image, après la caméra de l'exploration. */
 export function maj(t) {
   if (!J || !enVue()) return;
-  const V = J.explore.vue, C = J.camera;
+  const V = J.explore.vue, C = J.camera, fond = Math.max(16000, V.d * 2.5);
+  if (Math.abs(C.far - fond) > fond * 0.05) { C.far = fond; C.updateProjectionMatrix(); } // une grande commune vue sur un téléphone se regarde de plus de 16 km : l'eau et le feu y disparaissaient
   if (verticale) { // à la verticale vraie, nord en haut : la seule vue où l'échelle vaut partout
     V.a = NORD; V.e = 1.54; const z = V.z ?? 0; J.monde.versScene(V.x, V.y, z + V.d, C.position); C.up.set(0, 0, -1); C.lookAt(J.monde.versScene(V.x, V.y, z, a3)); C.updateMatrixWorld();
     echelle((2 * V.d * Math.tan((C.fov * Math.PI) / 360)) / innerHeight);

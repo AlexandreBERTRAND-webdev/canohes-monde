@@ -2,7 +2,7 @@
 // node test_risques.mjs <url du site> <dossier de captures> [crue submersion tsunami incendie seisme route projet telephone prets]
 // prets : crue et tempête de Collioure déjà calculées (donnees/pretes), rejouées sans attendre ; seulement si on le demande.
 import { ouvre } from './outils.mjs';
-const [url, dos, ...voulus] = process.argv.slice(2), veut = n => !voulus.length || voulus.includes(n), { dit, page, prete, photo, texte, lisible, fin, calcule, danger, legendes, avance, touche, ferme } = await ouvre(url, dos);
+const [url, dos, ...voulus] = process.argv.slice(2), veut = n => !voulus.length || voulus.includes(n), { dit, page, prete, colore, photo, texte, lisible, fin, calcule, danger, legendes, avance, touche, ferme } = await ouvre(url, dos);
 /** u : moment photographié (part de la durée) ; vues : les couleurs à essayer ; attendu : le résultat est plausible. */
 const CAS = {
   crue: { ou: 'x=690700&y=6177900', u: 0.55, vues: ['hauteur', 'danger'], attendu: E => E.bilan.pop > 500 && E.bilan.officiel?.accord > 0.35 },
@@ -22,7 +22,7 @@ for (const [nom, c] of Object.entries(CAS)) {
   await calcule(p, nom);
   const ok = await p.evaluate(f => { try { return new Function('return ' + f)()(window.__R); } catch (e) { return String(e); } }, c.attendu.toString());
   dit(ok === true, `${nom} : résultat plausible ${ok === true ? '' : ok}`);
-  await photo(p, `${nom}_1_pres`, { u: c.u });
+  { const b = await photo(p, `${nom}_1_pres`, { u: c.u }); if (['crue', 'submersion'].includes(nom)) await colore(p, b, nom); }
   await lisible(p, nom); console.log('    ' + (await texte(p)).slice(0, 900));
   for (const v of c.vues) { if (!(await p.$(`[data-mode=${v}]`))) await p.click('.r-autres'); await p.click(`[data-mode=${v}]`); await photo(p, `${nom}_2_${v}`, { u: c.u, pas: 5 }); }
   if (nom !== 'route') await legendes(p, nom); // une route coupée n'a pas de palette : sa légende est celle des repères
@@ -56,7 +56,7 @@ if (veut('projet')) {
 }
 if (veut('telephone')) {
   const tel = [{ width: 390, height: 844 }, { hasTouch: true, isMobile: true }];
-  { const p = await page('essai&q=0&suite=risques&x=690700&y=6177900', ...tel); await prete(p); await photo(p, 'tel_1_choix', { pas: 40 }); await lisible(p, 'téléphone, choix'); await danger(p, 'crue'); await photo(p, 'tel_2_reglages', { pas: 5 }); await lisible(p, 'téléphone, réglages'); await calcule(p, 'téléphone, crue'); await photo(p, 'tel_3_crue', { u: 0.55 }); await lisible(p, 'téléphone, crue'); await p.click('.r-plie'); await photo(p, 'tel_4_replie', { u: 0.55, pas: 5 }); await lisible(p, 'téléphone, panneau réduit'); await fin(p, 'téléphone, crue'); }
+  { const p = await page('essai&q=0&suite=risques&x=690700&y=6177900', ...tel); await prete(p); await photo(p, 'tel_1_choix', { pas: 40 }); await lisible(p, 'téléphone, choix'); await danger(p, 'crue'); await photo(p, 'tel_2_reglages', { pas: 5 }); await lisible(p, 'téléphone, réglages'); await calcule(p, 'téléphone, crue'); await colore(p, await photo(p, 'tel_3_crue', { u: 0.55 }), 'téléphone, crue'); await lisible(p, 'téléphone, crue'); await p.click('.r-plie'); await photo(p, 'tel_4_replie', { u: 0.55, pas: 5 }); await lisible(p, 'téléphone, panneau réduit'); await fin(p, 'téléphone, crue'); }
   { const p = await page('essai&q=0&suite=risques&x=660071&y=6179012', ...tel); await prete(p); await danger(p, 'incendie'); await avance(p); await touche(p, 660071, 6179012); await calcule(p, 'téléphone, feu'); await photo(p, 'tel_5_feu', { u: 0.5 }); await fin(p, 'téléphone, feu'); }
   { const p = await page('essai&q=0&suite=projet&x=702500&y=6177000', ...tel); await prete(p); await p.click('[data-projet=camping]'); await photo(p, 'tel_6_pose'); dit(await p.evaluate(() => { const P = window.__P.actif, J = window.__J, v = J.monde.versScene(P.x, P.y, J.monde.solEn(P.x, P.y)).project(J.camera); return document.elementFromPoint(((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight)?.id === 'gl'; }), 'téléphone : le projet se voit au-dessus du panneau'); await lisible(p, 'téléphone, pose'); await p.click('.r-go'); await p.waitForFunction(() => window.__P.etape === 'fini', null, { timeout: 600000, polling: 500 }).catch(() => p.err.push('l’analyse ne finit pas')); await photo(p, 'tel_7_verdict', { pas: 5 }); await lisible(p, 'téléphone, verdict'); await fin(p, 'téléphone, projet'); }
   { const p = await page('essai&q=0&suite=risques&x=690700&y=6177900', { width: 844, height: 390 }, tel[1]); await prete(p); await photo(p, 'tel_8_couche', { pas: 40 }); await lisible(p, 'téléphone couché'); await p.click('.r-menu'); await photo(p, 'tel_9_couche_outils', { pas: 5 }); await lisible(p, 'téléphone couché, outils'); await fin(p, 'téléphone couché'); }

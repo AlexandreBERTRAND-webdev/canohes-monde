@@ -29,7 +29,7 @@ export function bilan(E) {
     const h = Math.max(T0.prudent.ha, T0.severe.ha) - b; if (h >= 1) apart = `Hors de ce lieu, jusqu’à ${rond(h)} ha brûlés de plus, comptés à part.`;
   } else if (B && !E.seisme) {
     phrase = B.pop < 1 ? `${ou}aucun logement n’est dans l’eau dans ce scénario.` : `${ou}${gens(B.pop)} ont de l’eau chez eux.`;
-    C = [[rond(B.pop), 'habitants dans l’eau, estimation'], [rond(B.popHaut), 'avec plus d’un mètre d’eau, estimation'], [(B.km2 < 0.005 ? '0' : dec(B.km2, B.km2 < 1 ? 2 : 1)) + ' km²', 'sous l’eau, calcul']];
+    C = [[rond(B.pop), 'habitants dans l’eau, estimation'], [rond(B.popHaut), 'avec plus d’un mètre d’eau, estimation'], [(!B.km2 ? '0' : B.km2 < 0.005 ? '< 0,01' : dec(B.km2, B.km2 < 1 ? 2 : 1)) + ' km²', 'sous l’eau, calcul']];
     D.push(`Logements touchés : ${rond(B.log)}.`);
     if (E.suivi) D.push(`Débit de pointe retenu sur le plus grand cours d’eau : ${rond(E.suivi.q)} m³/s.`);
     if (E.demande.arrivee) D.push(`Première vague : ${E.demande.arrivee}.`);
