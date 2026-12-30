@@ -73,7 +73,7 @@ export async function ouvre(url, dos) {
     const E = await p.evaluate(() => ({ etat: window.__R.etat, message: window.__R.message, local: !!window.__R.local })); if (E.etat !== 'fini') p.err.push('le calcul ne finit pas : ' + JSON.stringify(E));
     console.log(nom, 'calcul fini en', ((Date.now() - t0) / 1000).toFixed(0), 's');
   }
-  const danger = async (p, id) => { await p.click('[data-etape=danger]'); await p.click(`[data-risque=${id}]`); };
+  const danger = async (p, id) => { await p.click('[data-etape=danger]'); if (!(await p.$('[data-risque]'))) await p.getByRole('button', { name: 'Autre danger' }).click(); await p.click(`[data-risque=${id}]`); };
   /** Point de l'écran d'un point du terrain. */
   const ecran = (p, x, y) => p.evaluate(([x, y]) => window.__C.projette(x, y), [x, y]);
   /** Touche le terrain par un vrai clic. */

@@ -57,7 +57,7 @@ const metres = m => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toLocaleStr
 export function legendes() {
   if (!J || !L.commune) return [];
   const C = COUCHES.filter(c => allumees.has(c.id) && c.id !== 'noms');
-  return [{ titre: 'Repères', lignes: [['limite de commune', '#1b2733', 'trait'], ...(coupures.combien('coupees') && coupures.estVisible() ? [['route coupée', '#d5232f', 'plein']] : []), ...(coupures.combien('detour') && coupures.estVisible() ? [['détour', '#1f6fe0', 'plein']] : []), ...(L.selection ? [['sélection', '#b3009b', 'trait']] : []), ...C.map(c => [c.lettre ? `${c.lettre} : ${c.nom.toLowerCase()}` : c.nom.toLowerCase(), c.couleur, c.lettre ? 'point' : 'trait'])] }];
+  return [{ titre: 'Repères', lignes: [['limite de commune', '#1b2733', 'trait'], ...(coupures.combien('coupees') && coupures.estVisible() ? [['route coupée', '#d5232f', 'plein']] : []), ...(coupures.combien('detour') && coupures.estVisible() ? [['détour', '#1f6fe0', 'plein']] : []), ...(L.selection ? [['sélection', '#b3009b', 'trait']] : []), ...C.map(c => [c.lettre ? `${c.lettre} : ${c.nom.toLowerCase()}` : c.nom.toLowerCase(), c.couleur, c.lettre ? 'point' : 'plein'])] }];
 }
 
 // ── ce qu'il faut dessiner ──
@@ -140,7 +140,7 @@ export function verticalise(oui) {
 /** Cadre un rectangle du terrain dans la place libre de l'écran. */
 function voirBoite([x0, y0, x1, y1], duree) {
   if (!J) return;
-  const F = place.libre(), t = 2 * Math.tan((J.camera.fov * Math.PI) / 360), e = verticale ? 1.54 : 1.05, l = Math.max(300, x1 - x0), h = Math.max(300, y1 - y0) * (verticale ? 1 : 0.95), d = 1.12 * Math.max((l * innerHeight) / (t * F.l), (h * innerHeight) / (t * (F.b - F.h)));
+  const F = place.libre(), t = 2 * Math.tan((J.camera.fov * Math.PI) / 360), e = verticale ? 1.54 : 1.05, l = Math.max(300, x1 - x0), h = Math.max(300, y1 - y0) * (verticale ? 1 : 0.95), d = (verticale ? 1.12 : 1.38) /* penchée, la vue agrandit le bord proche */ * Math.max((l * innerHeight) / (t * F.l), (h * innerHeight) / (t * (F.b - F.h)));
   J.explore.vole({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, d: Math.min(29000, Math.max(250, d)), e, a: NORD }, duree);
 }
 export const voirCommune = duree => { if (L.commune) voirBoite(boiteDe(L.commune), duree); };

@@ -24,7 +24,7 @@ const mele = (a, b, t) => a + (b - a) * t;
 
 /** Lumière de carte, pour Risques 66 : soleil haut et blanc, plus de lumière du ciel, peu de brume, ni disque ni voile de nuages. Le jeu n'y touche pas. */
 export const REGLAGES = { neutre: false };
-const NEUTRE = { heure: 11.5, soleil: 0.72, ciel: 1.5, brume: 0.35 };
+const NEUTRE = { heure: 11.5, soleil: 0.85, ciel: 1.75, brume: 0.35 };
 
 const E = { but: HEURE, U: null, dome: null, pmrem: null, env: null, loin: null, hemi: null, hemiLoin: null, sceneEnv: null, dernier: 0 };
 

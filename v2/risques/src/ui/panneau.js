@@ -83,9 +83,10 @@ function dessine(force) {
   const G = [...(sim.legende() ? [sim.legende()] : []), ...carte.legendes()];
   H.legende.hidden = !G.length; H.legende.replaceChildren(...G.map(l => $('section', {}, legende(l))));
   if (!force && cle === cleVue) return;
-  const haut = H.corps.scrollTop, page = courante.id + E.risque?.id + (E.etat === 'fini') + (L.commune?.i), memeEtape = H.page === page, F = document.activeElement, tenu = H.panneau.contains(F) && F.getAttribute('data-cle');
+  const haut = H.corps.scrollTop, page = courante.id + E.risque?.id + (E.etat === 'fini') + (L.commune?.i), memeEtape = H.page === page, F = document.activeElement, tenu = H.panneau.contains(F) && F.getAttribute('data-cle'), ouverts = memeEtape ? [...H.corps.querySelectorAll('details[open] > summary')].map(e => e.textContent) : [];
   cleVue = cle; H.page = page;
   H.corps.replaceChildren(...courante.contenu().flat(4).filter(Boolean));
+  for (const e of H.corps.querySelectorAll('details > summary')) if (ouverts.includes(e.textContent)) e.parentNode.open = true; // une recherche en cours ne referme pas ce qu'on a déplié
   H.pied.replaceChildren(...pied().filter(Boolean)); H.pied.hidden = !ouvert || !H.pied.childElementCount;
   H.corps.scrollTop = memeEtape ? haut : 0;
   if (tenu) H.panneau.querySelector(`[data-cle="${CSS.escape(tenu)}"]`)?.focus({ preventScroll: true }); // au clavier, l'élément actif reste le même

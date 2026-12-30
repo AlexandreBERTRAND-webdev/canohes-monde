@@ -193,5 +193,13 @@ body.r66 #perte::after { content: 'L’affichage 3D s’est interrompu. Il repre
   body.r66:has(.r-outils:not(.r-plie-outils)) #explore .ex-outils { display: none; }
   body.r66 #explore .ex-credit { display: none; }
 }
+@media (min-width: 761px) and (max-width: 960px) {
+  #r66 .r-menu { display: block; }
+  #r66 .r-outils-rang { flex-direction: column; }
+  #r66 .r-outils-rang .r-outil { margin: -1px 0 0; }
+  #r66 .r-plie-outils .r-outils-rang { display: none; }
+  body.r66:has(.r-outils:not(.r-plie-outils)) #explore .ex-outils, body.r66 #explore .ex-credit { display: none; }
+  #r66 .r-ou { top: calc(var(--ban) + 12px); }
+}
 @media (min-width: 761px) and (max-height: 620px) { #r66 .r-panneau { width: 330px; } #r66 .r-legende { max-height: 44vh; } body.r66 #explore .ex-outils > :nth-child(n + 4) { display: none; } }
 @media (prefers-reduced-motion: reduce) { #r66 * { transition: none !important; } }
