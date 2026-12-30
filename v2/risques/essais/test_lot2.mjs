@@ -86,8 +86,8 @@ if (veut('36', '37', '38', '16', '10', '39', '25', '70')) {
     if (veut('70')) await statuts(p, 'feu, A et B');
     if (veut('25')) {
       await p.evaluate(() => { navigator.clipboard.writeText = async t => { window.__lien = t; }; });
-      const lu = q => q.evaluate(() => ({ commune: window.__L.commune.n, selection: JSON.parse(JSON.stringify(window.__S.lieu.selection)), valeurs: window.__R.valeurs.incendie, departs: window.__R.departs, evenements: window.__AB.B.scenario.evenements, phrase: document.querySelector('.r-phrase').textContent, chiffres: [...document.querySelectorAll('.r-chiffres dd')].map(e => e.textContent) }));
-      const compte = q => q.waitForFunction(() => window.__AB.A.local && window.__AB.B?.local && window.__AB.B.local.nom.startsWith(window.__L.selection.nom), null, { timeout: 120000, polling: 200 });
+      const lu = q => q.evaluate(() => ({ commune: window.__L.commune.n, selection: JSON.parse(JSON.stringify(window.__S.lieu.selection)), valeurs: window.__R.valeurs.incendie, departs: window.__R.departs, evenements: window.__AB.B.scenario.evenements, lieuDeA: window.__AB.A.scenario.lieu.selection?.nom, phrase: document.querySelector('.r-phrase').textContent, chiffres: [...document.querySelectorAll('.r-chiffres dd')].map(e => e.textContent) }));
+      const compte = q => q.waitForFunction(() => window.__AB.A.local && window.__AB.B?.local, null, { timeout: 120000, polling: 200 });
       /** Copie le lien, l'ouvre dans un autre navigateur, compare tout. */
       const compare = async (quoi, juste) => {
         await compte(p); await etape(p, 'bilan'); await p.evaluate(() => { window.__lien = null; }); await p.click('[data-cle=lien]'); await p.waitForFunction(() => window.__lien, null, { polling: 100 }); const lien = await p.evaluate(() => window.__lien);
@@ -173,7 +173,7 @@ if (veut('75')) {
 if (veut('08')) { // changer de commune : ni quartier ni salle de l'ancienne
   const p = await page(`essai&q=0&${CANET}`); await prete(p); await avance(p); const pop = () => p.evaluate(() => ({ commune: window.__S.lieu.commune, zones: window.__S.population.zones.map(z => z.nom), destinations: window.__S.population.destinations.map(z => z.nom) }));
   await etape(p, 'lieu'); await p.selectOption('[data-cle=etab]', '0'); await etape(p, 'population'); await p.waitForFunction(() => [...document.querySelectorAll('.r-corps select')].some(s => [...s.options].some(o => / km de la mairie/.test(o.textContent))), null, { polling: 100 });
-  await p.getByLabel('Qui est concerné').selectOption('zone'); await p.getByLabel('Où aller').selectOption({ index: 1 }); const a = await pop(); await danger(p, 'crue'); const b = await pop(); await etape(p, 'lieu'); await p.evaluate(() => document.querySelectorAll('.r-corps details').forEach(d => { d.open = true; })); await p.getByLabel('Commune', { exact: true }).selectOption('66016'); await etape(p, 'population'); const c = await pop(); await photo(p, 'cdc08_commune_changee');
+  await p.selectOption('[data-cle="l-Qui est concerné"]', 'zone'); await p.selectOption('[data-cle="l-Où aller"]', { index: 1 }); const a = await pop(); await danger(p, 'crue'); const b = await pop(); await etape(p, 'lieu'); await p.evaluate(() => document.querySelectorAll('.r-corps details').forEach(d => { d.open = true; })); await p.selectOption('[data-cle=l-Commune]', '66016'); await etape(p, 'population'); const c = await pop(); await photo(p, 'cdc08_commune_changee');
   dit(a.zones.length === 1 && a.destinations.length === 1 && JSON.stringify(a) === JSON.stringify(b) && c.commune === '66016' && !c.zones.length && !c.destinations.length, `CDC-08 changer de danger garde la population choisie, changer de commune l’oublie ${JSON.stringify([a, b, c])}`); await fin(p, 'CDC-08 commune changée');
 }
 if (veut('32')) {

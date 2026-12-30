@@ -125,7 +125,11 @@ async function compte(r) {
   if (n === r.tourLocal && (r === R.A || r === R.B)) { r.local = l; dit(); }
 }
 export const recompte = () => { for (const r of [R.A, R.B]) if (r) compte(r); dit(); };
-B.ecoute('lieu', () => { const Z = L.selection?.poly || L.commune; if (Z !== E.zone) { E.zone = Z; for (const r of [R.A, R.B]) if (r) r.scenario.lieu = copie(S.lieu); if (S.parent) S.parent.lieu = copie(S.lieu); if (E.etat === 'fini') recompte(); } });
+B.ecoute('lieu', () => {
+  const Z = L.selection?.poly || L.commune, l = JSON.stringify(S.lieu);
+  for (const s of [R.A?.scenario, R.B?.scenario, S.parent]) if (s && JSON.stringify(s.lieu) !== l) s.lieu = JSON.parse(l); // un quartier renommé l'est partout
+  if (Z !== E.zone) { E.zone = Z; if (E.etat === 'fini') recompte(); }
+});
 B.ecoute('commune', () => { suite = null; videScenario(); S.population.zones = []; S.population.destinations = []; /* un quartier et une salle de l'ancienne commune */ if (E.etat !== 'repos') arrete(); E.point = null; E.arret = null; dit(); });
 
 // ── ce que montrent les couleurs ──
