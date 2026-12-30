@@ -48,6 +48,8 @@ await laisseVoler(p);
   }
   if (veut('29')) {
     const B = await p.evaluate(() => { const R = window.__R, L = window.__L, C = R.bilan.communes, l = R.local; return { lieu: l.nom, pop: l.pop, bat: l.bat, total: R.bilan.pop, batTotal: R.bilan.bat, C: C.map(c => [c.c, Math.round(c.pop), c.bat]), pareil: C.filter(c => Math.abs(c.pop - l.pop) < 0.01 && c.bat === l.bat).length, commune: L.commune.n }; }), T = await texte(p), apart = T.match(/Communes voisines, comptées à part[^|]*/)?.[0] || '';
+    const H = await p.evaluate(() => ({ liste: [...document.querySelectorAll('.r-coupures button')].map(b => [+b.dataset.t, b.querySelector('b').textContent]), note: document.querySelector('.r-coupures')?.previousElementSibling?.textContent, frise: document.body.innerText.match(/(\S+ \S+) Première route coupée/)?.[1] }));
+    dit(H.liste.length > 0 && H.liste.every(([t, h]) => (t < 600) === (h === 'au début')) && (H.liste[0][0] >= 600 || /la mer, tenue haute/.test(H.note)), `CDC-48 Collioure : une route sous la mer haute du départ est dite « au début », pas « 4 min » ${JSON.stringify(H)}`);
     dit(B.pareil === 1 && B.bat < B.batTotal, `CDC-29 ${B.lieu} : ${B.bat} bâtiments et ${B.pop.toFixed(0)} habitants, ceux d’une seule commune du calcul ${JSON.stringify(B)}`); dit(/Banyuls-sur-Mer|Port-Vendres/.test(apart) && /Aucun n’est dans les chiffres de Collioure/.test(apart), `CDC-29 les voisines sont à part : ${apart}`); await p.evaluate(() => { document.querySelector('.r-corps').scrollTop = 0; }); await photo(p, 'cdc29_bilan', { pas: 5 });
   }
   if (veut('11')) {

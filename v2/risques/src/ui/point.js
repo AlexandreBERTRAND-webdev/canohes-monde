@@ -16,7 +16,7 @@ const lisible = () => E.etat === 'fini' && (sim.eauDe(E.risque?.id) || !!E.seism
 export function touche(p) { if (!lisible()) return false; if (!lis(p)) return false; POINT.p = { x: p.x, y: p.y }; sim.lit(POINT.p); return true; }
 const caseSeisme = p => { const D = E.D, i = Math.floor((p.x - D.x0) / D.dx), j = Math.floor((p.y - D.y0) / D.dx); return i < 0 || j < 0 || i >= D.nx || j >= D.ny ? -1 : j * D.nx + i; };
 const lis = p => (E.seisme ? (caseSeisme(p) >= 0 ? {} : null) : sonde(E, p.x, p.y));
-const quand = t => (E.niveaux ? `quand la mer atteint + ${dec(E.niveaux[0] + ((E.niveaux[1] - E.niveaux[0]) * t) / E.duree)} m` : t < 60 ? 'dès le début' : `${sim.heures(t)} après le début, à ${horloge(S.heureDebut, t)}`);
+const quand = t => (E.niveaux ? `quand la mer atteint + ${dec(E.niveaux[0] + ((E.niveaux[1] - E.niveaux[0]) * t) / E.duree)} m` : sim.auDepart(t) ? 'dès le début' : `${sim.heures(t)} après le début, à ${horloge(S.heureDebut, t)}`);
 const metres = h => (h < 0.05 ? 'à sec' : `${dec(h, 2)} m`);
 const svg = (n, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', n); for (const k in a) e.setAttribute(k, a[k]); return e; };
 const W = 320, HT = 110, G = 34, BAS = 20;

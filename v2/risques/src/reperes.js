@@ -13,7 +13,8 @@ fournit('batiment', r => (r.local?.premier < Infinity && r.local.premier >= 0 ? 
 const ici = q => { for (let i = 0; i < q.p.length; i += 2) if (dansLeLieu(q.x + q.p[i], q.y + q.p[i + 1])) return true; return false; };
 fournit('route', r => {
   if (!r.base?.traces) return [];
-  if (r.premiereDe !== r.base || r.premiereLieu !== r.scenario.lieu) { r.premiereDe = r.base; r.premiereLieu = r.scenario.lieu; r.premiere = r.base.traces.find(q => q.t >= 0 && ici(q)); }
+  // dans les dix premières minutes d'une crue, c'est la mer haute du départ (auDepart, simulation.js)
+  if (r.premiereDe !== r.base || r.premiereLieu !== r.scenario.lieu) { r.premiereDe = r.base; r.premiereLieu = r.scenario.lieu; const T = r.base.traces.filter(q => q.t >= 0 && ici(q)); r.premiere = r.scenario.danger.type === 'crue' ? T.find(q => q.t >= 600) : T[0]; }
   const q = r.premiere; return q ? [{ t: q.t, nom: `Première route coupée${q.nom ? ' : ' + q.nom : ''}`, statut: 'estimé', source: 'calcul de l’outil, routes IGN' }] : [];
 });
 /** L'eau la plus étendue dans le lieu choisi : une voisine inondée plus tard ne déplace pas la pointe. */

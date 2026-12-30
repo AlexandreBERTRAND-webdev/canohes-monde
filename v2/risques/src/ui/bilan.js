@@ -24,7 +24,7 @@ let plus = false, toutes = false;
 function coupees() {
   if (E.risque.id === 'route' || !E.routes?.traces) return null; const T = routesDuLieu(E); if (!T.length) return null;
   const long = m => (m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${nombre(Math.round(m / 100) / 10)} km`);
-  return [$('h3', {}, `Routes coupées (${T.length})`), $('p', { class: 'r-note' }, eau() ? 'Coupée : plus de 30 cm d’eau. ' : 'Coupée : le danger l’atteint. ', marque('estimé', 'calcul de l’outil, routes IGN')),
+  return [$('h3', {}, `Routes coupées (${T.length})`), $('p', { class: 'r-note' }, eau() ? `Coupée : plus de 30 cm d’eau. ${E.risque.id === 'crue' && sim.auDepart(T[0].t) ? 'Au début : la mer, tenue haute pendant toute la crue, couvre déjà la route. ' : ''}` : 'Coupée : le danger l’atteint. ', marque('estimé', 'calcul de l’outil, routes IGN')),
     $('ul', { class: 'r-coupures' }, (toutes ? T : T.slice(0, 8)).map(q => $('li', {}, $('button', { type: 'button', title: 'Voir cette heure', 'data-route': q.nom, 'data-t': q.t, on: { click: () => { sim.va(Math.min(E.duree, q.t)); carte.va(q); } } }, $('i', { 'aria-hidden': 'true' }), $('b', {}, sim.quand(q.t)), $('span', {}, `${q.nom} `, $('small', {}, long(q.m))))))),
     T.length > 8 && bouton(toutes ? 'Montrer les huit premières' : `Toutes les routes coupées (${T.length})`, () => { toutes = !toutes; redessine(); }, 'r-lien', { 'data-cle': 'toutes-routes' })];
 }
