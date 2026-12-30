@@ -5,10 +5,10 @@ import { ici, enVue } from './ou.js';
 
 const VS = 'attribute vec2 aU; uniform float uP; varying vec2 vU; varying float vD; void main() { vec4 v = modelViewMatrix * vec4(position, 1.); float d = length(v.xyz), r = max(3.1, d * uP * 2.2); vU = vec2(aU.x, aU.y * r); vD = d; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * r + vec3(0., .3 + d * .004, 0.), 1.); }';
 const FS = 'uniform vec3 uC; uniform float uRaye, uO; varying vec2 vU; varying float vD; void main() { float b = step(.5, fract((vU.x + vU.y) / 5.)); gl_FragColor = vec4(mix(uC, vec3(1.), b * uRaye * (1. - smoothstep(120., 500., vD))), .86 * mix(uO, 1., smoothstep(60., 420., vD))); }';
-const L = new Map(); // nom → { m, pts, x0, y0, bouts }
+const L = new Map(); // nom → { m, pts, x0, y0, bouts, libre : ni une route coupée ni un détour, ce ruban a son propre bouton }
 let vus = -1, prochain = 0, montre = true, fx = 0, fy = 0;
 
-function ruban(J, nom, traces, couleur, raye) {
+function ruban(J, nom, traces, couleur, raye, libre = false) {
   enleve(J, nom);
   if (!traces?.length) return;
   const P = [], N = [], U = [], I = [], bouts = [], pts = [], x0 = traces[0].x, y0 = traces[0].y;
@@ -28,9 +28,9 @@ function ruban(J, nom, traces, couleur, raye) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aU', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color(couleur) }, uRaye: { value: raye }, uP: { value: 0.001 }, uO: { value: 1 } }, vertexShader: VS, fragmentShader: FS }));
-  m.frustumCulled = false; m.renderOrder = 6; m.visible = montre;
+  m.frustumCulled = false; m.renderOrder = 6; m.visible = libre || montre;
   J.scene.add(m);
-  L.set(nom, { m, pts, x0, y0, bouts });
+  L.set(nom, { m, pts, x0, y0, bouts, libre });
   vus = -1;
 }
 function enleve(J, nom) { const l = L.get(nom); if (!l) return; J.scene.remove(l.m); l.m.geometry.dispose(); l.m.material.dispose(); L.delete(nom); }
@@ -61,11 +61,13 @@ function barrieres(J, t) {
 }
 
 export function pose(J, traces, detour) { ruban(J, 'coupees', traces, '#d5232f', 1); ruban(J, 'detour', detour, '#1f6fe0', 0); }
-export function visible(oui) { montre = oui; for (const l of L.values()) l.m.visible = oui; prochain = 0; }
+export function visible(oui) { montre = oui; for (const l of L.values()) if (!l.libre) l.m.visible = oui; prochain = 0; }
+/** Un trait posé sur le terrain, qui n'est pas une route : contour de la carte de l'État. Sans tracé, il s'efface. */
+export const trait = (J, nom, traces, couleur) => ruban(J, nom, traces, couleur, 0, true);
 export const estVisible = () => montre;
 /** Un ruban (« coupees », « detour ») est-il posé ? Pour la légende. */
 export const combien = n => L.has(n);
-export function vide(J) { for (const n of [...L.keys()]) enleve(J, n); if (B) { J.scene.remove(B); B.count = 0; } }
+export function vide(J) { for (const [n, l] of [...L]) if (!l.libre) enleve(J, n); if (B) { J.scene.remove(B); B.count = 0; } }
 /** temps : heure de la simulation ; une route se ferme quand le danger l'atteint. */
 export function maj(J, temps, t) {
   if (!L.size) return;

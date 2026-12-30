@@ -10,7 +10,7 @@ const { E, R } = sim, H = {};
 /** Hectares atteints à l'heure t. Les heures d'arrivée se trient une fois. */
 const trie = (r, c) => ((r.tri ||= {})[c] ||= Float32Array.from(r.feu[c].filter(t => t < Infinity)).sort());
 const brule = (r, t) => ['t', 'autre'].map(c => { const T = trie(r, c); let a = 0, b = T.length; while (a < b) { const m = (a + b) >> 1; if (T[m] <= t) a = m + 1; else b = m; } return (a * r.D.dx * r.D.dx) / 1e4; }).sort((a, b) => a - b);
-const inonde = (r, t) => { const Q = r.serie; let k = 0; while (k < Q.length - 1 && Q[k + 1][0] <= t) k++; const a = Q[k], b = Q[Math.min(k + 1, Q.length - 1)]; return a === b ? a[1] : a[1] + (b[1] - a[1]) * Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))); };
+const inonde = (r, t) => { const Q = r.local?.serie || r.serie; let k = 0; while (k < Q.length - 1 && Q[k + 1][0] <= t) k++; const a = Q[k], b = Q[Math.min(k + 1, Q.length - 1)]; return a === b ? a[1] : a[1] + (b[1] - a[1]) * Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))); };
 const km = (r, t) => (r.routes?.traces || []).reduce((s, q) => s + (q.t <= t ? q.l : 0), 0) / 1000;
 const signe = (n, texte) => (Math.abs(n) < 1e-9 || /^0(,0+)?$/.test(texte) ? 'égal' : `${n > 0 ? '+ ' : '− '}${texte}`), ecart = (a, b) => { const d = arrondi(b) - arrondi(a); return signe(d, Math.abs(d).toLocaleString('fr-FR')); }, dixieme = n => Math.round(n * 10) / 10, minute = t => (t < 90 ? Math.round(t) : t < 5400 ? Math.round(t / 60) * 60 : Math.floor(t / 60) * 60); // sur les valeurs affichées
 /** Les lignes : [quoi, valeur dans A, valeur dans B, écart, statut, source]. */

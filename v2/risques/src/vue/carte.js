@@ -11,7 +11,9 @@ import * as aspect from './aspect.js';
 import * as plan2d from './plan.js';
 import { enVue } from './ou.js';
 import * as coupures from './coupures.js';
-import { E as SIM, heures } from '../simulation.js';
+import { E as SIM, R as AB, heures, pointLu } from '../simulation.js';
+import { routesDuLieu } from '../routes_lieu.js';
+import * as etat from './etat.js';
 import { S, TYPES, BROUILLON } from '../scenario.js';
 import { titreDans, SANS_ROUTE } from '../reperes.js';
 
@@ -59,7 +61,7 @@ const metres = m => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toLocaleStr
 export function legendes() {
   if (!J || !L.commune) return [];
   const C = COUCHES.filter(c => allumees.has(c.id) && c.id !== 'noms');
-  return [{ titre: 'Repères', lignes: [['limite de commune', '#1b2733', 'trait'], ...(coupures.combien('coupees') && coupures.estVisible() ? [['route coupée', '#d5232f', 'plein']] : []), ...(coupures.combien('detour') && coupures.estVisible() ? [['détour', '#1f6fe0', 'plein']] : []), ...(L.selection ? [['sélection', '#b3009b', 'trait']] : []), ...C.map(c => [c.lettre ? `${c.lettre} : ${c.nom.toLowerCase()}` : c.nom.toLowerCase(), c.couleur, c.lettre ? 'point' : 'plein'])] }];
+  return [{ titre: 'Repères', lignes: [['limite de commune', '#1b2733', 'trait'], ...(coupures.combien('coupees') && coupures.estVisible() ? [['route coupée', '#d5232f', 'plein'], ['coupée depuis cette heure', '#c8141f', 'sens']] : []), ...(coupures.combien('detour') && coupures.estVisible() ? [['détour', '#1f6fe0', 'plein']] : []), ...(etat.dessine() ? [['contour de la carte de l’État', etat.COULEUR, 'plein']] : []), ...(L.selection ? [['sélection', '#b3009b', 'trait']] : []), ...C.map(c => [c.lettre ? `${c.lettre} : ${c.nom.toLowerCase()}` : c.nom.toLowerCase(), c.couleur, c.lettre ? 'point' : 'plein'])] }];
 }
 
 // ── ce qu'il faut dessiner ──
@@ -122,10 +124,12 @@ function dessine() {
   const vus = reperes.map(r => [r, projette(r.x, r.y, r.z + 4)]).filter(([, q]) => dansF(q));
   for (const [r, q] of vus) { pris.push([q[0], q[1], 24, 24]); g.beginPath(); g.arc(q[0], q[1], 11, 0, 7); g.fillStyle = r.couleur; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); g.font = `700 14px ${POLICE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(r.lettre, q[0], q[1] + 0.5); }
   if (vus.length < 45) for (const [r, q] of vus) if (r.nom) { g.font = `600 14px ${POLICE}`; const w = g.measureText(r.nom).width + 8; if (loge(q[0], q[1] + 22, w, 18)) mot(r.nom, q[0], q[1] + 22, 14, r.couleur); }
+  for (const r of fermees) { const q = projette(r.x, r.y, sol(r.x, r.y) + 3); if (dansF(q) && loge(q[0], q[1] + 9, 62, 44)) sensInterdit(q, heures(r.t)); }
   if (allumees.has('noms')) for (const n of noms?.c === L.commune ? noms : []) { const q = projette(n.x, n.y, n.z + 6); if (!dansF(q)) continue; g.font = `600 14px ${POLICE}`; if (loge(q[0], q[1], g.measureText(n.nom).width + 24, 26)) mot(n.nom, q[0], q[1]); }
   const T = L.trace; if (T?.length) { const pts = T.map(([x, y]) => projette(x, y, sol(x, y) + 2)).filter(Boolean); g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.lineWidth = 3; g.strokeStyle = '#b3009b'; g.setLineDash([7, 4]); g.stroke(); g.setLineDash([]); for (const q of pts) point(q, '#b3009b'); }
   if (SIM.point && SIM.risque) { const [x, y] = SIM.point, q = projette(x, y, sol(x, y) + 2), n = { incendie: 'Départ du feu', seisme: 'Épicentre', route: 'Coupure' }[SIM.risque.id]; if (q) { g.beginPath(); g.arc(q[0], q[1], 14, 0, 7); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#a3161f'; g.stroke(); point(q, '#a3161f'); mot(n, q[0], q[1] - 26, 15, '#a3161f', 700); } }
   if (SIM.risque) for (const e of [...(SIM.scenario || S).evenements, ...(BROUILLON.actif ? [BROUILLON.actif] : [])]) changement(e);
+  if (lu) { const q = projette(lu.x, lu.y, sol(lu.x, lu.y) + 2); if (q) { g.beginPath(); g.arc(q[0], q[1], 13, 0, 7); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#1b2733'; g.stroke(); point(q, '#1b2733'); if (lu.texte) mot(lu.texte, q[0], q[1] - 26, 17, '#1b2733', 800); } }
   if (L.adresse) { const q = projette(L.adresse.x, L.adresse.y, sol(L.adresse.x, L.adresse.y) + 2); if (q) { point(q, '#1b2733'); mot(L.adresse.nom, q[0], q[1] - 18, 14, '#1b2733', 700); } }
   if (mesure?.length) { const P = mesure.map(([x, y]) => projette(x, y, sol(x, y) + 1)).filter(Boolean); if (P.length > 1) { g.beginPath(); g.moveTo(...P[0]); g.lineTo(...P[1]); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#1b2733'; g.stroke(); mot(metres(longueur()), (P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2 - 14, 17, '#1b2733', 800); } for (const q of P) point(q, '#1b2733'); }
 }
@@ -135,6 +139,15 @@ function changement(e) {
   if (T.pose === 'ligne') { const P = V.points.map(([x, y]) => projette(x, y, sol(x, y) + 2)).filter(Boolean); if (!P.length) return; for (const [c, l] of [['#fff', 9], ['#1b2733', 5]]) { g.beginPath(); P.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.lineWidth = l; g.strokeStyle = c; g.stroke(); } for (const q of P) point(q, '#1b2733'); const m = P[P.length >> 1]; return mot(`Hypothèse : ligne tenue${quand}`, m[0], m[1] - 18, 14, '#1b2733', 700); }
   const q = V.x !== undefined && projette(V.x, V.y, sol(V.x, V.y) + 2); if (!q) return;
   const rien = titreDans(SIM, e) === SANS_ROUTE, c = rien ? '#1b2733' : '#a3161f'; point(q, c); mot(rien ? SANS_ROUTE : (e.type === 'route' ? 'Route coupée' : 'Autre départ') + quand, q[0], q[1] + 20, 14, c, 700);
+}
+/** Une route coupée se reconnaît sans la couleur : un sens interdit, et l'heure de la coupure. */
+function sensInterdit([x, y], texte) { g.beginPath(); g.arc(x, y, 11, 0, 7); g.fillStyle = '#c8141f'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.fillRect(x - 7, y - 2.5, 14, 5); mot(texte, x, y + 21, 14, '#8c0f17', 700); }
+/** Ce qui change avec l'heure montrée : les routes déjà coupées et la hauteur au point lu. On ne redessine que si cela change. */
+let fermees = [], lu = null, cleHeure = '', finPas = 0;
+function suitLHeure(t) {
+  if (t < finPas) return; finPas = t + 200;
+  const r = AB[SIM.nom], L = r && SIM.etat === 'fini' && coupures.estVisible() && SIM.risque?.id !== 'route' ? routesDuLieu(r).filter(q => q.t <= SIM.t) : []; lu = pointLu();
+  const c = [L.length, r?.no, L[0]?.t, lu?.x, lu?.y, lu?.texte].join(); if (c !== cleHeure) { cleHeure = c; fermees = L.sort((a, b) => a.imp - b.imp); sale = true; }
 }
 function point(q, c) { g.beginPath(); g.arc(q[0], q[1], 6, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke(); }
 
@@ -148,7 +161,7 @@ export function verticalise(oui) {
   dit();
 }
 /** Cadre un rectangle du terrain dans la place libre de l'écran. */
-function voirBoite([x0, y0, x1, y1], duree) {
+export function voirBoite([x0, y0, x1, y1], duree) {
   if (!J) return;
   const F = place.libre(), t = 2 * Math.tan((J.camera.fov * Math.PI) / 360), e = verticale ? 1.54 : 1.05, l = Math.max(300, x1 - x0), h = Math.max(300, y1 - y0) * (verticale ? 1 : 0.95), d = (verticale ? 1.12 : 1.38) /* penchée, la vue agrandit le bord proche */ * Math.max((l * innerHeight) / (t * F.l), (h * innerHeight) / (t * (F.b - F.h)));
   J.explore.vole({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, d: Math.min(29000, Math.max(250, d)), e, a: NORD }, duree);
@@ -158,10 +171,17 @@ export const voirLieu = duree => { if (!L.commune) return; const b = boiteDuLieu
 /** Va voir une adresse. */
 export const va = p => { if (J) voirBoite([p.x - 400, p.y - 400, p.x + 400, p.y + 400]); };
 
+/** L'utilisateur a-t-il bougé la carte depuis cet instant ? Si oui, elle ne bouge plus toute seule. */
+let geste = 0;
+export const aBouge = depuis => geste > depuis;
+
 /** Le monde 3D est prêt : le plan à plat laisse la place. */
 export function branche(jeu) {
   J = jeu; plan2d.montre(!L.commune); plan2d.apres.ferme = true; // sans commune (lien hors du département), on la demande
   prepare(); dit();
+  for (const n of ['pointerdown', 'wheel']) J.renderer.domElement.addEventListener(n, () => { geste = performance.now(); }, { passive: true });
+  document.getElementById('explore')?.addEventListener('click', () => { geste = performance.now(); });
+  H.rang.addEventListener('click', () => { geste = performance.now(); });
   B.ecoute('commune', () => { plan2d.montre(false); if (!L.adresse) voirCommune(); });
 }
 const ronds = [1, 2, 5];
@@ -181,7 +201,7 @@ export function maj(t) {
     echelle((2 * V.d * Math.tan((C.fov * Math.PI) / 360)) / innerHeight);
   }
   H.regle.hidden = !verticale;
-  relitAltitudes(t);
+  relitAltitudes(t); suitLHeure(t);
   C.matrixWorldInverse.copy(C.matrixWorld).invert(); VP.multiplyMatrices(C.projectionMatrix, C.matrixWorldInverse);
   const cle = VP.elements.map(q => q.toFixed(4)).join() + innerWidth + 'x' + innerHeight + J.monde.F.x + J.monde.F.y;
   if (cle !== vuVP || sale) { vuVP = cle; sale = false; dessine(); }

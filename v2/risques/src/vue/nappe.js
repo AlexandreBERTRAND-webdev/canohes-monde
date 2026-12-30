@@ -6,8 +6,9 @@ const VS = /* glsl */ `
 #include <common>
 #include <fog_pars_vertex>
 uniform highp sampler2D uA, uB; uniform float uMix; uniform vec2 uTaille; uniform float uPas;
-varying vec4 vEau; varying vec2 vXy;
+varying vec4 vEau; varying vec2 vXy; varying float vMer;
 void main() {
+  vMer = position.z;
   ivec2 q = ivec2(position.xy);
   vec4 a = texelFetch(uA, q, 0), b = texelFetch(uB, q, 0);
   // r : cote, g : tirant d'eau, b : vitesse, a : 1 mouillé, 0,5 bord prolongé, 0 sec
@@ -23,28 +24,29 @@ const FS = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
 uniform float uTemps, uAnalyse, uMer, uPas; uniform vec2 uTaille; uniform vec3 uSoleil, uClair; uniform vec4 uPal[6]; uniform float uSeuils[5];
-varying vec4 vEau; varying vec2 vXy;
+varying vec4 vEau; varying vec2 vXy; varying float vMer;
 float bruit(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   #define HA(q) fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5)
   return mix(mix(HA(i), HA(i + vec2(1., 0.)), f.x), mix(HA(i + vec2(0., 1.)), HA(i + 1.), f.x), f.y); }
 float houle(vec2 p) { return bruit(p) * .55 + bruit(p * 2.3 + 7.) * .3 + bruit(p * 5.1) * .15; }
 void main() {
   if (vEau.a < .3 || vEau.g < .02) discard;
+  if (vMer > .5 && uMer < .9) discard; // la mer est déjà dessinée : seule l'eau qui gagne la terre se peint, sauf pour un tsunami, où la vague vient du large
   float d = vEau.g, v = vEau.b, loin = length(vBrume);
   vec3 vue = normalize((vec4(vBrume, 0.) * viewMatrix).xyz);
   vec2 p = vXy / 6. + vec2(uTemps * .35, uTemps * .22);
   float e = .35, f = 1. / (1. + loin / 900.);
   float h0 = houle(p); vec3 n = normalize(vec3((h0 - houle(p + vec2(e, 0.))) * (.5 + min(v, 4.) * .35) * f, 1., -(h0 - houle(p + vec2(0., e))) * (.5 + min(v, 4.) * .35) * f));
-  // eau chargée de limon près de terre, eau de mer au large
-  vec3 boue = mix(vec3(.23, .165, .095), vec3(.13, .098, .06), clamp(d / 5., 0., 1.)), mer = vec3(.03, .09, .12), c = mix(boue, mer, uMer);
-  c *= .35 + .75 * max(dot(n, uSoleil), 0.);
+  // eau bleue partout, plus sombre quand elle est profonde : sur une carte, une eau brune se confond avec la terre
+  vec3 c = mix(vec3(.10, .36, .82), vec3(.02, .12, .42), clamp(d / 4., 0., 1.));
+  c *= .55 + .5 * max(dot(n, uSoleil), 0.);
   c *= uClair;
   float fr = .02 + .98 * pow(1. - max(dot(-vue, n), 0.), 5.);
-  c = mix(c, brumeHorizon(reflect(vue, n)) * .9, fr * .75);
+  c = mix(c, brumeHorizon(reflect(vue, n)) * .9, fr * .35);
   c += uClair * pow(max(dot(reflect(vue, n), uSoleil), 0.), 90.) * .6;
   float ecume = smoothstep(1.6, 4., v) * smoothstep(.52, .75, houle(p * 1.7 + uTemps * .6)) * smoothstep(.1, .5, d);
   c = mix(c, uClair * .75, ecume * .7);
-  float o = clamp(.55 + d * .5, 0., .96);
+  float o = clamp(.72 + d * .3, 0., .96);
   if (uAnalyse > .5) {
     float q = uAnalyse > 1.5 ? v : d; int k = 0;
     for (int i = 0; i < 5; i++) if (q >= uSeuils[i]) k = i + 1;
@@ -70,7 +72,7 @@ export function ouvre(J, D, { mer = 0 } = {}) {
   const { nx, ny } = D,
     pos = new Float32Array(nx * ny * 3),
     ind = new Uint32Array((nx - 1) * (ny - 1) * 6);
-  for (let k = 0; k < nx * ny; k++) { pos[k * 3] = k % nx; pos[k * 3 + 1] = (k / nx) | 0; }
+  for (let k = 0; k < nx * ny; k++) { pos[k * 3] = k % nx; pos[k * 3 + 1] = (k / nx) | 0; pos[k * 3 + 2] = D.mer?.[k] ? 1 : 0; }
   let q = 0;
   for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const k = j * nx + i; ind[q++] = k; ind[q++] = k + 1; ind[q++] = k + nx; ind[q++] = k + 1; ind[q++] = k + nx + 1; ind[q++] = k + nx; }
   const g = new THREE.BufferGeometry();

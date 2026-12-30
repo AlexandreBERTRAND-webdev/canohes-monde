@@ -1,7 +1,8 @@
 // Les phrases du bilan et du verdict d'un projet. Rien ici ne touche à l'écran : on lit un résultat, on rend des mots.
 import { nomType } from '../calcul/bilan.js';
 import { heures } from '../simulation.js';
-import { L, nomDuLieu } from '../lieu.js';
+import { routesDuLieu } from '../routes_lieu.js';
+import { L, nomDuLieu, nomDuRang, rangDe } from '../lieu.js';
 
 const NF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 export const nombre = n => NF.format(n);
@@ -36,13 +37,20 @@ export function bilan(E) {
     C = [[rond(B.pop), 'habitants dans l’eau', ...GENS], [rond(B.popHaut), 'avec plus d’un mètre d’eau', ...GENS], [(!B.km2 ? '0' : B.km2 < 0.005 ? '< 0,01' : dec(B.km2, B.km2 < 1 ? 2 : 1)) + ' km²', 'sous l’eau', ...CALCUL]];
     dit(`Logements touchés : ${rond(B.log)}.`, GENS);
     if (E.suivi) dit(`Débit de pointe retenu sur le plus grand cours d’eau : ${rond(E.suivi.q)} m³/s.`, E.demande.tri === '01_02MOY' && E.demande.debits ? ['officiel', 'rapport du TRI, 2014, ajusté à la surface du bassin'] : ['supposé', 'loi régionale de débit']);
-    if (E.demande.arrivee) dit(`Première vague : ${E.demande.arrivee}.`, ['supposé', 'études publiées']);
-    if (B.officiel) dit(`Sur tout le secteur calculé, comparé à la carte de l’État : ${Math.round(B.officiel.retrouve * 100)} % de sa zone retrouvée, ${Math.round(B.officiel.enTrop * 100)} % du calcul en dehors.`, ['estimé', 'calcul de l’outil et carte officielle du TRI']); else dit('Pas de carte de hauteurs d’eau de l’État à comparer ici. Cela ne veut pas dire qu’il n’y a pas de risque.');
-    const h = T0.pop - B.pop; if (h >= 10) apart = [`Hors de ce lieu, le même calcul compte environ ${rond(h)} habitants dans l’eau. Ils ne sont pas dans ces chiffres.`, ...GENS];
+    if (r === 'tsunami') {
+      const V = premiereVague(E, B); C.unshift([V === Infinity ? 'aucune' : heures(V), V === Infinity ? 'eau à terre dans ce lieu' : 'avant l’eau à terre, vague partie du large', ...CALCUL]);
+      phrase = ['Consigne à donner : quitter le rivage à pied, tout de suite, vers une hauteur à plus de 5 m d’altitude, et y rester jusqu’à l’accord du maire ou du préfet.', 'officiel', 'altitude de la zone à évacuer de l’État'];
+      dit(B.pop < 1 ? 'Aucun logement n’est dans l’eau dans ce scénario ; les plages et les ports restent dangereux.' : `${gens(B.pop)} ont de l’eau chez eux.`, B.pop < 1 ? [] : GENS);
+      dit(`Première vague sur la côte : ${E.demande.arrivee}. L’heure affichée sur la frise part, elle, de l’entrée de la vague au large du département.`, ['supposé', 'études publiées']);
+    }
+    if (B.plages?.length) dit(`Plages atteintes (${B.plages.length}) : ${B.plages.join(', ')}.`, ['estimé', 'calcul de l’outil, lieux-dits IGN']);
+    { const T = E.routes?.traces ? routesDuLieu(E).filter(q => q.nom !== 'Voies sans nom') : []; if (T.length) dit(`Rues et routes sous plus de 30 cm d’eau (${T.length}) : ${T.slice(0, 12).map(q => q.nom).join(', ')}${T.length > 12 ? '…' : '.'}`, ROUTES); }
+    apart = voisines(T0, B);
   } else if (E.seisme && B) {
     const G = [...E.seisme.communes].sort((a, b) => b.haut - a.haut), m = B, METHODE = ['estimé', 'méthode RISK-UE du BRGM, logements INSEE'];
     phrase = [`${ou}l’intensité estimée est de ${dec(m.I)} : ${m.I < 5 ? 'secousse ressentie, sans dégâts' : m.I < 6 ? 'forte secousse, peu de dégâts' : m.I < 7 ? 'fissures, chutes de cheminées' : m.I < 8 ? 'dégâts sérieux aux maisons anciennes' : 'maisons anciennes détruites en partie'}.`, ...CALCUL];
     C = [[dec(m.I), 'intensité, à un demi-degré près', ...CALCUL], [entre(m.bas, m.haut), 'logements inutilisables', ...METHODE], [entre(m.popBas, m.popHaut), 'habitants à reloger', ...METHODE]];
+    dit('Ces chiffres valent par quartier de 200 m. Aucune maison n’est désignée et le nombre de victimes n’est pas calculé.');
     dit('Communes les plus touchées : ' + G.slice(0, 6).map(c => `${c.nom} (${entre(c.bas, c.haut)} logements)`).join(', ') + '.', METHODE);
   } else if (E.chantier) {
     const c = E.chantier, d = c.detour, TRAJET = ['estimé', 'routes IGN, sans circulation'];
@@ -58,6 +66,14 @@ export function bilan(E) {
   if (r !== 'route') dit('Les vacanciers et les salariés ne sont pas dans le nombre d’habitants.');
   return { phrase, chiffres: C, detail: D, apart };
 }
+
+/** Les communes voisines touchées par la même eau, une par une. Leurs chiffres ne sont dans aucun autre. */
+function voisines(T, B) {
+  const moi = rangDe(L.commune), V = (T.communes || []).filter(c => c.c !== moi && c.pop >= 10).map(c => ({ ...c, nom: nomDuRang(c.c) })).filter(c => c.nom); if (!V.length) return null;
+  const suite = V.slice(4).reduce((s, c) => s + c.pop, 0); return [`Communes voisines, comptées à part : ${V.slice(0, 4).map(c => `${c.nom}, ${rond(c.pop)} habitants dans l’eau`).join(' ; ')}${suite ? ` ; ${V.length - 4} autres, ${rond(suite)} habitants` : ''}. Aucun n’est dans les chiffres de ${L.commune.n}.`, ...GENS];
+}
+/** L'heure où l'eau gagne la terre pour la première fois dans le lieu, en secondes, d'après la surface image par image. */
+function premiereVague(E, B) { const q = B.serie?.find(q => q[1] > 0); return q ? q[0] : Infinity; }
 
 export const NIVEAUX = ['Rien repéré', 'Faible', 'Moyen', 'Fort'];
 const HAUTEUR = ['', 'moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', 'plus de 2 m'];

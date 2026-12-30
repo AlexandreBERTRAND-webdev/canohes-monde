@@ -24,6 +24,7 @@ import { etape as danger } from './danger.js';
 import { etape as secours } from './secours.js';
 import { etape as population } from './population.js';
 import { etape as bilan } from './bilan.js';
+import * as point from './point.js';
 import { ecran as projet } from './projet.js';
 
 const { E } = sim, ETAPES = [lieu, danger, secours, population, bilan], TOUS = [...ETAPES, projet, deroule], tel = matchMedia('(max-width: 760px)');
@@ -57,7 +58,7 @@ export function construit() {
   dessine(true);
 }
 /** Le monde 3D est prêt. */
-export function branche(jeu) { J = jeu; J.bus.ecoute('toucher', p => { if (carte.touche(p)) return; if (courante.vise?.()) courante.touche?.(p); }); dessine(true); }
+export function branche(jeu) { J = jeu; J.bus.ecoute('toucher', p => { if (carte.touche(p)) return; if (courante.vise?.()) courante.touche?.(p); else if (courante !== projet && point.touche(p)) va('bilan'); }); dessine(true); }
 
 // ── pied : avancer dans les étapes, lancer, arrêter ──
 function pied() {
@@ -73,13 +74,14 @@ function pied() {
   return [
     E.risque && manque && $('p', { class: 'r-manque', id: 'r-manque' }, manque),
     E.risque && courante !== bilan && bouton(E.etat === 'fini' ? 'Relancer' : 'Lancer la simulation', () => sim.lance(), 'r-go', { disabled: !!manque, 'aria-describedby': manque ? 'r-manque' : undefined }),
+    E.risque && courante !== bilan && E.etat !== 'fini' && sim.estPret() && $('p', { class: 'r-note', 'data-cle': 'pret' }, 'Scénario déjà calculé : il s’affiche tout de suite.'),
     E.risque && courante !== bilan && E.risque.id !== 'route' && !manque && sim.aChange() && bouton('Comparer avec le scénario A', sim.branche, 'r-second', { 'data-cle': 'comparer' }), suivant,
   ];
 }
 
 function dessine(force) {
   if (!H.racine) return;
-  const c = document.body.classList, cle = [courante.id, ouvert, !!J, L.pret, L.commune?.i, courante.cle(), E.risque?.id, E.etat, sim.manque(), E.arret?.texte, !!E.branche, sim.aChange()].join('|');
+  const c = document.body.classList, cle = [courante.id, ouvert, !!J, L.pret, L.commune?.i, courante.cle(), E.risque?.id, E.etat, sim.manque(), E.arret?.texte, !!E.branche, sim.aChange(), sim.estPret()].join('|');
   c.toggle('r66-ouvert', ouvert); c.toggle('r66-vise', !!J && (carte.vise() || !!courante.vise?.())); c.toggle('r66-temps', !!E.D && E.risque?.id !== 'route');
   H.onglets.forEach((b, i) => { b.setAttribute('aria-current', courante === ETAPES[i] ? 'step' : 'false'); b.classList.toggle('r-faite', !!ETAPES[i].faite?.()); b.disabled = i > 0 && !L.commune; });
   H.autre.textContent = courante === projet ? 'Quitter le projet' : 'Planifier un projet'; H.autre.disabled = !J;

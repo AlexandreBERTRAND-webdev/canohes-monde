@@ -132,6 +132,7 @@ body:has(.r-plan:not([hidden])) #r66 .r-ou { display: none; }
 #r66 .r-legende li i.r-s-trait { height: 0; border: 0; border-top: 3px dashed; }
 #r66 .r-legende li i.r-s-plein { height: 0; border: 0; border-top: 4px solid; }
 #r66 .r-legende li i.r-s-point { width: 15px; height: 15px; border-radius: 50%; margin: 0 5px; border-color: #fff; }
+#r66 .r-legende li i.r-s-sens { width: 18px; height: 18px; border: 0; border-radius: 50%; margin: 0 4px; background: linear-gradient(#c8141f 38%, #fff 38% 62%, #c8141f 62%) !important; }
 #r66 .r-legende small { display: block; margin-top: 4px; font-size: 14px; color: var(--gris); }
 #r66 .r-echelle { position: absolute; right: 16px; bottom: calc(var(--libre-bas, 0px) + 28px); padding: 8px 34px 4px 14px; background: var(--fond); border: 1px solid var(--filet); font-size: 14px; width: calc(var(--l, 100px)); }
 #r66 .r-barre-echelle { height: 6px; box-sizing: border-box; border: 1px solid var(--encre); background: linear-gradient(90deg, var(--encre) 50%, #fff 50%); width: var(--l, 100px); }
@@ -181,6 +182,21 @@ body:has(.r-plan:not([hidden])) #r66 .r-ou { display: none; }
 #r66 .r-moment { width: 100%; border: 0; background: none; padding: 4px 0; text-align: left; }
 #r66 .r-moment span { display: block; font-weight: 400; }
 #r66 .r-moment:hover { background: var(--bleu-clair); }
+
+/* le point lu, les routes coupées, la carte de l'État */
+#r66 .r-courbe { display: block; width: 100%; max-width: 420px; height: auto; margin-top: 8px; font: 14px var(--police); fill: var(--encre); }
+#r66 .r-c-grille { stroke: var(--filet); stroke-width: 1; }
+#r66 .r-c-aire { fill: #cfe4fb; }
+#r66 .r-c-ligne { fill: none; stroke: #1557b0; stroke-width: 2.5; }
+#r66 .r-c-heure { stroke: var(--encre); stroke-width: 1.5; }
+#r66 .r-c-rond { fill: #1557b0; stroke: #fff; stroke-width: 2; }
+#r66 .r-coupures { list-style: none; margin: 8px 0 0; padding: 0; }
+#r66 .r-coupures li { border-top: 1px solid var(--filet); }
+#r66 .r-coupures button { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 10px; border: 0; background: none; padding: 4px 0; text-align: left; font-size: 15px; }
+#r66 .r-coupures button:hover { background: var(--bleu-clair); }
+#r66 .r-coupures b { min-width: 74px; font-variant-numeric: tabular-nums; }
+#r66 .r-coupures i { flex: none; width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(#c8141f 38%, #fff 38% 62%, #c8141f 62%); }
+#r66 .r-coupures small { font-size: 14px; color: var(--gris); }
 
 /* boutons de déplacement du monde 3D */
 body.r66 #explore { font-family: var(--police); color: var(--encre); z-index: 14; }

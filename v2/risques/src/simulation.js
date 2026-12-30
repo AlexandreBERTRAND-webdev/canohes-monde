@@ -11,6 +11,9 @@ import { B } from './bus.js';
 import { L } from './lieu.js';
 import { decompte } from './bilan_lieu.js';
 import * as carte from './vue/carte.js';
+import * as etat from './vue/etat.js';
+import { divergence, prepareReprise } from './calcul/reprise.js';
+import { sonde, hauteur } from './sonde.js';
 import { S, relie, copie, complete, memeCalcul, ventA, vide as videScenario, dit as ditScenario } from './scenario.js';
 
 /** Un résultat : tout ce que le calcul d'un scénario a rendu. `cle` : ce qui a été demandé ; deux résultats de même clé partagent le même danger. */
@@ -51,6 +54,14 @@ const recoit = m => { if (m.id !== undefined && m.id !== E.id) return; RECOIT[m.
 const demande = m => (envoie ||= travailleur(recoit))(m);
 /** Les résultats qui partagent ce danger. */
 const jumeaux = r => [...new Set([r, R.A, R.B])].filter(q => q && q.cle === r.cle);
+/** Le point lu sur la carte (ui/point.js), avec sa valeur à l'heure montrée ; null : aucun. */
+let lu = null;
+export const lit = p => { lu = p; dit(); };
+export function pointLu() {
+  if (!lu || E.etat !== 'fini') return null; if (E.seisme) return { ...lu, texte: '' }; if (!E.max || !E.images.length) return null;
+  if (lu.de !== E.max) { lu.de = E.max; lu.q = sonde(E, lu.x, lu.y); } if (!lu.q || lu.q.chezElle) return { ...lu, texte: '' };
+  const h = hauteur(E, lu.q.k, E.t); return { ...lu, texte: h < 0.05 ? 'à sec' : `${h.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m` };
+}
 export const eauDe = id => ['crue', 'submersion', 'tsunami'].includes(id);
 
 // r : le résultat en cours de calcul. S'il est aussi celui qu'on regarde, l'image se remplit au fur et à mesure ; un scénario B, lui, ne se montre qu'une fois complet.
@@ -63,9 +74,8 @@ const RECOIT = {
     lecture(E.risque.id !== 'route');
   },
   image(m, r) {
-    if (!r.images.length) { r.plein = new Uint8Array(m.h.length); for (let k = 0; k < m.h.length; k++) if (m.h[k] > 5 || r.D.mer[k]) r.plein[k] = 1; }
-    let n = 0; for (let k = 0; k < m.h.length; k++) if (m.h[k] > 10 && !r.plein[k]) n++;
-    r.images.push({ t: m.t, h: m.h, v: m.v }); r.serie.push([m.t, (n * r.D.dx * r.D.dx) / 1e6]); E.part = m.part;
+    if (!r.plein) { r.plein = new Uint8Array(m.h.length); for (let k = 0; k < m.h.length; k++) if (m.h[k] > 5 || r.D.mer[k]) r.plein[k] = 1; }
+    r.images.push({ t: m.t, h: m.h, v: m.v }); r.serie.push(etendue(r, r.images.at(-1))); E.part = m.part;
   },
   rue(m, r) { for (const q of jumeaux(r)) q.rue = m.rue; dit(); },
   fin(m, r) { r.max = m.max; r.bilan = m.bilan; fini(r); },
@@ -75,6 +85,7 @@ const RECOIT = {
   // cle : des routes relues, pour le résultat qui les a demandées ; sinon celles du calcul en cours
   routes(m, r) { for (const q of m.cle ? [R.A, R.B].filter(q => q?.cle === m.cle) : jumeaux(r)) { q.base = m; poseRoutes(q); } finAttente(); },
   coupes(m) { const r = [R.A, R.B].find(q => q?.no === m.pour); if (!r || m.no !== r.noCoupes) return; r.routes = m; if (r === vu) montreRoutes(); dit(); },
+  prete(m) { E.prete = m.oui ? m.cle : null; dit(); },
   secours(m) { for (const r of [R.A, R.B]) if (r && m.no === r.noSecours) { r.secours = m; dit(); } },
   erreur(m, r) {
     console.error(m.pile || m.message);
@@ -86,10 +97,12 @@ const RECOIT = {
     dit();
   },
 };
+/** [heure, km² gagnés par l'eau] d'une image. */
+const etendue = (r, im) => { let n = 0; for (let k = 0; k < im.h.length; k++) if (im.h[k] > 10 && !r.plein[k]) n++; return [im.t, (n * r.D.dx * r.D.dx) / 1e6]; };
 const ouvreEau = () => nappe.ouvre(E.J, E.D, { mer: { crue: 0, submersion: 0.75, tsunami: 1 }[E.risque.id] });
 /** Un résultat est complet. Le premier s'habille sur place ; un scénario B prend l'écran d'un coup, à la même heure. */
 function fini(r) {
-  if (r === vu) { E.part = 1; E.etat = 'fini'; R.A = r; E.nom = 'A'; habille(); } else { R.B = r; E.branche = null; montre('B'); }
+  if (r === vu) { E.part = 1; E.etat = 'fini'; R.A = r; E.nom = 'A'; if (r.images.length && !r.pret && E.lecture) E.t = 0; /* calculée en direct, l'eau est déjà à son heure la plus tardive : on la rejoue depuis le début */ habille(); } else { R.B = r; E.branche = null; montre('B'); }
   dit(); compte(r); chercheSecours(r); if (r.seisme) poseRoutes(r); /* un séisme n'envoie pas de routes : les seules coupées sont celles du scénario */ apres();
 }
 /** Ce qu'il reste à faire quand le premier calcul est fini : la suite d'un scénario rouvert. */
@@ -122,7 +135,13 @@ export function suitReglages({ secours = false } = {}) { for (const r of [R.A, R
 async function compte(r) {
   const n = (r.tourLocal = (r.tourLocal || 0) + 1); r.local = null; if (r.chantier) return;
   const l = await decompte(r).catch(e => { console.warn('bilan du lieu', e); return { erreur: true }; });
-  if (n === r.tourLocal && (r === R.A || r === R.B)) { r.local = l; dit(); }
+  if (n === r.tourLocal && (r === R.A || r === R.B)) { r.local = l; if (r === vu) { etat.pose(E.J, l?.contour); approche(r); } dit(); }
+}
+/** La commune entière d'abord, puis l'endroit où l'eau monte. Une seule fois par lancement, et jamais si l'utilisateur a pris la carte en main. */
+let depart = null;
+function approche(r) {
+  const d = depart; if (!d || !r.local?.zone || r !== R.A) return; depart = null;
+  setTimeout(() => { if (vu === r && L.commune === d.commune && !carte.aBouge(d.t) && !carte.estVerticale()) carte.voirBoite(r.local.zone, 2.2); }, Math.max(0, d.t + 3200 - performance.now()));
 }
 export const recompte = () => { for (const r of [R.A, R.B]) if (r) compte(r); dit(); };
 B.ecoute('lieu', () => {
@@ -133,7 +152,7 @@ B.ecoute('lieu', () => {
 B.ecoute('commune', () => { suite = null; videScenario(); S.population.zones = []; S.population.destinations = []; /* un quartier et une salle de l'ancienne commune */ if (E.etat !== 'repos') arrete(); E.point = null; E.arret = null; dit(); });
 
 // ── ce que montrent les couleurs ──
-const BLEUS = [['#b6d5f8', 0.8], ['#6aabf1', 0.85], ['#257de0', 0.88], ['#1757ac', 0.9], ['#0e3d7e', 0.92]], ORANGES = [['#fbe3c8', 0.75], ['#f7b27a', 0.8], ['#e76624', 0.85], ['#a33a06', 0.9], ['#5e1f00', 0.92]], VIOLETS = [['#3d2a96', 0.88], ['#6a4ce2', 0.85], ['#9887ef', 0.82], ['#c4b9f7', 0.78], ['#e7e2fc', 0.75]];
+const BLEUS = [['#8cc4ff', 0.88], ['#4d9df5', 0.9], ['#1f78e0', 0.92], ['#1557b0', 0.94], ['#0b3a80', 0.95]], ORANGES = [['#fbe3c8', 0.75], ['#f7b27a', 0.8], ['#e76624', 0.85], ['#a33a06', 0.9], ['#5e1f00', 0.92]], VIOLETS = [['#3d2a96', 0.88], ['#6a4ce2', 0.85], ['#9887ef', 0.82], ['#c4b9f7', 0.78], ['#e7e2fc', 0.75]];
 const TROIS = [['#257de0', 0.8], ['#f47230', 0.85], ['#00b894', 0.8]];
 export const heures = s => (s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h${s % 3600 >= 60 ? ' ' + String(Math.floor((s % 3600) / 60)).padStart(2, '0') : ''}`);
 const sec = k => (E.plein[k] ? 0 : E.max.h[k]); // hauteur maximale hors eau permanente
@@ -142,7 +161,7 @@ const atteint = r => (x, y) => { const D = r.D, i = Math.floor((x - D.x0) / D.dx
 let ab = null;
 /** Chaque mode : { nom, titre, textes, c (couleurs), si(risque), lis(case) → classe, nappe: 0..2 } */
 export const MODES = {
-  reel: { nom: 'Vue simple', si: r => r !== 'seisme', titre: r => (r === 'incendie' ? 'Incendie à cet instant' : 'Eau à cet instant'), signes: r => (r === 'incendie' ? [['zone brûlée', '#2b2623'], ['front actif', '#f47230']] : eauDe(r) ? [['eau, sans échelle de hauteur', '#6b5a3c']] : null) },
+  reel: { nom: 'Vue simple', si: r => r !== 'seisme', titre: r => (r === 'incendie' ? 'Incendie à cet instant' : 'Eau à cet instant'), signes: r => (r === 'incendie' ? [['zone brûlée', '#2b2623'], ['front actif', '#f47230']] : eauDe(r) ? [['eau, plus sombre si profonde', '#2f74d0']] : null) },
   hauteur: { nom: 'Hauteur d’eau', titre: 'Hauteur d’eau à cet instant', note: r => (r === 'tsunami' ? 'En mer : clair, plus haut que la normale ; violet, plus bas.' : ''), si: eauDe, nappe: 1, seuils: [0.5, 1, 2, 4], c: BLEUS, textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', '2 à 4 m', 'plus de 4 m'] },
   max: { nom: 'Hauteur la plus forte', titre: 'Hauteur d’eau la plus forte', si: r => eauDe(r) && E.max, c: BLEUS, textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', '2 à 4 m', 'plus de 4 m'], lis: k => { const h = sec(k); return h < 0.1 ? 0 : h < 0.5 ? 1 : h < 1 ? 2 : h < 2 ? 3 : h < 4 ? 4 : 5; } },
   danger: { nom: 'Danger pour les gens', titre: 'Danger pour les personnes (hauteur, vitesse)', si: r => eauDe(r) && E.max && E.demande?.methode !== 'statique', c: ORANGES.slice(0, 4), textes: ['gênant', 'enfants et véhicules emportés', 'adultes emportés', 'bâtiments menacés'], lis: k => (sec(k) < 0.1 ? 0 : danger(sec(k), E.max.dv[k])) },
@@ -171,14 +190,14 @@ export function habille(mode = E.mode) {
 export const legende = () => { const M = MODES[E.mode]; if (!E.D || !M?.titre) return null; if (M.signes) { const S = M.signes(E.risque.id); return S && { titre: M.titre(E.risque.id), lignes: S }; } const T = typeof M.textes === 'function' ? M.textes() : M.textes; return { titre: M.titre, note: M.note?.(E.risque.id) || '', lignes: T.map((t, i) => [t, M.c[i][0]]).filter(l => l[0]) }; };
 
 // ── actions ──
-function fermeVues() { nappe.ferme(E.J); feu3d.ferme(E.J); surcouche.efface(); coupures.vide(E.J); imageDe = -1; }
+function fermeVues() { etat.pose(E.J, null); nappe.ferme(E.J); feu3d.ferme(E.J); surcouche.efface(); coupures.vide(E.J); imageDe = -1; }
 export function nettoie() { fermeVues(); vu = neuf(); cible = null; R.A = R.B = null; enAttente = false; Object.assign(E, { t: 0, part: 0, lecture: false, etat: 'repos', message: '', nom: 'A', branche: null, arret: null }); }
 /** Montre A ou B, à la même heure et sous le même angle. */
 export function montre(nom) {
   const r = R[nom]; if (!r || r === vu) return; const t = E.t;
   fermeVues(); vu = r; E.nom = nom; E.t = Math.min(t, r.duree);
   if (eauDe(E.risque.id)) ouvreEau(); if (r.feu) feu3d.ouvre(E.J, r.D, r.feu);
-  montreRoutes(); habille();
+  montreRoutes(); etat.pose(E.J, r.local?.contour); habille();
 }
 export const veutPoint = (r = E.risque) => !!r && (!!r.point || !!r.besoinPoint?.(E.valeurs[r.id]));
 export const placePoint = p => { E.point = [p.x, p.y]; E.message = ''; dit(); };
@@ -209,14 +228,25 @@ function prepare() {
   Object.assign(r, { no: ++numero, scenario: copie(), demande: d, cadre: cadreDe(Q, d) }); r.cle = JSON.stringify([Q.id, r.cadre, d]);
   return r;
 }
-const calcule = r => { cible = r; E.lance = true; E.part = 0; demande({ type: 'calcule', risque: E.risque.id, cadre: r.cadre, id: ++E.id, ...r.demande }); };
+/** Z : ce qui est déjà connu (reprendDe) ; le travailleur ne calcule que la suite. */
+function calcule(r, Z = null) {
+  if (Z) { Object.assign(r, { images: Z.images, plein: Z.de.plein, D: Z.de.D, serie: Z.de.serie.filter(q => q[0] < Z.message.change) }); r.serie.push(etendue(r, Z.images.at(-1))); }
+  cible = r; E.lance = true; E.part = 0; demande({ type: 'calcule', risque: E.risque.id, cadre: r.cadre, id: ++E.id, ...r.demande, ...(Z ? { reprise: Z.message } : {}) });
+}
+/** Une crue dont seul le débit change en route : tout ce qui précède le changement est repris du résultat qui lui ressemble le plus longtemps, image pour image. null s'il n'y en a pas. */
+function reprendDe(r) {
+  if (E.risque.id !== 'crue') return null;
+  const sans = q => JSON.stringify([q.cadre, { ...q.demande, debitsDates: 0 }]); let de = null, change = 0;
+  for (const q of [R.B, R.A]) { if (!q?.max?.t30 || q.images.length < 2 || sans(q) !== sans(r)) continue; const t = divergence(q.demande.debitsDates, r.demande.debitsDates); if (t < q.duree && t > change) { change = t; de = q; } }
+  return de && { de, ...prepareReprise(de, change) };
+}
 /** Lance le calcul pour la commune choisie : un nouveau scénario A. sansVol : la caméra ne bouge pas (projet). lieu : { x, y } à la place de la mairie. */
 export function lance(o = {}) {
   if (manque()) return dit();
   const { sansVol = false, lieu = null } = o, r = E.risque, c = L.commune;
   arrete(); S.parent = null;
   Object.assign(E, { commune: c, lieu: lieu || { x: c.x, y: c.y }, sansVol, options: o, etat: 'calcul', mode: eauDe(r.id) ? 'hauteur' : 'reel' });
-  vu = prepare(); calcule(vu);
+  vu = prepare(); calcule(vu); depart = !sansVol && eauDe(r.id) ? { t: performance.now(), commune: c } : null;
   if (!sansVol && r.id !== 'route') carte.voirCommune();
   dit(); ditScenario();
 }
@@ -236,7 +266,7 @@ export function branche() {
   if (!A.base && (eauDe(E.risque.id) || E.risque.id === 'incendie')) { enAttente = true; E.branche = { part: 0 }; E.part = 0; dit(); return ditScenario(); } // les routes de A arrivent : on ne les perd pas
   const r = prepare(); r.scenario.parent = S.parent = A.scenario;
   const jumeau = [R.B, A].find(q => q && q.cle === r.cle);
-  if (jumeau) { for (const k of DANGER) r[k] = jumeau[k]; R.B = r; montre('B'); poseRoutes(r); if (!r.local) compte(r); } else { R.B = null; if (vu !== A) montre('A'); else habille(); E.branche = { part: 0 }; calcule(r); }
+  if (jumeau) { for (const k of DANGER) r[k] = jumeau[k]; R.B = r; montre('B'); poseRoutes(r); if (!r.local) compte(r); } else { const Z = reprendDe(r); R.B = null; if (vu !== A) montre('A'); else habille(); E.branche = { part: 0 }; calcule(r, Z); }
   dit(); ditScenario();
 }
 /** B devient le scénario de départ : on repart de lui. */
@@ -269,6 +299,16 @@ export const regle = t => { E.t = Math.min(E.duree, Math.max(0, t)); };
 export function avance(n) { const p = pas(); E.lecture = false; regle(n > 0 ? (Math.floor(E.t / p + 1e-6) + n) * p : (Math.ceil(E.t / p - 1e-6) + n) * p); dit(); }
 /** Va à une heure et s'y arrête. */
 export function va(t) { E.lecture = false; regle(t); dit(); }
+// ── scénario prêt ? ──
+/** Vrai quand le résultat des réglages affichés est déjà calculé : il s'affichera sans attendre. */
+let demandee = '';
+export function estPret() {
+  if (!E.risque || !eauDe(E.risque.id) || !L.commune || manque()) return false;
+  const d = complete(E.risque.demande(E.valeurs[E.risque.id], { ...E, commune: L.commune })), P = { risque: E.risque.id, cadre: cadre(E.risque.id, L.commune, { lieu: { x: L.commune.x, y: L.commune.y }, point: null, valeurs: E.valeurs[E.risque.id] }), ...d }, c = JSON.stringify(P);
+  if (c !== demandee) { demandee = c; E.prete = null; demande({ type: 'prete', cle: c, demande: P }); }
+  return E.prete === c;
+}
+
 /** L'heure suit la montre, pas le nombre d'images : sur un appareil lent, une minute reste une minute. */
 let montrePrec = 0;
 document.addEventListener('visibilitychange', () => { montrePrec = 0; });

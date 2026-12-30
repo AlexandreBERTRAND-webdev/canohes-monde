@@ -22,8 +22,13 @@ export const lis = () => (lecture ||= (async () => {
 })());
 export const communes = () => D.communes;
 export const parInsee = i => D.communes.find(c => c.i === i) || null;
+/** Les lieux-dits d'un genre (« Plage », « Quartier »...) : [{ nom, x, y, commune }]. Sans eux, une liste vide : ils ne sont qu'un plus. */
+let lieuxDits = null;
+export const noms = async genre => { const d = await (lieuxDits ||= fetch('donnees/noms.json').then(r => (r.ok ? r.json() : Promise.reject(new Error('noms')))).catch(() => { lieuxDits = null; return { noms: [], genres: [], communes: [] }; })), g = d.genres.indexOf(genre); return d.noms.filter(n => n[4] === g).map(n => ({ nom: n[0], x: n[1], y: n[2], commune: d.communes[n[3]] })); };
 /** Numéro de la commune dans les données de calcul (colonne « commune » des bâtiments). */
 export const rangDe = c => rangs.get(c?.i) ?? -1;
+/** Le nom d'une commune d'après ce numéro. */
+export const nomDuRang = n => { for (const [i, r] of rangs) if (r === n) return parInsee(i)?.n || ''; return ''; };
 export const etablissements = c => etabs.filter(e => !c || e.insee === c.i);
 export const boiteDe = c => { const b = c.boites; return [Math.min(...b.map(q => q[0])), Math.min(...b.map(q => q[1])), Math.max(...b.map(q => q[2])), Math.max(...b.map(q => q[3]))]; };
 
