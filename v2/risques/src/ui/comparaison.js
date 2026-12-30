@@ -1,7 +1,7 @@
 // Comparer A et B : même vue, même heure. Ce qui diffère dans les réglages, puis dans les effets.
 import * as sim from '../simulation.js';
 import { differences } from '../scenario.js';
-import { reperes } from '../reperes.js';
+import { reperes, titreDans } from '../reperes.js';
 import { $, bouton, note, marque } from './commun.js';
 import { rond, arrondi, entre, dec } from './textes.js';
 import { deuxHeures } from './frise.js';
@@ -33,7 +33,7 @@ let vuA = -1;
 const aCetteHeure = X => tableau(`À cet instant : ${deuxHeures(E.t).filter(Boolean).reverse().join(', soit ')}`, X, 'r-instant');
 export function comparaison() {
   if (!R.A || !R.B) return null;
-  const D = differences(R.A.scenario, R.B.scenario, sim.heures), { X, Y } = lignes(); vuA = E.t; H.instant = aCetteHeure(X);
+  const D = differences(R.A.scenario, R.B.scenario, sim.heures, (e, dansB) => titreDans(dansB ? R.B : R.A, e)), { X, Y } = lignes(); vuA = E.t; H.instant = aCetteHeure(X);
   return $('section', { class: 'r-comparaison' },
     $('h3', {}, 'Comparer A et B'),
     $('div', { class: 'r-puces', role: 'group', 'aria-label': 'Scénario montré' }, ['A', 'B'].map(n => bouton(n === 'A' ? 'A : départ' : 'B : changé', () => sim.montre(n), 'r-puce', { 'aria-pressed': String(E.nom === n), 'data-montre': n, 'data-cle': 'montre-' + n }))),

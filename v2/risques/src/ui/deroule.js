@@ -2,7 +2,7 @@
 import * as sim from '../simulation.js';
 import * as sc from '../scenario.js';
 import * as carte from '../vue/carte.js';
-import { reperes } from '../reperes.js';
+import { reperes, titreDans, SANS_ROUTE } from '../reperes.js';
 import { L } from '../lieu.js';
 import { $, bouton, titre, note, consigne, alerte, rang, champ, curseur, marque } from './commun.js';
 import { deuxHeures } from './frise.js';
@@ -41,10 +41,10 @@ function formulaire(b) {
   ];
 }
 function touche(p) { const b = BROUILLON.actif; if (!b) return; const q = [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]; if (TYPES[b.type].pose === 'ligne') b.valeur.points.push(q); else [b.valeur.x, b.valeur.y] = q; sc.dit(); redessine(); }
-const nomDe = e => { const q = reperes(R.B || R.A).find(q => q.evenement && q.evenement.t === e.t && JSON.stringify(q.evenement) === JSON.stringify(e)); return q?.nom || sc.titreEvenement(e); };
+const nomDe = e => titreDans(R.B || R.A, e);
 const ligne = (e, i) => {
   const d = saut(), bouge = s => () => { sc.deplace(e, Math.min(dureePrevue(), e.t + s)); change(); }, mot = petit() ? '5 s' : '15 min';
-  return $('li', { 'data-evenement': e.type }, $('b', {}, quand(e.t)), $('span', {}, nomDe(e)),
+  return $('li', { 'data-evenement': e.type }, $('b', {}, quand(e.t)), $('span', {}, nomDe(e)), nomDe(e) === SANS_ROUTE && alerte('Enlevez cette coupure, puis touchez la chaussée à couper.'),
     $('div', { class: 'r-rang' }, bouton(`${mot} plus tôt`, bouge(-d), 'r-second', { disabled: e.t <= 0, 'data-cle': `e${i}-tot` }), bouton(`${mot} plus tard`, bouge(d), 'r-second', { disabled: e.t >= dureePrevue(), 'data-cle': `e${i}-tard` }), bouton('Enlever', () => { sc.retire(e); change(); }, 'r-second', { 'aria-label': `Enlever : ${sc.titreEvenement(e)}`, 'data-cle': `e${i}-non` })));
 };
 function liste() {
@@ -66,7 +66,7 @@ function liste() {
 let heure = -1;
 export const ecran = {
   id: 'deroule', nom: 'Déroulé',
-  cle: () => [E.etat, E.rythme, E.nom, !!E.branche, !!R.B, JSON.stringify(S.evenements), S.heureDebut, !!E.local, !!E.routes, !!E.secours, JSON.stringify(BROUILLON.actif), E.risque?.id].join(),
+  cle: () => [E.etat, E.rythme, E.nom, !!E.branche, !!R.B, JSON.stringify(S.evenements), S.heureDebut, !!E.local, !!E.routes, R.B?.routes?.noms?.join(), !!E.secours, JSON.stringify(BROUILLON.actif), E.risque?.id].join(),
   contenu: () => { heure = E.t; return BROUILLON.actif ? formulaire(BROUILLON.actif) : liste(); },
   vise: () => !!BROUILLON.actif && !!TYPES[BROUILLON.actif.type].pose, touche,
   maj: () => { if (!E.lecture && !BROUILLON.actif && E.t !== heure) redessine(); }, // « changer à partir de » suit la frise arrêtée

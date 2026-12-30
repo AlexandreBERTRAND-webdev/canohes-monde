@@ -55,9 +55,10 @@ function coupees(D, T) {
   return { troncons: L.length, km: L.reduce((a, e) => a + R.L[e], 0) / 1000, principales: [...new Set(L.filter(e => R.imp[e] <= 3).map(e => R.nums[R.num[e]] || R.noms[R.nom[e]]).filter(Boolean))].slice(0, 12), traces: traces(L).map((q, i) => ({ ...q, t: T[i].t })), secours: net(s), hopital: net(h) };
 }
 
-/** Les routes du résultat. Si leur lecture échoue, le reste du résultat tient : on le dit, et la page peut redemander (message « routes »). */
-let refaire = null;
-async function envoieRoutes(id, D, dit) { refaire = { id, D, dit }; try { const r = await routesCoupees(D, dit); if (id === tour) envoie('routes', { id, ...r }); } catch (e) { if (id === tour) envoie('routes', { id, erreur: e.message }); } }
+/** Les routes du résultat. Si leur lecture échoue, le reste du résultat tient : on le dit, et la page peut les redemander (relis). */
+async function envoieRoutes(id, D, dit) { try { const r = await routesCoupees(D, dit); if (id === tour) envoie('routes', { id, ...r }); } catch (e) { if (id === tour) envoie('routes', { id, erreur: e.message }); } }
+/** Les routes d'un résultat déjà rendu, relues à part. La page renvoie ce qu'il faut : rien n'est gardé ici, donc rien ne se mélange entre A et B. P : { cle, cadre, grille: { x0, y0, nx, ny, dx }, heures: heure de coupure par case } */
+async function relis(P) { try { await reseau(); const D = await carte.domaine(...P.cadre, { couches: ['mer'] }); envoie('routes', { cle: P.cle, ...coupees(D, routes.touches(R, P.grille, k => P.heures[k])) }); } catch (e) { envoie('routes', { cle: P.cle, erreur: e.message }); } }
 /** Tronçon le plus proche d'un point : [arête, rang du segment], ou [-1, 0] à plus de r0 mètres. */
 function troncon(x, y, r0) {
   let e0 = -1, d0 = r0, i0 = 0;
@@ -111,10 +112,11 @@ async function niveau(id, P) {
   const deja = new Uint8Array(N);
   for (let k = 0; k < N; k++) if (D.mer[k] || D.veg[k] === 103 || depart.h[k] > 0.05) deja[k] = 1;
   const bilan = bilanEau(D, D, lit, h, zero, zero, ta, deja, carte.index, P.tri);
-  envoie('fin', { id, max: { h, v: zero, dv: zero, ta }, bilan });
+  for (let k = 0; k < N; k++) if (deja[k]) t30[k] = Infinity;
+  envoie('fin', { id, max: { h, v: zero, dv: zero, ta, t30 }, bilan });
   const ici = (x, y) => { const k = Math.floor((y - D.y0) / D.dx) * D.nx + Math.floor((x - D.x0) / D.dx); return h[k] > 0.3 && !deja[k]; };
   if (bilan.foyer) await rue(id, bilan.foyer.x, bilan.foyer.y, null, ici);
-  await envoieRoutes(id, D, k => (deja[k] ? Infinity : t30[k]));
+  await envoieRoutes(id, D, k => t30[k]);
 }
 
 /** Débit changé en route : la crue choisie, multipliée par le dernier facteur ; il s'établit en dix minutes. Avant le premier changement, rien ne bouge. */
@@ -153,9 +155,10 @@ async function eau(id, P) {
   for (const k of plein) deja[k] = 1;
   const bilan = bilanEau(D, F, S.lit, hm, vm, dv, ta, deja, carte.index, P.tri);
   dernier = { D, hm, ta };
-  envoie('fin', { id, max: { h: hm, v: vm, dv, ta }, bilan, controle: { entre: E.entre, sorti: E.sorti, pas: E.pas } });
+  for (let k = 0; k < N; k++) if (deja[k]) t30[k] = Infinity; // t30 : heure où une route est coupée (30 cm d'eau)
+  envoie('fin', { id, max: { h: hm, v: vm, dv, ta, t30 }, bilan, controle: { entre: E.entre, sorti: E.sorti, pas: E.pas } });
   if (bilan.foyer) await rue(id, bilan.foyer.x, bilan.foyer.y, null, (x, y) => { const k = Math.floor((y - D.y0) / D.dx) * D.nx + Math.floor((x - D.x0) / D.dx); return hm[k] > 0.3 && !deja[k]; });
-  await envoieRoutes(id, D, k => (deja[k] ? Infinity : t30[k]));
+  await envoieRoutes(id, D, k => t30[k]);
 }
 
 /** Cases d'une ligne d'arrêt : deux de large, pour qu'aucun parcours du feu ne passe entre elles. */
@@ -300,7 +303,7 @@ globalThis.onmessage = async ({ data: P }) => {
   if (P.type === 'arrete') { tour++; return; }
   if (P.type === 'coupes') return coupes(P);
   if (P.type === 'secours') return secours(P);
-  if (P.type === 'routes') { if (refaire?.id === P.id) await envoieRoutes(P.id, refaire.D, refaire.dit); else envoie('routes', { id: P.id, erreur: 'à recalculer' }); return; }
+  if (P.type === 'routes') return relis(P);
   if (P.type !== 'calcule') return;
   const id = (tour = P.id || tour + 1); // la page donne le numéro ; sinon on compte
   try { if (EMPREINTE && P.risque !== 'projet' && (await rejoue(id, P))) return; if (id !== tour) return; await { crue: eau, submersion: eau, tsunami: eau, incendie: feu, seisme: terre, route, projet }[P.risque](id, P); } catch (e) { if (id === tour) envoie('erreur', { id, message: e.message, reseau: !!e.reseau, pile: e.stack }); }

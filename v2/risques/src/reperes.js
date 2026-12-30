@@ -19,9 +19,16 @@ fournit('route', r => {
 fournit('pointe', r => { if (!r.max || !r.serie.length) return []; let m = r.serie[0]; for (const q of r.serie) if (q[1] > m[1]) m = q; return m[1] > 0 ? [{ t: m[0], nom: 'Pointe : eau la plus étendue', statut: 'estimé', source: 'calcul de l’outil' }] : []; });
 fournit('secours', r => (r.secours?.s ? [{ t: TEMPS_APPEL + r.scenario.secours.miseEnRoute * 60 + r.secours.s, nom: `Secours possibles sur place : ${r.secours.nom}`, statut: 'supposé', source: `3 min d’appel, ${r.scenario.secours.miseEnRoute} min de mise en route, ${Math.round(r.secours.s / 60)} min de route libre` }] : []));
 
-export const reperesEvenements = (evenements, noms = []) => { let n = 0; return evenements.map(e => ({ id: e.type, t: e.t, nom: e.type === 'route' ? `Route coupée${noms[n++] ? ' : ' + noms[n - 1] : ''}` : titreEvenement(e), statut: 'supposé', source: TYPES[e.type].effet ? 'votre hypothèse' : 'votre scénario', evenement: e })); };
+export const SANS_ROUTE = 'Aucune route à moins de 200 m : rien n’est coupé';
+/** Le titre d'un changement, d'après ce que le résultat r en a fait : une coupure posée loin de toute route ne coupe rien. */
+export function titreDans(r, e) {
+  const noms = e.type === 'route' && r?.routes?.noms; if (!noms) return titreEvenement(e);
+  const c = JSON.stringify(e), n = r.scenario.evenements.filter(q => q.type === 'route').findIndex(q => JSON.stringify(q) === c);
+  return n < 0 ? titreEvenement(e) : noms[n] ? `Route coupée : ${noms[n]}` : SANS_ROUTE;
+}
+const reperesEvenements = r => r.scenario.evenements.map(e => ({ id: e.type, t: e.t, nom: titreDans(r, e), statut: 'supposé', source: TYPES[e.type].effet ? 'votre hypothèse' : 'votre scénario', evenement: e }));
 export function reperes(r) {
   if (!r?.D) return [];
   const L = [...SOURCES].flatMap(([id, f]) => f(r).map(q => ({ id, ...q })));
-  return [...L, ...reperesEvenements(r.scenario.evenements, r.routes?.noms)].filter(q => q.t <= r.duree).sort((a, b) => a.t - b.t);
+  return [...L, ...reperesEvenements(r)].filter(q => q.t <= r.duree).sort((a, b) => a.t - b.t);
 }

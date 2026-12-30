@@ -29,7 +29,7 @@ function resultat() {
     $('p', { class: 'r-phrase' }, b.phrase[0]), b.phrase[1] && $('p', { class: 'r-note r-origine' }, marque(b.phrase[1], b.phrase[2])),
     E.local?.erreur && bouton('Refaire le décompte', sim.recompte, 'r-second r-fort', { 'data-cle': 'recompte' }),
     E.routes?.erreur && [alerte('Les routes n’ont pas pu être lues : les routes coupées et les habitants isolés manquent à ce bilan.'), bouton('Relire les routes', sim.relisRoutes, 'r-second r-fort', { 'data-cle': 'relis' })],
-    r.id !== 'route' && !E.routes && !E.seisme && note('Routes coupées : lecture en cours.'),
+    r.id !== 'route' && !E.routes && (!E.seisme || E.scenario.evenements.some(e => e.type === 'route')) && note('Routes coupées : lecture en cours.'),
     b.chiffres.length > 0 && $('dl', { class: 'r-chiffres' }, b.chiffres.map(([n, t, statut, source]) => $('div', {}, $('dt', {}, t, marque(statut, source)), $('dd', {}, n)))),
     b.apart && avec('p', 'r-note', b.apart),
     r.id !== 'route' && bouton('Déroulé : changer un moment du scénario', () => va('deroule'), 'r-second r-large', { 'data-cle': 'vers-deroule' }),

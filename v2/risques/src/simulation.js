@@ -72,14 +72,16 @@ const RECOIT = {
   feu(m, r) { r.feu = m; r.bilan = m.bilan; r.duree = m.duree; if (r === vu) feu3d.ouvre(E.J, r.D, m); fini(r); },
   seisme(m, r) { r.seisme = m; r.duree = Math.max(8, ...[0, r.D.nx - 1, r.D.nx * (r.D.ny - 1), r.D.nx * r.D.ny - 1].map(k => m.arrivee[k])) + 4; if (r === vu) E.mode = 'dommage'; fini(r); },
   chantier(m, r) { r.chantier = m; E.mode = 'reel'; coupures.pose(E.J, m.traces.map(t => ({ ...t, t: -1 })), m.detour?.traces); fini(r); if (!E.sansVol) voirPres(); }, // une coupure ne se lit que de près
-  routes(m, r) { for (const q of jumeaux(r)) { q.base = m; poseRoutes(q); } if (enAttente) { enAttente = false; branche(); } },
+  // cle : des routes relues, pour le résultat qui les a demandées ; sinon celles du calcul en cours
+  routes(m, r) { for (const q of m.cle ? [R.A, R.B].filter(q => q?.cle === m.cle) : jumeaux(r)) { q.base = m; poseRoutes(q); } finAttente(); },
   coupes(m) { const r = [R.A, R.B].find(q => q?.no === m.pour); if (!r || m.no !== r.noCoupes) return; r.routes = m; if (r === vu) montreRoutes(); dit(); },
   secours(m) { for (const r of [R.A, R.B]) if (r && m.no === r.noSecours) { r.secours = m; dit(); } },
   erreur(m, r) {
     console.error(m.pile || m.message);
-    if (!r) return;
     const texte = m.reseau ? 'La connexion s’est coupée pendant la lecture des données : le calcul n’a pas pu finir.' : m.message.length < 140 && !m.pile?.includes('TypeError') ? m.message : 'Le calcul a échoué. Une maille de 50 m demande moins de mémoire.';
-    if (r.bilan || r.seisme || r.chantier) { if (!r.base) RECOIT.routes({ erreur: texte }, r); else { for (const q of [R.A, R.B]) if (q?.base && !q.routes) q.routes = { erreur: texte }; dit(); } return; } // le résultat est là, seule la suite manque
+    const la = !r || r.bilan || r.seisme || r.chantier; // le résultat est là, seule la suite manque
+    if (la || m.fatale) { for (const q of [R.A, R.B]) if (q) sansRoutes(q, texte); finAttente(); }
+    if (la) return dit();
     if (r !== vu) { cible = null; E.branche = null; E.arret = { qui: 'B', texte: `${texte} Le scénario A reste affiché.` }; } else { E.lance = false; E.id++; nettoie(); E.arret = { qui: 'A', texte: `${texte} Aucun résultat partiel n’est gardé.` }; }
     dit();
   },
@@ -88,7 +90,7 @@ const ouvreEau = () => nappe.ouvre(E.J, E.D, { mer: { crue: 0, submersion: 0.75,
 /** Un résultat est complet. Le premier s'habille sur place ; un scénario B prend l'écran d'un coup, à la même heure. */
 function fini(r) {
   if (r === vu) { E.part = 1; E.etat = 'fini'; R.A = r; E.nom = 'A'; habille(); } else { R.B = r; E.branche = null; montre('B'); }
-  dit(); compte(r); chercheSecours(r); apres();
+  dit(); compte(r); chercheSecours(r); if (r.seisme) poseRoutes(r); /* un séisme n'envoie pas de routes : les seules coupées sont celles du scénario */ apres();
 }
 /** Ce qu'il reste à faire quand le premier calcul est fini : la suite d'un scénario rouvert. */
 let suite = null;
@@ -102,9 +104,16 @@ function poseRoutes(r) {
   if (C.length && !r.base?.erreur) { r.noCoupes = ++numero; demande({ type: 'coupes', pour: r.no, no: r.noCoupes, cadre: r.cadre, base: (r.base?.traces || []).map(t => ({ e: t.e, t: t.t })), points: C.map(e => ({ x: e.valeur.x, y: e.valeur.y, t: e.t })) }); }
   if (r === vu) montreRoutes(); dit();
 }
+/** Les routes de ce résultat ne viendront pas : on le dit, et le bilan propose de les relire. */
+function sansRoutes(r, erreur) { if (r.chantier) return; if (!r.base && !r.seisme) r.base = { erreur }; if (!r.routes && (!r.seisme || coupuresDe(r).length)) r.routes = { erreur }; if (r === vu) montreRoutes(); }
 function montreRoutes() { if (E.chantier) return; if (E.routes && !E.routes.erreur) coupures.pose(E.J, E.routes.traces); else coupures.vide(E.J); }
 /** Les routes n'ont pas pu être lues : on les redemande sans refaire le danger. */
-export function relisRoutes() { vu.base = null; vu.routes = null; cible = vu; demande({ type: 'routes', id: E.id }); dit(); }
+export function relisRoutes() {
+  const r = vu; if (!r.secours?.s) chercheSecours(r);
+  if (!r.base?.erreur) return poseRoutes(r); // le danger a ses routes : il ne manque que les coupures de l'utilisateur
+  for (const q of jumeaux(r)) q.base = q.routes = null;
+  const { x0, y0, nx, ny, dx } = r.D; demande({ type: 'routes', cle: r.cle, cadre: r.cadre, grille: { x0, y0, nx, ny, dx }, heures: r.feu?.t || r.max?.t30 }); dit();
+}
 /** Le centre de secours qui peut arriver le premier au départ du feu. Le lot 6 le remplacera par des trajets. */
 function chercheSecours(r) { const p = r.scenario.danger.departs[0]; if (r.scenario.danger.type !== 'incendie' || !p) return; r.noSecours = ++numero; demande({ type: 'secours', pour: r.no, no: r.noSecours, x: p.x, y: p.y, indisponibles: S.secours.indisponibles }); }
 /** Les réglages de secours, de population ou d'heure valent pour A comme pour B : ils ne refont pas le danger. secours : le centre à envoyer peut changer. */
@@ -117,7 +126,7 @@ async function compte(r) {
 }
 export const recompte = () => { for (const r of [R.A, R.B]) if (r) compte(r); dit(); };
 B.ecoute('lieu', () => { const Z = L.selection?.poly || L.commune; if (Z !== E.zone) { E.zone = Z; for (const r of [R.A, R.B]) if (r) r.scenario.lieu = copie(S.lieu); if (S.parent) S.parent.lieu = copie(S.lieu); if (E.etat === 'fini') recompte(); } });
-B.ecoute('commune', () => { suite = null; videScenario(); if (E.etat !== 'repos') arrete(); E.point = null; E.arret = null; dit(); });
+B.ecoute('commune', () => { suite = null; videScenario(); S.population.zones = []; S.population.destinations = []; /* un quartier et une salle de l'ancienne commune */ if (E.etat !== 'repos') arrete(); E.point = null; E.arret = null; dit(); });
 
 // ── ce que montrent les couleurs ──
 const BLEUS = [['#b6d5f8', 0.8], ['#6aabf1', 0.85], ['#257de0', 0.88], ['#1757ac', 0.9], ['#0e3d7e', 0.92]], ORANGES = [['#fbe3c8', 0.75], ['#f7b27a', 0.8], ['#e76624', 0.85], ['#a33a06', 0.9], ['#5e1f00', 0.92]], VIOLETS = [['#3d2a96', 0.88], ['#6a4ce2', 0.85], ['#9887ef', 0.82], ['#c4b9f7', 0.78], ['#e7e2fc', 0.75]];
@@ -210,11 +219,14 @@ export function lance(o = {}) {
 /** Les réglages ont-ils bougé depuis le scénario A ? */
 export const aChange = () => !!R.A && !E.branche && !memeCalcul(S, (R.B || R.A).scenario);
 let enAttente = false;
+/** Les routes de A sont là, ou ne viendront pas : le scénario B qui les attendait peut se calculer. */
+function finAttente() { if (enAttente && R.A?.base) { enAttente = false; E.branche = null; branche(); } }
 /** Un réglage ou un changement daté a bougé alors qu'un résultat existe : A reste, un scénario B est calculé à côté. Ce qui ne touche pas au danger (route coupée, ordre, événement) n'attend aucun calcul de danger. */
 export function branche() {
   if (E.etat !== 'fini' || !R.A || E.risque.id === 'route') return ditScenario();
   const A = R.A; E.arret = null;
-  if (E.branche && cible && cible !== vu) { E.id++; demande({ type: 'arrete' }); cible = null; E.branche = null; }
+  if (E.branche && !enAttente) { E.id++; demande({ type: 'arrete' }); cible = null; }
+  enAttente = false; E.branche = null;
   S.parent = null;
   if (memeCalcul(S, A.scenario)) { R.B = null; if (vu !== A) montre('A'); else habille(); dit(); return ditScenario(); } // plus aucun changement
   if (!A.base && (eauDe(E.risque.id) || E.risque.id === 'incendie')) { enAttente = true; E.branche = { part: 0 }; E.part = 0; dit(); return ditScenario(); } // les routes de A arrivent : on ne les perd pas
@@ -232,7 +244,8 @@ export function arrete() { if (E.lance) { E.lance = false; E.id++; envoie?.({ ty
 /** L'utilisateur arrête le calcul : rien de partiel ne reste à l'écran, et le bouton pour reprendre est à la même place. */
 export function interromps() {
   const p = Math.round(E.part * 100);
-  if (E.branche) { E.id++; envoie?.({ type: 'arrete' }); cible = null; enAttente = false; E.branche = null; E.arret = { qui: 'B', texte: `Calcul du scénario B arrêté à ${p} %. Le scénario A reste affiché, sans vos derniers changements.` }; }
+  if (enAttente) { enAttente = false; E.branche = null; E.arret = { qui: 'B', texte: 'Scénario B arrêté avant le début de son calcul. Le scénario A reste affiché, sans vos derniers changements.' }; } // rien ne tourne pour B : les routes de A, elles, continuent d'arriver
+  else if (E.branche) { E.id++; envoie?.({ type: 'arrete' }); cible = null; E.branche = null; E.arret = { qui: 'B', texte: `Calcul du scénario B arrêté à ${p} %. Le scénario A reste affiché, sans vos derniers changements.` }; }
   else { arrete(); E.arret = { qui: 'A', texte: `Calcul arrêté à ${p} %. Aucun résultat partiel n’est gardé.` }; }
   dit();
 }

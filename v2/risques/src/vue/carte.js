@@ -13,6 +13,7 @@ import { enVue } from './ou.js';
 import * as coupures from './coupures.js';
 import { E as SIM, heures } from '../simulation.js';
 import { S, TYPES, BROUILLON } from '../scenario.js';
+import { titreDans, SANS_ROUTE } from '../reperes.js';
 
 const NORD = Math.PI / 2, allumees = new Set(['noms']), H = {}, dit = () => { sale = true; majOutils(); B.emet('carte'); };
 let J = null, g = null, sale = true, verticale = false, mesure = null, plie = true, limite = null, reperes = [], routes = [], noms = null, vuVP = '', altitudes = 0, neuf = false;
@@ -133,7 +134,7 @@ function changement(e) {
   const T = TYPES[e.type], V = e.valeur, quand = e.t ? `, à ${heures(e.t)}` : ''; if (!T.pose) return;
   if (T.pose === 'ligne') { const P = V.points.map(([x, y]) => projette(x, y, sol(x, y) + 2)).filter(Boolean); if (!P.length) return; for (const [c, l] of [['#fff', 9], ['#1b2733', 5]]) { g.beginPath(); P.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.lineWidth = l; g.strokeStyle = c; g.stroke(); } for (const q of P) point(q, '#1b2733'); const m = P[P.length >> 1]; return mot(`Hypothèse : ligne tenue${quand}`, m[0], m[1] - 18, 14, '#1b2733', 700); }
   const q = V.x !== undefined && projette(V.x, V.y, sol(V.x, V.y) + 2); if (!q) return;
-  point(q, '#a3161f'); mot((e.type === 'route' ? 'Route coupée' : 'Autre départ') + quand, q[0], q[1] + 20, 14, '#a3161f', 700);
+  const rien = titreDans(SIM, e) === SANS_ROUTE, c = rien ? '#1b2733' : '#a3161f'; point(q, c); mot(rien ? SANS_ROUTE : (e.type === 'route' ? 'Route coupée' : 'Autre départ') + quand, q[0], q[1] + 20, 14, c, 700);
 }
 function point(q, c) { g.beginPath(); g.arc(q[0], q[1], 6, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke(); }
 

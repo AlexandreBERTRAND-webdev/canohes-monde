@@ -25,14 +25,14 @@ B.ecoute('scenario', () => { message = adresse = ''; });
 
 /** Met en place le danger, les départs et les changements d'un scénario vérifié. Le lieu est déjà choisi. */
 function pose(o) {
-  Object.assign(E.valeurs[o.danger.type], o.danger.reglages); E.departs = sc.copie(o.danger.departs);
+  if (o.danger.type) Object.assign(E.valeurs[o.danger.type], o.danger.reglages); E.departs = sc.copie(o.danger.departs);
   S.evenements = sc.copie(o.evenements); S.secours = sc.copie(o.secours); S.population = sc.copie(o.population); S.heureDebut = o.heureDebut;
 }
 /** Rejoue un scénario vérifié : le lieu, le scénario A, puis B s'il y en a un. */
 export function rouvre(o) {
   erreur = ''; const c = parInsee(o.lieu.commune); if (!c) throw new Error('La commune de ce scénario est inconnue.');
   choisisCommune(c); reprendSelection(o.lieu.selection);
-  if (!o.danger.type) { sim.choisis(null); return va('lieu'); }
+  if (!o.danger.type) { sim.choisis(null); pose(o); sc.dit(); return va('lieu'); }
   sim.choisis(o.danger.type); pose(o.parent || o); if (o.parent) sim.ensuite(() => { pose(o); sim.branche(); });
   sc.dit(); va('danger');
   const pars = () => sim.lance(); if (E.J && globalThis.__outil) pars(); else { const fin = B.ecoute('monde', () => { fin(); setTimeout(pars, 0); }); }

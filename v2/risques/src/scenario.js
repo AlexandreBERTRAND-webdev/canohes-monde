@@ -80,16 +80,16 @@ export const memeCalcul = (a, b) => JSON.stringify([a.danger, a.evenements]) ===
 
 // ── comparer ──
 const enClair = (c, v) => (c.type === 'choix' ? c.choix.find(([k]) => k === String(v))?.[1] ?? String(v) : c.type === 'case' ? (v ? 'oui' : 'non') : c.type === 'texte' ? v || '(vide)' : `${NF.format(v)} ${c.unite || ''}`.trim());
-/** Les réglages qui diffèrent entre deux scénarios : [[nom, valeur dans a, valeur dans b]]. duree : t → texte. */
-export function differences(a, b, duree) {
+/** Les réglages qui diffèrent entre deux scénarios : [[nom, valeur dans a, valeur dans b]]. duree : t → texte. titre(e, dansB) : le texte d'un changement, si le calcul en sait plus. */
+export function differences(a, b, duree, titre = titreEvenement) {
   const L = [], met = (n, x, y) => { if (x !== y) L.push([n, x, y]); }, ra = risqueDe(a.danger.type), rb = risqueDe(b.danger.type), pt = d => `${Math.round(d.x)}, ${Math.round(d.y)}${d.t ? ` à ${duree(d.t)}` : ''}`;
   met('Danger', ra?.nom || 'aucun', rb?.nom || 'aucun');
   if (ra && ra === rb) for (const c of ra.champs) met(c.nom, enClair(c, a.danger.reglages[c.id]), enClair(c, b.danger.reglages[c.id]));
   met('Départs', a.danger.departs.map(pt).join(' ; ') || 'aucun', b.danger.departs.map(pt).join(' ; ') || 'aucun');
   // les changements communs ne sont pas listés ; les autres le sont un par un, du côté où ils sont
-  const cle = e => JSON.stringify([e.t, e.type, e.valeur]), A = a.evenements.map(cle), Bq = b.evenements.map(cle), dit = e => `${titreEvenement(e)}, à ${duree(e.t)}`;
-  a.evenements.forEach((e, i) => { if (!Bq.includes(A[i])) L.push([TYPES[e.type].nom, dit(e), 'non']); });
-  b.evenements.forEach((e, i) => { if (!A.includes(Bq[i])) L.push([TYPES[e.type].nom, 'non', dit(e)]); });
+  const cle = e => JSON.stringify([e.t, e.type, e.valeur]), A = a.evenements.map(cle), Bq = b.evenements.map(cle), dit = (e, dansB) => `${titre(e, dansB)}, à ${duree(e.t)}`;
+  a.evenements.forEach((e, i) => { if (!Bq.includes(A[i])) L.push([TYPES[e.type].nom, dit(e, false), 'non']); });
+  b.evenements.forEach((e, i) => { if (!A.includes(Bq[i])) L.push([TYPES[e.type].nom, 'non', dit(e, true)]); });
   const C = [REGLAGES.miseEnRoute, REGLAGES.saison, REGLAGES.part], lit = (s, c) => enClair(c, (c.id in s.secours ? s.secours : s.population)[c.id]);
   for (const c of C) met(c.nom, lit(a, c), lit(b, c));
   met('Heure de début', a.heureDebut, b.heureDebut);
