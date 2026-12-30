@@ -328,7 +328,13 @@ Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les t
 ## Risques 66 : le scénario et la frise (30/12/2026)
 - Un seul objet, `S` dans `v2/risques/src/scenario.js`, sert au calcul, à la frise, à la comparaison, au lien et au fichier : `{ version, lieu: { commune, selection }, danger: { type, reglages, departs: [{ x, y, t }] }, evenements: [{ t, type, valeur }], secours: { indisponibles, miseEnRoute }, population: { zones, destinations, saison, part }, heureDebut, parent }`. Aucun lot n'en fait un autre. Un champ de plus se vérifie dans `verifie`, et `VERSION` monte si un ancien fichier ne peut plus se lire.
 - Temps en secondes depuis le début, mètres en Lambert 93, `heureDebut` en « HH:MM », `commune` en code INSEE. `parent` : le scénario A entier quand celui-ci est un B, sinon null.
-- `valeur` selon `type` : vent `{ vent, vient }` ; debit `{ facteur }` ; route et depart `{ x, y }` ; ligne `{ points: [[x, y]] }` ; ordre `{ action, zone }` ; message `{ texte }`. Un type se déclare une fois, dans `TYPES`.
+- `valeur` selon `type` : vent `{ vent, vient, secheresse }`, `secheresse` facultatif et absent si elle ne change pas ; debit `{ facteur }` ; route et depart `{ x, y }` ; ligne `{ points: [[x, y]] }` ; ordre `{ action, zone }` ; message `{ texte }`. Un type se déclare une fois, dans `TYPES`.
+- Départs de feu (30/12/2026) : `danger.departs`, dix au plus, à 12 km les uns des autres au plus. Le premier part à `t = 0`, les autres à leur heure. Ils se posent, se tirent et s'effacent par `placeDepart`, `effaceDepart` et `dateDepart` de `simulation.js`. Sans départ, le premier clic sur la carte en pose un et « Lancer » reste inactif ; un départ où rien ne brûle à moins de 250 m est refusé.
+- Le feu se calcule une heure plus loin que la durée demandée. Cette heure est à part, dans `feu.apres` : elle dessine « atteint dans l'heure », elle n'entre dans aucun chiffre. `feu.sansFeu` : rangs des départs qui n'ont pas pris.
+- Rendu de l'incendie : mode `front` par défaut (mode 4 de `surcouche.js`), sans ombres. Trois signes qui se lisent aussi en gris : aplat sombre pour le brûlé, bande claire pour le front, hachures pour l'heure qui vient. La légende reprend les couleurs du dessin.
+- Une surface brûlée calculée ne s'écrit jamais en chiffre seul : `bornes` ou `fourchette` de `ui/textes.js`. « Sans intervention » s'écrit avec `sansQui(E)`, car une ligne supposée tenue est une intervention. `hypotheses(E)` rend les hypothèses à citer : le bilan s'en sert, la fiche du lot 8 aussi.
+- La végétation d'un point se lit par `src/vegetation.js`, avec sa source ; ses mots viennent de la BD Forêt.
+- Un tableau dont tous les chiffres ont la même origine peut porter sa marque dans son titre.
 - Un changement passe par `ajoute`, `retire` ou `deplace`, puis `sim.branche()` : A est gardé, B est calculé à côté et ne se montre qu'une fois complet. Une route coupée, un ordre ou un événement ne recalculent pas le danger. Un réglage de secours ou de population passe par `sim.suitReglages()`.
 - Les moments clés : `fournit(id, r => [{ t, nom, statut, source }])` dans `src/reperes.js`. Le lot 6 y remplace « secours », le lot 7 y met la fin de l'évacuation.
 - Tout chiffre du bilan porte `marque(statut, source)` : « mesuré », « officiel », « estimé » ou « supposé ».
@@ -338,7 +344,7 @@ Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les t
 - Une coupure posée à plus de 200 m d'une route ne coupe rien (`routes.noms[i]` est null). Le titre d'un changement vient donc de `titreDans(resultat, evenement)` dans `src/reperes.js`, jamais de `titreEvenement` quand un résultat existe. `court`, dans un repère, est le mot de la frise.
 - Changer de commune vide les changements, les zones et les destinations ; changer de danger ne vide que les changements.
 - Le lien partagé met le scénario après « # » : il ne part vers aucun serveur. Un scénario reçu passe toujours par `verifie`.
-- Essai : vues « lot2 [08 10 16 ...] » (`essais/test_lot2.mjs`) ; sans navigateur : `test_scenario.mjs`, `test_changements.mjs [reseau.bin]`.
+- Essai : vues « lot2 [08 10 16 ...] » (`essais/test_lot2.mjs`) ; sans navigateur : `test_scenario.mjs`, `test_changements.mjs [reseau.bin]`. L'incendie : vues « lot4 [01 02 03 09 19 40 41 42 32] » (`essais/test_lot4.mjs`) et `test_incendie.mjs`.
 
 ## Risques 66 : données préparées (30/12/2026)
 - Cinq fichiers de `v2/risques/donnees/`, faits par `prepare/lot3.sh` sur GitHub Actions (mode d'emploi en tête du script), lus par `v2/risques/src/preparees.js`. Sources, dates et licences : `prepare/SOURCES.md`. Essais : `essais/test_preparees.mjs <reseau.bin>` (sans réseau) et `essais/controle_routes.mjs <reseau.bin>` (comparaison avec l'itinéraire de l'IGN).

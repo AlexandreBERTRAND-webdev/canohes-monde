@@ -4,11 +4,13 @@ import * as feu3d from './vue/feu3d.js';
 import * as surcouche from './vue/surcouche.js';
 import * as coupures from './vue/coupures.js';
 import { ici, vaVoir, enVue } from './vue/ou.js';
+import { infos, oublieErreurs } from './depart.js';
 import { RISQUES, TETE } from './ui/scenarios.js';
 import { danger } from './calcul/bilan.js';
 import { auBord, cadre } from './calcul/cadre.js';
 import { B } from './bus.js';
 import { L } from './lieu.js';
+import { communeEn } from '../../jeu/src/interface/donnees.js';
 import { decompte } from './bilan_lieu.js';
 import * as carte from './vue/carte.js';
 import { S, relie, copie, complete, memeCalcul, ventA, vide as videScenario, dit as ditScenario } from './scenario.js';
@@ -20,9 +22,9 @@ const DANGER = ['demande', 'cadre', 'D', 'lit', 'images', 'serie', 'duree', 'niv
 let vu = neuf(), cible = null, numero = 0;
 /** Les résultats gardés : A, le scénario de départ ; B, le même changé en cours de route. */
 export const R = { A: null, B: null };
-/** L'état de l'outil. etat : repos, calcul, fini. nom : le résultat montré (A ou B). branche : { part } pendant le calcul de B. arret : { qui, texte } après un calcul interrompu.
+/** L'état de l'outil. pose : rang du départ de feu qu'on place, ou null. etat : repos, calcul, fini. nom : le résultat montré (A ou B). branche : { part } pendant le calcul de B. arret : { qui, texte } après un calcul interrompu.
  *  Les champs d'un résultat (D, images, feu, bilan, routes...) se lisent aussi sur E : ce sont ceux du résultat montré. */
-export const E = { J: null, risque: null, commune: null, departs: [], id: 0, t: 0, lecture: false, rythme: 'tout', rythmeChoisi: false, mode: 'reel', etat: 'repos', part: 0, nom: 'A', branche: null, arret: null, message: '', valeurs: Object.fromEntries(RISQUES.map(r => [r.id, Object.fromEntries(r.champs.map(c => [c.id, c.v]))])) };
+export const E = { J: null, risque: null, commune: null, departs: [], pose: null, id: 0, t: 0, lecture: false, rythme: 'tout', rythmeChoisi: false, mode: 'reel', etat: 'repos', part: 0, nom: 'A', branche: null, arret: null, message: '', valeurs: Object.fromEntries(RISQUES.map(r => [r.id, Object.fromEntries(r.champs.map(c => [c.id, c.v]))])) };
 for (const k of Object.keys(vu)) if (k !== 'no') Object.defineProperty(E, k, { enumerable: true, get: () => vu[k], set: v => { vu[k] = v; } });
 /** Le premier départ, sous la forme [x, y] : départ du feu, épicentre ou coupure. */
 Object.defineProperty(E, 'point', { enumerable: true, get: () => (E.departs[0] ? [E.departs[0].x, E.departs[0].y] : null), set: p => { E.departs = p ? [{ x: Math.round(p[0] * 10) / 10, y: Math.round(p[1] * 10) / 10, t: 0 }, ...E.departs.slice(1)] : []; } });
@@ -130,7 +132,7 @@ B.ecoute('lieu', () => {
   for (const s of [R.A?.scenario, R.B?.scenario, S.parent]) if (s && JSON.stringify(s.lieu) !== l) s.lieu = JSON.parse(l); // un quartier renommé l'est partout
   if (Z !== E.zone) { E.zone = Z; if (E.etat === 'fini') recompte(); }
 });
-B.ecoute('commune', () => { suite = null; videScenario(); S.population.zones = []; S.population.destinations = []; /* un quartier et une salle de l'ancienne commune */ if (E.etat !== 'repos') arrete(); E.point = null; E.arret = null; dit(); });
+B.ecoute('commune', () => { suite = null; videScenario(); S.population.zones = []; S.population.destinations = []; E.pose = null; /* un quartier et une salle de l'ancienne commune */ if (E.etat !== 'repos') arrete(); E.point = null; E.arret = null; dit(); });
 
 // ── ce que montrent les couleurs ──
 const BLEUS = [['#b6d5f8', 0.8], ['#6aabf1', 0.85], ['#257de0', 0.88], ['#1757ac', 0.9], ['#0e3d7e', 0.92]], ORANGES = [['#fbe3c8', 0.75], ['#f7b27a', 0.8], ['#e76624', 0.85], ['#a33a06', 0.9], ['#5e1f00', 0.92]], VIOLETS = [['#3d2a96', 0.88], ['#6a4ce2', 0.85], ['#9887ef', 0.82], ['#c4b9f7', 0.78], ['#e7e2fc', 0.75]];
@@ -140,9 +142,11 @@ const sec = k => (E.plein[k] ? 0 : E.max.h[k]); // hauteur maximale hors eau per
 /** Un point du terrain est-il touché dans ce résultat ? Les cadres de A et de B peuvent différer : on passe par les coordonnées. */
 const atteint = r => (x, y) => { const D = r.D, i = Math.floor((x - D.x0) / D.dx), j = Math.floor((y - D.y0) / D.dx); if (i < 0 || j < 0 || i >= D.nx || j >= D.ny) return false; const k = j * D.nx + i; return r.feu ? r.feu.t[k] < Infinity : !r.plein[k] && r.max.h[k] > 0.1; };
 let ab = null;
-/** Chaque mode : { nom, titre, textes, c (couleurs), si(risque), lis(case) → classe, nappe: 0..2 } */
+const HACHURES = 'repeating-linear-gradient(135deg, #8c1010 0 3px, #fff0d6 3px 8px)';
+/** Chaque mode : { nom, titre, textes ou signes, c (couleurs), si(risque), lis(case) → classe, nappe: 0..2 } */
 export const MODES = {
-  reel: { nom: 'Vue simple', si: r => r !== 'seisme', titre: r => (r === 'incendie' ? 'Incendie à cet instant' : 'Eau à cet instant'), signes: r => (r === 'incendie' ? [['zone brûlée', '#2b2623'], ['front actif', '#f47230']] : eauDe(r) ? [['eau, sans échelle de hauteur', '#6b5a3c']] : null) },
+  front: { nom: 'Avance du feu', titre: () => 'Incendie à cet instant', si: r => r === 'incendie', note: () => (E.scenario?.evenements.some(e => e.type === 'ligne') ? 'La ligne est supposée tenue.' : 'Sans intervention.') + ' Mêmes signes en noir et blanc.', signes: () => [['zone brûlée', '#3a3633'], ['front actif', '#f0a900'], ['atteint dans l’heure qui suit', HACHURES]] },
+  reel: { get nom() { return E.risque?.id === 'incendie' ? 'Flammes et fumée' : 'Vue simple'; }, si: r => r !== 'seisme', titre: r => (r === 'incendie' ? 'Incendie à cet instant' : 'Eau à cet instant'), signes: r => (r === 'incendie' ? [['zone brûlée', '#2b2623'], ['front actif', '#f47230']] : eauDe(r) ? [['eau, sans échelle de hauteur', '#6b5a3c']] : null) },
   hauteur: { nom: 'Hauteur d’eau', titre: 'Hauteur d’eau à cet instant', note: r => (r === 'tsunami' ? 'En mer : clair, plus haut que la normale ; violet, plus bas.' : ''), si: eauDe, nappe: 1, seuils: [0.5, 1, 2, 4], c: BLEUS, textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', '2 à 4 m', 'plus de 4 m'] },
   max: { nom: 'Hauteur la plus forte', titre: 'Hauteur d’eau la plus forte', si: r => eauDe(r) && E.max, c: BLEUS, textes: ['moins de 0,5 m', '0,5 à 1 m', '1 à 2 m', '2 à 4 m', 'plus de 4 m'], lis: k => { const h = sec(k); return h < 0.1 ? 0 : h < 0.5 ? 1 : h < 1 ? 2 : h < 2 ? 3 : h < 4 ? 4 : 5; } },
   danger: { nom: 'Danger pour les gens', titre: 'Danger pour les personnes (hauteur, vitesse)', si: r => eauDe(r) && E.max && E.demande?.methode !== 'statique', c: ORANGES.slice(0, 4), textes: ['gênant', 'enfants et véhicules emportés', 'adultes emportés', 'bâtiments menacés'], lis: k => (sec(k) < 0.1 ? 0 : danger(sec(k), E.max.dv[k])) },
@@ -163,12 +167,14 @@ export function habille(mode = E.mode) {
   E.mode = MODES[mode]?.si(E.risque.id) ? mode : modesPossibles()[0][0];
   const M = MODES[E.mode]; M.prepare?.();
   if (eauDe(E.risque.id)) { nappe.visible(!M.lis); nappe.analyse(M.nappe || 0, M.seuils, M.c); }
-  if (E.mode === 'reel' && E.feu) surcouche.pose(E.D, 2, (v, k) => { if (E.feu.t[k] < Infinity) { v[0] = E.feu.t[k] / 3600; v[1] = Math.min(1, E.feu.I[k] / 15000); v[3] = 1; } else v[0] = E.duree / 3600 + 1; });
+  if (E.mode === 'front') { // heure multipliée par la présence : entre deux cases, le bord d'une route ne tire pas l'heure vers le haut
+    const { t, apres } = E.feu; surcouche.pose(E.D, 4, (v, k) => { const h = Math.min(t[k], apres[k]); if (h < Infinity) { v[0] = h / 3600; v[3] = 1; } });
+  } else if (E.mode === 'reel' && E.feu) surcouche.pose(E.D, 2, (v, k) => { if (E.feu.t[k] < Infinity) { v[0] = E.feu.t[k] / 3600; v[1] = Math.min(1, E.feu.I[k] / 15000); v[3] = 1; } else v[0] = E.duree / 3600 + 1; });
   else if (M.lis) { surcouche.palette(M.c); surcouche.pose(E.D, M.temps ? 3 : 1, (v, k) => { v[2] = M.lis(k); if (M.temps) v[0] = M.temps(k); }); }
   else surcouche.efface();
   dit();
 }
-export const legende = () => { const M = MODES[E.mode]; if (!E.D || !M?.titre) return null; if (M.signes) { const S = M.signes(E.risque.id); return S && { titre: M.titre(E.risque.id), lignes: S }; } const T = typeof M.textes === 'function' ? M.textes() : M.textes; return { titre: M.titre, note: M.note?.(E.risque.id) || '', lignes: T.map((t, i) => [t, M.c[i][0]]).filter(l => l[0]) }; };
+export const legende = () => { const M = MODES[E.mode]; if (!E.D || !M?.titre) return null; if (M.signes) { const S = M.signes(E.risque.id); return S && { titre: M.titre(E.risque.id), note: M.note?.(E.risque.id) || '', lignes: S }; } const T = typeof M.textes === 'function' ? M.textes() : M.textes; return { titre: M.titre, note: M.note?.(E.risque.id) || '', lignes: T.map((t, i) => [t, M.c[i][0]]).filter(l => l[0]) }; };
 
 // ── actions ──
 function fermeVues() { nappe.ferme(E.J); feu3d.ferme(E.J); surcouche.efface(); coupures.vide(E.J); imageDe = -1; }
@@ -181,11 +187,31 @@ export function montre(nom) {
   montreRoutes(); habille();
 }
 export const veutPoint = (r = E.risque) => !!r && (!!r.point || !!r.besoinPoint?.(E.valeurs[r.id]));
-export const placePoint = p => { E.point = [p.x, p.y]; E.message = ''; dit(); };
+/** Un départ de feu : dix au plus, tous dans le même cadre de calcul (36 km), donc à 12 km les uns des autres au plus. */
+export const MAX_DEPARTS = 10, ECART_MAX = 12000;
+/** Pourquoi un départ de feu ne peut pas aller là, ou ''. autres : ceux déjà posés. */
+export function refus(p, autres) {
+  if (!communeEn(p.x, p.y)) return 'Ce point est hors du département. Touchez un autre endroit.';
+  return autres.some(d => Math.hypot(d.x - p.x, d.y - p.y) > ECART_MAX) ? `Ce point est à plus de ${ECART_MAX / 1000} km d’un autre départ. Faites-en un scénario à part.` : '';
+}
+/** Tous les départs, ceux des réglages puis ceux ajoutés en cours de route : leur rang est leur numéro. */
+export const tousLesDeparts = (s = S) => [...s.danger.departs, ...s.evenements.filter(e => e.type === 'depart').map(e => ({ x: e.valeur.x, y: e.valeur.y, t: e.t }))];
+/** Le rang du départ que le prochain toucher va placer, ou null. Sans aucun départ, la carte attend le premier. */
+export const enPose = () => (E.risque?.id !== 'incendie' || E.etat === 'calcul' ? null : E.pose ?? (E.departs.length ? null : 0));
+export function commencePose(n) { E.pose = n; E.message = ''; dit(); }
+/** Pose ou déplace le départ de rang n. Rend faux si l'endroit est refusé. */
+export function placeDepart(n, p) {
+  oublieErreurs(); E.message = refus(p, tousLesDeparts().filter((_, i) => i !== n)); if (E.message) { dit(); return false; }
+  E.departs[n] = { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, t: E.departs[n]?.t ?? 0 }; E.pose = null; dit(); return true;
+}
+/** Le scénario commence avec son premier départ : s'il est effacé, le suivant part au début. */
+export function effaceDepart(n) { E.departs.splice(n, 1); if (E.departs[0]) E.departs[0].t = 0; E.pose = null; E.message = ''; dit(); }
+export function dateDepart(n, t) { E.departs[n].t = Math.round(t); dit(); }
+export function placePoint(p) { if (E.risque.id === 'incendie') return placeDepart(enPose() ?? 0, p); E.point = [p.x, p.y]; E.message = ''; dit(); }
 /** Un réglage a changé la liste des réglages. */
 export const regleChange = () => { if (!veutPoint()) E.point = null; dit(); };
 /** Choisit un risque, pour la commune choisie. */
-export function choisis(id) { suite = null; arrete(); videScenario(); E.risque = RISQUES.find(r => r.id === id) || null; E.point = null; dit(); ditScenario(); }
+export function choisis(id) { suite = null; arrete(); videScenario(); E.risque = RISQUES.find(r => r.id === id) || null; E.point = null; E.pose = null; dit(); ditScenario(); }
 const LITTORAL = ['submersion', 'tsunami'];
 /** Pourquoi ce risque ne se joue pas ici, ou '' . */
 export const impossible = r => (L.commune && LITTORAL.includes(r.id) && !auBord(L.commune) ? 'Commune sans littoral' : '');
@@ -195,12 +221,14 @@ export function manque() {
   if (!E.risque) return 'Choisissez un danger.';
   if (impossible(E.risque)) return `${L.commune.n} ne touche pas la mer.`;
   if (veutPoint() && !E.point) return { incendie: 'Placez le départ du feu sur la carte.', seisme: 'Placez l’épicentre sur la carte.' }[E.risque.id] || 'Placez la coupure sur la carte.';
+  if (E.risque.id === 'incendie') { const n = tousLesDeparts().findIndex(d => infos(d).lu && !infos(d).feu); if (n >= 0) return `Rien ne brûle à moins de 250 m du départ n° ${n + 1} : déplacez-le.`; }
   return E.J ? '' : globalThis.__erreur ? 'La vue 3D n’est pas disponible sur ce poste.' : 'La vue 3D se charge.';
 }
-/** Le rectangle à calculer. Un vent qui tourne ou un autre départ l'agrandit : le feu ne doit pas buter sur le bord. */
+/** Le rectangle à calculer. Un vent qui tourne ou un autre départ l'agrandit : le feu ne doit pas buter sur le bord. Au plus 36 km de côté, avec tous les départs dedans. */
 function cadreDe(r, d) {
   const o = { lieu: E.lieu, point: E.point, valeurs: E.valeurs[r.id] }, C = cadre(r.id, E.commune, o); if (r.id !== 'incendie') return C;
-  for (const p of d.departs) for (const v of d.vents) { const q = cadre(r.id, E.commune, { ...o, point: [p.x, p.y], valeurs: { ...o.valeurs, vent: v.vent, vient: v.vient, duree: Math.max(1, d.duree - v.t) } }); for (const i of [0, 1]) C[i] = Math.max(C[i + 2] - 36000, Math.min(C[i], q[i])); for (const i of [2, 3]) C[i] = Math.min(C[i - 2] + 36000, Math.max(C[i], q[i])); }
+  for (const p of d.departs) for (const v of d.vents) { const q = cadre(r.id, E.commune, { ...o, point: [p.x, p.y], valeurs: { ...o.valeurs, vent: v.vent, vient: v.vient, duree: Math.max(1, d.duree - v.t) } }); for (const i of [0, 1]) C[i] = Math.min(C[i], q[i]); for (const i of [2, 3]) C[i] = Math.max(C[i], q[i]); }
+  for (const [i, c] of [[0, 'x'], [1, 'y']]) if (C[i + 2] - C[i] > 36000) { const P = d.departs.map(p => p[c]), m = Math.min(Math.min(...P) + 15000, Math.max(Math.max(...P) - 15000, (C[i] + C[i + 2]) / 2)); C[i] = m - 18000; C[i + 2] = m + 18000; }
   return C.map(v => Math.round(v / 50) * 50);
 }
 /** Un résultat vide, avec tout ce qu'il faut demander pour le remplir. */
@@ -215,7 +243,7 @@ export function lance(o = {}) {
   if (manque()) return dit();
   const { sansVol = false, lieu = null } = o, r = E.risque, c = L.commune;
   arrete(); S.parent = null;
-  Object.assign(E, { commune: c, lieu: lieu || { x: c.x, y: c.y }, sansVol, options: o, etat: 'calcul', mode: eauDe(r.id) ? 'hauteur' : 'reel' });
+  Object.assign(E, { commune: c, lieu: lieu || { x: c.x, y: c.y }, sansVol, options: o, etat: 'calcul', mode: eauDe(r.id) ? 'hauteur' : r.id === 'incendie' ? 'front' : 'reel', pose: null });
   vu = prepare(); calcule(vu);
   if (!sansVol && r.id !== 'route') carte.voirCommune();
   dit(); ditScenario();

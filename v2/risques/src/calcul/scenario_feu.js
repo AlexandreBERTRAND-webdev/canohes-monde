@@ -69,17 +69,18 @@ export function terrain(D, index, o) {
 /** Portée des sautes de feu retenue, en m par km/h de vent (40 km/h : 200 m). Hypothèse de l'outil : la distance maximale théorique (Albini 1979) est cinq à dix fois plus longue. */
 export const SAUT = 5;
 
-/** Le feu entier : tranches = [{ t (s, début), ...réglages de terrain }]. departs : cases. */
+/** Le feu entier : tranches = [{ t (s, début), ...réglages de terrain }], une par changement de vent, de sécheresse ou de ligne d'arrêt. departs : cases. sansFeu : rangs des départs autour desquels rien ne brûle. */
 export function incendie(D, index, { departs, tranches, duree, saut = 0 }) {
   let t = null,
     I = new Float32Array(D.nx * D.ny),
     L = new Float32Array(I.length),
-    type = new Uint8Array(I.length);
+    type = new Uint8Array(I.length),
+    sansFeu = [];
   tranches.forEach((T, q) => {
     const G = terrain(D, index, T),
       fin = Math.min(duree, tranches[q + 1]?.t ?? duree),
       // au départ, la case choisie peut être une route ou un toit : on prend la végétation la plus proche
-      dep = q ? [] : departs.map(k => proche(G, k)).filter(k => k >= 0);
+      dep = q ? [] : departs.map((k, i) => { const m = proche(G, k); if (m < 0) sansFeu.push(i); return m; }).filter(k => k >= 0);
     const r = front({ ...G, mur: T.coupe, departs: dep, avant: t, t0: T.t, tmax: fin, saut: Math.max(1, Math.round((saut || SAUT * T.vent) / D.dx)), seuilSaut: 2500 }).t;
     for (let k = 0; k < r.length; k++)
       if (r[k] < Infinity && !(t && t[k] < Infinity)) {
@@ -90,9 +91,12 @@ export function incendie(D, index, { departs, tranches, duree, saut = 0 }) {
       }
     t = r;
   });
-  return { t, I, L, type };
+  return { t, I, L, type, sansFeu };
 }
+/** Distance, en cases, où un départ cherche de quoi brûler : 11 cases de 25 m. */
+export const PRES = 11;
 function proche(G, k) {
-  for (let r = 0; r < 12; r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (Math.max(Math.abs(a), Math.abs(b)) === r) { const m = k + b * G.nx + a; if (G.v[m] > 0.002) return m; }
+  const i = k % G.nx, j = (k / G.nx) | 0;
+  for (let r = 0; r <= PRES; r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (Math.max(Math.abs(a), Math.abs(b)) === r && i + a >= 0 && i + a < G.nx && j + b >= 0 && j + b < G.ny) { const m = k + b * G.nx + a; if (G.v[m] > 0.002) return m; }
   return -1;
 }

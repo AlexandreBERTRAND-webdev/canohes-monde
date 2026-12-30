@@ -47,14 +47,20 @@ export function bilanEau(D, F, lit, hm, vm, dv, ta, deja, index, tri) {
   }
   return r;
 }
+/** L'heure du scénario où tombe t : 0 pour la première heure. */
+export const rangHeure = t => Math.max(0, Math.ceil(t / 3600) - 1);
+/** Chaque heure compte aussi les précédentes. */
+export const cumule = H => { for (let h = 1; h < H.length; h++) for (const c of ['ha', 'pop', 'bat']) H[h][c] += H[h - 1][c]; return H; };
+/** heures : ce qui est atteint à la fin de chaque heure, depuis le début : [{ t, ha, pop, bat }]. */
 export function bilanFeu(D, S, duree, index) {
-  const r = { ha: 0, pop: 0, log: 0, bat: 0, etablissements: [], premier: Infinity, vmax: 0, Imax: 0, Lmax: 0, cimes: 0, ha1: 0, ha3: 0 }, N = D.nx * D.ny, a = (D.dx * D.dx) / 1e4;
-  for (let k = 0; k < N; k++) if (S.t[k] <= duree) { r.ha += a; if (S.t[k] <= 3600) r.ha1 += a; if (S.t[k] <= 10800) r.ha3 += a; if (S.type[k]) r.cimes += a; if (S.I[k] > r.Imax) r.Imax = S.I[k]; if (S.L[k] > r.Lmax) r.Lmax = S.L[k]; }
+  const r = { ha: 0, pop: 0, log: 0, bat: 0, etablissements: [], premier: Infinity, vmax: 0, Imax: 0, Lmax: 0, cimes: 0, heures: Array.from({ length: Math.max(1, Math.ceil(duree / 3600)) }, (_, h) => ({ t: Math.min(duree, (h + 1) * 3600), ha: 0, pop: 0, bat: 0 })) }, N = D.nx * D.ny, a = (D.dx * D.dx) / 1e4;
+  for (let k = 0; k < N; k++) if (S.t[k] <= duree) { r.ha += a; r.heures[rangHeure(S.t[k])].ha += a; if (S.type[k]) r.cimes += a; if (S.I[k] > r.Imax) r.Imax = S.I[k]; if (S.L[k] > r.Lmax) r.Lmax = S.L[k]; }
   // un bâtiment est exposé si le feu passe à moins de 100 m : distance de l'obligation de débroussailler quand le maire l'étend
   const m = Math.ceil(100 / D.dx), expose = new Float32Array(N).fill(Infinity);
   for (let k = 0; k < N; k++) if (S.t[k] <= duree) { const i = k % D.nx, j = (k / D.nx) | 0; for (let y = Math.max(0, j - m); y <= Math.min(D.ny - 1, j + m); y++) for (let x = Math.max(0, i - m); x <= Math.min(D.nx - 1, i + m); x++) { const q = y * D.nx + x; if (S.t[k] < expose[q] && (x - i) ** 2 + (y - j) ** 2 <= m * m) expose[q] = S.t[k]; } }
   const B = D.bat;
-  for (let b = 0; b < B.length; b += BAT.n) { const t = expose[B[b + BAT.k]]; if (t === Infinity) continue; r.bat++; r.log += B[b + BAT.log]; r.pop += B[b + BAT.pop]; if (B[b + BAT.pop] && t < r.premier) r.premier = t; }
+  for (let b = 0; b < B.length; b += BAT.n) { const t = expose[B[b + BAT.k]]; if (t === Infinity) continue; r.bat++; r.log += B[b + BAT.log]; r.pop += B[b + BAT.pop]; const h = r.heures[rangHeure(t)]; h.bat++; h.pop += B[b + BAT.pop]; if (B[b + BAT.pop] && t < r.premier) r.premier = t; }
+  cumule(r.heures);
   for (const e of index.etablissements) { const k = caseDe(D, e[2], e[3]); if (k >= 0 && expose[k] < Infinity) r.etablissements.push({ type: e[0], nom: e[1], x: e[2], y: e[3], t: expose[k] }); }
   r.etablissements.sort((x, y) => x.t - y.t);
   return r;
