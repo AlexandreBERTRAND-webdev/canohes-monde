@@ -1,7 +1,8 @@
 """Lieux d'accueil possibles et campings. Usage : python accueil.py <sources> <donnees>
 Salles : gymnases et salles polyvalentes couverts de 400 m² et plus (Data ES). Une salle n'est un lieu d'accueil que si la mairie le dit : statut « supposé ».
 Places théoriques : surface divisée par 5,5 puis par 4,5 m² par personne (repère du HCR pour un abri par temps froid).
-Campings : contours de la BD TOPO ; les emplacements de la commune (Insee) sont partagés selon la surface des contours : statut « estimé »."""
+Campings : contours de la BD TOPO ; les emplacements de la commune (Insee) sont partagés selon la surface des contours : statut « estimé ».
+Moins de 200 m² (carré de 5 m) : la BD TOPO ne connaît que la position. Ni contour ni surface ; pour le partage, ce camping compte comme un camping moyen de sa commune."""
 import gzip
 import json
 import re
@@ -55,7 +56,7 @@ salles.sort(key=lambda e: (e["commune"], e["nom"]))
 print(len(salles), "salles,", sum(e["m2"] for e in salles if "places" in e), "m²,", [sum(e["places"][k] for e in salles if "places" in e) for k in (0, 1)], "places ; écartées :", ecartes, "; surface à vérifier :", [e["nom"] for e in salles if "places" not in e])
 
 I = {k[3:]: v for k, v in json.load(open(f"{S}/insee_campings_66.json")).items() if k.startswith("COM")}
-C = {}
+C, POINT = {}, 200  # m² : en dessous, un point et non un contour
 for f in json.load(gzip.open(f"{S}/bdtopo_campings_casernes.geojson.gz"))["features"]:
     p = f["properties"]
     if p["nature"] == "Camping" and p.get("etat_de_l_objet") == "En service" and p.get("insee_commune") in COM:
@@ -66,17 +67,23 @@ for i, v in I.items():
     if i not in C:
         sans_contour.append({"commune": COM[i], "campings": v["UNIT_LOC__T"], "emplacements": v["PLACE__T"]})
 for i, L in C.items():
-    tot, v = sum(g.area for _, g, _ in L), I.get(i)
+    vrais, v = [g.area for _, g, _ in L if g.area >= POINT], I.get(i)
+    moyen = sum(vrais) / len(vrais) if vrais else 1
+    tot = sum(vrais) + moyen * (len(L) - len(vrais))
     for nom, g, _ in L:
-        q = g.simplify(3)
-        P = max(getattr(q, "geoms", [q]), key=lambda a: a.area)
-        c = g.representative_point()
-        e = {"nom": propre(nom) or "Camping sans nom", "commune": COM[i], "x": round(c.x), "y": round(c.y), "m2": round(g.area), "contour": [round(w) for a in list(P.exterior.coords)[:-1] for w in a[:2]]}
+        c, point = g.representative_point(), g.area < POINT
+        e = {"nom": propre(nom) or "Camping sans nom", "commune": COM[i], "x": round(c.x), "y": round(c.y)}
+        if point:
+            e["position_seule"] = 1
+        else:
+            q = g.simplify(3)
+            P = max(getattr(q, "geoms", [q]), key=lambda a: a.area)
+            e |= {"m2": round(g.area), "contour": [round(w) for a in list(P.exterior.coords)[:-1] for w in a[:2]]}
         if v:
-            e["emplacements"] = round(v["PLACE__T"] * g.area / tot)
+            e["emplacements"] = round(v["PLACE__T"] * (moyen if point else g.area) / tot)
         campings.append(e)
 campings.sort(key=lambda e: (e["commune"], e["nom"]))
-print(len(campings), "campings dessinés,", sum(e.get("emplacements", 0) for e in campings), "emplacements placés sur", sum(v["PLACE__T"] for v in I.values()), "; communes sans contour :", len(sans_contour), "; sans emplacement connu :", sum("emplacements" not in e for e in campings))
+print(len(campings), "campings, dont", sum("position_seule" in e for e in campings), "connus par leur seule position,", sum(e.get("emplacements", 0) for e in campings), "emplacements placés sur", sum(v["PLACE__T"] for v in I.values()), "; communes sans contour :", len(sans_contour), "; sans emplacement connu :", sum("emplacements" not in e for e in campings))
 json.dump({
     "salles": {"statut": "supposé", "date": M["data_es_66.json"]["date_des_donnees"], "source": "Ministère des Sports, Data ES", "licence": "Licence Ouverte 2.0", "m2_par_personne": [5.5, 4.5], "a_dire": "Places théoriques. Aucune de ces salles n'est un lieu d'accueil tant que la mairie ne l'a pas confirmé.", "liste": salles},
     "campings": {"statut": "estimé", "date": M["insee_campings_66.json"]["date_des_donnees"], "source": "IGN, BD TOPO (contours) ; Insee, capacité 2026 (emplacements de la commune, partagés selon la surface)", "licence": "Licence Ouverte 2.0", "liste": campings, "sans_contour": sans_contour},

@@ -85,7 +85,11 @@ dit("réseau  débit d'évacuation : jamais plus que la capacité", Q.classes.ev
   const L = accueil.salles.liste, K = accueil.campings.liste;
   dit('accueil  salles de 400 m² et plus, places théoriques', L.length === 110 && L.every(s => s.nom && s.m2 >= 400 && s.commune >= 0 && (s.m2_a_verifier ? !s.places : s.places[0] < s.places[1])) && accueil.salles.statut === 'supposé', `${L.length} (111 dans le fichier du ministère, moins le gymnase du centre pénitentiaire)`);
   const e = K.reduce((s, c) => s + (c.emplacements || 0), 0) + accueil.campings.sans_contour.reduce((s, c) => s + c.emplacements, 0);
-  dit('accueil  campings et emplacements', K.length === 190 && Math.abs(e - 32634) < 40, `${K.length} contours, ${e} emplacements pour 32 634 selon l'Insee`);
+  dit('accueil  campings et emplacements', K.length === 190 && Math.abs(e - 32634) < 40, `${K.length} campings, ${e} emplacements pour 32 634 selon l'Insee`);
+  const seuls = K.filter(c => c.position_seule), zero = [...K, ...accueil.campings.sans_contour].filter(c => c.emplacements === 0);
+  dit('accueil  aucun camping à 0 emplacement', !zero.length, zero.map(c => c.nom || 'commune ' + c.commune).join(', '));
+  const mal = K.filter(c => (c.position_seule ? 'contour' in c || 'm2' in c : !(c.m2 >= 200 && c.contour?.length >= 6)));
+  dit('accueil  un vrai contour ou une position seule', !mal.length && seuls.length > 0, mal.map(c => c.nom).join(', ') || `${K.length - seuls.length} contours, ${seuls.length} positions seules : ${seuls.map(c => c.nom).join(', ')}`);
 }
 console.log(rates.length ? `RATÉ : ${rates.join(' ; ')}` : 'Tout est bon');
 process.exit(rates.length ? 1 : 0);

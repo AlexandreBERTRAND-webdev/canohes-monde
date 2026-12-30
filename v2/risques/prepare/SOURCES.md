@@ -20,3 +20,6 @@ Géorisques est fermé du 31/12/2026 au 03/01/2027. Ce lot ne s'en sert pas ; la
 - Data ES : propriétaire réduit à sa catégorie, commentaires libres non lus. Le gymnase du centre pénitentiaire est retiré des lieux d'accueil.
 - BD TOPO : pas de nom pour les casernes, certaines portent celui d'une personne.
 - Les salles, collèges et campings gardent leur nom public, même quand c'est celui d'une personnalité (« Collège Jean Moulin ») : sans lui, la mairie ne reconnaît pas le lieu.
+
+## Campings dont l'IGN ne donne que la position
+Quelques campings en service sont dessinés dans la BD TOPO par un carré de 5 m de côté, posé sur leur position. Sous 200 m², `accueil.json` écrit donc `position_seule: 1`, sans `contour` ni `m2`. Leurs emplacements sont estimés en les comptant comme un camping moyen de leur commune ; seul camping de sa commune, il en garde le total. Lots 6 et 7 : prendre une distance autour du point pour dire si le camping est touché, son terrain réel n'est pas connu.
