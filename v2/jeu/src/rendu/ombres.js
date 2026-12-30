@@ -16,6 +16,8 @@ const CASCADES = [
     [420, 4096, 1.4],
   ],
 ];
+/** Risques 66 coupe les ombres pour lire le terrain comme une carte. Le jeu n'y touche pas. */
+export const REGLAGES = { actives: true };
 const RECUL = 900; // distance de la lumière au centre, en m : reliefs et tours compris
 
 const L = [],
@@ -53,7 +55,7 @@ export function jumelle(m) {
 
 /** Crée ou refait les cascades pour le niveau de qualité courant. */
 export function regle(J) {
-  const niveau = J.qualite.ombres ? (J.qualite.finitions ?? J.qualite.niveau) : 0,
+  const niveau = REGLAGES.actives && J.qualite.ombres ? (J.qualite.finitions ?? J.qualite.niveau) : 0,
     plan = CASCADES[niveau];
   while (L.length < 2) {
     const s = L.length ? new THREE.DirectionalLight(0xffffff, 0) : J.soleil;

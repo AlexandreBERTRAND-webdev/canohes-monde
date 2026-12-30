@@ -36,12 +36,10 @@ if (existsSync(join(RD, 'index.json'))) {
   const tq = await build({ ...opt, entryPoints: [join(RQ, 'src/travailleur.js')], format: 'iife', define: { __EMPREINTE_RISQUES__: JSON.stringify(empreinte(RQ, RD)) } }), nTq = `calcul-${ver(tq.outputFiles[0].text)}.js`; writeFileSync(join(sr, nTq), tq.outputFiles[0].text);
   const rq = await build({ ...opt, entryPoints: [join(RQ, 'src/entree.js')], nodePaths: [join(ICI, 'node_modules')], define: { __TRAVAILLEUR__: JSON.stringify(nomTr), __TRAVAILLEUR_RISQUES__: JSON.stringify('risques/' + nTq), __SANS_COMPTE__: 'true' }, loader: { '.glsl': 'text' } }), nRq = `risques-${ver(rq.outputFiles[0].text)}.js`; writeFileSync(join(sr, nRq), rq.outputFiles[0].text);
   const cq = readFileSync(join(RQ, 'src/ui/risques.css'), 'utf8'), nCq = `risques-${ver(cq)}.css`; writeFileSync(join(sr, nCq), cq);
-  // la page est celle du jeu, avec son titre, son programme et une feuille de style en plus
-  const page = enSousDossier(true).replace(/<title>.*<\/title>/, '<title>Risques 66 : les Pyrénées-Orientales en 3D</title>')
-    .replace(/<meta name="description"[^>]*>/, '<meta name="description" content="Le monde 3D du 66 pour comprendre les risques : crue, mer, tsunami, incendie, séisme, routes coupées, et projets à poser sur le terrain.">').replace(/<link rel="manifest"[^>]*>\n/, '')
-    .replace(`<link rel="stylesheet" href="${nomCss}">`, `<link rel="stylesheet" href="${nomCss}">\n<link rel="stylesheet" href="risques/${nCq}">`).replace('Jumeau numérique de la France</span>', 'Risques 66</span>').replaceAll('__JEU__', 'risques/' + nRq);
+  // la page de l'outil lui appartient (risques/index.html) ; elle ne reprend du jeu que les fichiers lus d'avance, en priorité basse
+  const page = readFileSync(join(RQ, 'index.html'), 'utf8').replace('__AVANCE__', () => HTML.split('\n').filter(l => /rel="preload".*fetchpriority="low"/.test(l) && !/cumulus|vehicules/.test(l)).join('\n')).replaceAll('__CSS__', 'risques/' + nCq).replaceAll('__JEU__', 'risques/' + nRq);
   writeFileSync(join(sr, 'index.html'), page);
-  avanceRisques = `risques/${nRq} risques/${nCq} ${nomCss}`;
+  avanceRisques = `risques/${nRq} risques/${nCq}`;
   cpSync(RD, join(sr, 'donnees'), { recursive: true });
   console.log(`risques/${nRq} : ${(rq.outputFiles[0].contents.length / 1024).toFixed(0)} ko`);
 }

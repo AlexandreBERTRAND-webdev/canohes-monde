@@ -22,6 +22,10 @@ const lisse = (a, b, x) => {
 };
 const mele = (a, b, t) => a + (b - a) * t;
 
+/** Lumière de carte, pour Risques 66 : soleil haut et blanc, plus de lumière du ciel, peu de brume, ni disque ni voile de nuages. Le jeu n'y touche pas. */
+export const REGLAGES = { neutre: false };
+const NEUTRE = { heure: 11.5, soleil: 0.72, ciel: 1.5, brume: 0.35 };
+
 const E = { but: HEURE, U: null, dome: null, pmrem: null, env: null, loin: null, hemi: null, hemiLoin: null, sceneEnv: null, dernier: 0 };
 
 const VS = /* glsl */ `
@@ -195,6 +199,8 @@ export async function init(J) {
 
 /** Applique une heure : ciel, soleil ou lune, lumière ambiante, brume, exposition, reflets. */
 function pose(J, heure, reflets) {
+  const neutre = REGLAGES.neutre;
+  if (neutre) heure = NEUTRE.heure;
   J.heure = heure;
   const U = E.U,
     s = soleil(heure),
@@ -219,6 +225,7 @@ function pose(J, heure, reflets) {
   // lumière principale
   const sol = r.soleil.map((v, k) => v * DORE[k] * SOLEIL * lisse(-1.2, 2.5, deg)),
     lune = [0.17, 0.22, 0.32].map(v => v * lisse(1, -6, deg));
+  if (neutre) sol.fill((sol[0] * 0.3 + sol[1] * 0.59 + sol[2] * 0.11) * NEUTRE.soleil);
   const deLune = lune[1] > sol[1];
   const coul = new THREE.Color(...(deLune ? lune : sol));
   J.dirSoleil.copy(deLune ? LUNE : U.uSoleil.value);
@@ -227,7 +234,9 @@ function pose(J, heure, reflets) {
     J.dirSoleil.normalize();
   }
   U.uCoulSoleil.value.setRGB(...sol.map(v => v / 3.8));
-  U.uDisque.value = lisse(-1.5, 0.5, deg);
+  U.uDisque.value = neutre ? 0 : lisse(-1.5, 0.5, deg);
+  U.uCouvert.value = neutre ? -1 : -0.02;
+  if (neutre) U.uCoulSoleil.value.setScalar(0);
   U.uEtoiles.value = lisse(0.55, 1, nuit);
 
   // ambiance : éclairement du ciel, un peu désaturé, et rebond chaud du sol
@@ -244,7 +253,7 @@ function pose(J, heure, reflets) {
     soleilL.intensity = 1;
     hemi.color.copy(haut);
     hemi.groundColor.copy(bas);
-    hemi.intensity = 1.12;
+    hemi.intensity = neutre ? NEUTRE.ciel : 1.12;
   }
   E.loin.position.copy(J.dirSoleil);
   U.uCoulNuage.value.setRGB(...[0, 1, 2].map(k => sol[k] * 0.21 + amb[k] * 0.54 + lune[k] * 0.2));
@@ -266,8 +275,9 @@ function regleBrume(J, im, mie, s, nuit) {
     n = E.U.uNuit.value,
     voileNuit = [n.r, n.g, n.b].map(v => v * 2.6),
     h = Math.hypot(Math.cos(s.az), Math.sin(s.az));
-  brume.set([...RAYLEIGH, 1], 0);
-  brume.set([mie * 1.1, 8000, 1500, 90], 4);
+  const air = REGLAGES.neutre ? NEUTRE.brume : 1;
+  brume.set([...RAYLEIGH.map(v => v * air), 1], 0);
+  brume.set([mie * 1.1 * air, 8000, 1500, 90], 4);
   brume.set([Math.cos(s.az) / h, -Math.sin(s.az) / h], 8);
   brume.set([...A.map((v, k) => v + voileNuit[k]), 0], 12);
   brume.set([...B, 0], 16);
@@ -286,6 +296,11 @@ function refletsCiel(J) {
   E.env.texture.userData.partage = true;
   J.envCiel = E.env.texture;
   if (avant) setTimeout(() => avant.dispose(), 500); // le temps que chaque domaine prenne la nouvelle
+}
+
+/** Reprend la lumière après un changement de REGLAGES. */
+export function refait(J) {
+  pose(J, J.options.heure ?? HEURE, true);
 }
 
 export function maj(J, dt, t) {
