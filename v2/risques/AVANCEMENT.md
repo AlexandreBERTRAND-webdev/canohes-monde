@@ -88,3 +88,12 @@ Retour d'alex du 29/12 à 12 h 01 : « Mais le risque 66 devait être 100% la m�
 - Essais : `essais/test_evacuation.mjs [reseau.bin]` sans navigateur ; vues « lot7 [56 57 07 58 59 60 61 62 63 argeles tsunami telephone] » du workflow « Essai du jeu ».
 - `src/travailleur.js` et `src/calcul/` ont changé : les résultats calculés d'avance sont ignorés jusqu'au prochain `pretes=tout`.
 - Reste : la capacité des routes et la part des gens qui partent sont supposées, à faire relire par le SDIS et une mairie. Essai sur un vrai téléphone. Sur téléphone, la légende couvre une partie des flux.
+
+### Pause du 30/12/2026 : où en est le lot 7
+- Le code est complet et poussé, avec la dernière version du lot 6 (947a019) fusionnée. Le lot n'est ni relu ni fusionné dans jeu-v3.
+- Sur f2ad714, « Tout est bon » : CDC-58, 59, 60 (52790613783) ; CDC-62, 63 et Argelès l'été (52790617974) ; CDC-61, tsunami et téléphone (52790622774) ; lot 6 (52790630746). Essais node évacuation, secours, scénario, changements : bons.
+- CDC-07, 56, 57 (52790609262) : un seul raté, le nom du lieu (`r-ou`) recouvre l'avis de renforts (`r-avis`), vu à l'essai CDC-56. Même essai tout bon (52785922941) avant la fusion de la dernière version du lot 6, qui a déplacé cet avis : à corriger dans `risques.css`.
+- Lot 1 (52785977762, lancé sur 80746a9) : quatre ratés CDC-15, l'essai prend le mot « voitures » pour une mention du jeu. Vu à l'étape Population, au téléphone et dans deux écrans du projet. Reste à trouver d'où vient le mot dans chacun, puis à changer l'essai ou les textes.
+- Lot 4 : deux ratés (52785986893), CDC-40 « 100 » hectares seul et CDC-41 en gris, les mêmes que sur la branche du lot 6 (52779686020). Rejoué sur f2ad714 (52790626926), résultat pas encore lu.
+- Lot 2 (52785981775, lancé sur 80746a9) : pas fini au moment de la pause, résultat pas lu.
+- Ensuite : fusionner jeu-v3 quand les lots 5 et 6 y sont, rejouer lots 1, 2, 4, 6 et 7, puis clore avec le tableau exigence par exigence.
