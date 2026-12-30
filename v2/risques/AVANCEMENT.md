@@ -1,5 +1,10 @@
 # Risques 66 : où on en est
 
+## Lot 1 du cahier des charges (30/12/2026) : l'écran, le lieu, l'aspect
+- Le panneau est découpé en étapes, une par fichier : `src/ui/lieu.js`, `danger.js`, `secours.js` (lot 6), `population.js` (lot 7), `bilan.js`. La barre de temps `ui/temps.js` est provisoire (lot 2). Le contrat d'une étape est en tête de `ui/panneau.js`, la règle dans `v2/CONTRAT.md`.
+- La page a son propre `index.html` et sa feuille de style : plus rien de l'habillage du jeu. Voiture, avion, circulation et essai « conduite » sont retirés de l'outil.
+- Provisoire : casernes de la BD TOPO (44) en attendant celles du SDIS (lot 3). `travailleur.js` garde un « Touche la chaussée », corrigé à l'affichage : le modifier périmerait les résultats calculés d'avance.
+
 ## Refonte du 29/12/2026 (tâche 44f1e481, fil R-991cd6) : l'outil dans le monde du jeu
 Retour d'alex du 29/12 à 12 h 01 : « Mais le risque 66 devait être 100% la même chose que le jeux mais version risqué et aussi planification projet. Par une photo ariene et un ux illisible. »
 - `/risques/` est maintenant la page du jeu (même `main.js`, même adresse de départ, même exploration, voiture et avion), avec un module de plus : `src/entree.js` → `src/module.js`. Le jeu n'a que des raccords inertes sans ce module (`__EN_PLUS`, `MOTS`, `monde.crue`).
