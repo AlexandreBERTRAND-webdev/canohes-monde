@@ -1,5 +1,14 @@
 # Risques 66 : où on en est
 
+## Lot 1 du cahier des charges (30/12/2026) : l'écran, le lieu, l'aspect
+- Le panneau est découpé en étapes, une par fichier : `src/ui/lieu.js`, `danger.js`, `secours.js` (lot 6), `population.js` (lot 7), `bilan.js`. La barre de temps `ui/temps.js` est provisoire (lot 2). Le contrat d'une étape est en tête de `ui/panneau.js`, la règle dans `v2/CONTRAT.md`.
+- La page a son propre `index.html` et sa feuille de style : plus rien de l'habillage du jeu. Voiture, avion, circulation et essai « conduite » sont retirés de l'outil.
+- Provisoire : casernes de la BD TOPO (44) en attendant celles du SDIS (lot 3). `travailleur.js` garde un « Touche la chaussée », corrigé à l'affichage : le modifier périmerait les résultats calculés d'avance.
+- Essais sur 68512c3, « Tout est bon » : lot1 (52718500503, 52718504234, 52718507897, 52718512141), crue et téléphone (52718517662), submersion, tsunami, incendie (52718521727), séisme et routes (52718525580), projet (52718529221), accueil (52718533231).
+- Parcours du jeu sur 68512c3 : un vert (52721761527), deux ratés (52718537501, 52721757380), toujours sur « sans l'aide : contre le mur ». La voiture est à plus de 100 m du mur, mais sa vitesse à cet instant est sous le seuil de 15. Même raté avant ce lot (52492597974).
+- Conduite libre sur 68512c3 (52723753208) : un raté sur tablette, « il monte sur le trottoir » (6,0 m de l'axe, rue de 4,6 m) ; bon sur ordinateur. Tout était bon sur le premier envoi du lot (52709836332). CDC-74 n'est donc pas prouvé.
+- Reste : l'outil n'exporte encore rien, le bandeau « SIMULATION » n'est donc vérifié qu'à l'écran. Pas d'essai sur un vrai téléphone.
+
 ## Refonte du 29/12/2026 (tâche 44f1e481, fil R-991cd6) : l'outil dans le monde du jeu
 Retour d'alex du 29/12 à 12 h 01 : « Mais le risque 66 devait être 100% la même chose que le jeux mais version risqué et aussi planification projet. Par une photo ariene et un ux illisible. »
 - `/risques/` est maintenant la page du jeu (même `main.js`, même adresse de départ, même exploration, voiture et avion), avec un module de plus : `src/entree.js` → `src/module.js`. Le jeu n'a que des raccords inertes sans ce module (`__EN_PLUS`, `MOTS`, `monde.crue`).

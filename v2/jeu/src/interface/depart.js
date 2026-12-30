@@ -11,6 +11,9 @@ export const MODES = [
 /** Les mots de l'écran d'entrée : une autre page du même monde (Risques 66) les change, comme la liste des modes. */
 export const MOTS = { titre: 'Les Pyrénées-Orientales en 3D', regle: 'Fonctionne seulement dans les Pyrénées-Orientales (66).' };
 
+/** Une autre page du même monde (Risques 66) peut demander le départ à sa façon : une fonction qui promet { x, y, mode }. Vide dans le jeu. */
+export const ENTREE = { demande: null };
+
 const STYLE = `
 #depart { position: fixed; inset: 0; z-index: 100; display: flex; justify-content: center; align-items: flex-start; overflow-y: auto; touch-action: pan-y;
   padding: max(16px, 4dvh) 14px 24px; background: linear-gradient(#aee3f5, #e9f6d9); color: #1d2b4f; font-family: "Baloo 2", system-ui, sans-serif; }
@@ -31,6 +34,7 @@ const STYLE = `
 export const departAChoisir = prm => prm.has('depart') || !(prm.has('x') || prm.has('y') || prm.has('essai'));
 
 export function demandeDepart() {
+  if (ENTREE.demande) return ENTREE.demande();
   return new Promise(fini => {
     const style = el('style', {});
     style.textContent = STYLE;

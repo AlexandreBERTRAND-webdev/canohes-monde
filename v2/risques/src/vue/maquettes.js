@@ -55,14 +55,14 @@ const rond = (r0, r1, h, x, y, z, c, n = 20) => { const g = new THREE.CylinderGe
 
 /** Ce qu'on sait poser. taille : [mot, unité, défaut, min, max, pas] ; cote(n) → { l, p (m, emprise), gens, detail }. */
 export const TYPES = {
-  maison: { nom: 'Maison', icone: '🏠', taille: ['Surface au sol', 'm²', 120, 60, 300, 10], cote: n => ({ l: Math.sqrt(n * 1.5), p: Math.sqrt(n / 1.5), gens: 3 }) },
-  lotissement: { nom: 'Lotissement', icone: '🏘️', taille: ['Nombre de maisons', 'maisons', 16, 4, 60, 2], cote: n => ({ l: Math.max(2, Math.ceil(n / 2)) * 19, p: 58, gens: Math.round(n * 2.6) }) },
-  immeuble: { nom: 'Immeuble', icone: '🏢', taille: ['Logements', 'logements', 24, 6, 80, 2], cote: n => { const e = Math.min(6, Math.max(2, Math.round(Math.sqrt(n / 2.2)))); return { l: Math.max(12, (n / e) * 7.5), p: 13, etages: e, gens: Math.round(n * 2) }; } },
-  ecole: { nom: 'École ou équipement', icone: '🏫', taille: ['Personnes accueillies', 'personnes', 200, 50, 800, 10], cote: n => ({ l: Math.max(24, Math.sqrt(n * 9) * 1.5), p: Math.max(20, Math.sqrt(n * 9) / 1.1), gens: n, sensible: true }) },
-  hangar: { nom: 'Local d’activité', icone: '🏭', taille: ['Surface au sol', 'm²', 1500, 300, 10000, 100], cote: n => ({ l: Math.sqrt(n * 1.6), p: Math.sqrt(n / 1.6), gens: Math.round(n / 70) }) },
-  camping: { nom: 'Camping', icone: '⛺', taille: ['Emplacements', 'emplacements', 60, 10, 300, 10], cote: n => { const c = Math.ceil(Math.sqrt(n * 1.4)); return { l: c * 11, p: Math.ceil(n / c) * 11, gens: n * 3, sensible: true }; } },
-  evenement: { nom: 'Événement', icone: '🎪', taille: ['Public attendu', 'personnes', 1000, 100, 10000, 100], cote: n => ({ l: Math.max(50, Math.sqrt(n * 3) * 1.3), p: Math.max(40, Math.sqrt(n * 3)), gens: n, sensible: true }) },
-  route: { nom: 'Route', icone: '🛣️', trace: true, cote: () => ({ l: 7, p: 7, gens: 0 }) },
+  maison: { nom: 'Maison', taille: ['Surface au sol', 'm²', 120, 60, 300, 10], cote: n => ({ l: Math.sqrt(n * 1.5), p: Math.sqrt(n / 1.5), gens: 3 }) },
+  lotissement: { nom: 'Lotissement', taille: ['Nombre de maisons', 'maisons', 16, 4, 60, 2], cote: n => ({ l: Math.max(2, Math.ceil(n / 2)) * 19, p: 58, gens: Math.round(n * 2.6) }) },
+  immeuble: { nom: 'Immeuble', taille: ['Logements', 'logements', 24, 6, 80, 2], cote: n => { const e = Math.min(6, Math.max(2, Math.round(Math.sqrt(n / 2.2)))); return { l: Math.max(12, (n / e) * 7.5), p: 13, etages: e, gens: Math.round(n * 2) }; } },
+  ecole: { nom: 'École ou équipement', taille: ['Personnes accueillies', 'personnes', 200, 50, 800, 10], cote: n => ({ l: Math.max(24, Math.sqrt(n * 9) * 1.5), p: Math.max(20, Math.sqrt(n * 9) / 1.1), gens: n, sensible: true }) },
+  hangar: { nom: 'Local d’activité', taille: ['Surface au sol', 'm²', 1500, 300, 10000, 100], cote: n => ({ l: Math.sqrt(n * 1.6), p: Math.sqrt(n / 1.6), gens: Math.round(n / 70) }) },
+  camping: { nom: 'Camping', taille: ['Emplacements', 'emplacements', 60, 10, 300, 10], cote: n => { const c = Math.ceil(Math.sqrt(n * 1.4)); return { l: c * 11, p: Math.ceil(n / c) * 11, gens: n * 3, sensible: true }; } },
+  evenement: { nom: 'Événement', taille: ['Public attendu', 'personnes', 1000, 100, 10000, 100], cote: n => ({ l: Math.max(50, Math.sqrt(n * 3) * 1.3), p: Math.max(40, Math.sqrt(n * 3)), gens: n, sensible: true }) },
+  route: { nom: 'Route', trace: true, cote: () => ({ l: 7, p: 7, gens: 0 }) },
 };
 
 /** Construit le modèle : un groupe posé en (x, y), déjà tourné. sol(x, y) : altitude du relief du jeu. */

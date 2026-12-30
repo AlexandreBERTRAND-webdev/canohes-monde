@@ -63,11 +63,14 @@ function barrieres(J, t) {
 export function pose(J, traces, detour) { ruban(J, 'coupees', traces, '#d5232f', 1); ruban(J, 'detour', detour, '#1f6fe0', 0); }
 export function visible(oui) { montre = oui; for (const l of L.values()) l.m.visible = oui; prochain = 0; }
 export const estVisible = () => montre;
+/** Un ruban (« coupees », « detour ») est-il posé ? Pour la légende. */
+export const combien = n => L.has(n);
 export function vide(J) { for (const n of [...L.keys()]) enleve(J, n); if (B) { J.scene.remove(B); B.count = 0; } }
 /** temps : heure de la simulation ; une route se ferme quand le danger l'atteint. */
 export function maj(J, temps, t) {
   if (!L.size) return;
-  const p = (2 * Math.tan((J.camera.fov * Math.PI) / 360)) / innerHeight;
+  const loin = enVue() ? Math.min(1, Math.max(0, (J.explore.vue.d - 1500) / 4000)) : 0; // de loin, un trait fin : les routes ne doivent pas cacher l'eau
+  const p = ((2 * Math.tan((J.camera.fov * Math.PI) / 360)) / innerHeight) * (1 - 0.6 * loin);
   for (const l of L.values()) { J.monde.versScene(l.x0, l.y0, 0, l.m.position); l.m.material.uniforms.uP.value = p; l.m.material.uniforms.uO.value = enVue() ? 0.75 : 0.25; /* au volant, on doit voir la chaussée et l'eau */ let a = 0, b = l.bouts.length; while (a < b) { const q = (a + b) >> 1; if (l.bouts[q].t <= temps) a = q + 1; else b = q; } l.m.geometry.setDrawRange(0, a ? l.bouts[a - 1].fin : 0); }
   if (t < prochain && fx === J.monde.F.x && fy === J.monde.F.y) return;
   prochain = t + 1200; fx = J.monde.F.x; fy = J.monde.F.y; // l'origine de la scène suit le joueur

@@ -89,9 +89,21 @@ JSON de `l.bin` : `{ v:2, bloc, ter:{ n:101, pas:20, h, z0, dz }, tuiles:{ "0_0"
 
 ### Les pages du site (alex, 29/12/2026)
 - `/` : l'accueil (`v2/accueil/`), sans mot de passe. À gauche Risques 66, à droite le jeu, dessous la version GPS grisée « à venir », qui ne se clique pas. Pas de three.js, pas de bloc, moins de 500 ko images comprises. Les images sont de vraies captures du monde. On écrit « pensé pour la préfecture et les communes », jamais rien qui laisse croire à une commande ou à un accord de la préfecture.
-- `/jeu/` : le jeu. `/risques/` : Risques 66. Les deux pages viennent de `v2/jeu/index.html` et portent `<base href="../">` : leurs fichiers restent à la racine, et tout chemin s'écrit depuis la racine du site. Dans le programme, une adresse se complète avec `document.baseURI`, jamais avec `location.href` : les blocs en ligne (`../canohes-v2-k/`) seraient cherchés au mauvais endroit.
+- `/jeu/` : le jeu. `/risques/` : Risques 66. La première vient de `v2/jeu/index.html`, la seconde de `v2/risques/index.html` ; toutes deux portent `<base href="../">` : leurs fichiers restent à la racine, et tout chemin s'écrit depuis la racine du site. Dans le programme, une adresse se complète avec `document.baseURI`, jamais avec `location.href` : les blocs en ligne (`../canohes-v2-k/`) seraient cherchés au mauvais endroit.
 - Un ancien lien du jeu (`/?x=...&y=...`, `?mode=avion`...) est envoyé de l'accueil vers `/jeu/` avec ses réglages. Un nouveau réglage d'adresse qu'on veut partager s'ouvre par `/jeu/?...`.
 - Les essais reçoivent l'adresse du site (sa racine) et ouvrent eux-mêmes `jeu/?...` ou `risques/?...`. Essai de l'accueil : vues « accueil » (`v2/essais/test_accueil.mjs`).
+
+### Risques 66 : l'écran (30/12/2026)
+Outil d'étude pour les mairies et les secours : il vouvoie, n'emploie aucun émoji et ne parle ni du jeu, ni de voiture, ni d'avion.
+- Le monde 3D est celui du jeu, même index de blocs, même exploration. Par défaut il est « en carte » : ni ombres portées, ni nuages, soleil haut et blanc, peu de brume (`v2/risques/src/vue/aspect.js`). « Aspect réel » rend la lumière du jeu.
+- Le jeu garde quatre raccords éteints chez lui, que seul Risques 66 change : `ombres.REGLAGES.actives`, `nuages.REGLAGES.actifs`, `ciel.REGLAGES.neutre` (puis `ciel.refait(J)`), `depart.ENTREE.demande` (la page choisit elle-même le lieu).
+- L'écran : un bandeau d'avertissement qu'on ne peut pas fermer, un panneau en cinq étapes (Lieu, Danger, Secours, Population, Bilan), la carte. Une étape = un fichier de `v2/risques/src/ui/` qui exporte `etape` ; ses champs sont décrits en tête de `panneau.js`. Un lot travaille dans le fichier de son étape. « Planifier un projet » est à part.
+- Le lieu a une seule source, `src/lieu.js` (`L.commune`, `L.selection`). Titres, étiquette, limite et bilan la lisent. Le bilan porte sur la sélection, sinon sur la commune (`src/bilan_lieu.js`), jamais sur tout le rectangle calculé.
+- Les modules se préviennent par `src/bus.js` (simulation, projet, lieu, commune, carte, monde, etape) : le panneau et un plan à plat existent avant le monde 3D.
+- Limites, repères, noms et mesures se dessinent sur une toile par-dessus la 3D (`src/vue/carte.js`). La couche d'un nouveau repère s'ajoute dans `src/vue/couches.js`, avec sa source et sa date.
+- Toute vue en couleurs a une légende avec son unité, toujours affichée. Textes de 14 px au moins, contraste de 4,5, cibles de 44 px, tout au clavier ; sur téléphone la carte garde 55 % de la hauteur.
+- Changer `src/calcul/`, `src/travailleur.js`, `src/pretes.js` ou `donnees/` périme les résultats calculés d'avance : à regrouper, puis relancer `pretes=tout`.
+- Essai, une exigence à la fois : vues « lot1 [12 13 ...] » (`v2/risques/essais/test_lot1.mjs`) ; les risques et les projets : vues « risques ... ».
 
 ## Interfaces entre domaines (chacun fournit les siennes, appelle les autres avec `?.`)
 - Véhicules : `J.changeMode('voiture'|'avion')`, `J.teleporte(x, y, cap)` (charge les blocs, pose sur la route la plus proche en voiture), `J.remetSurRoute()`, `J.klaxonne()`, `J.vehicules` = `[{ id, nom, mode, icone }]`, `J.choisitVehicule(id)`, `J.vueSuivante()`, `J.modeles.fabrique(id, options)` → `THREE.Group` (avant vers +X, posé à y = 0, roues dans `userData.roues`), utilisé aussi par le trafic.

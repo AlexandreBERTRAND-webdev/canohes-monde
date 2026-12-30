@@ -42,7 +42,7 @@ jobs:
         run: |
           mkdir -p site/blocs donnees
           if [ "${RUNS%% *}" = ligne ]; then
-            for f in carte.json carte.webp communes.json lieux.json lointain.bin lointain.webp lointain_detail.webp lointain_loin.webp lointain_plaine.webp reseau.bin; do curl -sfS --retry 4 "$LIGNE/donnees/$f" -o "donnees/$f"; done
+            for f in carte.json carte.webp communes.json lieux.json lointain.bin lointain.webp lointain_detail.webp lointain_loin.webp lointain_plaine.webp noms.json reseau.bin; do curl -sfS --retry 4 "$LIGNE/donnees/$f" -o "donnees/$f"; done
             curl -sfS --retry 4 "$LIGNE/blocs.json" | jq --arg l "${LIGNE%/*}/" '.bases |= map(sub("^\\.\\./"; $l))' > zones.json; RUNS="${RUNS#ligne}"
             mkdir -p ligne && cp zones.json ligne/ && cp -r donnees ligne/donnees
           fi
@@ -86,6 +86,8 @@ jobs:
           case "$VUES" in enfant*) set -o pipefail; node v2/essais/test_enfant.mjs "$URL" captures ${VUES#enfant} | tee captures/rapport.txt; exit;; esac
           # « risques [crue submersion tsunami incendie seisme route] » : l'outil de simulation des risques (v2/risques/essais/test_risques.mjs)
           case "$VUES" in risques*) set -o pipefail; node v2/risques/essais/test_risques.mjs "$URL" captures ${VUES#risques} | tee captures/rapport.txt; exit;; esac
+          # « lot1 [12 13 ...] » : l'écran, le lieu et l'aspect de Risques 66, exigence par exigence (v2/risques/essais/test_lot1.mjs)
+          case "$VUES" in lot1*) set -o pipefail; node v2/risques/essais/test_lot1.mjs "$URL" captures ${VUES#lot1} | tee captures/rapport.txt; exit;; esac
           # « comptes » et « parcours » : essais de l'interface de bout en bout
           case "$VUES" in comptes|parcours) node "v2/essais/test_$VUES.mjs" "$URL" captures | tee captures/rapport.txt; exit;; esac
           # « voile [x:y:cap] » : le voile des changements de lieu tombe toujours (v2/essais/test_voile.mjs) ; « trafic [minutes=N] [q=N] [lieux] » : nombre de voitures en dix minutes et choix du menu

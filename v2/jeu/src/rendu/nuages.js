@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { GLSL_BRUME, brume } from './brume.js';
 import { balise } from '../noyau/images.js';
 
+/** Risques 66 retire les nuages et leurs ombres au sol. Le jeu n'y touche pas. */
+export const REGLAGES = { actifs: true };
 const NB = [0, 14, 30, 42],
   COTE = 64000,
   RATIO = 176 / 320,
@@ -165,6 +167,11 @@ function ombresAuSol(J, k) {
 }
 
 export function maj(J, dt, t) {
+  if (!REGLAGES.actifs) {
+    brume[10] = 0;
+    for (const o of N.meshes) o.visible = false;
+    return;
+  }
   ombresAuSol(J, t / 1000);
   if (!N.U) return;
   const n = J.options.tramontane ? Math.round(NB[J.qualite.niveau] * 0.25) : NB[J.qualite.niveau];

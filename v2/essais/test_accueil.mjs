@@ -50,10 +50,10 @@ async function ouvre(suite, fait) {
   verifie(`« /${suite} » : aucun fichier absent`, !manque.length, manque.slice(0, 3).join(' '));
   await p.close();
 }
-for (const [carte, dossierPage, titre] of [[0, 'risques/', 'Risques 66 : les Pyrénées-Orientales en 3D'], [1, 'jeu/', 'Les Pyrénées-Orientales en 3D']])
+for (const [carte, dossierPage, titre, ou] of [[0, 'risques/', 'Quelle commune ?', '#r66 h2'], [1, 'jeu/', 'Les Pyrénées-Orientales en 3D', '#depart h1']])
   await ouvre('', async p => {
     await p.locator('.volets > a').nth(carte).click();
-    const h = await p.waitForSelector('#depart h1', { timeout: 60000 }).then(async e => (await e.textContent()).replaceAll('\u00a0', ' ')).catch(() => 'rien');
+    const h = await p.waitForSelector(ou, { timeout: 60000 }).then(async e => (await e.textContent()).replaceAll('\u00a0', ' ')).catch(() => 'rien');
     verifie(`la carte ${carte + 1} ouvre /${dossierPage}`, new URL(p.url()).pathname.endsWith('/' + dossierPage) && h === titre, h);
     await p.screenshot({ path: `${dossier}/porte-${dossierPage.slice(0, -1)}.png` });
     await p.goBack({ waitUntil: 'load' });
@@ -84,8 +84,8 @@ for (const page of ['jeu/', 'risques/']) {
   });
   await p.goto(`${adresse}${page}?x=686576&y=6172664&cap=0.6&essai=1&q=0`, { waitUntil: 'load' });
   await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000, polling: 500 }).catch(() => {});
-  const v = await p.evaluate(() => { const J = window.__J, S = J?.joueur; return { pret: !!window.__pret, erreur: window.__erreur || '', bloc: !!J?.monde?.blocEn(S.x, S.y), route: !!J?.monde?.routeEn(S.x, S.y, S.z, 3), pannes: J?.pannes.size, etapes: J?.etapes }; });
-  verifie(`le monde s’ouvre depuis /${page}, sur une route`, v.pret && !v.pannes && v.bloc && v.route, JSON.stringify(v));
+  const v = await p.evaluate(page => { const J = window.__J, S = J?.joueur; return { pret: !!window.__pret, erreur: window.__erreur || '', bloc: page === 'jeu/' ? !!J?.monde?.blocEn(S.x, S.y) : [...J.monde.blocs.values()].some(b => b.pret), route: !!J?.monde?.routeEn(S.x, S.y, S.z, 3), pannes: J?.pannes.size, etapes: J?.etapes }; }, page);
+  verifie(`le monde s’ouvre depuis /${page}${page === 'jeu/' ? ', sur une route' : ''}`, v.pret && !v.pannes && v.bloc && (v.route || page !== 'jeu/'), JSON.stringify(v));
   verifie(`/${page} : aucun fichier absent`, !manque.length, manque.slice(0, 3).join(' '));
   await p.close();
 }
