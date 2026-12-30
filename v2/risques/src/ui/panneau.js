@@ -105,7 +105,7 @@ function cadre() {
   document.documentElement.style.setProperty('--libre-gauche', Math.round(q.g) + 'px');
   if (!J || c === cadrage) return;
   cadrage = c;
-  if (x || y) J.camera.setViewOffset(innerWidth, innerHeight, x, y, innerWidth, innerHeight); else J.camera.clearViewOffset();
+  for (const q of [J.camera, J.cameraLoin]) if (x || y) q.setViewOffset(innerWidth, innerHeight, x, y, innerWidth, innerHeight); else q.clearViewOffset(); // le lointain a sa propre caméra : sans elle, il glisse sous la carte
 }
 
 /** Appelé à chaque image une fois le monde prêt, et par une minuterie avant. */

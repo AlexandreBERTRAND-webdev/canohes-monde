@@ -27,6 +27,14 @@ async function limiteVue(p, b) {
   return { points: P.length, vus: n, ok: P.length > 20 && n / P.length > 0.6 };
 }
 
+/** Le terrain dessiné est bien sous la limite : l'intérieur de la commune n'est pas de la mer, le large en est. */
+async function calee(p, b) {
+  const G = await p.evaluate(() => { const L = window.__L.commune, dans = (x, y) => L.contours.some(c => { let o = false; for (let i = 0, j = c.length - 2; i < c.length; j = i, i += 2) if ((c[i + 1] > y) !== (c[j + 1] > y) && x < ((c[j] - c[i]) * (y - c[i + 1])) / (c[j + 1] - c[i + 1]) + c[i]) o = !o; return o; }), X = L.contours.flatMap(c => [...c].filter((_, i) => !(i % 2))), Y = L.contours.flatMap(c => [...c].filter((_, i) => i % 2)), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), Q = [];
+    for (let j = 1; j < 24; j++) for (let i = 1; i < 24; i++) { const x = x0 + ((x1 - x0) * i) / 24, y = y0 + ((y1 - y0) * j) / 24; if (!dans(x, y)) continue; const q = window.__C.projette(x, y); if (q && document.elementFromPoint(...q)?.id === 'gl') Q.push(q); } return Q; });
+  const n = await regarde(b, (I, Q) => Q.filter(q => { const [r, v, b] = I.lis(...q); return b > r + 60 && b > v + 30; }).length, G);
+  return { points: G.length, enMer: n, ok: G.length > 60 && n / G.length < 0.06 };
+}
+
 if (veut(12)) {
   const p = await page(''); await p.waitForFunction(() => window.__L?.pret && window.__PLAN, null, { polling: 200 });
   const n = await p.evaluate(() => document.querySelector('.r-corps select').options.length - 1); dit(n === 226, `CDC-12 la liste compte 226 communes (${n})`);
@@ -92,7 +100,7 @@ if (veut(26) || veut(30) || veut(28)) {
     for (const nom of ['Collioure', 'Banyuls-sur-Mer', 'Argelès-sur-Mer']) {
       await etape(p, 'lieu'); if (await commune(p) !== nom) { await p.click('.r-plus summary'); await nomme(p, nom); } await avance(p); const T = [await p.innerText('.r-corps h2'), await p.innerText('.r-ou')];
       await danger(p, 'submersion'); await calcule(p, 'CDC-28 ' + nom); T.push(await p.innerText('.r-titre h2'), await p.innerText('.r-phrase')); const b = await photo(p, `cdc28_${nom.split('-')[0].toLowerCase()}`, { u: 1 });
-      const tout = await p.evaluate(() => document.querySelector('#r66').innerText), autre = ['Collioure', 'Banyuls-sur-Mer', 'Argelès-sur-Mer'].filter(n => n !== nom && tout.includes(n)); dit(T.every(t => t.includes(nom)) && !autre.length, `CDC-28 ${nom} partout (étape, étiquette, titre, phrase)${autre.length ? ', mais aussi ' + autre : ''}`); const l = await limiteVue(p, b); dit(l.ok, `CDC-28 la limite dessinée est celle de ${nom} ${JSON.stringify(l)}`);
+      const tout = await p.evaluate(() => document.querySelector('#r66').innerText), autre = ['Collioure', 'Banyuls-sur-Mer', 'Argelès-sur-Mer'].filter(n => n !== nom && tout.includes(n)); dit(T.every(t => t.includes(nom)) && !autre.length, `CDC-28 ${nom} partout (étape, étiquette, titre, phrase)${autre.length ? ', mais aussi ' + autre : ''}`); const l = await limiteVue(p, b); dit(l.ok, `CDC-28 la limite dessinée est celle de ${nom} ${JSON.stringify(l)}`); const k = await calee(p, b); dit(k.ok, `CDC-28 le terrain de ${nom} est bien sous sa limite ${JSON.stringify(k)}`);
     }
     await etape(p, 'danger'); await p.getByRole('button', { name: 'Autre danger' }).click(); await etape(p, 'lieu'); await p.click('.r-plus summary'); await nomme(p, 'Collioure'); await avance(p);
   }
