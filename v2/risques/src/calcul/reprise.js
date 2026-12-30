@@ -12,7 +12,7 @@ export function imageA(images, t) {
 /** Première heure où deux listes de changements de débit diffèrent, ou Infinity. */
 export function divergence(a = [], b = []) { for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i]?.t !== b[i]?.t || a[i]?.facteur !== b[i]?.facteur) return Math.min(a[i]?.t ?? Infinity, b[i]?.t ?? Infinity); return Infinity; }
 /**
- 1 * r : un résultat complet { images, max, D } ; change : l'heure du changement (s).
+ * r : un résultat complet { images, max, D } ; change : l'heure du changement (s).
  * Rend { images : celles à garder telles quelles, la dernière à l'heure du changement ; message : ce que le travailleur attend dans P.reprise }.
  */
 export function prepareReprise(r, change) {
