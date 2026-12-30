@@ -1,0 +1,42 @@
+{
+ "bdtopo_campings_casernes.geojson.gz": {
+  "source": "IGN, BD TOPO, zones d'activité ou d'intérêt",
+  "adresse": "https://data.geopf.fr/wfs/ows BDTOPO_V3:zone_d_activite_ou_d_interet",
+  "licence": "Licence Ouverte 2.0",
+  "date_des_donnees": "2026-09-10",
+  "copie_le": "2026-12-30",
+  "octets": 64016,
+  "sha256": "79c68605528094caa8b661c3e6a31eeb72d7b2a4ae5dae0166c842e132e7b158",
+  "note": "Lambert-93"
+ },
+ "data_es_66.json": {
+  "source": "Ministère des Sports, recensement des équipements sportifs (Data ES)",
+  "adresse": "https://equipements.sports.gouv.fr/api/explore/v2.1/catalog/datasets/data-es/exports/json?where=dep_code%3D%2766%27+and+%28equip_type_name+like+%27gymnase%27+or+equip_type_name+like+%27polyvalentes%27%29&select=equip_numero%2Cequip_maj_date%2Cinst_nom%2Cequip_nom%2Cnew_name%2Cnew_code%2Cequip_type_name%2Cequip_coordonnees%2Cequip_nature%2Cequip_surf%2Cequip_prop_type",
+  "licence": "Licence Ouverte 2.0",
+  "date_des_donnees": "2026-08-27",
+  "copie_le": "2026-12-30",
+  "octets": 102517,
+  "sha256": "7d5de6fe8794a00e4d31b443a4fef4bbfab0097e41f1befb858410b6308ce0ee",
+  "note": "gymnases et salles polyvalentes ; propriétaire réduit à sa catégorie, commentaires écartés"
+ },
+ "insee_campings_66.json": {
+  "source": "Insee, capacité des communes en hébergement touristique 2026",
+  "adresse": "https://api.insee.fr/melodi/file/DS_TOUR_CAP/DS_TOUR_CAP_2026_CSV_FR",
+  "licence": "Licence Ouverte 2.0",
+  "date_des_donnees": "2026-01-01",
+  "copie_le": "2026-12-30",
+  "octets": 5768,
+  "sha256": "f739617aa05cf3cc904f3ebb9a168432cbb1bb913abad31660ba795a256e6a36",
+  "note": "UNIT_LOC : campings ; PLACE : emplacements ; _T tous, SHORT de passage, LONG loués à l'année"
+ },
+ "sdis66_centres.json": {
+  "source": "SDIS 66, carte des centres d'incendie et de secours",
+  "adresse": "https://www.sdis66.fr/nous-connaitre/carte-des-centres-dintervention-de-secours/",
+  "licence": "non précisée : nom et position seulement, à confirmer auprès du SDIS 66",
+  "date_des_donnees": "2026-12-30",
+  "copie_le": "2026-12-30",
+  "octets": 2319,
+  "sha256": "8a09e723968f706ed6f1b3076f584351569b7727db4f51e74be3b50dcd255b2a",
+  "note": "titre et position seulement ; tous les autres champs sont écartés à la lecture"
+ }
+}
