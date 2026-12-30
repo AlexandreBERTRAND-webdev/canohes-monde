@@ -111,7 +111,7 @@ export function lignes(r) {
   const X = [], q = r?.secours, c = q?.centres?.[0], s = r?.scenario?.secours; if (!q || q.erreur) return X;
   const vers = destination(r.scenario).nom;
   if (q.aucun) X.push([`Secours vers ${vers} : ${AUCUN[q.aucun].toLowerCase()}`, 'estimé', 'routes IGN et centres du SDIS 66']);
-  if (c) { const f = detail(r, c); X.push([`Premier centre possible vers ${vers} : ${c.nom}, ${plage(f.total)} après l’appel (${f.appel} min d’appel, ${f.miseEnRoute} min de mise en route, ${plage(f.route)} de route).`, 'supposé', 'SDIS 66, routes IGN, véhicule léger sans circulation']); }
+  if (c) { const f = detail(r, c); X.push([`Premier centre possible vers ${vers} : ${c.nom}, ${plage(f.total)} après l’appel (${f.appel} min d’appel, ${f.miseEnRoute} min de mise en route, ${plage(f.route)} de route). ${arret(r, c)}`.trim(), 'supposé', 'SDIS 66, routes IGN, véhicule léger sans circulation']); }
   const pourquoi = raison(r); if (pourquoi) X.push([pourquoi, 'estimé', 'routes IGN']);
   X.push([`Vos choix : mise en route de ${s.miseEnRoute} min ; ${s.indisponibles.length ? `centres indisponibles : ${s.indisponibles.join(', ')}` : 'tous les centres disponibles'}.`, 'supposé', 'vos réglages']);
   X.push(...lignesDetours(r));

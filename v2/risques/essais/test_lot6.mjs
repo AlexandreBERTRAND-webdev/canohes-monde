@@ -54,7 +54,7 @@ if (veut('06', '50', '53', '55', '52', '47', '54')) {
     const q = await apres(p, () => p.mouse.click(...ou)); const T = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-detail]')].map(e => [e.dataset.detail, e.querySelector('td').innerText]))), M = Object.fromEntries(Object.entries(T).map(([k, v]) => [k, minutes(net(v))]));
     dit(Math.hypot(q.x - avant.x, q.y - avant.y) > 300, `CDC-50 le point touché devient la destination (${Math.round(q.x)}, ${Math.round(q.y)})`);
     dit([0, 1].every(i => M.appel[0] + M.mise[0] + (M.route[i] ?? M.route[0]) === (M.total[i] ?? M.total[0])), `CDC-50 le détail s’additionne : ${JSON.stringify(T)}`);
-    const t = await panneau(p); dit(/11 min 38 s/.test(t) && /officiel/.test(t) && /14 min 43 s/.test(t), 'CDC-50 la moyenne du département est à côté'); await photo(p, 'cdc50_detail'); await lisible(p, 'CDC-50');
+    const t = await panneau(p); dit(/11 min 38 s/.test(t) && /officiel/.test(t) && /14 min 43 s/.test(t), 'CDC-50 la moyenne du département est à côté'); await p.evaluate(() => { document.querySelector('.r-corps').scrollTop = 0; }); await photo(p, 'cdc50_detail'); await lisible(p, 'CDC-50');
     await apres(p, () => p.click('[data-cle=point-oublie]'));
   }
   if (veut('53')) {

@@ -41,7 +41,9 @@ const calque = {
   dessous(o) { if (carte.couche('zones')) dessineZones(o); },
   lignes({ trait }) { const r = actif(); if (!r) return; prepare(r); for (let i = lignes.length; i--; ) trait(lignes[i], i ? VERT2 : VERT, i ? 3 : 5); },
   dessine(o) {
-    const { g, projette, sol, mot } = o, r = actif(); if (r) {
+    const { g, projette, sol, mot } = o, r = actif();
+    if (S.secours.point) { const q = projette(S.secours.point.x, S.secours.point.y, sol(S.secours.point.x, S.secours.point.y) + 2); if (q) { g.beginPath(); g.arc(q[0], q[1], 9, 0, 7); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = VERT; g.stroke(); mot('Arrivée demandée', q[0], q[1] - 34, 14, VERT, 700); } }
+    if (r) {
       const t = heure(r);
       const poses = []; for (let i = lignes.length; i--; ) {
         const c = lignes[i].c, q = position(r, c, t), p = q && projette(q.x, q.y, sol(q.x, q.y) + 3); if (!p) continue;
@@ -50,7 +52,6 @@ const calque = {
         if (!i) mot(q.etat === 'centre' ? `${c.nom} : au centre` : q.etat === 'place' ? `${c.nom} : sur place` : `${c.nom} : en route`, p[0], p[1] + 29, 15, VERT, 700);
       }
     }
-    if (S.secours.point) { const q = projette(S.secours.point.x, S.secours.point.y, sol(S.secours.point.x, S.secours.point.y) + 2); if (q) { g.beginPath(); g.arc(q[0], q[1], 9, 0, 7); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = VERT; g.stroke(); mot('Arrivée demandée', q[0], q[1] - 24, 14, VERT, 700); } }
     const v = E.etat === 'fini' && E.D && !E.niveaux && E.risque.id !== 'seisme' && montre && appareil(E.scenario); if (!v || E.t < v.t0) return;
     const reste = Math.max(0, v.m * (1 - (E.t - v.t0) / v.s)), ux = (NIMES.x - v.x) / v.m, uy = (NIMES.y - v.y) / v.m, z = sol(v.x, v.y) + 400, P = [0, 25000].map(m => projette(v.x + ux * m, v.y + uy * m, z)), q = projette(v.x + ux * reste, v.y + uy * reste, z); // les 25 derniers kilomètres
     if (P[0] && P[1]) { g.beginPath(); g.moveTo(...P[0]); g.lineTo(...P[1]); g.setLineDash([3, 7]); g.lineWidth = 2.5; g.strokeStyle = CIEL; g.stroke(); g.setLineDash([]); }
