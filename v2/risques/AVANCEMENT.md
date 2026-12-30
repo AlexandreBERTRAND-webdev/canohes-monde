@@ -1,5 +1,13 @@
 # Risques 66 : où on en est
 
+## Lot 5 du cahier des charges (30/12/2026) : l'eau et le séisme
+- Fait : l'eau bleue qui s'étend, la caméra qui va où elle monte, la hauteur d'eau en un point (à cette heure, maximum, arrivée, courbe), le changement de débit en cours de crue recalculé à partir de ce moment, le bilan de la commune seule avec les voisines à part, le contour officiel de l'État, l'heure de coupure de chaque route, les plages et les rues sous la mer, la consigne à pied du tsunami, les dégâts du séisme par quartier de 200 m.
+- Essai : `essais/test_lot5.mjs`, workflow « Essai du jeu », `vues=lot5 04 05 …`. Il regarde l'image. CDC-24 (résultats prêts) demande `run_blocs="ligne <calcul des prêts>"` et `vues=lot5 24`.
+- Contrôles des formules : `test_eau`, `test_feu`, `test_feu2`, `test_changements`, `test_seisme`.
+- Le calcul de l'eau a changé : il faut publier avec les résultats prêts recalculés pour cette version, sinon l'outil les ignore et calcule en direct.
+- Mer : une case voisine de la mer et sous son niveau moyen est de la mer (`src/calcul/rivage.js`). Pendant une crue la mer est tenue à 1,50 m : ce qu'elle couvre dès le départ est dit « au début ».
+- Limites : les 23 localités qui ont servi à régler le séisme ne sont pas toutes notées dans l'étude, six ont été rejouées. Pas d'essai sur un vrai téléphone ni une vraie carte graphique.
+
 ## Lot 2 du cahier des charges (30/12/2026) : le scénario et la frise du temps
 - `src/scenario.js` (le format, les changements datés, le lien, le fichier), `src/reperes.js` (les moments clés), `src/simulation.js` (scénarios A et B, lecture à l'heure de la montre, arrêt et reprise), `src/ui/frise.js` (remplace `temps.js`), `deroule.js`, `comparaison.js`, `partage.js`. Règles : `v2/CONTRAT.md`, « Risques 66 : le scénario et la frise ».
 - LES RÉSULTATS CALCULÉS D'AVANCE SONT PÉRIMÉS par ce lot (`calcul/feu.js`, `calcul/scenario_feu.js`, `travailleur.js`). L'outil les ignore et calcule en direct : une crue prend environ 75 s. Relancer `pretes=tout` avant de publier, après le lot 5.
@@ -48,7 +56,7 @@ Retour d'alex du 29/12 à 12 h 01 : « Mais le risque 66 devait être 100% la m�
 ## Résultats calculés d'avance (29/12/2026, branche v3-precalcul)
 - Les crues (six scénarios, 226 communes), les tempêtes en mer et les tsunamis (communes du littoral) sont calculés sur GitHub Actions par le travailleur de l'outil (`prepare/pretes.mjs`) et rangés dans `donnees/pretes/`. L'outil les rejoue (`src/pretes.js`) : à Collioure, la crue passe de 67 s à 1 s.
 - Lancer : workflow « Blocs », `pretes=tout`, `blocs=343_3086`, `paquets=1`, `communs_run` = un calcul récent. L'artefact `donnees` du calcul les contient ; la publication le recopie si ce calcul est dans `runs`.
-- Une empreinte (`prepare/empreinte.mjs`) couvre les calculs et les carreaux : après un changement dans `src/calcul/`, `src/travailleur.js`, `src/pretes.js` ou `donnees/`, l'outil ignore les anciens résultats et calcule en direct. Relancer alors `pretes=tout`.
+- Une empreinte (`prepare/empreinte.mjs`) couvre le calcul de l'eau (`src/calcul/travail_eau.js` et ce qu'il emploie), `src/pretes.js`, le réseau et les carreaux, pas le feu ni la page (changé au lot 5) : après un changement de ceux-là, l'outil ignore les anciens résultats et calcule en direct. Relancer alors `pretes=tout`.
 - Restent calculés à la demande : réglages changés à la main, feu, séisme, route coupée (une à deux secondes), projet, et une crue regardée au bord d'une très grande commune.
 - Essai : `test_risques.mjs … prets`.
 
