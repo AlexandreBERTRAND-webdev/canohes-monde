@@ -334,6 +334,9 @@ Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les t
 - Tout chiffre du bilan porte `marque(statut, source)` : « mesuré », « officiel », « estimé » ou « supposé ».
 - Ce qui se voit à une heure ne dépend que de cette heure (`E.t`), vagues et flammes comprises : revenir en arrière redonne la même image. La lecture suit la montre, pas le nombre d'images.
 - Un calcul arrêté ou un réseau coupé ne laisse aucun résultat partiel : `E.arret` porte le message, `sim.relance()` reprend.
+- Les routes d'un résultat relues après une panne voyagent avec sa `cle` et ses heures de coupure (`feu.t` ou `max.t30`) : le travailleur ne garde rien, A et B ne se mélangent pas. Un scénario B demandé avant l'arrivée des routes de A les attend, et l'arrêter ne les arrête pas.
+- Une coupure posée à plus de 200 m d'une route ne coupe rien (`routes.noms[i]` est null). Le titre d'un changement vient donc de `titreDans(resultat, evenement)` dans `src/reperes.js`, jamais de `titreEvenement` quand un résultat existe. `court`, dans un repère, est le mot de la frise.
+- Changer de commune vide les changements, les zones et les destinations ; changer de danger ne vide que les changements.
 - Le lien partagé met le scénario après « # » : il ne part vers aucun serveur. Un scénario reçu passe toujours par `verifie`.
 - Essai : vues « lot2 [08 10 16 ...] » (`essais/test_lot2.mjs`) ; sans navigateur : `test_scenario.mjs`, `test_changements.mjs [reseau.bin]`.
 

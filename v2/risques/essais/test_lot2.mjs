@@ -1,5 +1,5 @@
 // Le lot 2 du cahier des charges (le scénario et la frise du temps), exigence par exigence, dans un vrai navigateur et par les vrais boutons. Chaque essai laisse une capture cdcNN_*.jpg.
-// node test_lot2.mjs <url du site> <dossier de captures> [08 10 16 25 32 36 37 38 39 70 75]   (32 : la frise sur un téléphone)
+// node test_lot2.mjs <url du site> <dossier de captures> [08 10 10s 16 25 32 36 37 38 39 70 75]   (10s : la route coupée d'un séisme ; 32 : la frise sur un téléphone)
 import { ouvre } from './outils.mjs';
 const [url, dos, ...voulus] = process.argv.slice(2), veut = (...L) => !voulus.length || L.some(n => voulus.includes(n));
 const { nav, dit, page, prete, avance, photo, regarde, lisible, fin, erreurs, calcule, danger, ecran, ferme } = await ouvre(url, dos);
@@ -109,18 +109,18 @@ if (veut('36', '37', '38', '16', '10', '39', '25', '70')) {
       // une coupure loin de toute route : dite partout, et jamais « Route coupée »
       await vaA(p, 3600); await coupeA(p, DESERT); await p.click('[data-cle=b-ajoute]'); await attendB(p); await avance(p, { pas: 10 }); const V = await p.evaluate(() => ({ noms: window.__AB.B.routes.noms, enPlus: window.__AB.B.routes.traces.length - window.__AB.A.routes.traces.length, frise: document.querySelector('.r-reperes').innerText, deroule: document.querySelector('[data-evenement=route]').innerText })); await photo(p, 'cdc10_3_loin_de_toute_route'); await lisible(p, 'CDC-10 loin de toute route');
       await etape(p, 'bilan'); V.tableau = await p.innerText('.r-reglages'); await p.evaluate(() => document.querySelector('.r-comparaison').scrollIntoView()); await photo(p, 'cdc10_4_loin_tableau');
-      dit(V.noms[0] === null && V.enPlus === 0 && [V.frise, V.deroule, V.tableau].every(t => /Aucune route à moins de 200 m/.test(t)) && ![V.deroule, V.tableau].some(t => /Route coupée/.test(t)) && !/Route coupée/.test(V.frise.replace(/Première route coupée/g, '')) && /Enlevez cette coupure/.test(V.deroule), `CDC-10 coupure posée loin de toute route : dite sur la frise, dans le déroulé et le tableau ${JSON.stringify(V)}`);
+      dit(V.noms[0] === null && V.enPlus === 0 && /Rien de coupé ici/.test(V.frise) && [V.deroule, V.tableau].every(t => /Aucune route à moins de 200 m/.test(t)) && ![V.deroule, V.tableau].some(t => /Route coupée/.test(t)) && !/Route coupée/.test(V.frise.replace(/Première route coupée/g, '')) && /Enlevez cette coupure/.test(V.deroule), `CDC-10 coupure posée loin de toute route : dite sur la frise, dans le déroulé et le tableau ${JSON.stringify(V)}`);
     }
   }
   await fin(p, 'feu');
 }
 
-if (veut('10')) { // une route coupée prévue AVANT de lancer un séisme, puis un scénario B recalculé, puis « Relancer »
-  const P = [690700, 6177950], p = await page(`essai&q=2&x=${P[0]}&y=${P[1]}`); await prete(p); await avance(p); await danger(p, 'seisme'); await p.click('[data-cle=point]'); await p.click('[data-cle=deroule]'); await coupeA(p, P); await p.click('[data-cle=b-ajoute]'); await etape(p, 'danger');
+if (veut('10', '10s')) { // une route coupée prévue AVANT de lancer un séisme, puis un scénario B recalculé, puis « Relancer »
+  const P = [690700, 6177950], p = await page(`essai&q=2&x=${P[0]}&y=${P[1]}`); await prete(p); await avance(p); await danger(p, 'seisme'); await p.click('[data-cle=deroule]'); await coupeA(p, P); await p.click('[data-cle=b-ajoute]'); await etape(p, 'danger');
   const lis = n => p.evaluate(n => { const r = window.__AB[n]; return { noms: r.routes?.noms, traces: r.routes?.traces?.length, secousse: !!r.seisme }; }, n), pret = n => p.waitForFunction(n => window.__AB[n]?.routes?.noms && window.__AB[n].local && !window.__R.branche, n, { timeout: 200000, polling: 200 }).catch(() => p.err.push(`séisme ${n} : la route coupée n’arrive pas`)), bon = q => q.secousse && !!q.noms?.[0] && q.traces === 1;
   await p.click('.r-go'); await pret('A'); const a = await lis('A'); await etape(p, 'bilan'); await p.evaluate(() => document.querySelectorAll('.r-corps details').forEach(d => { d.open = true; })); const t = await p.innerText('.r-corps'); await vole(p, { x: P[0], y: P[1], d: 1500, e: 1.2 }); const n = await rouge(p, await photo(p, 'cdc10_5_seisme_route_coupee', { u: 1 }));
   dit(bon(a) && /Routes coupées : /.test(t) && n > 60, `CDC-10 séisme : la route coupée prévue avant de lancer est coupée et comptée ${JSON.stringify(a)}, ${n} points rouges`);
-  await etape(p, 'danger'); await p.evaluate(() => { const i = document.querySelector('.r-corps input[type=range]'); i.value = +i.value > +i.min ? +i.value - +i.step : +i.value + +i.step; for (const e of ['input', 'change']) i.dispatchEvent(new Event(e, { bubbles: true })); }); await p.click('[data-cle=comparer]'); await pret('B'); const b = await lis('B'); dit(bon(b), `CDC-10 séisme : même coupure dans un scénario B recalculé ${JSON.stringify(b)}`);
+  await etape(p, 'danger'); await p.selectOption('[data-cle="l-Séisme"]', '1428'); await p.click('[data-cle=comparer]'); await pret('B'); const b = await lis('B'); dit(bon(b), `CDC-10 séisme : même coupure dans un scénario B recalculé ${JSON.stringify(b)}`);
   await etape(p, 'danger'); await p.click('.r-go'); await p.waitForFunction(() => !window.__AB.B, null, { polling: 100 }); await pret('A'); const c = await lis('A'); dit(bon(c), `CDC-10 séisme : « Relancer » garde la coupure ${JSON.stringify(c)}`); await fin(p, 'CDC-10 séisme');
 }
 if (veut('37')) { // la pointe d'une crue

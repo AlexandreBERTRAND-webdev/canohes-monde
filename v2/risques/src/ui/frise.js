@@ -46,7 +46,7 @@ function pastilles(L) {
   let x = -100; const l = H.traits.clientWidth || 600;
   H.traits.replaceChildren(...L.map((q, i) => { const p = E.duree ? q.t / E.duree : 0, libre = p * l - x > 20; if (libre) x = p * l; return $('i', { class: q.evenement ? 'r-voulu' : '', style: { left: (p * 100).toFixed(2) + '%' } }, libre && String(i + 1)); }));
   H.reperes.hidden = !L.length;
-  H.reperes.replaceChildren(...L.map((q, i) => bouton([$('b', {}, `${i + 1}. ${moment(q.t)} `), q.nom], () => sim.va(q.t), 'r-repere' + (q.evenement ? ' r-voulu' : ''), { 'data-repere': q.id, title: `${q.nom} (${q.statut} : ${q.source})` })));
+  H.reperes.replaceChildren(...L.map((q, i) => bouton([$('b', {}, `${i + 1}. ${moment(q.t)} `), q.court || q.nom], () => sim.va(q.t), 'r-repere' + (q.evenement ? ' r-voulu' : ''), { 'data-repere': q.id, title: `${q.nom} (${q.statut} : ${q.source})` })));
   // ceux qui ne tiennent pas sur la ligne se lisent dans « Déroulé »
   const P = [...H.reperes.children]; if (!P.length) return; const y = P[0].offsetTop, reste = P.filter(e => e.offsetTop > y + 4); if (!reste.length) return;
   const tous = bouton(`Tous (${L.length})`, () => va('deroule'), 'r-repere', { 'data-repere': 'tous' }); for (const e of reste) e.remove(); H.reperes.append(tous);
