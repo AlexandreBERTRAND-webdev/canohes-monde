@@ -169,7 +169,7 @@ const VECTEURS = [[1, 0], [1, 1], [2, 1], [3, 1], [3, 2], [4, 1], [5, 2], [6, 1]
 });
 
 /**
- * Heure d'arrivée du front dans chaque case, en secondes. o : { nx, ny, dx, v, ux, uy, e, I (par case), departs : [k], tmax, saut (cases franchissables sans combustible), seuilSaut (kW/m) }
+ * Heure d'arrivée du front dans chaque case, en secondes. o : { nx, ny, dx, v, ux, uy, e, I (par case), departs : [k], tmax, saut (cases franchissables sans combustible), seuilSaut (kW/m), mur : cases que rien ne franchit }
  * Une case où v = 0 ne brûle pas. Rend { t : Float32Array (Infinity : jamais), ordre }.
  */
 export function front(o) {
@@ -265,7 +265,7 @@ export function front(o) {
       if (!(v[m] > 0)) {
         // brandons : le front franchit une coupure sans combustible, sous le vent, si l'intensité suffit
         if (l > 1.5 || !o.saut || !(I[k] > o.seuilSaut) || a * ux[k] + b * uy[k] < 0.7 * l) continue;
-        while (!(v[m] > 0) && pas * l < o.saut) {
+        while (!(v[m] > 0) && !o.mur?.[m] && pas * l < o.saut) {
           x += a;
           y += b;
           pas++;

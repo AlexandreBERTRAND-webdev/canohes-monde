@@ -4,9 +4,10 @@ import * as lieu from '../lieu.js';
 import * as carte from '../vue/carte.js';
 import { nomType } from '../calcul/bilan.js';
 import { E } from '../simulation.js';
-import { $, bouton, titre, consigne, alerte, note, rang, liste, deplie } from './commun.js';
+import { $, bouton, titre, consigne, alerte, note, rang, liste, deplie, marque } from './commun.js';
 import { nombre } from './textes.js';
 import { redessine, monde } from './panneau.js';
+import * as partage from './partage.js';
 
 const { L } = lieu;
 let texte = '', reponses = [], message = '', essai = 0;
@@ -61,15 +62,16 @@ function precise() {
 }
 export const etape = {
   id: 'lieu', nom: 'Lieu', faite: () => !!L.commune,
-  cle: () => [L.commune?.i, L.adresse?.nom, L.selection?.nom, L.selection?.x, L.trace?.length, L.erreur, carte.planOuvert(), message, reponses.length, E.etat].join(),
+  cle: () => [L.commune?.i, L.adresse?.nom, L.selection?.nom, L.selection?.x, L.trace?.length, L.erreur, carte.planOuvert(), message, reponses.length, E.etat, partage.cle()].join(),
   contenu: () => [
     $('h2', {}, L.commune ? L.commune.n : 'Quelle commune ?'),
-    L.commune && note(`${nombre(L.commune.h || 0)} habitants (INSEE, population municipale). `, L.adresse && `Repère : ${L.adresse.nom}.`),
+    L.commune && $('p', { class: 'r-note' }, `${nombre(L.commune.h || 0)} habitants. `, marque('officiel', 'INSEE, population municipale'), L.adresse && ` Repère : ${L.adresse.nom}.`),
     alerte(L.erreur), L.erreur && bouton('Réessayer', lieu.lis, 'r-second'),
     !L.pret && !L.erreur && note('Lecture de la liste des communes…'),
     L.pret && !L.commune && note('Choisissez dans la liste, cherchez une adresse, ou touchez une commune sur la carte.'),
     L.pret && !L.trace && (L.commune ? deplie('Changer de commune', choix()) : choix()),
     L.pret && L.commune && precise(),
+    L.pret && !L.trace && partage.ouvrir(),
     note('Fond : IGN, cadastre, Copernicus, Sentinel-2 cloudless par EOX, © contributeurs OpenStreetMap. Outil d’étude non officiel, par Alexandre Bertrand.'),
   ],
   vise: () => !!L.trace, touche: lieu.ajoutePoint,

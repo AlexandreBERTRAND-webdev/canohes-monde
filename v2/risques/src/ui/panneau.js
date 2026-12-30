@@ -14,8 +14,10 @@ import { L } from '../lieu.js';
 import * as sim from '../simulation.js';
 import * as carte from '../vue/carte.js';
 import { COURT } from './scenarios.js';
-import { $, bouton, legende } from './commun.js';
-import * as temps from './temps.js';
+import { $, bouton, alerte, legende } from './commun.js';
+import * as temps from './frise.js';
+import { S } from '../scenario.js';
+import { ecran as deroule } from './deroule.js';
 import { place } from './place.js';
 import { etape as lieu } from './lieu.js';
 import { etape as danger } from './danger.js';
@@ -24,10 +26,10 @@ import { etape as population } from './population.js';
 import { etape as bilan } from './bilan.js';
 import { ecran as projet } from './projet.js';
 
-const { E } = sim, ETAPES = [lieu, danger, secours, population, bilan], TOUS = [...ETAPES, projet], tel = matchMedia('(max-width: 760px)');
+const { E } = sim, ETAPES = [lieu, danger, secours, population, bilan], TOUS = [...ETAPES, projet, deroule], tel = matchMedia('(max-width: 760px)');
 let J = null, H = {}, courante = lieu, ouvert = true, cleVue = '', prochain = 0, cadrage = '', etatVu = 'repos';
 
-/** Va à une étape, ou à l'écran « projet ». */
+/** Va à une étape, ou à un écran à part (« projet », « deroule »). */
 export function va(id) { const e = TOUS.find(q => q.id === id); if (!e) return; courante = e; ouvert = true; B.emet('etape', id); dessine(true); H.corps.scrollTop = 0; }
 export const ici = () => courante.id;
 export const redessine = () => dessine(true);
@@ -47,7 +49,7 @@ export function construit() {
   document.getElementById('r-attente')?.remove();
   document.body.append(H.racine);
   document.body.classList.add('r66');
-  for (const n of ['simulation', 'projet', 'lieu', 'carte', 'monde']) B.ecoute(n, () => dessine());
+  for (const n of ['simulation', 'scenario', 'projet', 'lieu', 'carte', 'monde']) B.ecoute(n, () => dessine());
   // le calcul fini, on lit le bilan ; sinon on reste où l'on est
   B.ecoute('simulation', () => { if (E.etat === etatVu) return; const avant = etatVu; etatVu = E.etat; if (E.etat === 'fini' && avant === 'calcul' && courante !== projet) va('bilan'); else if (E.etat === 'repos' && courante === bilan) va('danger'); });
   // touches de l'outil : elles ne doivent pas déplacer la carte
@@ -60,20 +62,24 @@ export function branche(jeu) { J = jeu; J.bus.ecoute('toucher', p => { if (carte
 // ── pied : avancer dans les étapes, lancer, arrêter ──
 function pied() {
   if (courante === projet) return [];
-  const i = ETAPES.indexOf(courante), manque = sim.manque(), calcul = E.etat === 'calcul';
-  if (calcul) { H.part = $('i', {}); H.pc = $('b', {}, ''); return [$('div', { class: 'r-avance', role: 'status' }, $('span', {}, 'Calcul en cours ', H.pc), $('div', { class: 'r-barre' }, H.part)), bouton('Arrêter', sim.arrete, 'r-second')]; }
+  const i = ETAPES.indexOf(courante), manque = sim.manque(), calcul = E.etat === 'calcul' || E.branche;
+  // un calcul interrompu se dit partout, avec de quoi le reprendre
+  if (E.arret) return [alerte(E.arret.texte), bouton('Reprendre le calcul', sim.relance, 'r-second r-fort', { 'data-cle': 'reprendre' }), E.arret.qui === 'B' && bouton('Renoncer aux changements', sim.revientA, 'r-second')];
+  if (calcul) { H.part = $('i', {}); H.pc = $('b', {}, ''); return [$('div', { class: 'r-avance', role: 'status' }, $('span', {}, E.branche ? 'Calcul du scénario B ' : 'Calcul en cours ', H.pc), $('div', { class: 'r-barre' }, H.part)), bouton('Arrêter', sim.interromps, 'r-second', { 'data-cle': 'arreter' })]; }
+  if (courante === deroule) return [];
   const suivant = i < ETAPES.length - 1 && bouton('Suivant', () => va(ETAPES[i + 1].id), i ? 'r-second' : 'r-second r-fort', { disabled: !L.commune });
   if (!i) return [suivant];
   if (courante === bilan && E.etat !== 'fini') return [];
   return [
     E.risque && manque && $('p', { class: 'r-manque', id: 'r-manque' }, manque),
-    E.risque && courante !== bilan && bouton(E.etat === 'fini' ? 'Relancer' : 'Lancer la simulation', () => sim.lance(), 'r-go', { disabled: !!manque, 'aria-describedby': manque ? 'r-manque' : undefined }), suivant,
+    E.risque && courante !== bilan && bouton(E.etat === 'fini' ? 'Relancer' : 'Lancer la simulation', () => sim.lance(), 'r-go', { disabled: !!manque, 'aria-describedby': manque ? 'r-manque' : undefined }),
+    E.risque && courante !== bilan && E.risque.id !== 'route' && !manque && sim.aChange() && bouton('Comparer avec le scénario A', sim.branche, 'r-second', { 'data-cle': 'comparer' }), suivant,
   ];
 }
 
 function dessine(force) {
   if (!H.racine) return;
-  const c = document.body.classList, cle = [courante.id, ouvert, !!J, L.pret, L.commune?.i, courante.cle(), E.risque?.id, E.etat, sim.manque()].join('|');
+  const c = document.body.classList, cle = [courante.id, ouvert, !!J, L.pret, L.commune?.i, courante.cle(), E.risque?.id, E.etat, sim.manque(), E.arret?.texte, !!E.branche, sim.aChange()].join('|');
   c.toggle('r66-ouvert', ouvert); c.toggle('r66-vise', !!J && (carte.vise() || !!courante.vise?.())); c.toggle('r66-temps', !!E.D && E.risque?.id !== 'route');
   H.onglets.forEach((b, i) => { b.setAttribute('aria-current', courante === ETAPES[i] ? 'step' : 'false'); b.classList.toggle('r-faite', !!ETAPES[i].faite?.()); b.disabled = i > 0 && !L.commune; });
   H.autre.textContent = courante === projet ? 'Quitter le projet' : 'Planifier un projet'; H.autre.disabled = !J;
@@ -95,7 +101,7 @@ function dessine(force) {
 /** La place que la carte garde à l'écran (voir place.js). Le lieu regardé se place au milieu. */
 function libre() {
   const b = H.panneau.getBoundingClientRect(), haut = H.racine.firstChild.getBoundingClientRect().bottom;
-  return tel.matches ? { g: 0, h: haut, l: innerWidth, b: Math.min(b.top, temps.haut()) } : { g: ouvert ? b.right : 0, h: haut, l: innerWidth - (ouvert ? b.right : 0), b: innerHeight };
+  return tel.matches ? { g: 0, h: haut, l: innerWidth, b: Math.min(b.top, temps.haut()) } : { g: ouvert ? b.right : 0, h: haut, l: innerWidth - (ouvert ? b.right : 0), b: Math.min(innerHeight, temps.haut()) };
 }
 place.libre = libre;
 function cadre() {

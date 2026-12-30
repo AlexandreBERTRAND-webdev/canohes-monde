@@ -325,6 +325,21 @@ Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les t
 - Au pied d'un quai, la carte du sol porte le béton du quai (18) jusque dans l'eau. `niveau_eau.estEau` le compte donc comme la mer quand il est sous -0,3 m : sans cela, une voiture tombée contre le mur n'était plus ramenée (`essais/test_quais.mjs`, « perdue(s) » doit rester à 0).
 - Ordre de peinture de `ctx.sol` : Routes (chaussées et centres d'îlots), puis Nature sur ce qui est resté vide, puis les quais, tout à la fin, sur leur propre emprise.
 
+## Risques 66 : le scénario et la frise (30/12/2026)
+- Un seul objet, `S` dans `v2/risques/src/scenario.js`, sert au calcul, à la frise, à la comparaison, au lien et au fichier : `{ version, lieu: { commune, selection }, danger: { type, reglages, departs: [{ x, y, t }] }, evenements: [{ t, type, valeur }], secours: { indisponibles, miseEnRoute }, population: { zones, destinations, saison, part }, heureDebut, parent }`. Aucun lot n'en fait un autre. Un champ de plus se vérifie dans `verifie`, et `VERSION` monte si un ancien fichier ne peut plus se lire.
+- Temps en secondes depuis le début, mètres en Lambert 93, `heureDebut` en « HH:MM », `commune` en code INSEE. `parent` : le scénario A entier quand celui-ci est un B, sinon null.
+- `valeur` selon `type` : vent `{ vent, vient }` ; debit `{ facteur }` ; route et depart `{ x, y }` ; ligne `{ points: [[x, y]] }` ; ordre `{ action, zone }` ; message `{ texte }`. Un type se déclare une fois, dans `TYPES`.
+- Un changement passe par `ajoute`, `retire` ou `deplace`, puis `sim.branche()` : A est gardé, B est calculé à côté et ne se montre qu'une fois complet. Une route coupée, un ordre ou un événement ne recalculent pas le danger. Un réglage de secours ou de population passe par `sim.suitReglages()`.
+- Les moments clés : `fournit(id, r => [{ t, nom, statut, source }])` dans `src/reperes.js`. Le lot 6 y remplace « secours », le lot 7 y met la fin de l'évacuation.
+- Tout chiffre du bilan porte `marque(statut, source)` : « mesuré », « officiel », « estimé » ou « supposé ».
+- Ce qui se voit à une heure ne dépend que de cette heure (`E.t`), vagues et flammes comprises : revenir en arrière redonne la même image. La lecture suit la montre, pas le nombre d'images.
+- Un calcul arrêté ou un réseau coupé ne laisse aucun résultat partiel : `E.arret` porte le message, `sim.relance()` reprend.
+- Les routes d'un résultat relues après une panne voyagent avec sa `cle` et ses heures de coupure (`feu.t` ou `max.t30`) : le travailleur ne garde rien, A et B ne se mélangent pas. Un scénario B demandé avant l'arrivée des routes de A les attend, et l'arrêter ne les arrête pas.
+- Une coupure posée à plus de 200 m d'une route ne coupe rien (`routes.noms[i]` est null). Le titre d'un changement vient donc de `titreDans(resultat, evenement)` dans `src/reperes.js`, jamais de `titreEvenement` quand un résultat existe. `court`, dans un repère, est le mot de la frise.
+- Changer de commune vide les changements, les zones et les destinations ; changer de danger ne vide que les changements.
+- Le lien partagé met le scénario après « # » : il ne part vers aucun serveur. Un scénario reçu passe toujours par `verifie`.
+- Essai : vues « lot2 [08 10 16 ...] » (`essais/test_lot2.mjs`) ; sans navigateur : `test_scenario.mjs`, `test_changements.mjs [reseau.bin]`.
+
 ## Risques 66 : données préparées (30/12/2026)
 - Cinq fichiers de `v2/risques/donnees/`, faits par `prepare/lot3.sh` sur GitHub Actions (mode d'emploi en tête du script), lus par `v2/risques/src/preparees.js`. Sources, dates et licences : `prepare/SOURCES.md`. Essais : `essais/test_preparees.mjs <reseau.bin>` (sans réseau) et `essais/controle_routes.mjs <reseau.bin>` (comparaison avec l'itinéraire de l'IGN).
 - `secours.json` : `{ statut, date, source, centres: [{ nom, x, y }] }`, 41 centres. Rien d'autre n'y entre jamais : ni téléphone, ni effectif, ni engin.

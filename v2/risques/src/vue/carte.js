@@ -11,7 +11,9 @@ import * as aspect from './aspect.js';
 import * as plan2d from './plan.js';
 import { enVue } from './ou.js';
 import * as coupures from './coupures.js';
-import { E as SIM } from '../simulation.js';
+import { E as SIM, heures } from '../simulation.js';
+import { S, TYPES, BROUILLON } from '../scenario.js';
+import { titreDans, SANS_ROUTE } from '../reperes.js';
 
 const NORD = Math.PI / 2, allumees = new Set(['noms']), H = {}, dit = () => { sale = true; majOutils(); B.emet('carte'); };
 let J = null, g = null, sale = true, verticale = false, mesure = null, plie = true, limite = null, reperes = [], routes = [], noms = null, vuVP = '', altitudes = 0, neuf = false;
@@ -37,7 +39,7 @@ export function construit() {
   H.regle = $('div', { class: 'r-echelle', hidden: true }, $('span', { class: 'r-nord' }, 'N'), $('div', { class: 'r-barre-echelle' }), (H.graduations = $('div', { class: 'r-graduations' }, $('span', {}, '0'), $('span', {}), $('span', {}))));
   H.message = $('p', { class: 'r-mesure', role: 'status', hidden: true });
   B.ecoute('lieu', () => { prepare(); sale = true; majOutils(); });
-  B.ecoute('simulation', () => { sale = true; });
+  for (const n of ['simulation', 'scenario']) B.ecoute(n, () => { sale = true; });
   majOutils();
   return [H.toile, plan2d.construit(), H.etiquette, H.rang, H.regle, H.message];
 }
@@ -123,8 +125,16 @@ function dessine() {
   if (allumees.has('noms')) for (const n of noms?.c === L.commune ? noms : []) { const q = projette(n.x, n.y, n.z + 6); if (!dansF(q)) continue; g.font = `600 14px ${POLICE}`; if (loge(q[0], q[1], g.measureText(n.nom).width + 24, 26)) mot(n.nom, q[0], q[1]); }
   const T = L.trace; if (T?.length) { const pts = T.map(([x, y]) => projette(x, y, sol(x, y) + 2)).filter(Boolean); g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.lineWidth = 3; g.strokeStyle = '#b3009b'; g.setLineDash([7, 4]); g.stroke(); g.setLineDash([]); for (const q of pts) point(q, '#b3009b'); }
   if (SIM.point && SIM.risque) { const [x, y] = SIM.point, q = projette(x, y, sol(x, y) + 2), n = { incendie: 'Départ du feu', seisme: 'Épicentre', route: 'Coupure' }[SIM.risque.id]; if (q) { g.beginPath(); g.arc(q[0], q[1], 14, 0, 7); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#a3161f'; g.stroke(); point(q, '#a3161f'); mot(n, q[0], q[1] - 26, 15, '#a3161f', 700); } }
+  if (SIM.risque) for (const e of [...(SIM.scenario || S).evenements, ...(BROUILLON.actif ? [BROUILLON.actif] : [])]) changement(e);
   if (L.adresse) { const q = projette(L.adresse.x, L.adresse.y, sol(L.adresse.x, L.adresse.y) + 2); if (q) { point(q, '#1b2733'); mot(L.adresse.nom, q[0], q[1] - 18, 14, '#1b2733', 700); } }
   if (mesure?.length) { const P = mesure.map(([x, y]) => projette(x, y, sol(x, y) + 1)).filter(Boolean); if (P.length > 1) { g.beginPath(); g.moveTo(...P[0]); g.lineTo(...P[1]); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#1b2733'; g.stroke(); mot(metres(longueur()), (P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2 - 14, 17, '#1b2733', 800); } for (const q of P) point(q, '#1b2733'); }
+}
+/** Un changement daté qui a une place sur la carte : route coupée, autre départ, ligne d'arrêt. */
+function changement(e) {
+  const T = TYPES[e.type], V = e.valeur, quand = e.t ? `, à ${heures(e.t)}` : ''; if (!T.pose) return;
+  if (T.pose === 'ligne') { const P = V.points.map(([x, y]) => projette(x, y, sol(x, y) + 2)).filter(Boolean); if (!P.length) return; for (const [c, l] of [['#fff', 9], ['#1b2733', 5]]) { g.beginPath(); P.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.lineWidth = l; g.strokeStyle = c; g.stroke(); } for (const q of P) point(q, '#1b2733'); const m = P[P.length >> 1]; return mot(`Hypothèse : ligne tenue${quand}`, m[0], m[1] - 18, 14, '#1b2733', 700); }
+  const q = V.x !== undefined && projette(V.x, V.y, sol(V.x, V.y) + 2); if (!q) return;
+  const rien = titreDans(SIM, e) === SANS_ROUTE, c = rien ? '#1b2733' : '#a3161f'; point(q, c); mot(rien ? SANS_ROUTE : (e.type === 'route' ? 'Route coupée' : 'Autre départ') + quand, q[0], q[1] + 20, 14, c, 700);
 }
 function point(q, c) { g.beginPath(); g.arc(q[0], q[1], 6, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke(); }
 
