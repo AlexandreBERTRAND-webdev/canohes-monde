@@ -51,7 +51,7 @@ export function bilan(E) {
     dit(`Longueur touchée : ${loin(c.longueur)}. Les bouchons, les bus et les livraisons ne sont pas comptés.`, ['mesuré', 'routes IGN']);
   }
   const R = E.routes;
-  if (R && !R.erreur) dit(R.troncons ? `Routes coupées : ${rond(R.km)} km${R.principales.length ? ', dont ' + R.principales.slice(0, 5).join(', ') : ''}. Dans tout le secteur calculé : ${gens(R.secours.isoles).toLowerCase()} sans accès pour les pompiers, ${rond(R.hopital.isoles)} sans accès à l’hôpital.` : 'Aucune route coupée.', ROUTES);
+  if (R && !R.erreur) dit(R.troncons ? `Routes coupées : ${R.km < 20 ? loin(R.km * 1000) : rond(R.km) + ' km'}${R.principales.length ? ', dont ' + R.principales.slice(0, 5).join(', ') : ''}. Dans tout le secteur calculé : ${gens(R.secours.isoles).toLowerCase()} sans accès pour les pompiers, ${rond(R.hopital.isoles)} sans accès à l’hôpital.` : 'Aucune route coupée.', ROUTES);
   const T = (B?.etablissements || []).filter(e => e.type !== 'epuration');
   if (T.length) dit(`Établissements touchés (${T.length}) : ` + T.slice(0, 8).map(e => `${e.nom || nomType(e.type)}${e.h ? `, ${dec(e.h)} m d’eau` : ''}${!E.niveaux && e.t > 0 && e.t < Infinity ? `, à ${heures(e.t)}` : ''}`).join(' ; ') + (T.length > 8 ? '…' : '.'), ['estimé', 'calcul de l’outil, établissements IGN']);
   if (E.D?.horsCarte > 100) dit('Une partie du cadre est hors du département : le calcul s’arrête à cette limite.');
