@@ -2,12 +2,13 @@
 // Un résultat r (R.A, R.B, ou `solo` tant qu'aucun danger n'est lancé) porte r.evac : la réponse du travailleur, plus { fictif } : aucun ordre donné, le calcul suppose un ordre au début.
 // Tout est supposé : le comportement des gens, les voitures, les files. Aucune donnée ouverte ne permet de prévoir le trafic d'une évacuation ici.
 import { S } from './scenario.js';
-import { L, parInsee, rangDe, boiteDe } from './lieu.js';
+import { parInsee, rangDe, boiteDe } from './lieu.js';
 import { fournit } from './reperes.js';
 import { heures } from './simulation.js';
 import { dangerEn } from './calcul/evacuation.js';
 import { rond, entre } from './ui/textes.js';
 import { preparees } from './preparees.js';
+import { dedans } from '../../jeu/src/interface/donnees.js';
 import { B } from './bus.js';
 
 /** Le lieu sans danger lancé : on peut déjà demander combien de personnes, de voitures et de temps. */
@@ -34,8 +35,13 @@ export const menaceSur = (r, p) => dangerEn(grilleDe(r), p.x, p.y, r.feu ? 300 :
 
 // ── qui part, vers où ──
 const loinDe = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), commune = c => ({ nom: c.n, commune: c.i });
-/** Le danger atteint-il des logements du lieu choisi ? undefined : pas encore compté. */
-const touche = r => (r === solo || r.seisme || r.chantier ? false : r.local ? r.local.premier < Infinity && !r.local.erreur : undefined);
+/** Le danger atteint-il des logements de la commune ? undefined : pas encore compté. Avec un quartier choisi, le décompte ne porte que sur lui : on regarde alors si le danger entre dans la commune. */
+function touche(r) {
+  if (r === solo || r.seisme || r.chantier) return false; const source = r.feu || r.max; if (r.toucheDe === source) return r.touche; if (!r.local) return undefined;
+  r.toucheDe = source; if (!r.scenario.lieu.selection && !r.local.erreur) return (r.touche = r.local.premier < Infinity);
+  const g = grilleDe(r), c = parInsee(r.scenario.lieu.commune); for (let k = 0; k < g.t.length; k++) { if (g.t[k] === Infinity) continue; const x = g.x0 + ((k % g.nx) + 0.5) * g.dx, y = g.y0 + (((k / g.nx) | 0) + 0.5) * g.dx; if (c.contours.some((p, i) => { const b = c.boites[i]; return x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] && dedans(x, y, p); })) return (r.touche = true); }
+  return (r.touche = false);
+}
 /** Sans choix : les logements que le danger approche, sinon toute la commune. */
 export const propose = r => { const c = parInsee(r.scenario.lieu.commune); return touche(r) ? [{ nom: `Zone menacée de ${c.n}`, commune: c.i, menace: true }] : [commune(c)]; };
 export const zonesDe = r => (r.scenario.population.zones.length ? r.scenario.population.zones : propose(r));

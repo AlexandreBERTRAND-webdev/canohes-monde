@@ -124,14 +124,14 @@ async function partants(P, D) {
 const derniereEv = new Map();
 /** P : la demande de `evacuer` (src/evacuer.js). Répond { pour, no, ... } ; une demande plus récente pour le même résultat arrête celle-ci. */
 async function evacuation(P) {
-  const qui = { pour: P.pour, no: P.no }; derniereEv.set(P.pour, P.no); const vivant = async () => { await souffle(); return derniereEv.get(P.pour) === P.no; };
+  const qui = { pour: P.pour, no: P.no }; let t0 = 0; derniereEv.set(P.pour, P.no); const vivant = async () => { await souffle(); return derniereEv.get(P.pour) === P.no; };
   try {
-    const { Q } = await complet(), [x0, y0, x1, y1] = P.boite, pied = P.mode === 'pied', marge = pied ? 3000 : 100;
+    const { Q } = await complet(); t0 = performance.now(); const [x0, y0, x1, y1] = P.boite, pied = P.mode === 'pied', marge = pied ? 3000 : 100;
     const D = await carte.domaine(x0 - marge, y0 - marge, x1 + marge, y1 + marge, { couches: pied ? ['mer', 'veg', 'aire'] : ['mer'] }); if (!(await vivant())) return;
     const { O, bilan } = await partants(P, D), premier = O.reduce((m, o) => Math.min(m, o.danger), Infinity), exposes = O.reduce((s, o) => s + (o.danger < Infinity ? o.h + o.e * ev.PAR_EMPLACEMENT : 0), 0), tete = { ...qui, bilan, premier, exposes, mode: P.mode };
     if (P.sansHeures) for (const o of O) o.danger = Infinity;
     if (!O.length) return envoie('evacuation', { ...tete, vide: true });
-    const L = pied ? await enMarchant(P, D, O) : await enVoiture(P, Q, O, vivant); if (L && (await vivant())) envoie('evacuation', { ...tete, ...L });
+    const L = pied ? await enMarchant(P, D, O) : await enVoiture(P, Q, O, vivant); if (L && (await vivant())) envoie('evacuation', { ...tete, ...L, ms: performance.now() - t0 }); // ms : durée du calcul, réseau déjà lu
   } catch (e) { envoie('evacuation', { ...qui, erreur: e.message }); console.warn('évacuation', e.stack); }
 }
 /** Les bloqués, réunis par endroit de 400 m : [{ x, y, p, L: [[heure, gens]] }]. */
