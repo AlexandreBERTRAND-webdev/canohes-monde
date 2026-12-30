@@ -26,7 +26,7 @@ for (const [nom, c] of Object.entries(CAS)) {
   await lisible(p, nom); console.log('    ' + (await texte(p)).slice(0, 900));
   for (const v of c.vues) { if (!(await p.$(`[data-mode=${v}]`))) await p.click('.r-autres'); await p.click(`[data-mode=${v}]`); await photo(p, `${nom}_2_${v}`, { u: c.u, pas: 5 }); }
   if (nom !== 'route') await legendes(p, nom); // une route coupée n'a pas de palette : sa légende est celle des repères
-  await p.click('.r-puce'); await p.getByRole('button', { name: 'Voir le lieu le plus touché' }).click(); await photo(p, `${nom}_3_touche`, { u: c.u });
+  await p.click('.r-corps .r-puce'); await p.getByRole('button', { name: 'Voir le lieu le plus touché' }).click(); await photo(p, `${nom}_3_touche`, { u: c.u });
   if (nom === 'crue') { // fermer pendant que les routes arrivent ne laisse rien derrière
     await p.getByRole('button', { name: 'Fermer cette simulation' }).click(); dit(await p.evaluate(() => !window.__R.D && !window.__J.scene.getObjectByName('nappe')), 'fermer retire l’eau');
   }

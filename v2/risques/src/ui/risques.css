@@ -213,6 +213,8 @@ body.r66 #perte::after { content: 'L’affichage 3D s’est interrompu. Il repre
   #r66 .r-commandes { gap: 4px; }
   #r66 .r-montre { padding: 0 2px; min-width: 0; }
   #r66 .r-montre b { font-size: 16px; }
+  #r66 .r-montre .r-long { display: none; }
+  #r66 .r-montre small::first-letter { text-transform: uppercase; }
   #r66 .r-commandes .r-change { display: none; }
   #r66 .r-rail { height: 44px; }
   #r66 .r-legende { left: 8px; top: calc(var(--ban) + 52px); bottom: auto; max-width: 190px; max-height: 34dvh; padding: 6px 8px; font-size: 14px; }

@@ -60,7 +60,7 @@ if (veut(13)) {
   await etape(p, 'lieu'); const ecole = await p.evaluate(() => [...document.querySelectorAll('optgroup')].find(g => /cole/i.test(g.label))?.children[0].textContent); await p.selectOption('[data-cle=etab]', { label: ecole }); await attend(); await etape(p, 'bilan'); const C = await lit(); dit(C.nom.includes(ecole) && C.chiffres !== A.chiffres, `CDC-13 école « ${ecole} » : ${C.chiffres}`);
   // un quartier dessiné au doigt, à la verticale
   await etape(p, 'lieu'); await p.getByRole('button', { name: 'Revenir à toute la commune' }).click(); await p.click('[data-outil=verticale]'); await avance(p, { pas: 80 }); await p.click('[data-cle=dessiner]');
-  for (const [x, y] of [[620, 380], [820, 360], [860, 520], [640, 560]]) await p.mouse.click(x, y); await photo(p, 'cdc13_3_dessin', { u: 1 });
+  for (const [x, y] of [[620, 380], [820, 360], [860, 520], [700, 560]]) await p.mouse.click(x, y); await photo(p, 'cdc13_3_dessin', { u: 1 });
   dit(await p.evaluate(() => window.__L.trace?.length) === 4, 'CDC-13 quatre coins posés en touchant la carte'); await p.getByRole('button', { name: 'Terminer' }).click(); await p.fill('[data-cle=nom]', 'Quartier de la plage'); await p.press('[data-cle=nom]', 'Tab'); await attend(); await etape(p, 'bilan'); const Q = await lit(); await photo(p, 'cdc13_4_quartier', { u: 1 }); console.log('    ', JSON.stringify(Q));
   dit(Q.nom.includes('Quartier de la plage') && Q.chiffres !== A.chiffres && Q.etiquette.includes('Quartier de la plage'), 'CDC-13 quartier dessiné : nom écrit, chiffres du quartier seul');
   await mots(p, 'bilan d’un quartier'); await lisible(p, 'CDC-13'); await fin(p, 'CDC-13');
