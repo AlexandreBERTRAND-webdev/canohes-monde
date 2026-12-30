@@ -78,3 +78,13 @@ Retour d'alex du 29/12 à 12 h 01 : « Mais le risque 66 devait être 100% la m�
 - Les fichiers suivent les numéros de noeuds de `reseau.bin` : si ce fichier change, relancer `lot3.sh`, sinon la lecture est refusée.
 - Cartes d'inondation de Géorisques copiées le 30/12/2026 (52709653492, 87 Mo). L'artefact s'efface le 29/01/2027 : le lot qui s'en sert doit les reprendre avant.
 - Reste : rien n'est encore affiché dans l'outil (lots 1 et 6). Licence des données du SDIS à demander. Surface de la salle de Pézilla-la-Rivière à vérifier.
+
+## L'évacuation (lot 7 du cahier des charges, CDC-07 et CDC-56 à 63, 30/12/2026)
+- Trois étages : `src/calcul/evacuation.js` (le calcul, minute par minute, dans le travailleur), `src/evacuer.js` (quand le demander, les phrases, les compteurs), `src/vue/evacuation.js` (la carte). Le panneau est `src/ui/population.js`. Règles : `v2/CONTRAT.md`, « Risques 66 : l'évacuation ».
+- Trois hypothèses à chaque fois (basse, retenue, haute), et les mêmes avec l'ordre donné une heure plus tôt : tout sort en fourchette, « supposé ».
+- Repères : Banyuls et Cerbère vers le nord, hors saison, de 2 h 27 à 3 h 25 (étude : 1 h 50 à 5 h) ; Argelès l'été, 31 600 personnes, calcul en 4 s environ dans le navigateur.
+- « Dernier départ possible » : l'heure où 5 % des gens de la zone n'ont plus de sortie. Sur une commune entière peu touchée il n'existe pas : l'outil le dit et propose la zone menacée.
+- L'été ne change le compte que là où un camping est connu. Résidences secondaires, hôtels et visiteurs d'un jour ne sont pas comptés.
+- Essais : `essais/test_evacuation.mjs [reseau.bin]` sans navigateur ; vues « lot7 [56 57 07 58 59 60 61 62 63 argeles tsunami telephone] » du workflow « Essai du jeu ».
+- `src/travailleur.js` et `src/calcul/` ont changé : les résultats calculés d'avance sont ignorés jusqu'au prochain `pretes=tout`.
+- Reste : la capacité des routes et la part des gens qui partent sont supposées, à faire relire par le SDIS et une mairie. Essai sur un vrai téléphone. Sur téléphone, la légende couvre une partie des flux.
