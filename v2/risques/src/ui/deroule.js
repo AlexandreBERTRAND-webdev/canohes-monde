@@ -42,7 +42,7 @@ function formulaire(b) {
     T.pose === 'point' && [consigne(b.valeur.x !== undefined ? 'Point placé. Touchez la carte ailleurs pour le déplacer.' : b.type === 'route' ? 'Touchez la route à couper sur la carte.' : 'Touchez la carte à l’endroit voulu.'), bouton('Le placer au centre de la carte', () => touche(carte.centre()), 'r-second r-large', { 'data-cle': 'b-centre' })],
     T.pose === 'ligne' && [consigne(`Touchez la carte pour poser les points de la ligne : ${b.valeur.points.length} posé${b.valeur.points.length > 1 ? 's' : ''}, deux au moins.`), rang(bouton('Point au centre de la carte', () => touche(carte.centre()), 'r-second', { 'data-cle': 'b-centre' }), bouton('Retirer le dernier', () => { b.valeur.points.pop(); sc.dit(); redessine(); }, 'r-second', { disabled: !b.valeur.points.length })), note('Hypothèse : la ligne est tenue. L’outil ne dit pas avec quels moyens.')],
     T.champs.map(c => champ(c, b.valeur, () => {})),
-    b.type === 'ordre' && note('L’évacuation est décidée après validation par le commandant des opérations de secours, puis par le maire ou le préfet. L’ordre se place ici sur la frise ; ses effets sur les départs ne sont pas encore calculés.'),
+    b.type === 'ordre' && note('L’évacuation est décidée après validation par le commandant des opérations de secours, puis par le maire ou le préfet. L’ordre lance l’évacuation réglée à l’étape Population. Un ordre de mise à l’abri arrête les départs de ceux qui sont encore chez eux.'),
     T.effet && R.A && note('Avant cette heure, rien ne change. Après, un scénario B est calculé ; le scénario A reste disponible.'),
     bouton('Ajouter ce changement', valide, 'r-go', { disabled: !complet(b), 'data-cle': 'b-ajoute' }),
   ];
@@ -51,7 +51,7 @@ function touche(p) { const b = BROUILLON.actif; if (!b) return; const q = [Math.
 const nomDe = e => titreDans(R.B || R.A, e);
 const ligne = (e, i) => {
   const d = saut(), bouge = s => () => { sc.deplace(e, Math.min(dureePrevue(), e.t + s)); change(); }, mot = petit() ? '5 s' : '15 min';
-  return $('li', { 'data-evenement': e.type }, $('b', {}, quand(e.t)), $('span', {}, nomDe(e)), nomDe(e) === SANS_ROUTE && alerte('Enlevez cette coupure, puis touchez la chaussée à couper.'),
+  return $('li', { 'data-evenement': e.type }, $('b', {}, quand(e.t)), $('span', {}, nomDe(e)), (R.B || R.A)?.perdusEvac?.some(q => JSON.stringify(q) === JSON.stringify(e)) && alerte('Aucune zone de l’étape Population ne porte ce nom : cet ordre n’agit sur personne.'), nomDe(e) === SANS_ROUTE && alerte('Enlevez cette coupure, puis touchez la chaussée à couper.'),
     $('div', { class: 'r-rang' }, bouton(`${mot} plus tôt`, bouge(-d), 'r-second', { disabled: e.t <= 0, 'data-cle': `e${i}-tot` }), bouton(`${mot} plus tard`, bouge(d), 'r-second', { disabled: e.t >= dureePrevue(), 'data-cle': `e${i}-tard` }), bouton('Enlever', () => { sc.retire(e); change(); }, 'r-second', { 'aria-label': `Enlever : ${sc.titreEvenement(e)}`, 'data-cle': `e${i}-non` })));
 };
 function liste() {
@@ -73,7 +73,7 @@ function liste() {
 let heure = -1;
 export const ecran = {
   id: 'deroule', nom: 'Déroulé',
-  cle: () => [E.etat, E.rythme, E.nom, !!E.branche, !!R.B, JSON.stringify(S.evenements), S.heureDebut, !!E.local, !!E.routes, R.B?.routes?.noms?.join(), E.secours?.no, JSON.stringify(S.secours), JSON.stringify(BROUILLON.actif), E.risque?.id].join(),
+  cle: () => [E.etat, E.rythme, E.nom, !!E.branche, !!R.B, JSON.stringify(S.evenements), S.heureDebut, !!E.local, !!E.routes, R.B?.routes?.noms?.join(), E.secours?.no, R[E.nom]?.evac?.no, JSON.stringify(S.secours), JSON.stringify(BROUILLON.actif), E.risque?.id].join(),
   contenu: () => { heure = E.t; return BROUILLON.actif ? formulaire(BROUILLON.actif) : liste(); },
   vise: () => !!BROUILLON.actif && !!TYPES[BROUILLON.actif.type].pose, touche,
   maj: () => { if (!E.lecture && !BROUILLON.actif && E.t !== heure) redessine(); }, // « changer à partir de » suit la frise arrêtée

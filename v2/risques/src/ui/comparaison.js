@@ -4,6 +4,7 @@ import { differences } from '../scenario.js';
 import { reperes, titreDans } from '../reperes.js';
 import { $, bouton, note, marque } from './commun.js';
 import { rond, arrondi, entre, fourchette, dec } from './textes.js';
+import { bon } from '../evacuer.js';
 import { deuxHeures } from './frise.js';
 
 const { E, R } = sim, H = {};
@@ -26,7 +27,12 @@ function lignes() {
     Y.push(['Habitants dans l’eau', rond(p[0]), rond(p[1]), ecart(...p), 'estimé', 'INSEE, carreaux de 200 m'], ['Bâtiments dans l’eau', rond(l[0]), rond(l[1]), ecart(...l), 'estimé', 'bâtiments IGN']);
   }
   const M = [A, B].map(r => reperes(r).filter(q => !q.evenement)), ids = [...new Set(M.flat().map(q => q.id))], h = q => (q ? sim.heures(q.t) : 'jamais');
-  for (const id of ids) { const [a, b] = M.map(L => L.find(q => q.id === id)), n = { batiment: A.feu ? 'Feu à 100 m d’un logement' : 'Premier logement dans l’eau', route: 'Première route coupée', pointe: 'Pointe', secours: 'Secours possibles', renforts: 'Renforts nécessaires', appareil: 'Appareil venu de Nîmes' }[id] || (a || b).nom; Y.push([n, h(a), h(b), a && b ? signe(minute(b.t) - minute(a.t), sim.heures(Math.abs(minute(b.t) - minute(a.t)))) : 'diffère', (a || b).statut, (a || b).source]); }
+  for (const id of ids) { const [a, b] = M.map(L => L.find(q => q.id === id)), n = { batiment: A.feu ? 'Feu à 100 m d’un logement' : 'Premier logement dans l’eau', route: 'Première route coupée', pointe: 'Pointe', secours: 'Secours possibles', renforts: 'Renforts nécessaires', appareil: 'Appareil venu de Nîmes', evacuation: 'Fin de l’évacuation', dernier: 'Dernier départ possible' }[id] || (a || b).nom; Y.push([n, h(a), h(b), a && b ? signe(minute(b.t) - minute(a.t), sim.heures(Math.abs(minute(b.t) - minute(a.t)))) : 'diffère', (a || b).statut, (a || b).source]); }
+  const V = [A, B].map(r => (bon(r) && !r.fictif ? r.evac : null)); if (V[0] && V[1]) {
+    const m = V.map(q => (q.premier < Infinity ? q.premier - q.sims.retenu.fin : null)), dit = v => (v === null ? 'non atteinte' : `${v < 0 ? '− ' : ''}${sim.heures(Math.abs(v))}`), d = m[0] !== null && m[1] !== null && minute(Math.abs(m[1] - m[0]));
+    Y.push(['Marge : du dernier arrivé au danger dans la zone', dit(m[0]), dit(m[1]), d === false ? '' : signe(Math.sign(m[1] - m[0]) * d, sim.heures(d)), 'supposé', 'sans prévoir le trafic']);
+    const b = V.map(q => q.sims.retenu.bloques); if (b[0] >= 1 || b[1] >= 1) Y.push(['Personnes bloquées', rond(b[0]), rond(b[1]), ecart(...b), 'supposé', 'sans prévoir le trafic']);
+  }
   return { X, Y };
 }
 const rangee = ([quoi, a, b, e, statut, source]) => $('tr', {}, $('th', { scope: 'row' }, quoi, marque(statut, source)), $('td', {}, a), $('td', {}, b), $('td', {}, e));

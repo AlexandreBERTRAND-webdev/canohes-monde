@@ -14,7 +14,8 @@ import { communeEn } from '../../jeu/src/interface/donnees.js';
 import { decompte } from './bilan_lieu.js';
 import * as carte from './vue/carte.js';
 import * as arrivee from './arrivee.js';
-import { S, relie, copie, complete, memeCalcul, ventA, vide as videScenario, dit as ditScenario } from './scenario.js';
+import * as evacuer from './evacuer.js';
+import { S, relie, copie, complete, memeCalcul, ventA, vide as videScenario, dit as ditScenario, ajoute } from './scenario.js';
 
 /** Un résultat : tout ce que le calcul d'un scénario a rendu. `cle` : ce qui a été demandé ; deux résultats de même clé partagent le même danger. */
 const neuf = () => ({ no: 0, cle: '', scenario: null, cadre: null, demande: null, D: null, lit: null, images: [], serie: [], duree: 0, niveaux: null, suivi: null, pret: false, plein: null, max: null, feu: null, bilan: null, base: null, routes: null, seisme: null, chantier: null, rue: null, local: null, secours: null });
@@ -79,6 +80,7 @@ const RECOIT = {
   routes(m, r) { for (const q of m.cle ? [R.A, R.B].filter(q => q?.cle === m.cle) : jumeaux(r)) { q.base = m; poseRoutes(q); } finAttente(); },
   coupes(m) { const r = [R.A, R.B].find(q => q?.no === m.pour); if (!r || m.no !== r.noCoupes) return; r.routes = m; if (r === vu) montreRoutes(); chercheSecours(r); dit(); },
   secours(m) { arrivee.recoit([R.A, R.B, arrivee.solo], m); dit(); },
+  evacuation(m) { evacuer.recoit([R.A, R.B, evacuer.solo], m); dit(); },
   erreur(m, r) {
     console.error(m.pile || m.message);
     const texte = m.reseau ? 'La connexion s’est coupée pendant la lecture des données : le calcul n’a pas pu finir.' : m.message.length < 140 && !m.pile?.includes('TypeError') ? m.message : 'Le calcul a échoué. Une maille de 50 m demande moins de mémoire.';
@@ -118,11 +120,15 @@ export function relisRoutes() {
   const { x0, y0, nx, ny, dx } = r.D; demande({ type: 'routes', cle: r.cle, cadre: r.cadre, grille: { x0, y0, nx, ny, dx }, heures: r.feu?.t || r.max?.t30 }); dit();
 }
 /** L'arrivée des secours : src/arrivee.js sait quoi demander, et ne redemande que si quelque chose a changé. */
-const chercheSecours = r => { if (r.no || r === arrivee.solo) arrivee.cherche(r, demande); };
+const chercheSecours = r => { if (r === evacuer.solo) return evacuer.cherche(r, demande); if (r.no || r === arrivee.solo) arrivee.cherche(r, demande); if (r.no) evacuer.cherche(r, demande); }; // l'évacuation dépend des mêmes choses : routes, réglages, lieu
 /** Sans danger lancé, on peut déjà demander l'arrivée en un point. Appelé par l'étape Secours. */
 export function secoursSeuls() { if (E.etat !== 'repos' || !L.commune) return; arrivee.solo.scenario = copie(); chercheSecours(arrivee.solo); }
+/** De même pour l'évacuation : combien de personnes, de voitures et de temps. Appelé par l'étape Population. */
+export function populationSeule() { evacuer.veut(); if (E.etat === 'fini') { for (const r of [R.A, R.B]) if (r) chercheSecours(r); return; } if (E.etat !== 'repos' || !L.commune) return; evacuer.solo.scenario = copie(); chercheSecours(evacuer.solo); }
+/** Le premier ordre complète le scénario au lieu d'en ouvrir un autre : sans lui, A n'a pas d'évacuation à comparer. Le déplacer ensuite passe par un scénario B. */
+export function ordonne(t) { const e = ajoute('ordre', t, { action: 'evacuer', zone: '' }); for (const r of [R.A, R.B]) if (r) { r.scenario.evenements = copie([...r.scenario.evenements, e]).sort((a, b) => a.t - b.t); chercheSecours(r); } if (S.parent) S.parent = R.A.scenario; dit(); ditScenario(); }
 /** Les réglages de secours, de population ou d'heure valent pour A comme pour B : ils ne refont pas le danger. L'arrivée des secours est redemandée si elle a changé. */
-export function suitReglages() { for (const r of [R.A, R.B]) if (r) { Object.assign(r.scenario, copie({ secours: S.secours, population: S.population, heureDebut: S.heureDebut })); chercheSecours(r); } if (arrivee.solo.scenario) secoursSeuls(); ditScenario(); }
+export function suitReglages() { for (const r of [R.A, R.B]) if (r) { Object.assign(r.scenario, copie({ secours: S.secours, population: S.population, heureDebut: S.heureDebut })); chercheSecours(r); } if (arrivee.solo.scenario) secoursSeuls(); if (evacuer.solo.scenario) populationSeule(); ditScenario(); }
 /** Le bilan du lieu choisi (commune ou sélection), refait quand la sélection change. */
 async function compte(r) {
   const n = (r.tourLocal = (r.tourLocal || 0) + 1); r.local = null; if (r.chantier) return;
@@ -136,9 +142,9 @@ B.ecoute('lieu', () => {
   for (const r of [R.A, R.B]) if (r) chercheSecours(r);
   if (Z !== E.zone) { E.zone = Z; if (E.etat === 'fini') recompte(); }
 });
-B.ecoute('commune', () => { suite = null; videScenario(); delete S.secours.point; Object.assign(arrivee.solo, { scenario: null, secours: null, cleSecours: '' }); S.population.zones = []; S.population.destinations = []; E.pose = null; /* un quartier et une salle de l'ancienne commune */ if (E.etat !== 'repos') arrete(); E.point = null; E.arret = null; dit(); });
+B.ecoute('commune', () => { suite = null; videScenario(); delete S.secours.point; Object.assign(arrivee.solo, { scenario: null, secours: null, cleSecours: '' }); Object.assign(evacuer.solo, { scenario: null, evac: null, cleEvac: '' }); S.population.zones = []; S.population.destinations = []; E.pose = null; /* un quartier et une salle de l'ancienne commune */ if (E.etat !== 'repos') arrete(); E.point = null; E.arret = null; dit(); });
 
-B.ecoute('simulation', () => { if (arrivee.solo.scenario) secoursSeuls(); }); // le départ du feu bouge avant le lancement : le trajet suit
+B.ecoute('simulation', () => { if (arrivee.solo.scenario) secoursSeuls(); if (evacuer.solo.scenario && E.etat === 'repos') populationSeule(); }); // le départ du feu bouge avant le lancement : le trajet suit
 
 // ── ce que montrent les couleurs ──
 const BLEUS = [['#b6d5f8', 0.8], ['#6aabf1', 0.85], ['#257de0', 0.88], ['#1757ac', 0.9], ['#0e3d7e', 0.92]], ORANGES = [['#fbe3c8', 0.75], ['#f7b27a', 0.8], ['#e76624', 0.85], ['#a33a06', 0.9], ['#5e1f00', 0.92]], VIOLETS = [['#3d2a96', 0.88], ['#6a4ce2', 0.85], ['#9887ef', 0.82], ['#c4b9f7', 0.78], ['#e7e2fc', 0.75]];
@@ -278,7 +284,7 @@ export function repartDeB() { if (!R.B) return; montre('B'); R.A = R.B; R.B = nu
 /** Oublie tous les changements et revient à A. */
 export function revientA() { const a = R.A?.scenario; if (!a) return; Object.assign(E.valeurs[E.risque.id], a.danger.reglages); E.departs = copie(a.danger.departs); S.evenements = copie(a.evenements); branche(); }
 /** Les routes coupées arrivent après le bilan : on arrête aussi un calcul dont l'image est déjà finie. */
-export function arrete() { if (E.lance) { E.lance = false; E.id++; envoie?.({ type: 'arrete' }); } nettoie(); dit(); }
+export function arrete() { envoie?.({ type: 'evacuation-arret' }); evacuer.oublie(evacuer.solo); if (E.lance) { E.lance = false; E.id++; envoie?.({ type: 'arrete' }); } nettoie(); dit(); }
 /** L'utilisateur arrête le calcul : rien de partiel ne reste à l'écran, et le bouton pour reprendre est à la même place. */
 export function interromps() {
   const p = Math.round(E.part * 100);

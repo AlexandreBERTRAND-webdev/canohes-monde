@@ -8,6 +8,7 @@ import * as vues from './vue/ou.js';
 import * as carte from './vue/carte.js';
 import * as plan from './vue/plan.js';
 import * as secours from './vue/secours.js';
+import * as evacuation from './vue/evacuation.js';
 import * as panneau from './ui/panneau.js';
 import * as partage from './ui/partage.js';
 
@@ -51,6 +52,7 @@ function maj(jeu, dt, t) {
   carte.maj(t);
   sim.maj(jeu, dt, t);
   secours.maj(t);
+  evacuation.maj(t);
   projet.maj(jeu, dt, t);
   panneau.maj(t);
 }

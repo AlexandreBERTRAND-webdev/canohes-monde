@@ -117,7 +117,7 @@ async function partants(P, D) {
     const met = (x, y, h, e) => O.push({ x, y, h, e, z: i, danger: ev.dangerEn(T, x, y, eau ? 0 : 100), ordre: z.ordre ?? Infinity, abri: z.abri ?? Infinity }), dedans = (x, y, c) => (z.rang >= 0 ? c === z.rang : dansPoly(x, y, z.poly)) && (!z.menace || ev.dangerEn(T, x, y, eau ? 50 : 300) < Infinity);
     if (!z.seul) for (let b = 0; b < D.bat.length; b += BAT.n) { const h = D.bat[b + BAT.pop], x = D.bat[b], y = D.bat[b + 1]; if (!(h > 0) || pris.has(b) || !dedans(x, y, D.bat[b + BAT.commune])) continue; pris.add(b); met(x, y, h, 0); bilan[i].habitants += h; }
     if (!z.seul || z.camping) for (const [k, c] of P.campings.entries()) { if (pris.has('c' + k) || !(c.emplacements > 0) || !dedans(c.x, c.y, c.commune)) continue; pris.add('c' + k); bilan[i].campings++; if (P.saison !== 'ete') continue; bilan[i].emplacements += c.emplacements; met(c.x, c.y, 0, c.emplacements); }
-    if (z.presents > 0) { const S = z.seul || !z.poly ? [[z.x, z.y]] : semis(z.poly, z); for (const [x, y] of S) met(x, y, z.presents / S.length, 0); bilan[i].presents = z.presents; }
+    if (z.presents > 0) { const S0 = z.seul || !z.poly ? [[z.x, z.y]] : semis(z.poly, z), terre = S0.filter(([x, y]) => !D.mer[Math.floor((y - D.y0) / D.dx) * D.nx + Math.floor((x - D.x0) / D.dx)]), S = terre.length ? terre : S0; for (const [x, y] of S) met(x, y, z.presents / S.length, 0); bilan[i].presents = z.presents; }
   }
   return { O, bilan };
 }
@@ -156,9 +156,12 @@ async function enMarchant(P, D, O) {
   const T = P.grille, caseDe = (x, y) => { const i = Math.floor((x - D.x0) / D.dx), j = Math.floor((y - D.y0) / D.dx); return i < 0 || j < 0 || i >= D.nx || j >= D.ny ? -1 : j * D.nx + i; }, milieu = k => [D.x0 + ((k % D.nx) + 0.5) * D.dx, D.y0 + (((k / D.nx) | 0) + 0.5) * D.dx];
   const ponts = new Uint8Array(D.nx * D.ny), touche = k => ev.dangerEn(T, ...milieu(k), 0), bx = [D.x0, D.y0, D.x0 + D.nx * D.dx, D.y0 + D.ny * D.dx];
   for (let e = 0; e < R.ne; e++) for (let i = R.D[e]; i < R.D[e + 1] - 1; i++) { const ax = R.PX[i], ay = R.PY[i], x = R.PX[i + 1], y = R.PY[i + 1]; if (Math.max(ax, x) < bx[0] || Math.min(ax, x) > bx[2] || Math.max(ay, y) < bx[1] || Math.min(ay, y) > bx[3]) continue; const n = Math.ceil(Math.hypot(x - ax, y - ay) / 10); for (let s = 0; s <= n; s++) { const k = caseDe(ax + ((x - ax) * s) / (n || 1), ay + ((y - ay) * s) / (n || 1)); if (k >= 0) ponts[k] = 1; } }
-  const M = ev.marchable(D, ponts), cibles = P.cibles.length ? P.cibles.flatMap(c => { const k = caseDe(c.x, c.y); if (k >= 0) M[k] = 1; return k >= 0 ? [k] : []; }) : ev.hauteurs(D, M, P.hauteur, k => touche(k) < Infinity);
+  const M = ev.marchable(D, ponts);
+  /** Une case de sable ou de quai peut être dite « mer » : on part de la terre la plus proche, à 200 m au plus. */
+  const terre = k0 => { if (M[k0]) return k0; const i0 = k0 % D.nx, j0 = (k0 / D.nx) | 0; let m = k0, d = Infinity; for (let b = -8; b <= 8; b++) for (let a = -8; a <= 8; a++) { const i = i0 + a, j = j0 + b, q = a * a + b * b; if (q < d && i >= 0 && j >= 0 && i < D.nx && j < D.ny && M[j * D.nx + i]) { d = q; m = j * D.nx + i; } } return m; };
+  const cibles = P.cibles.length ? P.cibles.flatMap(c => { const k = caseDe(c.x, c.y); return k >= 0 ? [terre(k)] : []; }) : ev.hauteurs(D, M, P.hauteur, k => touche(k) < Infinity);
   if (!cibles.length) return { sansLieu: true, loin: 0 };
-  const G = ev.regroupe(O.flatMap(o => { const k = caseDe(o.x, o.y); if (k < 0) return []; M[k] = 1; return [{ ...o, k }]; }), 'k'); // sur le sable, la case peut être dite « mer »
+  const G = ev.regroupe(O.flatMap(o => { const k = caseDe(o.x, o.y); return k < 0 ? [] : [{ ...o, k: terre(k) }]; }), 'k');
   const memo = new Map(), quand = k => { let t = memo.get(k); if (t === undefined) memo.set(k, (t = P.sansHeures ? Infinity : touche(k))); return t; };
   const { chemins, bloques, ...E } = ev.aPied(D, M, G, cibles, { part: P.part, preparation: P.preparation * 60, vitesse: P.marche / 3.6, touche: quand });
   const gros = chemins.sort((a, b) => b.p - a.p).slice(0, 250).map(c => ({ p: c.p, ordre: c.ordre, abri: c.abri, h: Float32Array.from(c.t), xy: Float64Array.from(c.k.flatMap(milieu)) }));

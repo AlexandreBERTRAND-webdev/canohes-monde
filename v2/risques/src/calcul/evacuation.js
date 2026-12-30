@@ -171,15 +171,20 @@ function trafic(Q, M, n) {
 /** Vitesse sur une pente, par rapport au plat (Tobler, 1993, symétrique : on monte et on descend). */
 const allure = pente => Math.max(0.15, Math.exp(-3.5 * Math.abs(pente)));
 export const DETOUR = 1.2; // les murs et les jardins qu'on contourne
-/** Terrain où l'on marche : ni mer, ni étang, ni grande rivière, sauf sur une route (pont). ponts : cases traversées par une route. */
-export function marchable(D, ponts) { const M = new Uint8Array(D.nx * D.ny); for (let k = 0; k < M.length; k++) M[k] = ponts[k] || !(D.mer[k] || D.veg[k] === 103 || aireKm2(D.aire[k]) > 20 || D.z[k] > 3500) ? 1 : 0; return M; }
+/** Terrain où l'on marche : ni mer, ni étang, ni grande rivière, sauf sur une route (pont). ponts : cases traversées par une route. Les morceaux de moins de deux hectares, coupés du reste (banc de sable, digue), n'en sont pas. */
+export function marchable(D, ponts) {
+  const M = new Uint8Array(D.nx * D.ny); for (let k = 0; k < M.length; k++) M[k] = ponts[k] || !(D.mer[k] || D.veg[k] === 103 || aireKm2(D.aire[k]) > 20 || D.z[k] > 3500) ? 1 : 0;
+  const vu = new Uint8Array(M.length), min = 20000 / (D.dx * D.dx);
+  for (let k0 = 0; k0 < M.length; k0++) { if (!M[k0] || vu[k0]) continue; const P = [k0], C = []; vu[k0] = 1; while (P.length) { const k = P.pop(), i = k % D.nx, j = (k / D.nx) | 0; if (C.length < min) C.push(k); for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const q = k + b * D.nx + a; if (i + a >= 0 && i + a < D.nx && j + b >= 0 && j + b < D.ny && M[q] && !vu[q]) { vu[q] = 1; P.push(q); } } } if (C.length < min) for (const k of C) M[k] = 0; }
+  return M;
+}
 /** Les hauteurs où l'on est à l'abri : au moins « haut » mètres, jamais touchées par le danger, et assez grandes (4 hectares) pour y tenir. */
 export function hauteurs(D, M, haut, touche) {
   const N = D.nx * D.ny, vu = new Uint8Array(N), bon = k => M[k] && D.z[k] >= haut && !touche(k), L = [];
   for (let k0 = 0; k0 < N; k0++) {
     if (vu[k0] || !bon(k0)) continue; const P = [k0], C = []; vu[k0] = 1;
     while (P.length) { const k = P.pop(), i = k % D.nx; C.push(k); for (const [q, ok] of [[k + 1, i < D.nx - 1], [k - 1, i > 0], [k + D.nx, k + D.nx < N], [k - D.nx, k >= D.nx]]) if (ok && !vu[q] && bon(q)) { vu[q] = 1; P.push(q); } }
-    if (C.length * D.dx * D.dx >= 40000) L.push(...C);
+    if (C.length * D.dx * D.dx >= 40000) for (const k of C) L.push(k);
   }
   return L;
 }

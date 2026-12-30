@@ -10,6 +10,7 @@ import { bilan, hypotheses, parHeure, sansQui } from './textes.js';
 import { redessine, va } from './panneau.js';
 import * as projet from './projet.js';
 import { lignes as lignesSecours } from '../arrivee.js';
+import { lignes as lignesEvac } from '../evacuer.js';
 import { S } from '../scenario.js';
 
 const { E, R } = sim;
@@ -44,6 +45,7 @@ function resultat() {
     r.id !== 'route' && bouton('Déroulé : changer un moment du scénario', () => va('deroule'), 'r-second r-large', { 'data-cle': 'vers-deroule' }),
     comparaison(),
     ((X) => X.length > 0 && [$('h3', {}, 'Secours et routes'), $('ul', { class: 'r-secours' }, X.map(t => avec('li', '', t)))])(lignesSecours(R[E.nom])),
+    ((X) => X.length > 0 && [$('h3', {}, 'Évacuation'), $('ul', { class: 'r-secours r-evac' }, X.map(t => avec('li', '', t)))])(lignesEvac(R[E.nom])),
     vues(),
     rang(bouton('Voir le lieu le plus touché', sim.voirPres, 'r-second'), bouton('Voir la commune', () => carte.voirCommune(), 'r-second'), E.routes?.traces?.length > 0 && bouton(coupures.estVisible() ? 'Cacher les routes coupées' : 'Montrer les routes coupées', () => { coupures.visible(!coupures.estVisible()); redessine(); }, 'r-second')),
     deplie('Le bilan en détail', $('ul', {}, b.detail.map(t => avec('li', '', t)))),
@@ -54,7 +56,7 @@ function resultat() {
 }
 export const etape = {
   id: 'bilan', nom: 'Bilan', faite: () => E.etat === 'fini',
-  cle: () => [E.etat, E.mode, !!E.routes, !!E.bilan, !!E.local, !!E.routes?.erreur, !!E.local?.erreur, E.nom, !!R.B, !!R.B?.routes, !!R.B?.local, R.A?.secours?.no, R.B?.secours?.no, JSON.stringify(S.secours), JSON.stringify(S.evenements), S.heureDebut, clePartage(), L.selection?.nom, plus, projet.enAttente()].join(),
+  cle: () => [E.etat, E.mode, !!E.routes, !!E.bilan, !!E.local, !!E.routes?.erreur, !!E.local?.erreur, E.nom, !!R.B, !!R.B?.routes, !!R.B?.local, R.A?.secours?.no, R.B?.secours?.no, R.A?.evac?.no, R.B?.evac?.no, JSON.stringify(S.secours), JSON.stringify(S.evenements), S.heureDebut, clePartage(), L.selection?.nom, plus, projet.enAttente()].join(),
   contenu: () => (E.etat === 'fini' ? resultat() : [$('h2', {}, 'Bilan'), E.etat === 'calcul' ? consigne('Le calcul est en cours. Le bilan s’affichera ici.') : note('Choisissez un danger, puis lancez la simulation.')]),
   maj: () => { if (E.etat === 'fini') majComparaison(); },
 };
