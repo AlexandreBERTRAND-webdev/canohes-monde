@@ -21,7 +21,7 @@ export function expose(D, versX, versY) {
 }
 
 /**
- * o : { vent (km/h à 10 m), vient (degrés, d'où vient le vent), secheresse (clé de SECHERESSES) ou humidites, jeu 'principal'|'severe', brandons, coupe : Uint8Array (pare-feu, débroussaillement) }
+ * o : { vent (km/h à 10 m), vient (degrés, d'où vient le vent), secheresse (clé de SECHERESSES) ou humidites, jeu 'principal'|'severe', brandons, coupe : Uint8Array, cases qui ne brûlent pas et que le feu ne saute pas (ligne d'arrêt supposée tenue) }
  * Rend les grilles v, ux, uy, e, I, L, type utilisées par le front.
  */
 export function terrain(D, index, o) {
@@ -39,7 +39,7 @@ export function terrain(D, index, o) {
     r = {};
   const pret = nom => memo.get(nom) || memo.set(nom, prepare(nom, H)).get(nom);
   for (let k = 0; k < N; k++) {
-    if (D.mer[k] || D.bati[k] > 45) continue;
+    if (D.mer[k] || D.bati[k] > 45 || o.coupe?.[k]) continue;
     const g = D.veg[k],
       c = g >= 100 ? combustible(null, z[k], g - 100) : g ? combustible(index.vegetation[g][0], z[k]) : null;
     if (!c) continue;
@@ -80,7 +80,7 @@ export function incendie(D, index, { departs, tranches, duree, saut = 0 }) {
       fin = Math.min(duree, tranches[q + 1]?.t ?? duree),
       // au départ, la case choisie peut être une route ou un toit : on prend la végétation la plus proche
       dep = q ? [] : departs.map(k => proche(G, k)).filter(k => k >= 0);
-    const r = front({ ...G, departs: dep, avant: t, t0: T.t, tmax: fin, saut: Math.max(1, Math.round((saut || SAUT * T.vent) / D.dx)), seuilSaut: 2500 }).t;
+    const r = front({ ...G, mur: T.coupe, departs: dep, avant: t, t0: T.t, tmax: fin, saut: Math.max(1, Math.round((saut || SAUT * T.vent) / D.dx)), seuilSaut: 2500 }).t;
     for (let k = 0; k < r.length; k++)
       if (r[k] < Infinity && !(t && t[k] < Infinity)) {
         // sur les flancs et à l'arrière l'intensité est plus faible : elle suit la vitesse dans la direction de parcours

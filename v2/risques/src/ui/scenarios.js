@@ -22,7 +22,7 @@ const SRC = {
   ztae: S('Zone à évacuer officielle en cas de tsunami, carte de l’université Paul-Valéry Montpellier 3', 'https://um3.maps.arcgis.com/apps/webappviewer/index.html?id=e4e6a3ffc8a647b7ab3742dd20dadc83'),
   pref: S('Plan communal de sauvegarde, annexe tsunami, préfecture des Pyrénées-Orientales', 'https://www.pyrenees-orientales.gouv.fr/'),
 };
-const VENTS = [['320', 'Tramontane (nord-ouest)'], ['300', 'Ouest-nord-ouest'], ['110', 'Marinade (est-sud-est)'], ['170', 'Sud'], ['270', 'Ouest'], ['0', 'Nord'], ['45', 'Nord-est']];
+const VENTS = [['320', 'Tramontane (nord-ouest)'], ['300', 'Ouest-nord-ouest'], ['110', 'Marinade (est-sud-est)'], ['170', 'Sud'], ['270', 'Ouest'], ['0', 'Nord'], ['45', 'Nord-est'], ['90', 'Est'], ['140', 'Sud-est'], ['225', 'Sud-ouest']];
 const nb = (id, nom, v, min, max, pas, unite, aide) => ({ id, nom, type: 'nombre', v, min, max, pas, unite, aide }),
   ch = (id, nom, v, choix, aide, fin) => ({ id, nom, type: 'choix', v, choix, aide, fin }) /* fin : réglage du calcul lui-même, replié */,
   oui = (id, nom, v, aide) => ({ id, nom, type: 'case', v, aide });
@@ -79,9 +79,9 @@ export const RISQUES = [
       nb('duree', 'Durée sans intervention', 6, 1, 24, 1, 'h'),
       oui('debrousse', 'Abords des maisons débroussaillés (50 m)', false),
     ],
-    demande: (f, e) => ({ depart: e.point, duree: f.duree, secheresse: f.secheresse, jeu: f.jeu, debrousse: f.debrousse, vents: [{ t: 0, vent: f.vent, vient: +f.vient }] }),
+    demande: f => ({ duree: f.duree, secheresse: f.secheresse, jeu: f.jeu, debrousse: f.debrousse, vents: [{ t: 0, vent: f.vent, vient: +f.vient }] }),
     vitesse: 600,
-    methode: ['Vitesse, forme et intensité du feu selon Rothermel, avec 32 types de peuplements de la BD Forêt traduits en combustibles méditerranéens.', 'Le feu avance sans pompiers ni moyens aériens, avec un vent constant : la surface est surestimée au fil des heures.', 'Les maisons sont traitées comme des surfaces qui ne brûlent pas : le calcul ne dit rien de l’incendie d’une maison. Une zone non touchée n’est pas une zone sûre.'],
+    methode: ['Vitesse, forme et intensité du feu selon Rothermel, avec 32 types de peuplements de la BD Forêt traduits en combustibles méditerranéens.', 'Le feu avance sans pompiers ni moyens aériens, avec un vent constant tant que vous ne le changez pas : la surface est surestimée au fil des heures.', 'Les maisons sont traitées comme des surfaces qui ne brûlent pas : le calcul ne dit rien de l’incendie d’une maison. Une zone non touchée n’est pas une zone sûre.'],
     controle: 'Trois feux réels rejoués sans réglage. Trévillach 2026 : 233 ha calculés en 2 h 14, 220 mesurés ; ensuite le calcul dépasse largement, car les pompiers ont contenu le feu. Saint-André 2023 : 26 à 96 ha, 66 mesurés. Cerbère 2023 : échec, 27 à 52 ha calculés contre 668, le vent local n’étant pas celui de la station.',
     sources: [SRC.roth, SRC.sb, SRC.ign, SRC.insee],
   },

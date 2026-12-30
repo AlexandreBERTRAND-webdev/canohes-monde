@@ -45,14 +45,13 @@ const recoit = m => {
   if (!m.attend) P.etape = 'fini';
   dit();
 };
-/** Le numéro du travailleur avance à chaque « calcule » et à chaque « arrete » : on suit le même compte. */
-let compte = 0;
+let numero = 0;
 export function analyse() {
   const A = P.actif, C = cotes();
-  if (!envoie) { const e = travailleur(recoit); envoie = m => { compte++; e(m); }; compte = 0; }
+  envoie ||= travailleur(recoit);
   P.etape = 'analyse'; P.R = P.niveaux = null; P.message = ''; P.attend = 'route'; P.part = 0;
-  envoie({ type: 'calcule', risque: 'projet', projet: { x: A.x, y: A.y, cap: A.cap, l: C.l, p: C.p, trace: A.trace }, debits: TETE });
-  P.id0 = compte;
+  P.id0 = numero += 2; // « arrete » avance d'un : deux demandes n'ont jamais le même numéro
+  envoie({ type: 'calcule', id: P.id0, risque: 'projet', projet: { x: A.x, y: A.y, cap: A.cap, l: C.l, p: C.p, trace: A.trace }, debits: TETE });
   dit();
 }
 /** Bâtiments existants sous l'emprise, lus dans le bloc du jeu : part de l'emprise déjà bâtie. */
