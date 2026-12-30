@@ -1,27 +1,57 @@
-// Ajoute au jeu un module de plus (mêmes init et maj que les autres) et change les mots de l'écran d'entrée.
-import { MODES, MOTS } from '../../jeu/src/interface/depart.js';
+// Ajoute au monde 3D l'outil de risques : le panneau s'affiche et se règle tout de suite, le monde arrive derrière.
+import { ENTREE } from '../../jeu/src/interface/depart.js';
+import { B } from './bus.js';
+import { L, lis, parInsee, choisisCommune, choisisPoint } from './lieu.js';
 import * as sim from './simulation.js';
 import * as projet from './projet.js';
 import * as vues from './vue/ou.js';
+import * as carte from './vue/carte.js';
+import * as plan from './vue/plan.js';
 import * as panneau from './ui/panneau.js';
 
-MOTS.titre = 'Risques 66 : les Pyrénées-Orientales en 3D';
-MODES.unshift(['exploration', 'Simuler un risque', 'Crue, mer, tsunami, feu, séisme, route coupée', '🌊', 'risques'], ['exploration', 'Planifier un projet', 'Pose un bâtiment, une route, un événement : à quoi est-il exposé ?', '🏗️', 'projet']);
+const p = new URLSearchParams(location.search), nombre = n => (p.has(n) && Number.isFinite(+p.get(n)) ? +p.get(n) : null),
+  partage = projet.lisLien(p.get('projet')), suite = partage ? 'projet' : p.get('suite'), point = partage || (nombre('x') !== null && nombre('y') !== null ? { x: nombre('x'), y: nombre('y') } : null);
+let J = null;
+panneau.construit();
+// lien direct : ?commune=66053, ?x=&y=, ?suite=projet, ?projet=type_x_y_cap_taille
+lis().then(() => {
+  if (!L.pret) return;
+  if (point) choisisPoint(point); else { const c = parInsee(p.get('commune')); if (c) choisisCommune(c); }
+});
+B.ecoute('commune', c => panneau.garde.ecris(c.i));
 
-function init(J) {
-  // lien direct : ?x=&y=&suite=risques|projet, ou ?projet=type_x_y_cap_taille
-  const p = J.prm, partage = projet.lisLien(p.get('projet'));
-  if (partage) { Object.assign(J.joueur, { x: partage.x, y: partage.y }); }
-  if (!J.choix && (partage || p.has('suite'))) J.choix = { x: J.joueur.x, y: J.joueur.y, mode: 'exploration', suite: partage ? 'projet' : p.get('suite') };
-  vues.init(J);
-  sim.init(J);
-  projet.init(J);
-  panneau.construit(J);
-  J.bus.ecoute('pret', () => { panneau.ouvre(J.choix?.suite || null); if (partage) projet.reprend(partage); });
+/** Le monde attend le choix de la commune : sans elle, il chargerait le mauvais endroit. */
+ENTREE.demande = () => new Promise(f => { const pars = () => f({ x: L.adresse?.x ?? L.commune.x, y: L.adresse?.y ?? L.commune.y, mode: 'exploration' }); if (L.commune) pars(); else { const fin = B.ecoute('commune', () => { fin(); pars(); }); } });
+
+function init(jeu) {
+  J = jeu;
+  J.choix ||= { x: J.joueur.x, y: J.joueur.y, mode: 'exploration' };
+  if (partage) Object.assign(J.joueur, { x: partage.x, y: partage.y });
+  J.options.trafic = false; // une carte, pas une promenade : ni circulation, ni passants
+  for (const s of ['.ex-haut', '.ex-bas', '.ex-pin']) document.querySelector('#explore ' + s)?.classList.add('r-absent');
+  vues.init(J); sim.init(J); projet.init(J);
+  J.bus.ecoute('pret', async () => {
+    await lis();
+    if (!L.commune) choisisPoint({ x: J.joueur.x, y: J.joueur.y });
+    panneau.branche(J); carte.branche(J); plan.etat(''); B.emet('monde');
+    if (suite === 'projet') panneau.va('projet'); else if (!L.adresse) carte.voirCommune(0.01);
+    if (partage) projet.reprend(partage);
+    globalThis.__outil = true;
+  });
 }
-function maj(J, dt, t) {
-  sim.maj(J, dt, t);
-  projet.maj(J, dt, t);
-  panneau.maj(J, t);
+function maj(jeu, dt, t) {
+  carte.maj(t);
+  sim.maj(jeu, dt, t);
+  projet.maj(jeu, dt, t);
+  panneau.maj(t);
 }
+// Avant le monde : le plan, le panneau et un mot sur l'avancement. Les phrases du programme 3D ne sont pas reprises telles quelles.
+const t0 = performance.now(), veille = setInterval(() => {
+  if (globalThis.__outil) return clearInterval(veille);
+  panneau.maj(performance.now());
+  const e = globalThis.__erreur;
+  plan.etat(e ? (/webgl/i.test(e) ? 'Ce poste ne peut pas afficher la vue 3D (WebGL 2 absent). Le plan reste lisible ; pour simuler, utilisez un ordinateur ou un navigateur plus récent.' : 'La vue 3D n’a pas pu se charger. Vérifiez la connexion, puis rechargez la page.')
+    : globalThis.__sansInternet ? 'Connexion interrompue. Nouvel essai en cours…' : !L.commune ? '' : 'Chargement de la vue 3D. Vous pouvez déjà régler le scénario.');
+}, 150);
+globalThis.__debut = t0;
 (globalThis.__EN_PLUS ||= []).push({ init, maj });

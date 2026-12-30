@@ -12,29 +12,33 @@ const loin = m => (m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${d
 const min = s => `${Math.max(1, Math.round(s / 60))} min`;
 const gens = n => (n < 1 ? 'Aucun habitant' : `${rond(n)} habitants`);
 
-/** Bilan d'une simulation : { phrase, chiffres: [[valeur, quoi]], detail: [phrases] }. */
+/** Bilan d'une simulation, pour le lieu choisi (E.local, voir bilan_lieu.js) : { phrase, chiffres: [[valeur, quoi]], detail: [phrases], apart : ce qui se passe hors du lieu }. */
 export function bilan(E) {
-  const r = E.risque.id, B = E.bilan, D = [];
-  let phrase = '', C = [];
-  if (B && r === 'incendie') {
-    phrase = `Sans pompiers, le feu parcourt ${rond(B.ha)} hectares en ${heures(E.duree)}.`;
-    C = [[rond(B.ha) + ' ha', 'brûlés'], [rond(B.pop), 'habitants à moins de 100 m du feu'], [rond(B.Lmax) + ' m', 'flammes les plus hautes']];
-    D.push(`Selon l’hypothèse de végétation : de ${rond(Math.min(B.prudent.ha, B.severe.ha))} à ${rond(Math.max(B.prudent.ha, B.severe.ha))} ha. Après une heure : ${rond(B.ha1)} ha.`);
+  const r = E.risque.id, attend = !!(E.bilan || E.seisme) && !E.local, T0 = E.bilan, B = attend || E.local?.erreur ? null : E.local, D = [], nom = B?.nom || E.commune.n;
+  let phrase = '', C = [], apart = '';
+  if (attend) phrase = 'Décompte du lieu en cours…';
+  else if (E.local?.erreur) phrase = 'Le décompte n’a pas pu se faire. Vérifiez la connexion, puis relancez.';
+  else if (B && r === 'incendie') {
+    const [a, b] = [B.prudent.ha, B.severe.ha].sort((x, y) => x - y);
+    phrase = b < 1 ? `Le feu n’atteint pas ${nom} en ${heures(E.duree)}, sans intervention.` : `Sans intervention, le feu parcourt ${entre(a, b)} hectares à ${nom} en ${heures(E.duree)}.`;
+    C = [[entre(a, b) + ' ha', 'brûlés, estimation'], [rond(B.pop), 'habitants à moins de 100 m du feu, estimation'], [rond(B.bat), 'bâtiments à moins de 100 m du feu, estimation']];
+    D.push(`Après une heure : ${rond(B.ha1)} ha. Flammes les plus hautes du scénario : ${rond(B.Lmax)} m.`);
+    if (B.premier < Infinity) D.push(`Premier bâtiment habité à moins de 100 m du feu : ${heures(B.premier)} après le départ.`);
     D.push(B.Imax > 4000 ? 'Une partie du front dépasse 4 000 kW/m : on ne peut plus l’attaquer depuis le sol.' : 'Le front reste sous 4 000 kW/m : une attaque au sol reste en principe possible.');
-  } else if (B) {
-    phrase = B.pop < 1 ? 'Aucun logement n’est dans l’eau dans ce scénario.' : `${gens(B.pop)} ont de l’eau chez eux.`;
-    C = [[rond(B.pop), 'habitants dans l’eau'], [rond(B.popHaut), 'avec plus d’un mètre d’eau'], [dec(B.km2) + ' km²', 'sous l’eau']];
+    const h = Math.max(T0.prudent.ha, T0.severe.ha) - b; if (h >= 1) apart = `Hors de ce lieu, jusqu’à ${rond(h)} ha brûlés de plus, comptés à part.`;
+  } else if (B && !E.seisme) {
+    phrase = B.pop < 1 ? `À ${nom}, aucun logement n’est dans l’eau dans ce scénario.` : `À ${nom}, ${gens(B.pop)} ont de l’eau chez eux.`;
+    C = [[rond(B.pop), 'habitants dans l’eau, estimation'], [rond(B.popHaut), 'avec plus d’un mètre d’eau, estimation'], [dec(B.km2, B.km2 < 1 ? 2 : 1) + ' km²', 'sous l’eau, calcul']];
     D.push(`Logements touchés : ${rond(B.log)}.`);
     if (E.suivi) D.push(`Débit de pointe retenu sur le plus grand cours d’eau : ${rond(E.suivi.q)} m³/s.`);
     if (E.demande.arrivee) D.push(`Première vague : ${E.demande.arrivee}.`);
-    D.push(B.officiel ? `Comparé à la carte de l’État : ${Math.round(B.officiel.retrouve * 100)} % de sa zone retrouvée, ${Math.round(B.officiel.enTrop * 100)} % du calcul en dehors.` : 'L’État n’a pas de carte de hauteurs d’eau à comparer ici. Ça ne veut pas dire qu’il n’y a pas de risque.');
-  } else if (E.seisme) {
-    const L = [...E.seisme.communes].sort((a, b) => b.haut - a.haut), m = L.find(c => c.nom === E.commune.n) || L[0];
-    if (m) {
-      phrase = `À ${m.nom}, l’intensité estimée est de ${dec(m.I)} : ${m.I < 5 ? 'on le sent, sans dégâts' : m.I < 6 ? 'forte secousse, peu de dégâts' : m.I < 7 ? 'fissures, chutes de cheminées' : m.I < 8 ? 'dégâts sérieux aux maisons anciennes' : 'maisons anciennes détruites en partie'}.`;
-      C = [[dec(m.I), 'intensité, à un demi-degré près'], [entre(m.bas, m.haut), 'logements inutilisables'], [entre(m.popBas, m.popHaut), 'habitants à reloger']];
-      D.push('Communes les plus touchées : ' + L.slice(0, 6).map(c => `${c.nom} (${entre(c.bas, c.haut)} logements)`).join(', ') + '.');
-    }
+    D.push(B.officiel ? `Sur tout le secteur calculé, comparé à la carte de l’État : ${Math.round(B.officiel.retrouve * 100)} % de sa zone retrouvée, ${Math.round(B.officiel.enTrop * 100)} % du calcul en dehors.` : 'Pas de carte de hauteurs d’eau de l’État à comparer ici. Cela ne veut pas dire qu’il n’y a pas de risque.');
+    const h = T0.pop - B.pop; if (h >= 10) apart = `Hors de ce lieu, le même calcul compte environ ${rond(h)} habitants dans l’eau. Ils ne sont pas dans ces chiffres.`;
+  } else if (E.seisme && B) {
+    const G = [...E.seisme.communes].sort((a, b) => b.haut - a.haut), m = B;
+    phrase = `À ${nom}, l’intensité estimée est de ${dec(m.I)} : ${m.I < 5 ? 'secousse ressentie, sans dégâts' : m.I < 6 ? 'forte secousse, peu de dégâts' : m.I < 7 ? 'fissures, chutes de cheminées' : m.I < 8 ? 'dégâts sérieux aux maisons anciennes' : 'maisons anciennes détruites en partie'}.`;
+    C = [[dec(m.I), 'intensité, à un demi-degré près'], [entre(m.bas, m.haut), 'logements inutilisables, estimation'], [entre(m.popBas, m.popHaut), 'habitants à reloger, estimation']];
+    D.push('Communes les plus touchées : ' + G.slice(0, 6).map(c => `${c.nom} (${entre(c.bas, c.haut)} logements)`).join(', ') + '.');
   } else if (E.chantier) {
     const c = E.chantier, d = c.detour;
     phrase = c.regime !== 'ferme' ? `${c.voie} : ça passe, plus lentement.` : d ? `${c.voie} fermée : ${dec(Math.max(0, d.m - d.m0) / 1000)} km de détour.` : `${c.voie} fermée : aucun autre chemin.`;
@@ -43,12 +47,12 @@ export function bilan(E) {
   }
   const R = E.routes;
   if (R?.erreur) D.push('Le réseau routier n’a pas pu être lu : les routes coupées manquent.');
-  else if (R) D.push(R.troncons ? `Routes coupées : ${rond(R.km)} km${R.principales.length ? ', dont ' + R.principales.slice(0, 5).join(', ') : ''}. ${gens(R.secours.isoles)} sans accès pour les pompiers, ${rond(R.hopital.isoles)} sans accès à l’hôpital.` : 'Aucune route coupée.');
-  const T = new Map(); for (const e of B?.etablissements || []) if (e.type !== 'epuration') T.set(e.type, (T.get(e.type) || 0) + 1);
-  if (T.size) D.push('Établissements touchés : ' + [...T].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([t, n]) => `${nomType(t).toLowerCase()} (${n})`).join(', ') + '.');
+  else if (R) D.push(R.troncons ? `Routes coupées : ${rond(R.km)} km${R.principales.length ? ', dont ' + R.principales.slice(0, 5).join(', ') : ''}. Dans tout le secteur calculé : ${gens(R.secours.isoles).toLowerCase()} sans accès pour les pompiers, ${rond(R.hopital.isoles)} sans accès à l’hôpital.` : 'Aucune route coupée.');
+  const T = (B?.etablissements || []).filter(e => e.type !== 'epuration');
+  if (T.length) D.push(`Établissements touchés (${T.length}) : ` + T.slice(0, 8).map(e => `${e.nom || nomType(e.type)}${e.h ? `, ${dec(e.h)} m d’eau` : ''}${!E.niveaux && e.t > 0 && e.t < Infinity ? `, à ${heures(e.t)}` : ''}`).join(' ; ') + (T.length > 8 ? '…' : '.'));
   if (E.D?.horsCarte > 100) D.push('Une partie du cadre est hors du département : le calcul s’arrête à cette limite.');
   if (r !== 'route') D.push('Habitants : estimation à partir des carreaux de 200 m de l’INSEE, sans les vacanciers ni les salariés.');
-  return { phrase, chiffres: C, detail: D };
+  return { phrase, chiffres: C, detail: D, apart };
 }
 
 export const NIVEAUX = ['Rien repéré', 'Faible', 'Moyen', 'Fort'];
@@ -65,17 +69,17 @@ export function verdict(P) {
     else if (r && r.distance <= 500 && r.au < 5) t = `Cours d’eau à ${loin(r.distance)}, ${r.au < 1 ? 'au même niveau' : Math.round(r.au) + ' m plus bas'}.`;
     else t = r ? `Le cours d’eau le plus proche est à ${loin(r.distance)}, ${Math.max(0, Math.round(r.au))} m plus bas.` : 'Aucun cours d’eau important à moins de 1,5 km.';
     const attend = !R.crue && !R.crueInutile;
-    L.push({ id: 'crue', icone: '🌊', nom: 'Crue', niveau: attend && n.crue < 3 ? null : n.crue, texte: t, voir: r ? 'crue' : null }); }
+    L.push({ id: 'crue', nom: 'Crue', niveau: attend && n.crue < 3 ? null : n.crue, texte: t, voir: r ? 'crue' : null }); }
   if (R.mer && R.relief.bas < 25) {
     const t = h[1] > 0.1 ? `Tempête centennale : ${dec(h[1])} m d’eau sur le terrain.` : h[3] > 0.1 ? 'Sous l’eau seulement si la mer monte de plus de 2 m.' : `Terrain à ${Math.round(R.relief.bas)} m d’altitude, la mer à ${loin(R.mer.distance)}.`;
-    L.push({ id: 'mer', icone: '🌬️', nom: 'Tempête en mer', niveau: n.mer, texte: t, voir: n.mer ? 'submersion' : null });
-    L.push({ id: 'tsunami', icone: '🌀', nom: 'Tsunami', niveau: n.tsunami, texte: n.tsunami ? `À ${loin(R.mer.distance)} du rivage et à moins de 5 m d’altitude. Rare, mais prévois l’évacuation.` : 'Assez haut ou assez loin du rivage.', voir: n.tsunami ? 'tsunami' : null });
-  } else L.push({ id: 'mer', icone: '🌬️', nom: 'Mer et tsunami', niveau: 0, texte: 'Trop loin ou trop haut pour la mer.', voir: null });
+    L.push({ id: 'mer', nom: 'Submersion marine', niveau: n.mer, texte: t, voir: n.mer ? 'submersion' : null });
+    L.push({ id: 'tsunami', nom: 'Tsunami', niveau: n.tsunami, texte: n.tsunami ? `À ${loin(R.mer.distance)} du rivage et à moins de 5 m d’altitude. Rare, mais l’évacuation est à prévoir.` : 'Assez haut ou assez loin du rivage.', voir: n.tsunami ? 'tsunami' : null });
+  } else L.push({ id: 'mer', nom: 'Mer et tsunami', niveau: 0, texte: 'Trop loin ou trop haut pour la mer.', voir: null });
   { const t = f?.atteint ? `Un feu parti à ${loin(f.distance)} atteint le terrain en moins de 4 h${f.atteint === 2 ? '' : ', dans l’hypothèse sévère'}. Flammes : ${rond(f.L)} m.` : V.bois50 > 0.1 ? `${Math.round(V.bois50 * 100)} % de bois ou de garrigue à moins de 50 m.` : V.bois200 > 0 ? 'Un peu de végétation à moins de 200 m.' : 'Ni bois ni garrigue à moins de 200 m.';
-    L.push({ id: 'incendie', icone: '🔥', nom: 'Incendie', niveau: f === undefined ? null : n.incendie, texte: t, voir: f ? 'incendie' : null }); }
-  L.push({ id: 'seisme', icone: '🫨', nom: 'Séisme', niveau: n.seisme, texte: `Intensité ${dec(R.seisme['1428'])} si le séisme de 1428 revenait. Tout le département est concerné.`, voir: 'seisme' });
-  { const pend = A?.pendant, t = !A ? 'Je regarde les routes.' : A.route === null || A.hopital === null || A.pompiers === null ? 'Aucune route reliée aux secours à moins de 800 m.' : `Pompiers à ${min(A.pompiers)}, hôpital à ${min(A.hopital)}.${A.coupe ? ' Accès coupé pendant une grande crue.' : pend && pend.hopital > A.hopital + 120 ? ` En crue, l’hôpital passe à ${min(pend.hopital)}.` : ''}`;
-    L.push({ id: 'route', icone: '🚑', nom: 'Accès des secours', niveau: A ? n.route : null, texte: t, voir: A && A.route !== null ? 'route' : null }); }
+    L.push({ id: 'incendie', nom: 'Incendie', niveau: f === undefined ? null : n.incendie, texte: t, voir: f ? 'incendie' : null }); }
+  L.push({ id: 'seisme', nom: 'Séisme', niveau: n.seisme, texte: `Intensité ${dec(R.seisme['1428'])} si le séisme de 1428 revenait. Tout le département est concerné.`, voir: 'seisme' });
+  { const pend = A?.pendant, t = !A ? 'Lecture des routes en cours.' : A.route === null || A.hopital === null || A.pompiers === null ? 'Aucune route reliée aux secours à moins de 800 m.' : `Pompiers à ${min(A.pompiers)}, hôpital à ${min(A.hopital)}.${A.coupe ? ' Accès coupé pendant une grande crue.' : pend && pend.hopital > A.hopital + 120 ? ` En crue, l’hôpital passe à ${min(pend.hopital)}.` : ''}`;
+    L.push({ id: 'route', nom: 'Accès des secours', niveau: A ? n.route : null, texte: t, voir: A && A.route !== null ? 'route' : null }); }
   return L;
 }
 /** Une phrase d'ensemble, et ce que ça change pour ce type de projet. */

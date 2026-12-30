@@ -2,6 +2,7 @@
 // (bâtiment, lotissement, route, équipement, événement) et voir à quels risques il est exposé, avec les données de l'étude.
 import { TYPES, fabrique, jette } from './vue/maquettes.js';
 import { ici, vaVoir, enVue } from './vue/ou.js';
+import { B } from './bus.js';
 import { travailleur } from './simulation.js';
 import { TETE } from './ui/scenarios.js';
 import { communeEn } from '../../jeu/src/interface/donnees.js';
@@ -11,7 +12,7 @@ import { memoire } from '../../jeu/src/interface/dom.js';
 export const P = { etape: null, actif: null, R: null, niveaux: null, attend: null, part: 0, message: '', commune: null, id: 0 };
 globalThis.__P = P;
 let J, groupe = null, vus = -1, refaire = false, prochain = 0, envoie = null;
-const dit = () => J.bus.emet('projet');
+const dit = () => B.emet('projet');
 export { TYPES };
 export const cotes = () => TYPES[P.actif.type].cote(P.actif.taille);
 

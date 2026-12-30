@@ -2,7 +2,7 @@
 import { MER_CRUE } from '../calcul/scenario_eau.js';
 
 /** Un seul avertissement, partout le même : écran, fiche, vidéo. */
-export const AVERTISSEMENT = 'Simulation pour l’étude et l’exercice. Ce n’est ni une alerte, ni une prévision, ni un document réglementaire. En cas de danger réel, suis les consignes du maire et du préfet et appelle le 18 ou le 112.';
+export const AVERTISSEMENT = 'Simulation pour l’étude et l’exercice. Ce n’est ni une alerte, ni une prévision, ni un document réglementaire. En cas de danger réel, suivez les consignes du maire et du préfet et appelez le 18 ou le 112.';
 export const COURT = 'Simulation. Ni alerte, ni prévision. Danger réel : 18 ou 112.';
 /** Débits du scénario moyen de l'État par bassin : pointe (m³/s) et surface (km²). */
 export const TETE = { 1: { q: 2300, s: 1047 }, 2: { q: 3600, s: 1300 }, 3: { q: 3600, s: 700 }, 4: { q: 1000, s: 150 } };
@@ -24,17 +24,17 @@ const SRC = {
 };
 const VENTS = [['320', 'Tramontane (nord-ouest)'], ['300', 'Ouest-nord-ouest'], ['110', 'Marinade (est-sud-est)'], ['170', 'Sud'], ['270', 'Ouest'], ['0', 'Nord'], ['45', 'Nord-est']];
 const nb = (id, nom, v, min, max, pas, unite, aide) => ({ id, nom, type: 'nombre', v, min, max, pas, unite, aide }),
-  ch = (id, nom, v, choix, aide) => ({ id, nom, type: 'choix', v, choix, aide }),
+  ch = (id, nom, v, choix, aide, fin) => ({ id, nom, type: 'choix', v, choix, aide, fin }) /* fin : réglage du calcul lui-même, replié */,
   oui = (id, nom, v, aide) => ({ id, nom, type: 'case', v, aide });
 
 export const RISQUES = [
   {
-    id: 'crue', principal: 'cas', icone: '🌊', nom: 'Crue', court: 'Les rivières débordent', titre: 'Crue des rivières', couleur: '#257de0',
+    id: 'crue', principal: 'cas', nom: 'Crue', court: 'Les rivières débordent', titre: 'Crue des rivières', couleur: '#257de0',
     champs: [
       ch('cas', 'Scénario', 'moyen', [['gloria', 'Comme en janvier 2020 (Gloria)'], ['30', 'Une chance sur 30 par an'], ['moyen', 'Grande crue de l’État (type 1940)'], ['100', 'Une chance sur 100 par an'], ['1000', 'Exceptionnelle'], ['orage', 'Orage, ruisseaux seuls']]),
       nb('montee', 'Durée de montée', 9, 1, 24, 1, 'h', 'Temps entre le début et la pointe. Environ 3 h pour le Réart, 9 h ou plus pour la Têt.'),
       nb('mer', 'Niveau de la mer', MER_CRUE, 0, 2.8, 0.1, 'm NGF', 'L’État retient 1,50 m pendant une crue de la Têt et 2,00 m pour l’Agly.'),
-      ch('maille', 'Finesse du calcul', '50', [['50', '50 m (une à trois minutes)'], ['25', '25 m (cinq à dix fois plus long)']], 'La maille fine montre mieux les rues, elle n’est pas plus juste.'),
+      ch('maille', 'Finesse du calcul', '50', [['50', '50 m (une à trois minutes)'], ['25', '25 m (cinq à dix fois plus long)']], 'La maille fine montre mieux les rues, elle n’est pas plus juste.', true),
     ],
     demande: f => {
       const c = { 30: { periode: 30, tri: '01_01FOR' }, 100: { periode: 100, tri: '01_02MOY' }, moyen: { periode: 100, debits: TETE, tri: '01_02MOY' }, gloria: { periode: 10, debits: { 1: { q: 937, s: 1047 }, 2: { q: 1282, s: 1300 }, 3: { q: 700, s: 700 }, 4: { q: 80, s: 150 } } }, 1000: { periode: 1000, tri: '01_04FAI' }, orage: { periode: 100, petits: 60 } }[f.cas];
@@ -46,10 +46,10 @@ export const RISQUES = [
     sources: [SRC.triR, SRC.tri, SRC.ign, SRC.bates, SRC.insee],
   },
   {
-    id: 'submersion', principal: 'cas', icone: '🌬️', nom: 'Tempête en mer', court: 'La mer passe les plages', titre: 'La mer monte', couleur: '#0f4a96',
+    id: 'submersion', principal: 'cas', nom: 'Submersion marine', court: 'Tempête, la mer passe les plages', titre: 'Submersion par la mer', couleur: '#0f4a96',
     champs: [
       ch('cas', 'La mer monte de', '2', [['0.6', '0,60 m : coup de mer courant'], ['1.25', '1,25 m : comme en mars 2018'], ['1.3', '1,30 m : une chance sur 10 par an'], ['2', '2,00 m : une chance sur 100 par an'], ['2.4', '2,40 m : la même en 2100'], ['2.8', '2,80 m : extrême']]),
-      ch('methode', 'Méthode', 'statique', [['statique', 'Niveau projeté, comme les cartes de l’État'], ['dynamique', 'Avec le temps de remplissage (24 h)']]),
+      ch('methode', 'Méthode', 'statique', [['statique', 'Niveau projeté, comme les cartes de l’État'], ['dynamique', 'Avec le temps de remplissage (24 h)']], '', true),
     ],
     demande: f => ({ pic: +f.cas, methode: f.methode, duree: 24, tri: { 1.3: '03_01FOR', 2: '03_02MOY', 2.4: '03_03MCC', 2.8: '03_04FAI' }[+f.cas] }),
     vitesse: 3600,
@@ -58,7 +58,7 @@ export const RISQUES = [
     sources: [SRC.triR, SRC.tri, SRC.ign, SRC.insee],
   },
   {
-    id: 'tsunami', principal: 'cas', icone: '🌀', nom: 'Tsunami', court: 'Rare, mais possible', titre: 'Tsunami sur le littoral', couleur: '#00a888',
+    id: 'tsunami', principal: 'cas', nom: 'Tsunami', court: 'Rare, mais possible', titre: 'Tsunami sur le littoral', couleur: '#00a888',
     champs: [
       ch('cas', 'Origine', 'canyon', [['lion', 'Séisme dans le golfe du Lion (M 6,7)'], ['algerie', 'Très fort séisme en Algérie (Mw 7,8)'], ['canyon', 'Glissement sous-marin, le pire publié']]),
       oui('creux', 'La mer se retire d’abord', true),
@@ -70,12 +70,12 @@ export const RISQUES = [
     sources: [SRC.ztae, SRC.pref, SRC.emod, SRC.audusse, SRC.ign],
   },
   {
-    id: 'incendie', principal: 'secheresse', icone: '🔥', nom: 'Incendie', court: 'Forêt et garrigue', titre: 'Feu de forêt et de garrigue', couleur: '#f47230', point: 'Le feu part ici',
+    id: 'incendie', principal: 'secheresse', nom: 'Incendie', court: 'Forêt, garrigue', titre: 'Feu de forêt et de garrigue', couleur: '#f47230', point: 'Le feu part ici',
     champs: [
       nb('vent', 'Vent moyen à 10 m', 40, 0, 90, 5, 'km/h', 'Vent moyen, pas les rafales.'),
       ch('vient', 'Le vent vient de', '320', VENTS),
       ch('secheresse', 'État de la végétation', 'sec', [['ordinaire', 'Été ordinaire'], ['sec', 'Été très sec'], ['extreme', 'Sécheresse extrême'], ['hiver', 'Printemps sec et frais']]),
-      ch('jeu', 'Végétation retenue', 'principal', [['principal', 'Hypothèse prudente'], ['severe', 'Hypothèse sévère']], 'Deux jeux de combustibles défendables. Le bilan donne les deux.'),
+      ch('jeu', 'Végétation retenue', 'principal', [['principal', 'Hypothèse prudente'], ['severe', 'Hypothèse sévère']], 'Deux jeux de combustibles défendables. Le bilan donne les deux.', true),
       nb('duree', 'Durée sans intervention', 6, 1, 24, 1, 'h'),
       oui('debrousse', 'Abords des maisons débroussaillés (50 m)', false),
     ],
@@ -86,9 +86,9 @@ export const RISQUES = [
     sources: [SRC.roth, SRC.sb, SRC.ign, SRC.insee],
   },
   {
-    id: 'seisme', principal: 'cas', icone: '🫨', nom: 'Séisme', court: 'La terre tremble', titre: 'Séisme : scénario supposé', couleur: '#6a4ce2',
+    id: 'seisme', principal: 'cas', nom: 'Séisme', court: 'Secousse supposée', titre: 'Séisme : scénario supposé', couleur: '#6a4ce2',
     champs: [
-      ch('cas', 'Séisme', '1996', [['1996', 'Comme en 1996 (Saint-Paul, 5,0)'], ['1428', 'Comme en 1428 (Camprodon, 6,5)'], ['libre', 'Ici, force au choix']]),
+      ch('cas', 'Séisme', '1996', [['1996', 'Comme en 1996 (Saint-Paul, 5,0)'], ['1428', 'Comme en 1428 (Camprodon, 6,5)'], ['libre', 'Épicentre et force au choix']]),
       { ...nb('mw', 'Magnitude', 5.5, 4, 6.5, 0.1, 'Mw', 'Au plus 6,5 : au-delà, rien ne l’étaye ici.'), si: v => v.cas === 'libre' },
       { ...nb('prof', 'Profondeur', 10, 5, 20, 1, 'km'), si: v => v.cas === 'libre' },
     ],
@@ -100,7 +100,7 @@ export const RISQUES = [
     sources: [SRC.baumont, SRC.brgm, SRC.ign, SRC.insee],
   },
   {
-    id: 'route', principal: 'regime', icone: '🚧', nom: 'Route coupée', court: 'Chantier, accident', titre: 'Accident, fermeture ou chantier', couleur: '#8a5a00', point: 'La route coupée est ici',
+    id: 'route', principal: 'regime', nom: 'Route coupée', court: 'Chantier, accident', titre: 'Accident, fermeture ou chantier', couleur: '#8a5a00', point: 'La route coupée est ici',
     champs: [
       ch('objet', 'Objet', 'chantier', [['chantier', 'Chantier public'], ['accident', 'Accident ou route coupée']]),
       ch('regime', 'Circulation', 'ferme', [['ferme', 'Fermée'], ['alternat', 'Alternée (feux)'], ['reduite', 'Vitesse réduite']]),

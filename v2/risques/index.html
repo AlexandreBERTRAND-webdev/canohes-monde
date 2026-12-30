@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<base href="../">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Risques 66 : simuler un risque dans les Pyrénées-Orientales</title>
+<meta name="description" content="Choisir une commune des Pyrénées-Orientales, simuler une crue, un feu, une submersion ou un séisme, et lire qui est touché. Outil d'étude, non officiel.">
+<meta name="theme-color" content="#1b2733">
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<!-- le panneau et le plan d'abord : la liste des communes et leurs limites -->
+<link rel="preload" href="donnees/communes.json" as="fetch" crossorigin fetchpriority="high">
+<link rel="preload" href="donnees/carte.json" as="fetch" crossorigin fetchpriority="high">
+<link rel="stylesheet" href="__CSS__">
+<!-- la vue 3D ensuite, sans gêner le panneau -->
+__AVANCE__
+</head>
+<body class="r66">
+<canvas id="gl" tabindex="0" aria-label="Carte en trois dimensions des Pyrénées-Orientales. Flèches pour se déplacer, plus et moins pour zoomer."></canvas>
+<p id="etape" hidden></p>
+<div id="r-attente">
+  <p class="r-bandeau"><b>SIMULATION.</b> Ni alerte, ni prévision. Danger réel : 18 ou 112.</p>
+  <p id="r-attente-mot" role="status">Ouverture de Risques 66…</p>
+</div>
+<noscript><p>Risques 66 a besoin de JavaScript pour fonctionner.</p></noscript>
+<script>
+// Le programme n'arrive pas (coupure) : trois nouveaux essais, puis on le dit. Navigateur trop ancien : on le dit aussi.
+(function () {
+  var essais = 0, mot = document.getElementById('r-attente-mot');
+  function dit(t, bouton) {
+    if (!document.contains(mot)) return;
+    mot.textContent = t;
+    if (!bouton) return;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'r-second'; b.textContent = 'Recharger la page'; b.onclick = function () { location.reload(); }; mot.after(b);
+  }
+  window.__programmeRate = function () {
+    if (++essais > 3) return dit('Le programme ne se charge pas. Vérifiez la connexion, puis rechargez la page.', true);
+    dit('La connexion est lente. Nouvel essai…');
+    setTimeout(function () { var s = document.createElement('script'); s.type = 'module'; s.src = '__JEU__?r=' + essais; s.onerror = window.__programmeRate; document.body.append(s); }, 1500 * essais);
+  };
+  addEventListener('error', function (e) { if (e.target === window && document.contains(mot)) dit('Ce navigateur est trop ancien pour Risques 66. Mettez-le à jour, ou essayez sur un autre poste.', true); });
+})();
+</script>
+<script type="module" src="__JEU__" onerror="__programmeRate()"></script>
+</body>
+</html>
