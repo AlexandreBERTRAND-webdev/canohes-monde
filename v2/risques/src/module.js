@@ -20,8 +20,11 @@ lis().then(() => {
 });
 B.ecoute('commune', c => panneau.garde.ecris(c.i));
 
+/** Les fichiers de la vue 3D partent en même temps, mais après le panneau et le plan : la page les range dans un gabarit. */
+const avance = () => { const t = document.getElementById('r-avance'); if (t) { document.head.append(t.content); t.remove(); } };
+
 /** Le monde attend le choix de la commune : sans elle, il chargerait le mauvais endroit. */
-ENTREE.demande = () => new Promise(f => { const pars = () => f({ x: L.adresse?.x ?? L.commune.x, y: L.adresse?.y ?? L.commune.y, mode: 'exploration' }); if (L.commune) pars(); else { const fin = B.ecoute('commune', () => { fin(); pars(); }); } });
+ENTREE.demande = () => new Promise(f => { const pars = () => setTimeout(() => { avance(); f({ x: L.adresse?.x ?? L.commune.x, y: L.adresse?.y ?? L.commune.y, mode: 'exploration' }); }, 60); if (L.commune) pars(); else { const fin = B.ecoute('commune', () => { fin(); pars(); }); } });
 
 function init(jeu) {
   J = jeu;

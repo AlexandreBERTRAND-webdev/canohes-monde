@@ -13,8 +13,7 @@
 <link rel="preload" href="donnees/communes.json" as="fetch" crossorigin fetchpriority="high">
 <link rel="preload" href="donnees/carte.json" as="fetch" crossorigin fetchpriority="high">
 <link rel="stylesheet" href="__CSS__">
-<!-- la vue 3D ensuite, sans gêner le panneau -->
-__AVANCE__
+<link rel="preload" href="risques/donnees/index.json" as="fetch" crossorigin fetchpriority="high">
 </head>
 <body class="r66">
 <canvas id="gl" tabindex="0" aria-label="Carte en trois dimensions des Pyrénées-Orientales. Flèches pour se déplacer, plus et moins pour zoomer."></canvas>
@@ -23,6 +22,10 @@ __AVANCE__
   <p class="r-bandeau"><b>SIMULATION.</b> Ni alerte, ni prévision. Danger réel : 18 ou 112.</p>
   <p id="r-attente-mot" role="status">Ouverture de Risques 66…</p>
 </div>
+<!-- les fichiers de la vue 3D : demandés par module.js une fois le panneau affiché -->
+<template id="r-avance">
+__AVANCE__
+</template>
 <noscript><p>Risques 66 a besoin de JavaScript pour fonctionner.</p></noscript>
 <script>
 // Le programme n'arrive pas (coupure) : trois nouveaux essais, puis on le dit. Navigateur trop ancien : on le dit aussi.

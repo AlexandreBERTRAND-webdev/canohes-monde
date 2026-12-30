@@ -3,7 +3,7 @@
 import { ouvre } from './outils.mjs';
 const [url, dos, ...voulus] = process.argv.slice(2), veut = n => !voulus.length || voulus.includes(String(n));
 const { nav, dit, page, prete, avance, photo, regarde, texte, lisible, fin, erreurs, calcule, danger, ecran, touche, ferme } = await ouvre(url, dos);
-const COLLIOURE = 'x=704700&y=6159900', CANET = 'x=702400&y=6177300', FEU = [660071, 6179012];
+const COLLIOURE = 'x=706936&y=6158493', CANET = 'x=702400&y=6177300', FEU = [660071, 6179012];
 const commune = p => p.evaluate(() => window.__L.commune?.n), nomme = async (p, nom) => p.selectOption('.r-corps select', { label: nom });
 const etape = (p, id) => p.click(`[data-etape=${id}]`);
 
@@ -58,14 +58,18 @@ if (veut(13)) {
   await mots(p, 'bilan d’un quartier'); await lisible(p, 'CDC-13'); await fin(p, 'CDC-13');
 }
 if (veut(14) || veut(20) || veut(27)) {
-  const p = await page(`essai&q=2&x=${FEU[0]}&y=${FEU[1]}`); await prete(p); await avance(p); await danger(p, 'incendie'); await avance(p); await touche(p, ...FEU); await photo(p, 'cdc14_0_depart'); await mots(p, 'réglages du feu'); await calcule(p, 'CDC-14');
+  const p = await page(`essai&q=2&x=${FEU[0]}&y=${FEU[1]}`); await prete(p); await avance(p); await danger(p, 'incendie'); await avance(p); await touche(p, ...FEU); const depart = await photo(p, 'cdc14_0_depart'), oD = await ecran(p, ...FEU); dit(await regarde(depart, (I, q) => { let n = 0; for (let y = -30; y <= 20; y++) for (let x = -30; x <= 30; x++) { const [r, v, b] = I.lis(q[0] + x, q[1] + y); if (r > 130 && v < 70 && b < 80) n++; } return n > 40; }, oD), 'CDC-14 le départ du feu choisi se voit sur la carte'); await mots(p, 'réglages du feu'); await calcule(p, 'CDC-14');
   await p.click('[data-mode=reel]'); await p.evaluate(F => { window.__J.explore.vole({ x: F[0] + 300, y: F[1] - 300, d: 900, e: 0.6 }, 0.01); }, FEU); const a = await photo(p, 'cdc14_1_carte', { u: 0.5 });
   const etat = () => p.evaluate(() => { const J = window.__J; let n = 0, nu = 0; J.scene.traverse(o => { if (o.isLight && o.castShadow) n++; if (/nuage/i.test(o.name) && o.visible) nu++; }); return { ombres: J.renderer.shadowMap.enabled && n > 0, lumieres: n, nuages: nu, heure: J.heure }; });
   const E = await etat(); dit(!E.ombres, `CDC-14 incendie : le rendu des ombres est coupé dans le moteur ${JSON.stringify(E)}`);
-  // la même vue, en aspect réel : plus sombre dans les creux, plus dorée
-  const mesure = (I) => { let rb = 0, n = 0, noir = 0; for (let y = 60; y < I.h - 130; y += 3) for (let x = 720; x < I.l - 320; x += 3) { const [r, , b] = I.lis(x, y), m = r + b; if (m < 90) noir++; rb += r - b; n++; } return { dore: +(rb / n).toFixed(1), noir: +(noir / n).toFixed(3) }; };
-  const Mc = await regarde(a, mesure); await p.click('[data-outil=aspect]'); const r = await photo(p, 'cdc20_aspect_reel', { u: 0.5 }), Mr = await regarde(r, mesure), F = await etat();
-  dit(Mc.dore < Mr.dore, `CDC-14 l'image est moins dorée que l'aspect réel (rouge moins bleu : ${Mc.dore} contre ${Mr.dore}) ; part de sombre ${Mc.noir} contre ${Mr.noir}`);
+  // le village, de près, dans les deux aspects : sans ombres, presque rien n'est sombre ; la lumière de carte est blanche, celle du monde d'origine est dorée
+  const vaV = () => p.evaluate(() => { const c = window.__L.commune; window.__J.explore.vole({ x: c.x, y: c.y, d: 330, e: 0.75 }, 0.01); });
+  const lumiere = () => p.evaluate(() => { const c = window.__J.ciel?.soleil?.color || (() => { let q = null; window.__J.scene.traverse(o => { if (o.isDirectionalLight && (!q || o.color.r > q.r)) q = o.color; }); return q; })(); return c ? +(c.r / c.b).toFixed(3) : null; });
+  const sombre = I => { let noir = 0, n = 0; for (let y = 120; y < I.h - 180; y += 2) for (let x = 430; x < I.l - 90; x += 2) { const [r, v, b] = I.lis(x, y); if (0.3 * r + 0.59 * v + 0.11 * b < 62) noir++; n++; } return +(noir / n).toFixed(4); };
+  await vaV(); const vc = await photo(p, 'cdc14_2_village_carte', { u: 0.1, pas: 90 }), Sc = await regarde(vc, sombre), Lc = await lumiere();
+  await p.click('[data-outil=aspect]'); const vr = await photo(p, 'cdc20_village_aspect_reel', { u: 0.1, pas: 30 }), Sr = await regarde(vr, sombre), Lr = await lumiere(), F = await etat(); void a;
+  dit(Sc < Sr * 0.7, `CDC-14 l'image n'a plus d'ombres : ${(100 * Sc).toFixed(1)} % de points sombres, contre ${(100 * Sr).toFixed(1)} % en aspect réel`);
+  dit(Lc !== null && Math.abs(Lc - 1) < 0.02 && Lr > 1.05, `CDC-14 la lumière est blanche, pas dorée (rouge sur bleu : ${Lc}, contre ${Lr} en aspect réel)`);
   dit(F.ombres && !E.ombres, `CDC-20 « Aspect réel » rend les ombres du monde d'origine ${JSON.stringify(F)}`);
   const v = await p.evaluate(() => ({ index: performance.getEntriesByType('resource').map(e => e.name).filter(n => /\/blocs\.json/.test(n)), charges: window.__J.monde.blocs.size }));
   dit(v.index.length && v.index.every(n => n.split('?')[0] === url + 'blocs.json') && v.charges > 0, `CDC-20 les blocs viennent de l'index à la racine du site, celui du jeu ${JSON.stringify(v)}`);

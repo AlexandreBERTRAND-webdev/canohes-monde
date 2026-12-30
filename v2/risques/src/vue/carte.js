@@ -11,6 +11,7 @@ import * as aspect from './aspect.js';
 import * as plan2d from './plan.js';
 import { enVue } from './ou.js';
 import * as coupures from './coupures.js';
+import { E as SIM } from '../simulation.js';
 
 const NORD = Math.PI / 2, allumees = new Set(['noms']), H = {}, dit = () => { sale = true; majOutils(); B.emet('carte'); };
 let J = null, g = null, sale = true, verticale = false, mesure = null, plie = true, limite = null, reperes = [], routes = [], noms = null, vuVP = '', altitudes = 0, neuf = false;
@@ -36,6 +37,7 @@ export function construit() {
   H.regle = $('div', { class: 'r-echelle', hidden: true }, $('span', { class: 'r-nord' }, 'N'), $('div', { class: 'r-barre-echelle' }), (H.graduations = $('div', { class: 'r-graduations' }, $('span', {}, '0'), $('span', {}), $('span', {}))));
   H.message = $('p', { class: 'r-mesure', role: 'status', hidden: true });
   B.ecoute('lieu', () => { prepare(); sale = true; majOutils(); });
+  B.ecoute('simulation', () => { sale = true; });
   majOutils();
   return [H.toile, plan2d.construit(), H.etiquette, H.rang, H.regle, H.message];
 }
@@ -120,6 +122,7 @@ function dessine() {
   if (vus.length < 45) for (const [r, q] of vus) if (r.nom) { g.font = `600 14px ${POLICE}`; const w = g.measureText(r.nom).width + 8; if (loge(q[0], q[1] + 22, w, 18)) mot(r.nom, q[0], q[1] + 22, 14, r.couleur); }
   if (allumees.has('noms')) for (const n of noms?.c === L.commune ? noms : []) { const q = projette(n.x, n.y, n.z + 6); if (!dansF(q)) continue; g.font = `600 14px ${POLICE}`; if (loge(q[0], q[1], g.measureText(n.nom).width + 24, 26)) mot(n.nom, q[0], q[1]); }
   const T = L.trace; if (T?.length) { const pts = T.map(([x, y]) => projette(x, y, sol(x, y) + 2)).filter(Boolean); g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.lineWidth = 3; g.strokeStyle = '#b3009b'; g.setLineDash([7, 4]); g.stroke(); g.setLineDash([]); for (const q of pts) point(q, '#b3009b'); }
+  if (SIM.point && SIM.risque) { const [x, y] = SIM.point, q = projette(x, y, sol(x, y) + 2), n = { incendie: 'Départ du feu', seisme: 'Épicentre', route: 'Coupure' }[SIM.risque.id]; if (q) { g.beginPath(); g.arc(q[0], q[1], 14, 0, 7); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#a3161f'; g.stroke(); point(q, '#a3161f'); mot(n, q[0], q[1] - 26, 15, '#a3161f', 700); } }
   if (L.adresse) { const q = projette(L.adresse.x, L.adresse.y, sol(L.adresse.x, L.adresse.y) + 2); if (q) { point(q, '#1b2733'); mot(L.adresse.nom, q[0], q[1] - 18, 14, '#1b2733', 700); } }
   if (mesure?.length) { const P = mesure.map(([x, y]) => projette(x, y, sol(x, y) + 1)).filter(Boolean); if (P.length > 1) { g.beginPath(); g.moveTo(...P[0]); g.lineTo(...P[1]); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#1b2733'; g.stroke(); mot(metres(longueur()), (P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2 - 14, 17, '#1b2733', 800); } for (const q of P) point(q, '#1b2733'); }
 }
@@ -147,7 +150,8 @@ export const va = p => { if (J) voirBoite([p.x - 400, p.y - 400, p.x + 400, p.y 
 
 /** Le monde 3D est prêt : le plan à plat laisse la place. */
 export function branche(jeu) {
-  J = jeu; plan2d.montre(false); plan2d.apres.ferme = true; prepare(); dit();
+  J = jeu; plan2d.montre(!L.commune); plan2d.apres.ferme = true; // sans commune (lien hors du département), on la demande
+  prepare(); dit();
   B.ecoute('commune', () => { plan2d.montre(false); if (!L.adresse) voirCommune(); });
 }
 const ronds = [1, 2, 5];

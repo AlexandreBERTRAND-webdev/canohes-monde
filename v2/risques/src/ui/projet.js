@@ -36,13 +36,13 @@ function pose() {
 const ATTEND = { route: 'Lecture des routes et des accès des secours…', incendie: 'Calcul d’un feu poussé par le vent vers le projet…', crue: 'Calcul d’une grande crue…' };
 function voir(l) {
   const R = P.R, A = P.actif, id = l.voir;
-  venu = true; choisisCommune(P.commune); sim.choisis(id);
+  choisisCommune(P.commune); sim.choisis(id);
   if (id === 'incendie') { E.point = R.feu.depart; Object.assign(E.valeurs.incendie, { vent: 40, vient: String(R.feu.vient), duree: 4, secheresse: 'sec' }); }
   if (id === 'route') E.point = [A.x, A.y];
   if (id === 'seisme') E.valeurs.seisme.cas = '1428';
   if (id === 'crue') E.valeurs.crue.cas = 'moyen';
   if (id === 'submersion') E.valeurs.submersion.cas = l.niveau === 1 ? '2.8' : '2';
-  va('danger'); sim.lance({ sansVol: true, lieu: { x: A.x, y: A.y } });
+  va('danger'); venu = true; sim.lance({ sansVol: true, lieu: { x: A.x, y: A.y } });
 }
 function avis() {
   const T = TYPES[P.actif.type], V = verdict(P), S = V.length && synthese(P, V, T);

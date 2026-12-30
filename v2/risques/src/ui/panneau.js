@@ -79,7 +79,7 @@ function dessine(force) {
   H.autre.textContent = courante === projet ? 'Quitter le projet' : 'Planifier un projet'; H.autre.disabled = !J;
   H.plie.textContent = ouvert ? 'Réduire' : 'Ouvrir'; H.plie.setAttribute('aria-expanded', String(ouvert));
   H.corps.hidden = H.pied.hidden = !ouvert;
-  temps.dessine();
+  temps.dessine(); cadre();
   const G = [...(sim.legende() ? [sim.legende()] : []), ...carte.legendes()];
   H.legende.hidden = !G.length; H.legende.replaceChildren(...G.map(l => $('section', {}, legende(l))));
   if (!force && cle === cleVue) return;
