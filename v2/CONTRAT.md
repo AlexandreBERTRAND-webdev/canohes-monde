@@ -102,7 +102,7 @@ Outil d'étude pour les mairies et les secours : il vouvoie, n'emploie aucun ém
 - Les modules se préviennent par `src/bus.js` (simulation, projet, lieu, commune, carte, monde, etape) : le panneau et un plan à plat existent avant le monde 3D.
 - Limites, repères, noms et mesures se dessinent sur une toile par-dessus la 3D (`src/vue/carte.js`). La couche d'un nouveau repère s'ajoute dans `src/vue/couches.js`, avec sa source et sa date.
 - Toute vue en couleurs a une légende avec son unité, toujours affichée. Textes de 14 px au moins, contraste de 4,5, cibles de 44 px, tout au clavier ; sur téléphone la carte garde 55 % de la hauteur.
-- Changer `src/calcul/`, `src/travailleur.js`, `src/pretes.js` ou `donnees/` périme les résultats calculés d'avance : à regrouper, puis relancer `pretes=tout`.
+- Résultats calculés d'avance : l'empreinte (`prepare/empreinte.mjs`) assemble le calcul de l'eau (`src/calcul/travail_eau.js`), `src/pretes.js` et le réseau, sans commentaires ni fonctions inutilisées, puis y ajoute les carreaux et `index.json`. Seul un changement de ce programme les périme : relancer alors `pretes=tout`. Le feu, le séisme, les secours, l'évacuation et la page n'y entrent pas.
 - Essai, une exigence à la fois : vues « lot1 [12 13 ...] » (`v2/risques/essais/test_lot1.mjs`) ; les risques et les projets : vues « risques ... ».
 
 ## Interfaces entre domaines (chacun fournit les siennes, appelle les autres avec `?.`)
@@ -340,6 +340,17 @@ Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les t
 - Le lien partagé met le scénario après « # » : il ne part vers aucun serveur. Un scénario reçu passe toujours par `verifie`.
 - Essai : vues « lot2 [08 10 16 ...] » (`essais/test_lot2.mjs`) ; sans navigateur : `test_scenario.mjs`, `test_changements.mjs [reseau.bin]`.
 
+## Risques 66 : l'eau et le séisme (30/12/2026)
+- L'eau est bleue dans toutes les vues, plus sombre quand elle est profonde. La mer et le bord de côte déjà mouillé au départ ne se peignent pas : seule l'eau qui gagne la terre se voit (sauf tsunami).
+- Au lancement, la carte montre la commune entière, puis vole vers l'eau de cette commune (`zone`, `src/bilan_lieu.js`), une seule fois, et jamais si l'utilisateur a touché la carte. Un calcul fait en direct se rejoue depuis le début une fois fini.
+- Un bilan ne compte que la commune ou la sélection. Les voisines sont citées une par une, à part (`bilan.communes`, par rang de commune). La pointe de la frise est celle du lieu.
+- Un point touché après le calcul (`src/sonde.js`, `src/ui/point.js`) donne les valeurs du calcul, case par case, sans les retoucher : hauteur à l'heure montrée, heure d'arrivée, hauteur la plus forte, courbe. Pour un séisme, il ne donne que le quartier de 200 m, jamais une maison.
+- Un débit changé en route se calcule à partir du changement (`src/calcul/reprise.js`) : les images d'avant sont celles du scénario A, inchangées ; le calcul repart une heure plus tôt pour retrouver ses vitesses.
+- Carte de l'État : contour à la demande (`src/vue/etat.js`, `src/contour.js`) et part retrouvée dans le lieu ; sinon « Pas de carte de l'État ici », avec la raison.
+- Une route coupée porte un sens interdit et son heure (ou son niveau de mer), en plus du rouge (`src/routes_lieu.js`) ; le bilan donne la liste.
+- Tsunami : la consigne est « à pied, vers une hauteur à plus de 5 m d'altitude », et c'est le premier choix de l'évacuation. L'heure d'arrivée est celle où l'eau couvre un dixième de sa plus grande étendue à terre.
+- Essais : `essais/test_lot5.mjs` (vues « lot5 [04 05 ...] » ; « lot5 24 » avec `run_blocs` = `ligne` et le calcul qui a fait les résultats prêts), `essais/test_seisme.mjs`.
+
 ## Risques 66 : données préparées (30/12/2026)
 - Cinq fichiers de `v2/risques/donnees/`, faits par `prepare/lot3.sh` sur GitHub Actions (mode d'emploi en tête du script), lus par `v2/risques/src/preparees.js`. Sources, dates et licences : `prepare/SOURCES.md`. Essais : `essais/test_preparees.mjs <reseau.bin>` (sans réseau) et `essais/controle_routes.mjs <reseau.bin>` (comparaison avec l'itinéraire de l'IGN).
 - `secours.json` : `{ statut, date, source, centres: [{ nom, x, y }] }`, 41 centres. Rien d'autre n'y entre jamais : ni téléphone, ni effectif, ni engin.
@@ -348,4 +359,4 @@ Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les t
 - `population.bin` : `lisPopulation(R, tampon)` rend `liste: [{ n (noeud), c (commune), h (habitants) }]`. Un noeud peut servir deux communes : on filtre sur `c`.
 - `isochrones.bin` : `lisIsochrones(tampon)` rend `minutes(x, y)`, `contours[10 | 15 | 20]`, `population` (part des habitants, en %), `noeuds` (la rue de chaque centre, dans l'ordre de `secours.json`) et `texte`, la phrase à afficher avec. Temps de route seul : l'appel et la mobilisation s'ajoutent dans l'outil. Au-delà de 20 minutes le fichier ne dit rien, exprès : on ne publie pas la carte des secteurs mal couverts.
 - `routes.bin` et `population.bin` portent la signature de `reseau.bin`. Un réseau recalculé autrement est refusé avec une erreur : relancer `lot3.sh`.
-- L'empreinte des crises calculées d'avance ne couvre que les carreaux et `index.json` : ajouter un autre fichier dans `donnees/` ne périme rien.
+- Dans `donnees/`, l'empreinte des crises calculées d'avance ne couvre que les carreaux et `index.json` : y ajouter un autre fichier ne périme rien.

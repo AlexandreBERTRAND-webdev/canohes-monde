@@ -77,6 +77,6 @@ export async function decompte(E) {
   for (let k = 0; k < deja.length; k++) if (!deja[k] && m.h[k] > 0.1 && dansLeLieu(...centre(D, k))) Z.push(k);
   const serie = E.images.map(q => { let n = 0; for (const k of Z) if (q.h[k] > 10) n++; return [q.t, n * a]; }), c = await etat(E, C, deja), plages = (await noms('Plage')).filter(p => dansLeLieu(p.x, p.y) || p.commune === L.commune.n && !S).filter(p => mouillee(D, m.h, deja, p.x, p.y, 125)).map(p => p.nom);
   // un tsunami part du large : ce qui se mouille au bord avant lui n'est que la mer qui se met en place au début du calcul
-  if (E.risque.id === 'tsunami') { b.arrivee = arrive(serie); if (b.premier < b.arrivee) b.premier = b.arrivee; }
+  if (E.scenario.danger.type === 'tsunami') { b.arrivee = arrive(serie); if (b.premier < b.arrivee) b.premier = b.arrivee; }
   return { ...b, nom, km2: Z.length * a, serie, zone: zone(D, Z, m.h, b.foyer), plages, ...c };
 }
