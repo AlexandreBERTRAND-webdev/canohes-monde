@@ -62,9 +62,9 @@ export function habitants(D, proche) {
   for (let b = 0; b < B.length; b += BAT.n) { if (!(B[b + BAT.pop] > 0)) continue; const n = proche(B[b], B[b + 1]); if (n >= 0) H.set(n, (H.get(n) || 0) + B[b + BAT.pop]); else H.loin += B[b + BAT.pop]; }
   return H;
 }
-/** Accès avant et après coupure depuis des lieux (casernes, hôpitaux). Rend les habitants isolés et ceux dont le trajet s'allonge de plus de 5 et 15 min. */
-export function acces(R, H, lieux, coupe, options = {}) {
-  const t0 = temps(R, lieux, null), t1 = temps(R, lieux, coupe, options), r = { avant: H.loin || 0, isoles: 0, cinq: 0, quinze: 0, total: 0, m0: 0, m1: 0, t0, t1 };
+/** Accès avant et après coupure depuis des lieux (casernes, hôpitaux). facteur : vitesses après ; facteur0 : vitesses avant, les mêmes par défaut. Rend les habitants isolés et ceux dont le trajet s'allonge de plus de 5 et 15 min. */
+export function acces(R, H, lieux, coupe, { facteur0 = null, ...options } = {}) {
+  const t0 = temps(R, lieux, null, { ...options, facteur: facteur0 || options.facteur || null }), t1 = temps(R, lieux, coupe, options), r = { avant: H.loin || 0, isoles: 0, cinq: 0, quinze: 0, total: 0, m0: 0, m1: 0, t0, t1 };
   let vus = 0;
   for (const [n, p] of H) {
     if (t0[n] === Infinity) { r.avant += p; continue; }
@@ -75,16 +75,27 @@ export function acces(R, H, lieux, coupe, options = {}) {
   r.m0 /= vus || 1; r.m1 /= vus || 1;
   return r;
 }
-/** Plus court trajet entre deux noeuds : { s, m, arcs }. */
-export function trajet(R, a, b, coupe, facteur) {
-  const t = temps(R, [a], coupe, { max: 14400, facteur });
-  if (t[b] === Infinity) return null;
-  const arcs = []; let n = b, m = 0;
+/** Arcs suivis de a jusqu'à b, d'après les temps t rendus par temps(R, [a], coupe). */
+export function remonte(R, t, a, b, coupe, facteur) {
+  const arcs = []; let n = b;
   while (n !== a && arcs.length < 20000) {
     let mieux = -1, tm = Infinity;
     for (let k = R.S0[n]; k < R.S0[n + 1]; k++) { const s = R.S[k], e = s >> 1, o = s ^ 1; if ((coupe && coupe[e]) || !R.ouvert[o]) continue; const p = s & 1 ? R.A[e] : R.B[e], v = t[p] + (R.L[e] / (vitesse(R, e) / 3.6)) * (facteur ? facteur[e] || 1 : 1) + 2; if (t[p] < t[n] && v < tm) { tm = v; mieux = s; } }
     if (mieux < 0) break;
-    arcs.push(mieux ^ 1); m += R.L[mieux >> 1]; n = mieux & 1 ? R.A[mieux >> 1] : R.B[mieux >> 1];
+    arcs.push(mieux ^ 1); n = mieux & 1 ? R.A[mieux >> 1] : R.B[mieux >> 1];
   }
-  return { s: t[b], m, arcs: arcs.reverse() };
+  return arcs.reverse();
+}
+/** Plus court trajet entre deux noeuds : { s, m, arcs }. */
+export function trajet(R, a, b, coupe, facteur) {
+  const t = temps(R, [a], coupe, { max: 14400, facteur });
+  if (t[b] === Infinity) return null;
+  const arcs = remonte(R, t, a, b, coupe, facteur);
+  return { s: t[b], m: arcs.reduce((m, q) => m + R.L[q >> 1], 0), arcs };
+}
+/** Le détour qu'impose un tronçon coupé à qui le suivait de bout en bout : { m, s, m0, s0, arcs }, ou null sans autre chemin. coupe : tout ce qui est fermé, ce tronçon compris ; avant : les vitesses d'avant, si elles changent. */
+export function detour(R, e, coupe, facteur, avant = facteur) {
+  const a = R.A[e], b = R.B[e];
+  for (const [de, vers, arc] of [[a, b, 2 * e], [b, a, 2 * e + 1]]) { const p = R.ouvert[arc] && trajet(R, de, vers, coupe, facteur); if (!p) continue; const o = trajet(R, de, vers, null, avant); return { ...p, m0: o?.m || 0, s0: o?.s || 0 }; }
+  return null;
 }

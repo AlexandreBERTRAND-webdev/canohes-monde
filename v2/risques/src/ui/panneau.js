@@ -19,6 +19,7 @@ import * as temps from './frise.js';
 import { S } from '../scenario.js';
 import { ecran as deroule } from './deroule.js';
 import { place } from './place.js';
+import * as avis from './avis.js';
 import { etape as lieu } from './lieu.js';
 import { etape as danger } from './danger.js';
 import { etape as secours } from './secours.js';
@@ -45,7 +46,7 @@ export function construit() {
     $('div', { class: 'r-tete' }, $('a', { class: 'r-marque', href: './', 'aria-label': 'Risques 66, retour à l’accueil' }, 'Risques 66'), H.autre, H.plie),
     $('nav', { class: 'r-etapes', 'aria-label': 'Étapes du scénario' }, H.onglets), H.corps, H.pied);
   H.legende = $('div', { class: 'r-legende', role: 'group', 'aria-label': 'Légende', hidden: true });
-  H.racine = $('div', { id: 'r66' }, $('p', { class: 'r-bandeau', role: 'note' }, $('b', {}, 'SIMULATION.'), COURT.replace('Simulation.', '')), ...carte.construit(), H.legende, temps.construit(), H.panneau);
+  H.racine = $('div', { id: 'r66' }, $('p', { class: 'r-bandeau', role: 'note' }, $('b', {}, 'SIMULATION.'), COURT.replace('Simulation.', '')), ...carte.construit(), avis.construit(), H.legende, temps.construit(), H.panneau);
   document.getElementById('r-attente')?.remove();
   document.body.append(H.racine);
   document.body.classList.add('r66');
@@ -120,7 +121,7 @@ export function maj(t) {
   cadre();
   if (t < prochain) return;
   prochain = t + 150;
-  courante.maj?.(t); temps.maj();
+  courante.maj?.(t); temps.maj(); avis.maj();
   if (H.part?.isConnected) { H.part.style.width = Math.round(Math.max(0.04, E.part) * 100) + '%'; H.pc.textContent = E.part > 0 ? Math.round(E.part * 100) + ' %' : ''; }
 }
 export const garde = { lis: () => memoire.lis('risques66-commune'), ecris: i => memoire.ecris('risques66-commune', i) };

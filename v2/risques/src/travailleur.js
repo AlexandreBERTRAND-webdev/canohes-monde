@@ -11,6 +11,7 @@ import * as projets from './calcul/projet.js';
 import { cle, deballe } from './pretes.js';
 import { hydrogramme } from './calcul/crue.js';
 import { completeReseau, lisIsochrones } from './preparees.js';
+import { prepareSecours, arrivee, trace as traceSecours } from './calcul/secours.js';
 
 const EMPREINTE = typeof __EMPREINTE_RISQUES__ === 'string' ? __EMPREINTE_RISQUES__ : ''; // posée par outils/assembler.mjs
 let carte = null, base = '', R = null, proche = null, tour = 0, dernier = null;
@@ -23,9 +24,13 @@ async function reseau() {
   if (!R) { R = prepareReseau(await gunzip(await lit('donnees/reseau.bin'))); proche = routes.creeProche(R); }
   return R;
 }
+/** Les routes voisines hors du département, les vitesses de l'IGN et les 41 centres du SDIS : { Q (réseau complété, mêmes numéros que R), rue, centres: [{ nom, x, y, n }] }. */
+let prets = null;
+const complet = () => (prets ||= Promise.all([reseau(), ...['secours.json', 'routes.bin', 'isochrones.bin'].map(n => lit('risques/donnees/' + n))]).then(async ([, s, r, i]) => prepareSecours(await completeReseau(R, r), JSON.parse(new TextDecoder().decode(s)).centres, (await lisIsochrones(i)).noeuds)).catch(e => { prets = null; throw e; }));
+const nomRoute = e => (e < R.ne ? R.noms[R.nom[e]] || R.nums[R.num[e]] : '') || '';
 const noeuds = types => carte.index.etablissements.filter(e => types.includes(e[0])).map(e => proche(e[2], e[3], 800)).filter(n => n >= 0);
 /** Tracés à dessiner : arêtes → tableaux de points Lambert-93 et altitudes. */
-const traces = L => L.map(e => { const p = new Float32Array((R.D[e + 1] - R.D[e]) * 2), a = R.PX[R.D[e]], b = R.PY[R.D[e]]; for (let i = 0; i < p.length / 2; i++) { p[2 * i] = R.PX[R.D[e] + i] - a; p[2 * i + 1] = R.PY[R.D[e] + i] - b; } return { e, x: a, y: b, p, l: R.L[e], nom: R.noms[R.nom[e]] || R.nums[R.num[e]] || '', imp: R.imp[e] }; });
+const traces = (L, G = R) => L.map(e => { const p = new Float32Array((G.D[e + 1] - G.D[e]) * 2), a = G.PX[G.D[e]], b = G.PY[G.D[e]]; for (let i = 0; i < p.length / 2; i++) { p[2 * i] = G.PX[G.D[e] + i] - a; p[2 * i + 1] = G.PY[G.D[e] + i] - b; } return { e, x: a, y: b, p, l: G.L[e], nom: nomRoute(e), imp: G.imp[e] }; });
 
 /** Une chaussée près du lieu le plus touché, et son axe : la vue du sol s'y place, loin des murs. vise : point à regarder, sinon l'axe de la rue. */
 async function rue(id, x, y, vise = null, dit = null) {
@@ -45,12 +50,12 @@ async function rue(id, x, y, vise = null, dit = null) {
   if (id === tour) envoie('rue', { id, rue: m });
 }
 
-async function routesCoupees(D, dit) { await reseau(); return coupees(D, routes.touches(R, D, dit)); }
+async function routesCoupees(D, dit) { const N = await complet(); return coupees(N, D, routes.touches(R, D, dit)); }
 /** T : tronçons coupés [{ e, t }], du premier au dernier. */
-function coupees(D, T) {
-  const L = T.map(q => q.e), coupe = new Uint8Array(R.ne);
+function coupees({ Q, centres }, D, T) {
+  const L = T.map(q => q.e), coupe = new Uint8Array(Q.ne), o = { facteur: Q.facteur };
   for (const e of L) coupe[e] = 1;
-  const H = routes.habitants(D, proche), s = routes.acces(R, H, noeuds(['pompiers']), coupe), h = routes.acces(R, H, noeuds(['hopital']), coupe);
+  const H = routes.habitants(D, proche), s = routes.acces(Q, H, centres.map(c => c.n), coupe, o), h = routes.acces(Q, H, noeuds(['hopital']), coupe, o);
   const net = q => ({ avant: q.avant, isoles: q.isoles, cinq: q.cinq, quinze: q.quinze, total: q.total, m0: q.m0, m1: q.m1 });
   return { troncons: L.length, km: L.reduce((a, e) => a + R.L[e], 0) / 1000, principales: [...new Set(L.filter(e => R.imp[e] <= 3).map(e => R.nums[R.num[e]] || R.noms[R.nom[e]]).filter(Boolean))].slice(0, 12), traces: traces(L).map((q, i) => ({ ...q, t: T[i].t })), secours: net(s), hopital: net(h) };
 }
@@ -58,7 +63,7 @@ function coupees(D, T) {
 /** Les routes du résultat. Si leur lecture échoue, le reste du résultat tient : on le dit, et la page peut les redemander (relis). */
 async function envoieRoutes(id, D, dit) { try { const r = await routesCoupees(D, dit); if (id === tour) envoie('routes', { id, ...r }); } catch (e) { if (id === tour) envoie('routes', { id, erreur: e.message }); } }
 /** Les routes d'un résultat déjà rendu, relues à part. La page renvoie ce qu'il faut : rien n'est gardé ici, donc rien ne se mélange entre A et B. P : { cle, cadre, grille: { x0, y0, nx, ny, dx }, heures: heure de coupure par case } */
-async function relis(P) { try { await reseau(); const D = await carte.domaine(...P.cadre, { couches: ['mer'] }); envoie('routes', { cle: P.cle, ...coupees(D, routes.touches(R, P.grille, k => P.heures[k])) }); } catch (e) { envoie('routes', { cle: P.cle, erreur: e.message }); } }
+async function relis(P) { try { const N = await complet(), D = await carte.domaine(...P.cadre, { couches: ['mer'] }); envoie('routes', { cle: P.cle, ...coupees(N, D, routes.touches(R, P.grille, k => P.heures[k])) }); } catch (e) { envoie('routes', { cle: P.cle, erreur: e.message }); } }
 /** Tronçon le plus proche d'un point : [arête, rang du segment], ou [-1, 0] à plus de r0 mètres. */
 function troncon(x, y, r0) {
   let e0 = -1, d0 = r0, i0 = 0;
@@ -74,22 +79,30 @@ function troncon(x, y, r0) {
 async function coupes(P) {
   const qui = { pour: P.pour, no: P.no };
   try {
-    await reseau();
-    const D = await carte.domaine(...P.cadre, { couches: ['mer'] }), M = new Map(P.base.map(q => [q.e, q.t])), noms = [];
-    for (const p of P.points) { const [e] = troncon(p.x, p.y, 200); noms.push(e < 0 ? null : R.noms[R.nom[e]] || R.nums[R.num[e]] || 'voie sans nom'); if (e >= 0) M.set(e, Math.min(M.get(e) ?? Infinity, p.t)); }
-    envoie('coupes', { ...qui, noms, ...coupees(D, [...M].map(([e, t]) => ({ e, t })).sort((a, b) => a.t - b.t)) });
+    const N = await complet(), D = await carte.domaine(...P.cadre, { couches: ['mer'] }), M = new Map(P.base.map(q => [q.e, q.t])), noms = [], voulus = [];
+    for (const p of P.points) { const [e] = troncon(p.x, p.y, 200); noms.push(e < 0 ? null : nomRoute(e) || 'voie sans nom'); voulus.push(e); if (e >= 0) M.set(e, Math.min(M.get(e) ?? Infinity, p.t)); }
+    envoie('coupes', { ...qui, noms, voulus, detours: detours(N, D, M, voulus), ...coupees(N, D, [...M].map(([e, t]) => ({ e, t })).sort((a, b) => a.t - b.t)) });
   } catch (e) { envoie('coupes', { ...qui, erreur: e.message }); }
 }
-/** Le centre de secours qui peut arriver le premier en un point, route libre : { nom, s (secondes de route) }. Le lot 6 en fera les trajets et les fourchettes. */
-let centres = null;
+/** Pour chaque route coupée par l'utilisateur, à l'heure de sa coupure et avec tout ce qui est déjà fermé : le détour et les habitants qu'elle isole à elle seule. M : tronçon → heure. Même ordre que `voulus` ; null si rien n'est coupé. */
+function detours({ Q, centres }, D, M, voulus) {
+  const H = routes.habitants(D, proche), depuis = centres.map(c => c.n), sans = coupe => routes.temps(Q, depuis, coupe, { facteur: Q.facteur });
+  return voulus.map(e => {
+    if (e < 0) return null;
+    const t = M.get(e), coupe = new Uint8Array(Q.ne); for (const [k, q] of M) if (q <= t) coupe[k] = 1;
+    const d = routes.detour(Q, e, coupe, Q.facteur), t1 = sans(coupe); coupe[e] = 0; const t0 = sans(coupe); let isoles = 0; for (const [n, p] of H) if (t1[n] === Infinity && t0[n] < Infinity) isoles += p;
+    return { e, t, isoles, ...(d ? { m: d.m, s: d.s, m0: d.m0, s0: d.s0, traces: traces(d.arcs.map(a => a >> 1), Q) } : { sansIssue: true }) };
+  });
+}
+/** L'arrivée des secours en un point (calcul/secours.js). P : la demande de `arrivee`, plus points : [{ x, y, t }], des routes à couper désignées sur la carte. Les trois premiers centres ont leur tracé. */
 async function secours(P) {
+  const qui = { pour: P.pour, no: P.no };
   try {
-    await reseau();
-    centres ||= Promise.all(['secours.json', 'routes.bin', 'isochrones.bin'].map(n => lit('risques/donnees/' + n))).then(async ([s, r, i]) => { const Q = await completeReseau(R, r), N = (await lisIsochrones(i)).noeuds; return { Q, L: JSON.parse(new TextDecoder().decode(s)).centres.map((c, k) => ({ ...c, n: N[k] })) }; }).catch(e => { centres = null; throw e; });
-    const { Q, L } = await centres, n = proche(P.x, P.y, 1500); let m = null;
-    if (n >= 0) for (const c of L.filter(c => !P.indisponibles.includes(c.nom)).sort((a, b) => Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y)).slice(0, 4)) { const s = routes.temps(Q, [c.n], null, { facteur: Q.facteur })[n]; if (s < (m?.s ?? Infinity)) m = { nom: c.nom, s }; }
-    envoie('secours', { pour: P.pour, no: P.no, ...(m || { aucun: true }) });
-  } catch (e) { envoie('secours', { pour: P.pour, no: P.no, erreur: e.message }); }
+    const N = await complet(), coupes = [...(P.coupes || [])]; for (const p of P.points || []) { const [e] = troncon(p.x, p.y, 200); if (e >= 0) coupes.push({ e, t: p.t, voulu: true }); }
+    const A = arrivee(N, { appel: 0, miseEnRoute: 5, ...P, coupes }), nomme = q => q && { t: q.t, nom: nomRoute(q.e) || 'une voie sans nom' };
+    const centres = (A.centres || []).map(({ arcs, heures, refaits, ...c }, k) => ({ ...c, m: arcs.reduce((s, a) => s + N.Q.L[a >> 1], 0), refaits: refaits.map(nomme), trace: k < 3 ? traceSecours(N.Q, { arcs, heures }) : null }));
+    envoie('secours', { ...qui, ...A, x: P.x, y: P.y, cause: nomme(A.cause), centres, nom: centres[0]?.nom, s: centres[0]?.s });
+  } catch (e) { envoie('secours', { ...qui, erreur: e.message }); }
 }
 
 /** Mer à niveau constant, projetée sur le relief comme sur les cartes de l'État : on montre la montée du niveau, pas une durée. */
@@ -232,19 +245,19 @@ async function route(id, P) {
   const pris = new Set([e0]), nom = e => R.noms[R.nom[e]] || R.nums[R.num[e]] || '';
   let reste = P.longueur - R.L[e0];
   for (const bout of [R.A[e0], R.B[e0]]) { let n = bout, r = reste / 2; while (r > 0) { let s = -1; for (let k = R.S0[n]; k < R.S0[n + 1]; k++) { const e = R.S[k] >> 1; if (!pris.has(e) && nom(e) === nom(e0) && nom(e)) { s = e; break; } } if (s < 0) break; pris.add(s); r -= R.L[s]; n = R.A[s] === n ? R.B[s] : R.A[s]; } }
-  const coupe = new Uint8Array(R.ne), facteur = new Float32Array(R.ne).fill(1);
+  const N = await complet(), { Q } = N, coupe = new Uint8Array(Q.ne), facteur = Q.facteur.slice();
   // un sens unique voisin (autre chaussée) n'est pas touché ; l'alternat ajoute une attente moyenne
-  for (const e of pris) if (P.regime === 'ferme') coupe[e] = 1; else facteur[e] = 1 + (P.regime === 'alternat' ? 45 : 15) / Math.max(5, R.L[e] / (routes.vitesse(R, e) / 3.6)) / pris.size;
-  const H = routes.habitants(D, proche), opt = { facteur };
-  const s = routes.acces(R, H, noeuds(['pompiers']), coupe, opt), h = routes.acces(R, H, noeuds(['hopital']), coupe, opt), a = R.A[e0], b = R.B[e0];
+  for (const e of pris) if (P.regime === 'ferme') coupe[e] = 1; else facteur[e] *= 1 + (P.regime === 'alternat' ? 45 : 15) / Math.max(5, Q.secondes[e]) / pris.size;
+  const H = routes.habitants(D, proche), opt = { facteur, facteur0: Q.facteur };
+  const s = routes.acces(Q, H, N.centres.map(c => c.n), coupe, opt), h = routes.acces(Q, H, noeuds(['hopital']), coupe, opt);
   // trajet de part et d'autre : le détour imposé à qui passait ici
-  const avant = routes.trajet(R, a, b, null) || routes.trajet(R, b, a, null), apres = routes.trajet(R, a, b, coupe, facteur) || routes.trajet(R, b, a, coupe, facteur);
+  const apres = routes.detour(Q, e0, coupe, facteur, Q.facteur);
   const net = q => ({ avant: q.avant, isoles: q.isoles, cinq: q.cinq, quinze: q.quinze, total: q.total, m0: q.m0, m1: q.m1 }), G = D.nx * D.ny, allonge = new Uint8Array(G);
   for (const [n] of H) { const d = h.t1[n] === Infinity ? 1e9 : h.t1[n] - h.t0[n], u = Math.floor((R.X[n] - D.x0) / D.dx), v = Math.floor((R.Y[n] - D.y0) / D.dx), c = d > 1e8 ? 5 : d > 900 ? 4 : d > 300 ? 3 : d > 60 ? 2 : 0; if (!c || h.t0[n] === Infinity) continue; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const x = u + i, y = v + j; if (x >= 0 && y >= 0 && x < D.nx && y < D.ny && i * i + j * j <= 10) allonge[y * D.nx + x] = Math.max(allonge[y * D.nx + x], c); } }
   if (id !== tour) return;
   envoie('domaine', { id, D: { x0: D.x0, y0: D.y0, nx: D.nx, ny: D.ny, dx: D.dx, z: D.z, mer: D.mer, horsCarte: D.horsCarte }, duree: 0 });
   { const i = i0; envoie('rue', { id, rue: { x: R.PX[i], y: R.PY[i], a: Math.atan2(R.PY[i + 1] - R.PY[i], R.PX[i + 1] - R.PX[i]) } }); }
-  envoie('chantier', { id, voie: nom(e0) || 'voie sans nom', regime: P.regime, longueur: [...pris].reduce((q, e) => q + R.L[e], 0), traces: traces([...pris]), detour: apres && P.regime === 'ferme' ? { m: apres.m, s: apres.s, m0: avant?.m || 0, s0: avant?.s || 0, traces: traces(apres.arcs.map(q => q >> 1)) } : null, sansIssue: !apres, secours: net(s), hopital: net(h), allonge });
+  envoie('chantier', { id, voie: nom(e0) || 'voie sans nom', regime: P.regime, longueur: [...pris].reduce((q, e) => q + R.L[e], 0), traces: traces([...pris]), detour: apres && P.regime === 'ferme' ? { m: apres.m, s: apres.s, m0: apres.m0, s0: apres.s0, traces: traces(apres.arcs.map(q => q >> 1), Q) } : null, sansIssue: !apres, secours: net(s), hopital: net(h), allonge });
 }
 
 /** Tout ce qu'on sait dire d'un projet, du plus rapide au plus long ; chaque partie part dès qu'elle est prête. */
@@ -258,8 +271,8 @@ async function projet(id, P) {
   R.voisins = voisins;
   const dis = (attend, part = 0) => { if (id === tour) envoie('projet', { id, R, niveaux: projets.niveaux(R), attend, part }); };
   dis('route'); await souffle(); if (id !== tour) return;
-  await reseau(); if (id !== tour) return;
-  const n0 = proche(x, y, 800), lieux = { hopital: noeuds(['hopital']), pompiers: noeuds(['pompiers']) }, duree = coupe => Object.fromEntries(Object.entries(lieux).map(([n, L]) => { const t = n0 < 0 ? Infinity : routes.temps(R0(), L, coupe)[n0]; return [n, t < Infinity ? t : null]; }));
+  const { Q, centres } = await complet(); if (id !== tour) return;
+  const n0 = proche(x, y, 800), lieux = { hopital: noeuds(['hopital']), pompiers: centres.map(c => c.n) }, duree = coupe => Object.fromEntries(Object.entries(lieux).map(([n, L]) => { const t = n0 < 0 ? Infinity : routes.temps(Q, L, coupe, { facteur: Q.facteur })[n0]; return [n, t < Infinity ? t : null]; }));
   R.acces = duree(null); R.acces.route = n0 < 0 ? null : Math.hypot(R0().X[n0] - x, R0().Y[n0] - y);
   dis('incendie'); await souffle(); if (id !== tour) return;
   R.feu = projets.feu(D, carte.index, K);
@@ -277,7 +290,7 @@ async function projet(id, P) {
     if (performance.now() - souff > 120) { await souffle(); souff = performance.now(); if (id !== tour) return; if (souff - dit > 1500) { dit = souff; dis('crue', E.t / S.duree); } }
   }
   R.crue = q;
-  { const coupe = new Uint8Array(R0().ne); for (const e of routes.touches(R0(), d, k => t30[k])) coupe[e.e] = 1; const a = duree(coupe); R.acces.coupe = (R.acces.hopital !== null && a.hopital === null) || (R.acces.pompiers !== null && a.pompiers === null); R.acces.pendant = a; }
+  { const coupe = new Uint8Array(Q.ne); for (const e of routes.touches(R0(), d, k => t30[k])) coupe[e.e] = 1; const a = duree(coupe); R.acces.coupe = (R.acces.hopital !== null && a.hopital === null) || (R.acces.pompiers !== null && a.pompiers === null); R.acces.pendant = a; }
   dis(null);
 }
 const R0 = () => R;

@@ -326,7 +326,7 @@ Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les t
 - Ordre de peinture de `ctx.sol` : Routes (chaussées et centres d'îlots), puis Nature sur ce qui est resté vide, puis les quais, tout à la fin, sur leur propre emprise.
 
 ## Risques 66 : le scénario et la frise (30/12/2026)
-- Un seul objet, `S` dans `v2/risques/src/scenario.js`, sert au calcul, à la frise, à la comparaison, au lien et au fichier : `{ version, lieu: { commune, selection }, danger: { type, reglages, departs: [{ x, y, t }] }, evenements: [{ t, type, valeur }], secours: { indisponibles, miseEnRoute }, population: { zones, destinations, saison, part }, heureDebut, parent }`. Aucun lot n'en fait un autre. Un champ de plus se vérifie dans `verifie`, et `VERSION` monte si un ancien fichier ne peut plus se lire.
+- Un seul objet, `S` dans `v2/risques/src/scenario.js`, sert au calcul, à la frise, à la comparaison, au lien et au fichier : `{ version, lieu: { commune, selection }, danger: { type, reglages, departs: [{ x, y, t }] }, evenements: [{ t, type, valeur }], secours: { indisponibles, miseEnRoute, point?, appel?, avion? }, population: { zones, destinations, saison, part }, heureDebut, parent }`. Aucun lot n'en fait un autre. Un champ de plus se vérifie dans `verifie`, et `VERSION` monte si un ancien fichier ne peut plus se lire.
 - Temps en secondes depuis le début, mètres en Lambert 93, `heureDebut` en « HH:MM », `commune` en code INSEE. `parent` : le scénario A entier quand celui-ci est un B, sinon null.
 - `valeur` selon `type` : vent `{ vent, vient, secheresse }`, `secheresse` facultatif et absent si elle ne change pas ; debit `{ facteur }` ; route et depart `{ x, y }` ; ligne `{ points: [[x, y]] }` ; ordre `{ action, zone }` ; message `{ texte }`. Un type se déclare une fois, dans `TYPES`.
 - Départs de feu (30/12/2026) : `danger.departs`, dix au plus, à 12 km les uns des autres au plus. Le premier part à `t = 0`, les autres à leur heure. Ils se posent, se tirent et s'effacent par `placeDepart`, `effaceDepart` et `dateDepart` de `simulation.js`. Sans départ, le premier clic sur la carte en pose un et « Lancer » reste inactif ; un départ où rien ne brûle à moins de 250 m est refusé.
@@ -336,7 +336,7 @@ Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les t
 - La végétation d'un point se lit par `src/vegetation.js`, avec sa source ; ses mots viennent de la BD Forêt.
 - Un tableau dont tous les chiffres ont la même origine peut porter sa marque dans son titre.
 - Un changement passe par `ajoute`, `retire` ou `deplace`, puis `sim.branche()` : A est gardé, B est calculé à côté et ne se montre qu'une fois complet. Une route coupée, un ordre ou un événement ne recalculent pas le danger. Un réglage de secours ou de population passe par `sim.suitReglages()`.
-- Les moments clés : `fournit(id, r => [{ t, nom, statut, source }])` dans `src/reperes.js`. Le lot 6 y remplace « secours », le lot 7 y met la fin de l'évacuation.
+- Les moments clés : `fournit(id, r => [{ t, nom, statut, source }])` dans `src/reperes.js`. « secours », « renforts » et « appareil » viennent de `src/arrivee.js`, le lot 7 y met la fin de l'évacuation.
 - Tout chiffre du bilan porte `marque(statut, source)` : « mesuré », « officiel », « estimé » ou « supposé ».
 - Ce qui se voit à une heure ne dépend que de cette heure (`E.t`), vagues et flammes comprises : revenir en arrière redonne la même image. La lecture suit la montre, pas le nombre d'images.
 - Un calcul arrêté ou un réseau coupé ne laisse aucun résultat partiel : `E.arret` porte le message, `sim.relance()` reprend.
@@ -345,6 +345,17 @@ Mots d'alex : « les bâtiments correspondent pas à la réalité, surtout les t
 - Changer de commune vide les changements, les zones et les destinations ; changer de danger ne vide que les changements.
 - Le lien partagé met le scénario après « # » : il ne part vers aucun serveur. Un scénario reçu passe toujours par `verifie`.
 - Essai : vues « lot2 [08 10 16 ...] » (`essais/test_lot2.mjs`) ; sans navigateur : `test_scenario.mjs`, `test_changements.mjs [reseau.bin]`. L'incendie : vues « lot4 [01 02 03 09 19 40 41 42 32] » (`essais/test_lot4.mjs`) et `test_incendie.mjs`.
+
+## Risques 66 : l'arrivée des secours (30/12/2026)
+- Trois étages : `src/calcul/secours.js` calcule (dans le travailleur, sans page), `src/arrivee.js` décide quand demander et écrit les phrases, les repères et les positions, `src/vue/secours.js` dessine. L'étape est `src/ui/secours.js`. Le résultat est dans `r.secours` ; il se redemande seul quand la destination, l'appel, un réglage ou les routes coupées changent.
+- `S.secours` : `point` `{ x, y }`, `appel` (secondes) et `avion` `{ type: canadair | dash, t }` n'existent que si l'utilisateur les a choisis. Destination par défaut : le départ du feu, sinon la sélection, sinon la mairie. Appel par défaut : le début, ou le premier logement dans l'eau.
+- Total = appel (3 min, moyenne 2023 du SDIS 66) + mise en route (réglage) + route, à 20 % près. À l'écran, des minutes entières qui s'additionnent. La moyenne du département part de l'alerte du centre : on la compare à la mise en route et à la route, jamais au total.
+- Un équipage ne connaît que les routes déjà coupées à l'heure où il passe ; une coupure devant lui le fait repartir de là où il est. Arrêté par le feu à moins d'un kilomètre du point, il est arrivé (« contact »). Sinon il va au plus près (« bord ») et la distance est dite. Un niveau de mer sans heures ferme ses routes d'emblée.
+- Partout les 41 centres de `secours.json` et les vitesses de l'IGN (`Q.facteur`), pour les routes coupées et les projets aussi.
+- Renforts : 100 ha brûlés, ou 1 ha dans une deuxième commune. L'avis est posé sur la carte (`src/ui/avis.js`) à partir de cette heure seulement.
+- L'appareil venu de Nîmes n'est qu'un temps de vol : il n'agit jamais sur le feu, et le mot « avion » ne s'affiche pas.
+- Dessiner sur la carte : ajouter un objet à `carte.calques` (`dessous`, `lignes`, `dessine`, `legende`, `legendes`), appeler `carte.salit()` quand il change.
+- Essais : vues « lot6 [06 47 50 ...] » (`essais/test_lot6.mjs`) ; sans navigateur, `test_secours.mjs <reseau.bin>`, et `--ign` pour comparer six trajets à l'itinéraire de l'IGN (15 % au plus).
 
 ## Risques 66 : données préparées (30/12/2026)
 - Cinq fichiers de `v2/risques/donnees/`, faits par `prepare/lot3.sh` sur GitHub Actions (mode d'emploi en tête du script), lus par `v2/risques/src/preparees.js`. Sources, dates et licences : `prepare/SOURCES.md`. Essais : `essais/test_preparees.mjs <reseau.bin>` (sans réseau) et `essais/controle_routes.mjs <reseau.bin>` (comparaison avec l'itinéraire de l'IGN).

@@ -9,6 +9,7 @@ const CLES = ['version', 'lieu', 'danger', 'evenements', 'secours', 'population'
 verifie('le scénario a les champs du format, et eux seuls', memes(Object.keys(sc.S).sort(), [...CLES].sort()), Object.keys(sc.S).join(' '));
 verifie('fichier : aller et retour identiques', memes(sc.duFichier(sc.enFichier(modele)), modele));
 { const t = await sc.enTexte(modele); verifie('lien : aller et retour identiques', memes(await sc.duTexte(t), modele), `${t.length} signes`); verifie('lien : signes permis dans une adresse', /^[\w-]+$/.test(t)); await refuse('lien coupé', () => sc.duTexte(t.slice(0, 60))); }
+{ const m = { ...modele, secours: { indisponibles: ['Elne'], miseEnRoute: 8, point: { x: 660500, y: 6178500 }, appel: 1800, avion: { type: 'canadair', t: 3600 } } }; verifie('secours : point, appel et appareil gardés par fichier et par lien', memes(sc.duFichier(sc.enFichier(m)), m) && memes(await sc.duTexte(await sc.enTexte(m)), m)); await refuse('point des secours hors du département', () => sc.verifie({ ...m, secours: { ...m.secours, point: { x: 1, y: 2 } } })); }
 await refuse('texte quelconque', () => sc.duFichier('bonjour'));
 await refuse('autre objet', () => sc.duFichier('{"version":1}'));
 await refuse('point hors du département', () => sc.verifie({ ...modele, danger: { ...modele.danger, departs: [{ x: 1, y: 2, t: 0 }] } }));

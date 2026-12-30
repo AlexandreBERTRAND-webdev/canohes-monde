@@ -92,6 +92,8 @@ jobs:
           case "$VUES" in lot2*) set -o pipefail; node v2/risques/essais/test_lot2.mjs "$URL" captures ${VUES#lot2} | tee captures/rapport.txt; exit;; esac
           # « lot4 [01 02 ...] » : l'incendie de Risques 66, départs, vent, signes, ligne d'arrêt (v2/risques/essais/test_lot4.mjs)
           case "$VUES" in lot4*) set -o pipefail; node v2/risques/essais/test_lot4.mjs "$URL" captures ${VUES#lot4} | tee captures/rapport.txt; exit;; esac
+          # « lot6 [06 47 50 52 53 54 55 crue repos telephone] » : l'arrivée des secours et les routes de Risques 66 (v2/risques/essais/test_lot6.mjs)
+          case "$VUES" in lot6*) set -o pipefail; node v2/risques/essais/test_lot6.mjs "$URL" captures ${VUES#lot6} | tee captures/rapport.txt; exit;; esac
           # « comptes » et « parcours » : essais de l'interface de bout en bout
           case "$VUES" in comptes|parcours) node "v2/essais/test_$VUES.mjs" "$URL" captures | tee captures/rapport.txt; exit;; esac
           # « voile [x:y:cap] » : le voile des changements de lieu tombe toujours (v2/essais/test_voile.mjs) ; « trafic [minutes=N] [q=N] [lieux] » : nombre de voitures en dix minutes et choix du menu
