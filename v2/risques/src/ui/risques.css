@@ -158,10 +158,8 @@ body:has(.r-plan:not([hidden])) #r66 .r-ou { display: none; }
 #r66 .r-rail { position: relative; height: 56px; }
 #r66 .r-rail input { position: absolute; inset: 0 0 auto; height: 36px; }
 #r66 .r-traits { position: absolute; left: 8px; right: 8px; top: 25px; height: 0; pointer-events: none; }
-#r66 .r-traits i { position: absolute; width: 2px; height: 11px; margin-left: -1px; background: var(--encre); font: 600 14px/1 var(--police); padding: 0; }
-#r66 .r-traits i.r-voulu { background: var(--rouge); width: 4px; margin-left: -2px; }
-#r66 .r-traits i { color: var(--encre); text-indent: 0; }
-#r66 .r-traits i::first-line { line-height: 1; }
+#r66 .r-traits i { position: absolute; height: 14px; margin-left: -1px; border-left: 2px solid var(--encre); padding-left: 3px; font: 600 14px/1 var(--police); color: var(--encre); }
+#r66 .r-traits i.r-voulu { border-left: 4px solid var(--rouge); margin-left: -2px; }
 #r66 .r-reperes { display: flex; flex-wrap: wrap; gap: 6px; height: 44px; overflow: hidden; }
 #r66 .r-repere { border: 1px solid #71808d; background: var(--fond); padding: 4px 10px; font-weight: 400; font-size: 14px; white-space: nowrap; max-width: 100%; }
 #r66 .r-repere:hover { background: var(--bleu-clair); }
@@ -172,8 +170,8 @@ body:has(.r-plan:not([hidden])) #r66 .r-ou { display: none; }
 #r66 p.r-origine { margin-top: 2px !important; }
 #r66 .r-tableau { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 15px; table-layout: auto; }
 #r66 .r-tableau caption { text-align: left; font-weight: 600; padding: 4px 0; }
-#r66 .r-tableau th, #r66 .r-tableau td { border-top: 1px solid var(--filet); padding: 6px 4px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-#r66 .r-tableau tbody th { font-weight: 400; width: 40%; }
+#r66 .r-tableau th, #r66 .r-tableau td { border-top: 1px solid var(--filet); padding: 6px 4px; text-align: left; vertical-align: top; overflow-wrap: break-word; }
+#r66 .r-tableau tbody th { font-weight: 400; width: 38%; }
 #r66 .r-tableau:not(.r-reglages) td { font-variant-numeric: tabular-nums; font-weight: 600; }
 #r66 .r-evenements, #r66 .r-moments { list-style: none; margin: 8px 0 0; padding: 0; }
 #r66 .r-evenements li, #r66 .r-moments li { border-top: 1px solid var(--filet); padding: 8px 0; }

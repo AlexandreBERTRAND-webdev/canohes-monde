@@ -6,7 +6,9 @@ import { L, nomDuLieu } from '../lieu.js';
 const NF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 export const nombre = n => NF.format(n);
 /** Un chiffre estimé s'arrondit : 6 732 habitants laisserait croire à un recensement. */
-export const rond = n => { if (n < 1) return '0'; const p = n < 20 ? 1 : n < 200 ? 10 : n < 2000 ? 50 : n < 20000 ? 100 : 1000; return NF.format(Math.round(n / p) * p); };
+/** Le nombre arrondi tel qu'on l'écrit : un écart se calcule sur ce que le lecteur voit. */
+export const arrondi = n => { if (n < 1) return 0; const p = n < 20 ? 1 : n < 200 ? 10 : n < 2000 ? 50 : n < 20000 ? 100 : 1000; return Math.round(n / p) * p; };
+export const rond = n => NF.format(arrondi(n));
 export const entre = (a, b) => (rond(a) === rond(b) ? rond(a) : `${rond(a)} à ${rond(b)}`);
 export const dec = (n, c = 1) => n.toLocaleString('fr-FR', { minimumFractionDigits: c, maximumFractionDigits: c });
 const loin = m => (m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${dec(m / 1000)} km`);

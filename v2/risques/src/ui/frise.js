@@ -35,7 +35,7 @@ export const haut = () => (H.racine.hidden ? innerHeight : H.racine.getBoundingC
 export function dessine() {
   H.racine.hidden = !E.D || E.risque?.id === 'route'; if (H.racine.hidden) return;
   const l = E.lecture ? 'pause' : 'lit'; if (H.vu !== l) { H.vu = l; H.joue.replaceChildren(image(FORMES[l])); H.joue.setAttribute('aria-label', E.lecture ? 'Mettre en pause' : 'Lire la simulation'); }
-  const V = sim.RYTHMES(), c = V.map(v => v[0]).join(); if (H.choix !== c) { H.choix = c; H.vitesse.replaceChildren(...V.map(([v, t]) => $('option', { value: v }, t))); } H.vitesse.value = String(E.rythme);
+  const V = sim.RYTHMES(), c = V.map(v => v[0]).join(); if (H.choix !== c) { H.choix = c; H.vitesse.replaceChildren(...V.map(([v, t]) => $('option', { value: v }, t))); } H.vitesse.value = String(E.rythme); maj(); // l'heure écrite suit aussitôt un clic
   H.ab.hidden = !R.B; for (const n of ['A', 'B']) H[n].setAttribute('aria-pressed', String(E.nom === n)); H.ab.title = 'A : scénario de départ. B : avec vos changements.';
   H.scenario.hidden = !!E.niveaux; H.motEcoule.textContent = E.niveaux ? 'Niveau' : 'Temps écoulé'; H.change.hidden = !!E.niveaux || E.etat !== 'fini';
   const L = E.etat === 'fini' ? reperes(R[E.nom]) : [], k = L.map(q => q.id + q.t + q.nom).join('|') + E.nom + S.heureDebut + innerWidth + H.racine.clientWidth;

@@ -79,7 +79,7 @@ const RECOIT = {
     console.error(m.pile || m.message);
     if (!r) return;
     const texte = m.reseau ? 'La connexion s’est coupée pendant la lecture des données : le calcul n’a pas pu finir.' : m.message.length < 140 && !m.pile?.includes('TypeError') ? m.message : 'Le calcul a échoué. Une maille de 50 m demande moins de mémoire.';
-    if (r.bilan || r.seisme || r.chantier) { if (!r.base) RECOIT.routes({ erreur: texte }, r); return; } // le résultat est là, seule la suite manque
+    if (r.bilan || r.seisme || r.chantier) { if (!r.base) RECOIT.routes({ erreur: texte }, r); else { for (const q of [R.A, R.B]) if (q?.base && !q.routes) q.routes = { erreur: texte }; dit(); } return; } // le résultat est là, seule la suite manque
     if (r !== vu) { cible = null; E.branche = null; E.arret = { qui: 'B', texte: `${texte} Le scénario A reste affiché.` }; } else { E.lance = false; E.id++; nettoie(); E.arret = { qui: 'A', texte: `${texte} Aucun résultat partiel n’est gardé.` }; }
     dit();
   },
@@ -98,7 +98,7 @@ export const ensuite = f => { suite = f; };
 // ── routes coupées par le danger, plus celles que l'utilisateur coupe ──
 const coupuresDe = r => r.scenario.evenements.filter(e => e.type === 'route');
 function poseRoutes(r) {
-  const C = coupuresDe(r); r.routes = r.base;
+  const C = coupuresDe(r); r.routes = C.length && !r.base?.erreur ? null : r.base; // tant que ses coupures ne sont pas placées, le bilan dit « lecture en cours »
   if (C.length && !r.base?.erreur) { r.noCoupes = ++numero; demande({ type: 'coupes', pour: r.no, no: r.noCoupes, cadre: r.cadre, base: (r.base?.traces || []).map(t => ({ e: t.e, t: t.t })), points: C.map(e => ({ x: e.valeur.x, y: e.valeur.y, t: e.t })) }); }
   if (r === vu) montreRoutes(); dit();
 }
@@ -255,7 +255,7 @@ export function va(t) { E.lecture = false; regle(t); dit(); }
 /** L'heure suit la montre, pas le nombre d'images : sur un appareil lent, une minute reste une minute. */
 let montrePrec = 0;
 document.addEventListener('visibilitychange', () => { montrePrec = 0; });
-export function lecture(oui = !E.lecture) { if (oui && E.t >= E.duree && E.duree) E.t = 0; E.lecture = oui; montrePrec = 0; dit(); }
+export function lecture(oui = !E.lecture) { if (oui && E.t >= E.duree && E.duree) E.t = 0; E.lecture = oui; montrePrec = performance.now(); dit(); }
 
 /** L'endroit à regarder : le front du feu à cette heure, sinon une rue du quartier le plus touché. */
 export function sujet() {
