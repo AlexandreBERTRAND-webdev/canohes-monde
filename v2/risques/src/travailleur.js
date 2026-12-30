@@ -166,20 +166,26 @@ function trace(D, points, M) {
   const met = (i, j) => { if (i >= 0 && j >= 0 && i < D.nx && j < D.ny) M[j * D.nx + i] = 1; };
   for (let q = 0; q < points.length - 1; q++) { const [ax, ay] = points[q], [bx, by] = points[q + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (D.dx / 4))); for (let s = 0; s <= n; s++) { const i = Math.floor((ax + ((bx - ax) * s) / n - D.x0) / D.dx), j = Math.floor((ay + ((by - ay) * s) / n - D.y0) / D.dx); met(i, j); met(i + 1, j); met(i, j + 1); met(i + 1, j + 1); } }
 }
-/** Le feu d'un jeu de combustibles, avec tous ses départs et ses changements. Des départs à des heures différentes sont des feux séparés, réunis par la première heure d'arrivée : ajouter un départ ne change rien au premier feu. */
+/** Le calcul va une heure plus loin que le scénario, pour montrer jusqu'au bout ce que le feu atteint dans l'heure qui suit. */
+const SUITE = 3600;
+/** Le feu d'un jeu de combustibles, avec tous ses départs et ses changements. Des départs à des heures différentes sont des feux séparés, réunis par la première heure d'arrivée : ajouter un départ ne change rien au premier feu. Rend aussi apres (heures d'arrivée au-delà de la durée, à part) et sansFeu (rangs des départs où rien ne brûle). */
 function feuEntier(D, P, jeu, debrousse, duree) {
-  const G = new Map(), lignes = P.lignes || [], vents = P.vents.map(v => ({ ...v, t: Math.round(v.t * 3600) })); let S = null;
-  for (const d of P.departs) { const i = Math.floor((d.x - D.x0) / D.dx), j = Math.floor((d.y - D.y0) / D.dx); if (i < 0 || j < 0 || i >= D.nx || j >= D.ny || d.t >= duree) continue; if (!G.has(d.t)) G.set(d.t, []); G.get(d.t).push(j * D.nx + i); }
+  const G = new Map(), lignes = P.lignes || [], vents = P.vents.map(v => ({ ...v, t: Math.round(v.t * 3600) })); let S = null; const sansFeu = [];
+  for (const [n, d] of P.departs.entries()) { const i = Math.floor((d.x - D.x0) / D.dx), j = Math.floor((d.y - D.y0) / D.dx); if (i < 0 || j < 0 || i >= D.nx || j >= D.ny || d.t >= duree) continue; if (!G.has(d.t)) G.set(d.t, []); G.get(d.t).push({ k: j * D.nx + i, n }); }
   for (const [t0, departs] of G) {
     const T = [...new Set([t0, ...vents.map(v => v.t), ...lignes.map(l => l.t)])].filter(t => t >= t0 && t < duree).sort((a, b) => a - b).map(t => {
       let v = vents[0]; for (const q of vents) if (q.t <= t) v = q;
+      let secheresse = P.secheresse; for (const q of vents) if (q.secheresse && q.t <= t) secheresse = q.secheresse;
       const L = lignes.filter(l => l.t <= t), coupe = L.length ? new Uint8Array(D.nx * D.ny) : null; for (const l of L) trace(D, l.points, coupe);
-      return { t, vent: v.vent, vient: v.vient, secheresse: P.secheresse, jeu, debrousse, coupe };
+      return { t, vent: v.vent, vient: v.vient, secheresse, jeu, debrousse, coupe };
     });
-    const F = incendie(D, carte.index, { departs, duree, tranches: T });
+    const F = incendie(D, carte.index, { departs: departs.map(q => q.k), duree: duree + SUITE, tranches: T });
+    for (const i of F.sansFeu) sansFeu.push(departs[i].n);
     if (!S) S = F; else for (let k = 0; k < F.t.length; k++) if (F.t[k] < S.t[k]) for (const c of ['t', 'I', 'L', 'type']) S[c][k] = F[c][k];
   }
-  return S || { t: new Float32Array(D.nx * D.ny).fill(Infinity), I: new Float32Array(D.nx * D.ny), L: new Float32Array(D.nx * D.ny), type: new Uint8Array(D.nx * D.ny) };
+  const N = D.nx * D.ny, apres = new Float32Array(N).fill(Infinity); S ||= { t: new Float32Array(N).fill(Infinity), I: new Float32Array(N), L: new Float32Array(N), type: new Uint8Array(N) };
+  for (let k = 0; k < N; k++) if (S.t[k] > duree && S.t[k] < Infinity) { apres[k] = S.t[k]; S.t[k] = Infinity; }
+  return { ...S, apres, sansFeu };
 }
 async function feu(id, P) {
   const D = await carte.domaine(...P.cadre, { couches: ['veg', 'bati', 'mer', 'bas'] });
@@ -200,7 +206,7 @@ async function feu(id, P) {
   const C = P.jeu === 'severe' ? B : A;
   const bilan = { ...bilanFeu(D, C, duree, carte.index), prudent: bilanFeu(D, A, duree, carte.index), severe: bilanFeu(D, B, duree, carte.index) };
   dernier = { D, feu: C.t };
-  envoie('feu', { id, t: C.t, I: C.I, L: C.L, ftype: C.type, autre: P.jeu === 'severe' ? A.t : B.t, duree, bilan });
+  envoie('feu', { id, t: C.t, I: C.I, L: C.L, ftype: C.type, apres: C.apres, sansFeu: C.sansFeu, autre: P.jeu === 'severe' ? A.t : B.t, duree, bilan });
   { // au sol : une route que le feu atteint vers la moitié du scénario, regard vers le départ
     const a = ((P.vents[0].vient + 180) * Math.PI) / 180; let m = -1, note = Infinity;
     for (let q = 0; q < C.t.length; q++) { const e = Math.abs(C.t[q] - duree * 0.55); if (e < duree * 0.03) { const s = -(((q % D.nx) * D.dx + D.x0 - depart[0]) * Math.sin(a) + ((((q / D.nx) | 0) * D.dx + D.y0 - depart[1]) * Math.cos(a))); if (s < note) { note = s; m = q; } } }
