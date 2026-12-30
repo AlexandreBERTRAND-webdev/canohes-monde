@@ -28,7 +28,7 @@ const vegetation = q => (q.erreur ? note('La végétation n’a pas pu être lue
 function depart(d, i, fin) {
   const q = infos(d), pas = 900, max = Math.max(pas, fin - pas), nom = `départ n° ${i + 1}`;
   return $('li', { 'data-depart': i + 1 }, $('b', { class: 'r-depart' }, $('i', { 'aria-hidden': 'true' }, String(i + 1)), `Départ ${i + 1} : ${q.commune}`), $('small', {}, coordonnees(d)), vegetation(q),
-    i ? curseur('Heure de départ', d.t, { min: 0, max: Math.max(max, d.t), pas }, '', v => { d.t = v; }, null, quand, () => sim.dateDepart(i, d.t)) : note('Part au début du scénario.'),
+    i ? curseur(`Heure du départ ${i + 1}`, d.t, { min: 0, max: Math.max(max, d.t), pas }, '', v => { d.t = v; }, null, quand, () => sim.dateDepart(i, d.t)) : note('Part au début du scénario.'),
     d.t >= fin && alerte('Ce feu part après la fin du scénario : il ne sera pas calculé.'),
     rang(bouton('Déplacer', () => sim.commencePose(i), 'r-second', { 'aria-pressed': String(sim.enPose() === i), 'aria-label': `Déplacer le ${nom}`, 'data-cle': `d${i}-bouge` }), bouton('Effacer', () => sim.effaceDepart(i), 'r-second', { 'aria-label': `Effacer le ${nom}`, 'data-cle': `d${i}-efface` })));
 }
