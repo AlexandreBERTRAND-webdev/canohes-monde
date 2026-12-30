@@ -17,7 +17,7 @@ import { S, relie, copie, complete, memeCalcul, ventA, vide as videScenario, dit
 /** Un résultat : tout ce que le calcul d'un scénario a rendu. `cle` : ce qui a été demandé ; deux résultats de même clé partagent le même danger. */
 const neuf = () => ({ no: 0, cle: '', scenario: null, cadre: null, demande: null, D: null, lit: null, images: [], serie: [], duree: 0, niveaux: null, suivi: null, pret: false, plein: null, max: null, feu: null, bilan: null, base: null, routes: null, seisme: null, chantier: null, rue: null, local: null, secours: null });
 /** Ce que deux scénarios au même danger ont en commun. */
-const DANGER = ['demande', 'cadre', 'D', 'lit', 'images', 'serie', 'duree', 'niveaux', 'suivi', 'pret', 'plein', 'max', 'feu', 'bilan', 'base', 'seisme', 'rue', 'local', 'secours'];
+const DANGER = ['demande', 'cadre', 'D', 'lit', 'images', 'serie', 'duree', 'niveaux', 'suivi', 'pret', 'plein', 'max', 'feu', 'bilan', 'base', 'seisme', 'rue', 'local'];
 let vu = neuf(), cible = null, numero = 0;
 /** Les résultats gardés : A, le scénario de départ ; B, le même changé en cours de route. */
 export const R = { A: null, B: null };

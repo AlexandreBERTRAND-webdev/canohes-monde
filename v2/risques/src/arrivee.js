@@ -103,8 +103,8 @@ export const MOYENNE = ['Moyenne du département en 2023 : 11 min 38 s entre l�
 export function lignesDetours(r) {
   const V = r.scenario.evenements.filter(e => e.type === 'route');
   return (r.routes?.detours || []).flatMap((d, i) => {
-    if (!d) return []; const e = V[i], nom = e ? titreDans(r, e).replace('Route coupée : ', '') : 'Route', km = m => `${(m / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km`, g = d.isoles < 1 ? 'Aucun habitant isolé par cette coupure.' : `Environ ${Math.max(1, d.isoles < 20 ? Math.round(d.isoles) : Math.round(d.isoles / 10) * 10).toLocaleString('fr-FR')} habitants isolés par cette coupure.`;
-    return [[`${nom} coupée${r.niveaux || !d.t ? '' : ` à ${heures(d.t)}`} : ${d.sansIssue ? 'aucun autre chemin' : `détour de ${km(d.m)} au lieu de ${km(d.m0)}, ${Math.max(1, Math.round((d.s - d.s0) / 60))} min de plus`}. ${g}`, 'estimé', 'routes IGN sans circulation, INSEE']];
+    if (!d) return []; const e = V[i], nom = e ? titreDans(r, e).replace('Route coupée : ', '') : 'Route', km = m => `${(m / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km`, g = d.isoles < 0.5 ? 'Aucun habitant isolé par cette coupure.' : d.isoles < 1.5 ? 'Environ 1 habitant isolé par cette coupure.' : `Environ ${(d.isoles < 20 ? Math.round(d.isoles) : Math.round(d.isoles / 10) * 10).toLocaleString('fr-FR')} habitants isolés par cette coupure.`;
+    return [[`${nom} coupée${r.niveaux || !d.t ? '' : ` à ${heures(d.t)}`} : ${d.sansIssue ? 'aucun autre chemin ouvert à cette heure' : `détour de ${km(d.m)} au lieu de ${km(d.m0)}, ${Math.max(1, Math.round((d.s - d.s0) / 60))} min de plus`}. ${g}`, 'estimé', 'routes IGN sans circulation, INSEE']];
   });
 }
 export function lignes(r) {

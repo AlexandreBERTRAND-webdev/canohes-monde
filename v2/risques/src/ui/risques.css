@@ -233,7 +233,7 @@ body.r66 #perte::after { content: 'L’affichage 3D s’est interrompu. Il repre
   #r66 .r-legende small { display: none; }
   #r66 .r-legende li { line-height: 1.3; }
   #r66 .r-ou { left: 8px; top: calc(var(--ban) + 8px); font-size: 15px; padding: 6px 10px; max-width: calc(100vw - 120px); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #r66 .r-avis { left: 8px; top: calc(var(--ban) + 52px); max-width: 190px; padding: 5px 8px; font-size: 14px; line-height: 1.25; }
+  #r66 .r-avis { left: 8px; top: calc(var(--ban) + 52px); max-width: 315px; padding: 5px 8px; font-size: 14px; line-height: 1.25; }
   #r66 .r-avis span { display: none; }
   body.r66-avis #r66 .r-legende { top: calc(var(--ban) + 116px); max-height: calc(100dvh - var(--libre-bas, 0px) - var(--ban) - 124px); }
   #r66 .r-mesure { left: 8px; right: 64px; top: auto; bottom: calc(var(--libre-bas, 0px) + 84px); font-size: 14px; }
