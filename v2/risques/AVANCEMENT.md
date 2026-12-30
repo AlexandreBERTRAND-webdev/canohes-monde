@@ -8,6 +8,19 @@
 - Mer : une case voisine de la mer et sous son niveau moyen est de la mer (`src/calcul/rivage.js`). Pendant une crue la mer est tenue à 1,50 m : ce qu'elle couvre dès le départ est dit « au début ».
 - Limites : les 23 localités qui ont servi à régler le séisme ne sont pas toutes notées dans l'étude, six ont été rejouées. Pas d'essai sur un vrai téléphone ni une vraie carte graphique.
 
+### Lot 5 en pause (30/12/2026, 17 h 35 à Paris, ordre d'alex)
+- Essais du lot 5 « Tout est bon », captures regardées en partie : CDC-04, 05, 11, 29 et routes de Collioure (52780202014) ; CDC-43, 48 (52777343818) ; CDC-44, 45, 46 (52777348124). Ces deux derniers datent d'avant le libellé « au début » des routes.
+- CDC-73 : test_eau, test_feu, test_feu2, test_seisme, test_scenario rejoués sur la version finale, « Tout est bon ». Crue de janvier 2020 et feux réels rejoués avant l'ajout de `rivage.js` : 0,32 m d'écart médian, comme avant ; à rejouer.
+- Anciens essais : lot1 (52780206678), risques crue, submersion, tsunami (52780215683), risques incendie, séisme, route, téléphone (52780220172) « Tout est bon ». lot2 (52780211299) : 2 ratés, causes non cherchées.
+  - CDC-10 : la route se couvre de rouge à H+1 dans B seulement, 50 points rouges avant, 225 à H+1, 0 dans A.
+  - CDC-70 séisme : un des 6 textes chiffrés est jugé sans statut ni source, sans doute la phrase « Ces chiffres valent par quartier de 200 m ».
+- Résultats prêts : calcul 52777333714, 23 parts sur 24 finies à 17 h 34, laissé en marche. Empreinte 85259a68e538 : ne plus toucher au calcul de l'eau, sinon tout relancer.
+- Reste, dans l'ordre :
+  1. lire le journal de 52777333714 (« Tout est bon », 0 manquant) et la taille du site, 950 Mo au plus ;
+  2. CDC-24, jamais essayé : « Essai du jeu », `run_blocs="ligne 52777333714"`, `vues=lot5 24` ;
+  3. corriger les deux ratés du lot 2 et le rejouer ;
+  4. fusion à prévoir avec les lots 4 et 6 (simulation.js, carte.js, bilan.js, panneau.js, textes.js, bilan_lieu.js) ; `ui/population.js`, du lot 7, a été modifié ici pour la marche en cas de tsunami.
+
 ## Lot 2 du cahier des charges (30/12/2026) : le scénario et la frise du temps
 - `src/scenario.js` (le format, les changements datés, le lien, le fichier), `src/reperes.js` (les moments clés), `src/simulation.js` (scénarios A et B, lecture à l'heure de la montre, arrêt et reprise), `src/ui/frise.js` (remplace `temps.js`), `deroule.js`, `comparaison.js`, `partage.js`. Règles : `v2/CONTRAT.md`, « Risques 66 : le scénario et la frise ».
 - LES RÉSULTATS CALCULÉS D'AVANCE SONT PÉRIMÉS par ce lot (`calcul/feu.js`, `calcul/scenario_feu.js`, `travailleur.js`). L'outil les ignore et calcule en direct : une crue prend environ 75 s. Relancer `pretes=tout` avant de publier, après le lot 5.
