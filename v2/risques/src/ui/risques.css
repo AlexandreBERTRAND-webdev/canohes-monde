@@ -178,6 +178,17 @@ body:has(.r-plan:not([hidden])) #r66 .r-ou { display: none; }
 #r66 .r-evenements li > span, #r66 .r-evenements li > b { display: block; }
 #r66 .r-evenements .r-rang { margin-top: 6px; }
 #r66 .r-evenements .r-second { font-size: 14px; padding: 6px 8px; }
+/* départs de feu, incendie heure par heure */
+#r66 .r-departs { list-style: none; margin: 8px 0 0; padding: 0; }
+#r66 .r-departs li { border-top: 1px solid var(--filet); padding: 10px 0; }
+#r66 .r-departs li > small { display: block; margin-top: 2px; font-size: 14px; color: var(--gris); }
+#r66 .r-depart { display: flex; align-items: center; gap: 8px; }
+#r66 .r-depart i { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--rouge); color: #fff; font: 700 15px/26px var(--police); text-align: center; }
+#r66 .r-departs .r-rang { margin-top: 8px; }
+#r66 .r-heures td, #r66 .r-heures th { vertical-align: middle; }
+#r66 .r-heures tbody th { width: auto; padding: 0 4px; }
+#r66 .r-heures .r-lien { white-space: nowrap; padding: 6px 0; min-width: 44px; text-align: left; }
+#r66 .r-hypothese { border-left: 4px solid var(--bleu); }
 #r66 .r-moment { width: 100%; border: 0; background: none; padding: 4px 0; text-align: left; }
 #r66 .r-moment span { display: block; font-weight: 400; }
 #r66 .r-moment:hover { background: var(--bleu-clair); }

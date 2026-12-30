@@ -21,10 +21,12 @@ export const REGLAGES = {
 const defauts = () => ({ secours: { indisponibles: [], miseEnRoute: REGLAGES.miseEnRoute.v }, population: { zones: [], destinations: [], saison: REGLAGES.saison.v, part: REGLAGES.part.v }, heureDebut: '14:00' });
 
 // ── changements datés ──
-const nomVent = v => (champDe('incendie', 'vient').choix.find(([k]) => k === String(v))?.[1] || `${v}°`).replace(/ \(.*/, '').toLowerCase();
+export const nomVent = v => (champDe('incendie', 'vient').choix.find(([k]) => k === String(v))?.[1] || `${v}°`).replace(/ \(.*/, '').toLowerCase();
+export const nomSec = v => (champDe('incendie', 'secheresse').choix.find(([k]) => k === v)?.[1] || v).toLowerCase();
 /** Chaque type : { nom, risques (où il a un sens), pose (« point », « ligne » ou rien), champs, valeur() par défaut, dit(valeur) : le texte du repère, effet : il change le danger lui-même } */
 export const TYPES = {
-  vent: { nom: 'Changer le vent', risques: ['incendie'], effet: true, champs: [champDe('incendie', 'vent'), champDe('incendie', 'vient')], valeur: () => ({ vent: 40, vient: '140' }), dit: v => `Vent ${v.vent} km/h, ${nomVent(v.vient)}` },
+  /* secheresse : absente quand elle ne change pas */
+  vent: { nom: 'Changer le vent', risques: ['incendie'], effet: true, champs: [champDe('incendie', 'vent'), champDe('incendie', 'vient'), { ...champDe('incendie', 'secheresse'), v: '', choix: [['', 'Inchangé'], ...champDe('incendie', 'secheresse').choix] }], valeur: () => ({ vent: 40, vient: '140' }), dit: v => `Vent ${v.vent} km/h, ${nomVent(v.vient)}${v.secheresse ? `, ${nomSec(v.secheresse)}` : ''}` },
   debit: { nom: 'Changer le débit', risques: ['crue'], effet: true, champs: [{ id: 'facteur', nom: 'Débit des cours d’eau multiplié par', type: 'nombre', v: 1.5, min: 0.2, max: 3, pas: 0.1, unite: '', aide: 'À partir de cette heure, par rapport à la crue choisie.' }], valeur: () => ({ facteur: 1.5 }), dit: v => `Débit × ${NF.format(v.facteur)}` },
   route: { nom: 'Couper une route', risques: ['crue', 'submersion', 'tsunami', 'incendie', 'seisme'], pose: 'point', champs: [], valeur: () => ({}), dit: v => `Route coupée${v.nom ? ' : ' + v.nom : ''}` },
   depart: { nom: 'Ajouter un départ de feu', risques: ['incendie'], effet: true, pose: 'point', champs: [], valeur: () => ({}), dit: () => 'Autre départ de feu' },
@@ -67,7 +69,7 @@ export function complete(demande, s = S) {
   const d = { ...demande }, E = type => s.evenements.filter(e => e.type === type);
   if (s.danger.type === 'incendie') {
     d.departs = [...s.danger.departs, ...E('depart').map(e => ({ x: e.valeur.x, y: e.valeur.y, t: e.t }))];
-    d.vents = [...d.vents, ...E('vent').map(e => ({ t: e.t / 3600, vent: e.valeur.vent, vient: +e.valeur.vient }))];
+    d.vents = [...d.vents, ...E('vent').map(e => ({ t: e.t / 3600, vent: e.valeur.vent, vient: +e.valeur.vient, ...(e.valeur.secheresse ? { secheresse: e.valeur.secheresse } : {}) }))];
     const L = E('ligne').map(e => ({ t: e.t, points: e.valeur.points })); if (L.length) d.lignes = L;
   }
   if (s.danger.type === 'crue') { const F = E('debit').map(e => ({ t: e.t, facteur: e.valeur.facteur })); if (F.length) d.debitsDates = F; }
@@ -75,6 +77,10 @@ export function complete(demande, s = S) {
 }
 /** Le vent à une heure donnée : [km/h, vient de]. */
 export function ventA(demande, t) { let v = demande?.vents?.[0]; if (!v) return [0, 320]; for (const q of demande.vents) if (q.t * 3600 <= t) v = q; return [v.vent, v.vient]; }
+/** La sécheresse à une heure donnée. */
+export function secheresseA(demande, t) { let s = demande.secheresse; for (const q of demande.vents) if (q.secheresse && q.t * 3600 <= t) s = q.secheresse; return s; }
+/** Longueur d'une ligne d'arrêt, en mètres. */
+export const longueurDe = P => P.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0), 0);
 /** Deux scénarios donnent-ils la même simulation ? Le lieu, le danger et les changements ; pas les réglages de secours ni de population. */
 export const memeCalcul = (a, b) => JSON.stringify([a.danger, a.evenements]) === JSON.stringify([b.danger, b.evenements]);
 
@@ -105,6 +111,7 @@ const mots = (v, max) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim()
 const reglage = (c, v) => (v === undefined ? c.v : c.type === 'nombre' ? nombre(v, c.min, c.max) : c.type === 'case' ? !!v : c.type === 'texte' ? mots(v, c.max) : c.choix.some(([k]) => k === String(v)) ? String(v) : c.v);
 function valeurDe(type, v) {
   const T = TYPES[type], r = Object.fromEntries(T.champs.map(c => [c.id, reglage(c, v[c.id])]));
+  if (r.secheresse === '') delete r.secheresse;
   if (T.pose === 'point') { r.x = X(v.x); r.y = Y(v.y); if (v.nom) r.nom = mots(v.nom, 60); }
   if (T.pose === 'ligne') { r.points = liste(v.points, 100).map(p => [X(p?.[0]), Y(p?.[1])]); if (r.points.length < 2) throw new Error(REFUS); }
   return r;

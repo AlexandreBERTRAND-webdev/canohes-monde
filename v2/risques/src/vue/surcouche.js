@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import '../../../jeu/src/rendu/brume.js';
 
-/* 0 : coin (x, z) dans le repère de la scène, 1 / largeur, 1 / hauteur ; 1 : colonnes, lignes, force des couleurs, mode (0 rien, 1 classes, 2 feu) ;
-   2 : heure du calcul (h), durée de braise (h), libre ; 3 et suivantes : couleur et opacité de chaque classe */
+/* 0 : coin (x, z) dans le repère de la scène, 1 / largeur, 1 / hauteur ; 1 : colonnes, lignes, force des couleurs, mode (0 rien, 1 classes, 2 terrain brûlé, 3 classes après une heure d'arrivée, 4 avance du feu) ;
+   2 : heure du calcul (h), durée de braise (h), points d'écran par point de page, largeur d'un point d'écran à un mètre ; 3 et suivantes : couleur et opacité de chaque classe */
 export const NC = 12;
 export const calque = new Float32Array((3 + NC) * 4);
 const vide = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -43,10 +43,23 @@ C.fog_pars_fragment = C.fog_pars_fragment.replace(
     grain = mix(grain * grain, .4, smoothstep(150., 900., length(vBrume)));
     return c + vec3(3.2, .75, .08) * braise * braise * (.25 + .75 * grain) * (.35 + d.g) * mix(.35, 1., smoothstep(100., 900., length(vBrume)));
   }
+  // avance du feu, en trois signes qui tiennent en noir et blanc : aplat sombre, bande claire, hachures. r = heure d'arrivée (h) fois a, a = le feu y passe
+  float ageFeu(vec4 d) { return d.a < .5 ? -99. : uCalque[2].x - d.r / d.a; }
+  vec3 metFront(vec3 c, vec2 p) {
+    float age = ageFeu(texture2D(uDonnees, p));
+    if (age < -1.) return c;
+    float gris = dot(c, vec3(.2126, .7152, .0722));
+    if (age < 0.) return mod(gl_FragCoord.x + gl_FragCoord.y, 11. * uCalque[2].z) < 4. * uCalque[2].z ? vec3(.26, .006, .006) : mix(c, vec3(1., .87, .67), .6);
+    bool front = age < .17; // dix minutes
+    vec2 e = length(vBrume) * uCalque[2].w * uCalque[2].z * 5. * abs(uCalque[0].zw); // au moins cinq points de large, vu de près comme de loin
+    for (int i = 0; i < 8; i++) { float s = float(i) * .7854, v = ageFeu(texture2D(uDonnees, p + e * vec2(cos(s), sin(s)))); if (v < 0. && v > -1.) front = true; }
+    return front ? vec3(1., .3, .02) : mix(vec3(.035, .03, .028), vec3(gris), .12);
+  }
   // classes : par-dessus la brume, pour que la couleur de la carte reste celle de la légende
   vec3 metClasse(vec3 c) {
     vec2 p;
     if (uCalque[1].w < .5 || abs(uCalque[1].w - 2.) < .5 || !caseCalque(p)) return c;
+    if (uCalque[1].w > 3.5) return metFront(c, p);
     vec4 d = texelFetch(uDonnees, ivec2(p * uCalque[1].xy), 0);
     if (uCalque[1].w > 2.5 && d.r > uCalque[2].x) return c; // l'onde n'est pas encore passée
     int k = int(d.b + .5);
@@ -92,4 +105,5 @@ export function maj(J) {
   const p = J.monde.versScene(cadre.x0, cadre.y0, 0);
   // le nord est vers z négatif : hauteur négative, pour que la ligne 0 reste au sud
   calque.set([p.x, p.z, 1 / (cadre.nx * cadre.dx), -1 / (cadre.ny * cadre.dx)], 0);
+  const h = J.renderer.domElement.height; calque[10] = h / innerHeight; calque[11] = (2 * Math.tan((J.camera.fov * Math.PI) / 360)) / h;
 }

@@ -9,15 +9,16 @@ import { place } from '../ui/place.js';
 import { COUCHES } from './couches.js';
 import * as aspect from './aspect.js';
 import * as plan2d from './plan.js';
-import { enVue } from './ou.js';
+import { enVue, pointe } from './ou.js';
 import * as coupures from './coupures.js';
-import { E as SIM, heures } from '../simulation.js';
-import { S, TYPES, BROUILLON } from '../scenario.js';
+import { E as SIM, R as AB, heures, enPose, placeDepart } from '../simulation.js';
+import { S, TYPES, BROUILLON, ventA, nomVent } from '../scenario.js';
+import { infos, coordonnees } from '../depart.js';
 import { titreDans, SANS_ROUTE } from '../reperes.js';
 import { preparees } from '../preparees.js';
 
 const NORD = Math.PI / 2, allumees = new Set(['noms']), H = {}, dit = () => { sale = true; majOutils(); B.emet('carte'); };
-let J = null, g = null, sale = true, verticale = false, mesure = null, plie = true, limite = null, reperes = [], routes = [], noms = null, vuVP = '', altitudes = 0, neuf = false;
+let J = null, g = null, sale = true, verticale = false, mesure = null, plie = true, limite = null, reperes = [], routes = [], noms = null, vuVP = '', altitudes = 0, neuf = false, etape = '', tire = null;
 export const couche = (id, oui) => { if (oui === undefined) return allumees.has(id); oui ? allumees.add(id) : allumees.delete(id); prepare(); dit(); };
 /** Ce qu'un autre module dessine sur la toile : { dessous(o) sous les limites, lignes(o) sous les repères, dessine(o) par-dessus, legende() → lignes de « Repères », legendes() → légendes à part }. o : { g, trait, remplit, projette, sol, mot }. */
 export const calques = [];
@@ -27,7 +28,7 @@ export const estVerticale = () => verticale;
 export const vise = () => !!mesure;
 export const planOuvert = () => plan2d.ouvert();
 export const plan = oui => { plan2d.montre(oui); B.emet('carte'); };
-globalThis.__C = { get verticale() { return verticale; }, get mesure() { return mesure; }, get echelle() { return H.metres; }, get allumees() { return [...allumees]; }, get reperes() { return reperes; }, get limite() { return limite; }, projette: (x, y) => projette(x, y, sol(x, y)), aspect };
+globalThis.__C = { get verticale() { return verticale; }, get mesure() { return mesure; }, get echelle() { return H.metres; }, get allumees() { return [...allumees]; }, get reperes() { return reperes; }, get limite() { return limite; }, get vent() { return H.vent; }, departs: () => departs(), projette: (x, y) => projette(x, y, sol(x, y)), aspect };
 
 // ── construction ──
 export function construit() {
@@ -44,7 +45,8 @@ export function construit() {
   H.regle = $('div', { class: 'r-echelle', hidden: true }, $('span', { class: 'r-nord' }, 'N'), $('div', { class: 'r-barre-echelle' }), (H.graduations = $('div', { class: 'r-graduations' }, $('span', {}, '0'), $('span', {}), $('span', {}))));
   H.message = $('p', { class: 'r-mesure', role: 'status', hidden: true });
   B.ecoute('lieu', () => { prepare(); sale = true; majOutils(); });
-  for (const n of ['simulation', 'scenario']) B.ecoute(n, () => { sale = true; });
+  for (const n of ['simulation', 'scenario']) B.ecoute(n, () => { sale = true; majMessage(); });
+  B.ecoute('etape', id => { etape = id; majMessage(); });
   majOutils();
   return [H.toile, plan2d.construit(), H.etiquette, H.rang, H.regle, H.message];
 }
@@ -54,8 +56,13 @@ function majOutils() {
   for (const [b, v] of [[H.vert, verticale], [H.mesure, !!mesure], [H.couches, !H.liste.hidden], [H.aspect, !aspect.estCarte()], [H.menu, !plie]]) b.setAttribute('aria-pressed', String(v));
   for (const [id, i] of H.cases) i.checked = allumees.has(id);
   H.etiquette.textContent = L.commune ? (L.selection ? `${L.selection.nom}, ${L.commune.n}` : L.commune.n) : '';
-  H.message.hidden = !mesure;
-  if (mesure) H.message.textContent = mesure.length < 2 ? `Mesure : touchez ${mesure.length ? 'le deuxième' : 'le premier'} point.` : `Distance à plat : ${metres(longueur())}. Touchez la carte pour une autre mesure.`;
+  majMessage();
+}
+/** Le toucher attendu se dit sur la carte elle-même : le panneau ne suffit pas à le faire voir. */
+function majMessage() {
+  const n = J && etape === 'danger' && !mesure ? enPose() : null; H.message.hidden = !mesure && n === null;
+  const t = mesure ? (mesure.length < 2 ? `Mesure : touchez ${mesure.length ? 'le deuxième' : 'le premier'} point.` : `Distance à plat : ${metres(longueur())}. Touchez la carte pour une autre mesure.`) : n !== null ? `Touchez la carte à l’endroit où le feu commence${n ? ` (départ ${n + 1})` : ''}.` : '';
+  if (H.message.textContent !== t) H.message.textContent = t;
 }
 const longueur = () => Math.hypot(mesure[1][0] - mesure[0][0], mesure[1][1] - mesure[0][1]);
 const metres = m => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} km`);
@@ -140,9 +147,11 @@ function dessine() {
   const vus = reperes.map(r => [r, projette(r.x, r.y, r.z + 4)]).filter(([, q]) => dansF(q));
   for (const [r, q] of vus) { pris.push([q[0], q[1], 24, 24]); g.beginPath(); g.arc(q[0], q[1], 11, 0, 7); g.fillStyle = r.couleur; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); g.font = `700 14px ${POLICE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(r.lettre, q[0], q[1] + 0.5); }
   if (vus.length < 45) for (const [r, q] of vus) if (r.nom) { g.font = `600 14px ${POLICE}`; const w = g.measureText(r.nom).width + 8; if (loge(q[0], q[1] + 22, w, 18)) mot(r.nom, q[0], q[1] + 22, 14, r.couleur); }
+  if (SIM.risque?.id === 'incendie') for (const d of departs()) { const q = projette(d.x, d.y, sol(d.x, d.y) + 2), r = SIM.etat !== 'fini'; if (q) pris.push([q[0], q[1] + (r ? 0 : -10), 180, r ? 76 : 56]); } // le nom d'un lieu ne passe pas sur un départ de feu
   if (allumees.has('noms')) for (const n of noms?.c === L.commune ? noms : []) { const q = projette(n.x, n.y, n.z + 6); if (!dansF(q)) continue; g.font = `600 14px ${POLICE}`; if (loge(q[0], q[1], g.measureText(n.nom).width + 24, 26)) mot(n.nom, q[0], q[1]); }
   const T = L.trace; if (T?.length) { const pts = T.map(([x, y]) => projette(x, y, sol(x, y) + 2)).filter(Boolean); g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.lineWidth = 3; g.strokeStyle = '#b3009b'; g.setLineDash([7, 4]); g.stroke(); g.setLineDash([]); for (const q of pts) point(q, '#b3009b'); }
-  if (SIM.point && SIM.risque) { const [x, y] = SIM.point, q = projette(x, y, sol(x, y) + 2), n = { incendie: 'Départ du feu', seisme: 'Épicentre', route: 'Coupure' }[SIM.risque.id]; if (q) { g.beginPath(); g.arc(q[0], q[1], 14, 0, 7); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#a3161f'; g.stroke(); point(q, '#a3161f'); mot(n, q[0], q[1] - 26, 15, '#a3161f', 700); } }
+  if (SIM.point && SIM.risque) { const [x, y] = SIM.point, q = projette(x, y, sol(x, y) + 2), n = { seisme: 'Épicentre', route: 'Coupure' }[SIM.risque.id]; if (q && n) { g.beginPath(); g.arc(q[0], q[1], 14, 0, 7); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#a3161f'; g.stroke(); point(q, '#a3161f'); mot(n, q[0], q[1] - 26, 15, '#a3161f', 700); } }
+  if (SIM.risque?.id === 'incendie') { foyers(); fleche(F); }
   if (SIM.risque) for (const e of [...(SIM.scenario || S).evenements, ...(BROUILLON.actif ? [BROUILLON.actif] : [])]) changement(e);
   if (L.adresse) { const q = projette(L.adresse.x, L.adresse.y, sol(L.adresse.x, L.adresse.y) + 2); if (q) { point(q, '#1b2733'); mot(L.adresse.nom, q[0], q[1] - 18, 14, '#1b2733', 700); } }
   for (const c of calques) c.dessine?.(o);
@@ -150,14 +159,53 @@ function dessine() {
 }
 /** Un changement daté qui a une place sur la carte : route coupée, autre départ, ligne d'arrêt. */
 function changement(e) {
-  const T = TYPES[e.type], V = e.valeur, quand = e.t ? `, à ${heures(e.t)}` : ''; if (!T.pose) return;
+  const T = TYPES[e.type], V = e.valeur, quand = e.t ? `, à ${heures(e.t)}` : ''; if (!T.pose || e.type === 'depart') return; // un départ de feu : voir foyers()
   if (T.pose === 'ligne') { const P = V.points.map(([x, y]) => projette(x, y, sol(x, y) + 2)).filter(Boolean); if (!P.length) return; for (const [c, l] of [['#fff', 9], ['#1b2733', 5]]) { g.beginPath(); P.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.lineWidth = l; g.strokeStyle = c; g.stroke(); } for (const q of P) point(q, '#1b2733'); const m = P[P.length >> 1]; return mot(`Hypothèse : ligne tenue${quand}`, m[0], m[1] - 18, 14, '#1b2733', 700); }
   const q = V.x !== undefined && projette(V.x, V.y, sol(V.x, V.y) + 2); if (!q) return;
-  const rien = titreDans(SIM, e) === SANS_ROUTE, c = rien ? '#1b2733' : '#a3161f'; point(q, c); mot(rien ? SANS_ROUTE : (e.type === 'route' ? 'Route coupée' : 'Autre départ') + quand, q[0], q[1] + 20, 14, c, 700);
+  const rien = titreDans(SIM, e) === SANS_ROUTE, c = rien ? '#1b2733' : '#a3161f'; point(q, c); mot(rien ? SANS_ROUTE : 'Route coupée' + quand, q[0], q[1] + 20, 14, c, 700);
 }
 function point(q, c) { g.beginPath(); g.arc(q[0], q[1], 6, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke(); }
 
+/** Les départs montrés : ceux du résultat à l'écran, sinon ceux qu'on règle ; puis ceux ajoutés en cours de route, et celui qu'on est en train de poser. */
+function departs() {
+  const s = AB.B && SIM.nom === 'A' ? SIM.scenario : null, b = BROUILLON.actif, D = s ? s.danger.departs : SIM.departs, E = [...(s || S).evenements.filter(e => e.type === 'depart'), ...(b?.type === 'depart' && b.valeur.x !== undefined ? [b] : [])];
+  return [...D, ...E.map(e => ({ x: e.valeur.x, y: e.valeur.y, t: e.t }))].map((d, i) => (tire?.i === i ? { ...d, x: tire.x, y: tire.y } : d));
+}
+/** Un départ de feu : une pastille numérotée, sa commune, son heure. Pas encore parti : pastille blanche. */
+function foyers() {
+  const D = departs(), regle = SIM.etat !== 'fini';
+  D.forEach((d, i) => {
+    const q = projette(d.x, d.y, sol(d.x, d.y) + 2); if (!q) return; const parti = regle || d.t <= SIM.t, c = '#a3161f';
+    g.beginPath(); g.arc(q[0], q[1], 14, 0, 7); g.fillStyle = parti ? c : '#fff'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 2.5; g.strokeStyle = c; g.stroke();
+    g.font = `700 15px ${POLICE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = parti ? '#fff' : c; g.fillText(String(i + 1), q[0], q[1] + 0.5);
+    mot(`Départ ${i + 1}${tire?.i === i ? '' : ' : ' + infos(d).commune}${d.t ? `, à ${heures(d.t)}` : ''}`, q[0], q[1] - 28, 15, c, 700);
+    if (regle) mot(coordonnees(d), q[0], q[1] + 28, 14);
+  });
+}
+/** Le vent à l'heure montrée : [km/h, d'où il vient]. */
+const ventVu = () => (SIM.etat === 'fini' && SIM.demande ? ventA(SIM.demande, SIM.t) : [SIM.valeurs.incendie.vent, +SIM.valeurs.incendie.vient]);
+/** La flèche va dans le sens où le vent pousse le feu, tournée comme la carte. */
+function fleche(F) {
+  const [v, de] = ventVu(), V = J.explore.vue, a = ((de + 180) * Math.PI) / 180, r = Math.max(20, V.d * 0.05), z = sol(V.x, V.y), p = projette(V.x - Math.sin(a) * r, V.y - Math.cos(a) * r, z), q = projette(V.x + Math.sin(a) * r, V.y + Math.cos(a) * r, z), petit = F.l < 500, l = petit ? 118 : 132, h = petit ? 92 : 118, x = F.g + F.l - 64 - l / 2, y = F.h + 66 + h / 2;
+  if (!p || !q) return; const m = Math.atan2(q[1] - p[1], q[0] - p[0]); H.vent = { v, de, m, x, y };
+  g.fillStyle = '#fff'; g.fillRect(x - l / 2, y - h / 2, l, h); g.lineWidth = 1; g.strokeStyle = '#71808d'; g.strokeRect(x - l / 2, y - h / 2, l, h);
+  const ecris = (t, dy, gras) => { g.font = `${gras} 14px ${POLICE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#1b2733'; g.fillText(t, x, y + dy); };
+  ecris(v ? `Vent ${v} km/h` : 'Vent nul', 13 - h / 2, 700); ecris(v ? nomVent(de) : '', h / 2 - 13, 400); if (!v) return;
+  g.save(); g.translate(x, y); g.rotate(m); if (petit) g.scale(0.7, 0.7); g.beginPath(); g.moveTo(-30, -5); g.lineTo(8, -5); g.lineTo(8, -15); g.lineTo(32, 0); g.lineTo(8, 15); g.lineTo(8, 5); g.lineTo(-30, 5); g.closePath(); g.fillStyle = '#1f4e79'; g.fill(); g.restore();
+}
+
 // ── gestes et vues ──
+/** Tirer la pastille d'un départ la déplace. Le geste est pris avant l'exploration, qui sinon ferait glisser la carte. */
+function tirer(c) {
+  const stop = e => { e.stopImmediatePropagation(); e.preventDefault(); };
+  addEventListener('pointerdown', e => {
+    if (e.target !== c || e.button || tire || etape !== 'danger' || SIM.risque?.id !== 'incendie' || SIM.etat === 'calcul' || mesure || enPose() !== null) return;
+    const i = SIM.departs.findIndex(d => { const q = projette(d.x, d.y, sol(d.x, d.y) + 2); return q && Math.hypot(q[0] - e.clientX, q[1] - e.clientY) < 22; }); if (i < 0) return;
+    stop(e); tire = { i, id: e.pointerId, x: SIM.departs[i].x, y: SIM.departs[i].y, bouge: false };
+  }, true);
+  addEventListener('pointermove', e => { if (!tire || e.pointerId !== tire.id) return; stop(e); const p = pointe(e.clientX, e.clientY); if (p) { Object.assign(tire, p, { bouge: true }); sale = true; } }, true);
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (!tire || e.pointerId !== tire.id) return; stop(e); const q = tire; tire = null; sale = true; if (n === 'pointerup' && q.bouge) placeDepart(q.i, q); }, true);
+}
 /** Un toucher sur la carte : rend vrai si la mesure l'a pris. */
 export function touche(p) { if (!mesure) return false; if (mesure.length > 1) mesure = []; mesure.push([p.x, p.y]); dit(); return true; }
 export const centre = () => ({ x: J.explore.vue.x, y: J.explore.vue.y });
@@ -180,7 +228,7 @@ export const va = p => { if (J) voirBoite([p.x - 400, p.y - 400, p.x + 400, p.y 
 /** Le monde 3D est prêt : le plan à plat laisse la place. */
 export function branche(jeu) {
   J = jeu; plan2d.montre(!L.commune); plan2d.apres.ferme = true; // sans commune (lien hors du département), on la demande
-  prepare(); dit();
+  prepare(); dit(); tirer(J.renderer.domElement);
   B.ecoute('commune', () => { plan2d.montre(false); if (!L.adresse) voirCommune(); });
 }
 const ronds = [1, 2, 5];
@@ -202,7 +250,7 @@ export function maj(t) {
   H.regle.hidden = !verticale;
   relitAltitudes(t);
   C.matrixWorldInverse.copy(C.matrixWorld).invert(); VP.multiplyMatrices(C.projectionMatrix, C.matrixWorldInverse);
-  const cle = VP.elements.map(q => q.toFixed(4)).join() + innerWidth + 'x' + innerHeight + J.monde.F.x + J.monde.F.y;
+  const cle = VP.elements.map(q => q.toFixed(4)).join() + innerWidth + 'x' + innerHeight + J.monde.F.x + J.monde.F.y + (SIM.risque?.id === 'incendie' ? ventVu().join() + SIM.departs.concat(S.evenements).filter(d => d.t <= SIM.t).length : '');
   if (cle !== vuVP || sale) { vuVP = cle; sale = false; dessine(); }
 }
 

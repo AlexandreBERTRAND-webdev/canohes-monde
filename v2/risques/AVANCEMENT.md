@@ -1,5 +1,15 @@
 # Risques 66 : où on en est
 
+## Lot 4 du cahier des charges (30/12/2026) : l'incendie
+- On choisit le départ sur la carte : à l'étape « Danger », un clic le pose, on le tire, on l'efface, « Lancer » attend qu'il y en ait un. Dix départs au plus, chacun à son heure, avec la végétation du point et sa source. `src/simulation.js`, `src/ui/danger.js`, `src/vegetation.js`, `src/depart.js`, `src/coordonnees.js`.
+- Vent et sécheresse visibles sans rien déplier, flèche du vent sur la carte ; les deux changent en cours de route (branche B). Vue « Avance du feu » par défaut : brûlé, front, atteint dans l'heure, lisible en gris. Bilan en fourchettes, heure par heure. Ligne d'arrêt citée comme hypothèse.
+- LES 1 506 RÉSULTATS CALCULÉS D'AVANCE RESTENT PÉRIMÉS (`calcul/bilan.js`, `calcul/scenario_feu.js`, `travailleur.js`). Relancer `pretes=tout` avant de publier, après le lot 5.
+- Rejeu des feux réels inchangé (`validation_feu`) : Trévillach 233 ha à 2 h 14, Saint-André 26 à 96, Cerbère 27 à 52 contre 668 mesurés. Le vent local reste la grande limite.
+- À savoir : avant un changement de vent, « atteint dans l'heure » en tient déjà compte. À H+1 A et B donnent la même image ; dans l'heure qui précède le changement, seules les hachures diffèrent. Le feu déjà passé est identique jusqu'au changement.
+- Essais du lot 2 adaptés : un tableau peut porter sa marque dans son titre (CDC-70) ; seuls les tableaux de la comparaison sont comptés (CDC-39) ; l'essai des repères attend le centre de secours, qui arrive après le résultat (CDC-37).
+- Essais, « Tout est bon ». Sur la version finale de `src/` (97b8ead) : lot4 entier (52774229423), lot2 16 37 10 39 (52774225142). Sur db614bf, identique sauf l’écriture d’un écart dans `comparaison.js` : lot1 (52768937780), lot2 08 10 39 70 (52768942620), lot2 25 36 75 38 (52768947014), incendie, projet et téléphone (52768956166).
+- Pas d'essai sur un vrai téléphone, ni avec une vraie carte graphique.
+
 ## Lot 2 du cahier des charges (30/12/2026) : le scénario et la frise du temps
 - `src/scenario.js` (le format, les changements datés, le lien, le fichier), `src/reperes.js` (les moments clés), `src/simulation.js` (scénarios A et B, lecture à l'heure de la montre, arrêt et reprise), `src/ui/frise.js` (remplace `temps.js`), `deroule.js`, `comparaison.js`, `partage.js`. Règles : `v2/CONTRAT.md`, « Risques 66 : le scénario et la frise ».
 - LES RÉSULTATS CALCULÉS D'AVANCE SONT PÉRIMÉS par ce lot (`calcul/feu.js`, `calcul/scenario_feu.js`, `travailleur.js`). L'outil les ignore et calcule en direct : une crue prend environ 75 s. Relancer `pretes=tout` avant de publier, après le lot 5.
