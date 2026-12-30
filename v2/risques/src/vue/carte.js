@@ -10,6 +10,7 @@ import { COUCHES } from './couches.js';
 import * as aspect from './aspect.js';
 import * as plan2d from './plan.js';
 import { enVue } from './ou.js';
+import * as coupures from './coupures.js';
 
 const NORD = Math.PI / 2, allumees = new Set(['noms']), H = {}, dit = () => { sale = true; majOutils(); B.emet('carte'); };
 let J = null, g = null, sale = true, verticale = false, mesure = null, plie = true, limite = null, reperes = [], routes = [], noms = null, vuVP = '', altitudes = 0, neuf = false;
@@ -54,7 +55,7 @@ const metres = m => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toLocaleStr
 export function legendes() {
   if (!J || !L.commune) return [];
   const C = COUCHES.filter(c => allumees.has(c.id) && c.id !== 'noms');
-  return [{ titre: 'Repères', lignes: [['limite de commune', '#1b2733', 'trait'], ...(L.selection ? [['sélection', '#b3009b', 'trait']] : []), ...C.map(c => [c.lettre ? `${c.lettre} : ${c.nom.toLowerCase()}` : c.nom.toLowerCase(), c.couleur, c.lettre ? 'point' : 'trait'])] }];
+  return [{ titre: 'Repères', lignes: [['limite de commune', '#1b2733', 'trait'], ...(coupures.combien('coupees') && coupures.estVisible() ? [['route coupée', '#d5232f', 'plein']] : []), ...(coupures.combien('detour') && coupures.estVisible() ? [['détour', '#1f6fe0', 'plein']] : []), ...(L.selection ? [['sélection', '#b3009b', 'trait']] : []), ...C.map(c => [c.lettre ? `${c.lettre} : ${c.nom.toLowerCase()}` : c.nom.toLowerCase(), c.couleur, c.lettre ? 'point' : 'trait'])] }];
 }
 
 // ── ce qu'il faut dessiner ──

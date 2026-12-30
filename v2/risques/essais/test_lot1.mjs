@@ -11,7 +11,7 @@ const etape = (p, id) => p.click(`[data-etape=${id}]`);
 const vusEcrans = new Set();
 async function mots(p, nom) {
   const t = await p.evaluate(() => { const vu = e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; }; return [...document.querySelectorAll('body *')].filter(e => vu(e) && !/^(SCRIPT|STYLE|NOSCRIPT)$/.test(e.tagName)).map(e => [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join(' ') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('title') || '') + ' ' + (e.placeholder || '')).join(' '); });
-  const R = [[/\p{Extended_Pictographic}/u, 'émoji'], [/(^|[^\p{L}])(tu|toi|te|ton|ta|tes|t[’'](?=\p{L}))(?![\p{L}-])/iu, 'tutoiement'], [/(^|[^\p{L}])(choisis|touche|clique|vérifie|essaie|appuie)(?!\p{L})/iu, 'impératif familier'], [/(^|[^\p{L}])(jeu|voitures?|avions?|conduis|rouler ici|voler ici|missions?)(?!\p{L})/iu, 'le jeu'], [/homologué|validé|temps réel/i, 'mot interdit']]
+  const R = [[/(?![©®™])\p{Extended_Pictographic}/u, 'émoji'], [/(^|[^\p{L}])(tu|toi|te|ton|ta|tes|t[’'](?=\p{L}))(?![\p{L}-])/iu, 'tutoiement'], [/(^|[^\p{L}])(choisis|touche|clique|vérifie|essaie|appuie)(?!\p{L})/iu, 'impératif familier'], [/(^|[^\p{L}])(jeu|voitures?|avions?|conduis|rouler ici|voler ici|missions?)(?!\p{L})/iu, 'le jeu'], [/homologué|validé|temps réel/i, 'mot interdit']]
     .map(([r, n]) => [n, t.replace('Végétation retenue', '').match(r)?.[0]]).filter(q => q[1]);
   vusEcrans.add(nom); return dit(!R.length, `CDC-15 ${nom} : ni émoji, ni tutoiement, ni mention du jeu ${R.map(q => q.join(' : ')).join(' ; ')}`);
 }
@@ -133,8 +133,8 @@ if (veut(32)) {
 }
 if (veut(35)) {
   const p = await page(`essai&q=1&${CANET}`); await prete(p); await avance(p, { ms: 20000 }); await p.focus('#gl');
-  const actif = () => p.evaluate(() => { const e = document.activeElement, s = getComputedStyle(e); return { t: (e.dataset.etape || e.dataset.risque || e.dataset.outil || e.className || e.tagName) + '', contour: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2, texte: (e.textContent || '').slice(0, 30) }; });
-  const vus = [], sans = []; const vers = async (f, sens = 'Tab') => { for (let i = 0; i < 90; i++) { await p.keyboard.press(sens); const a = await actif(); vus.push(a.t); if (!a.contour && a.t !== 'BODY') sans.push(a.t + ' ' + a.texte); if (f(a)) return true; } return false; };
+  const actif = () => p.evaluate(() => { const e = document.activeElement, s = getComputedStyle(e); return { corps: e === document.body, t: (e.dataset.etape || e.dataset.risque || e.dataset.outil || e.className || e.tagName) + '', contour: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2, texte: (e.textContent || '').slice(0, 30) }; });
+  const vus = [], sans = []; const vers = async (f, sens = 'Tab') => { for (let i = 0; i < 90; i++) { await p.keyboard.press(sens); const a = await actif(); vus.push(a.t); if (!a.contour && !a.corps) sans.push(a.t + ' ' + a.texte); if (f(a)) return true; } return false; };
   let ok = await vers(a => a.t === 'danger'); await p.keyboard.press('Enter'); ok &&= await vers(a => a.t === 'submersion'); await p.screenshot({ path: `${dos}/cdc35_1_clavier.jpg`, type: 'jpeg', quality: 88 }); await p.keyboard.press('Enter');
   ok &&= await vers(a => /r-go/.test(a.t)); await p.keyboard.press('Enter'); await p.waitForFunction(() => window.__R.etat === 'fini' && window.__R.local, null, { timeout: 600000, polling: 500 }).catch(() => { ok = false; }); dit(ok, 'CDC-35 choisir un danger et lancer au clavier seul');
   for (const e of ['secours', 'population', 'bilan', 'lieu']) { const v = await vers(a => a.t === e, 'Shift+Tab') || await vers(a => a.t === e); await p.keyboard.press('Enter'); dit(v && await p.evaluate(e => document.querySelector(`[data-etape=${e}]`).getAttribute('aria-current') === 'step', e), `CDC-35 étape ${e} au clavier`); }

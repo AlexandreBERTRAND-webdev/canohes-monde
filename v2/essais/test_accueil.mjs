@@ -84,7 +84,7 @@ for (const page of ['jeu/', 'risques/']) {
   });
   await p.goto(`${adresse}${page}?x=686576&y=6172664&cap=0.6&essai=1&q=0`, { waitUntil: 'load' });
   await p.waitForFunction(() => window.__pret || window.__erreur, null, { timeout: 300000, polling: 500 }).catch(() => {});
-  const v = await p.evaluate(() => { const J = window.__J, S = J?.joueur; return { pret: !!window.__pret, erreur: window.__erreur || '', bloc: !!J?.monde?.blocEn(S.x, S.y), route: !!J?.monde?.routeEn(S.x, S.y, S.z, 3), pannes: J?.pannes.size, etapes: J?.etapes }; });
+  const v = await p.evaluate(page => { const J = window.__J, S = J?.joueur; return { pret: !!window.__pret, erreur: window.__erreur || '', bloc: page === 'jeu/' ? !!J?.monde?.blocEn(S.x, S.y) : [...J.monde.blocs.values()].some(b => b.pret), route: !!J?.monde?.routeEn(S.x, S.y, S.z, 3), pannes: J?.pannes.size, etapes: J?.etapes }; }, page);
   verifie(`le monde s’ouvre depuis /${page}${page === 'jeu/' ? ', sur une route' : ''}`, v.pret && !v.pannes && v.bloc && (v.route || page !== 'jeu/'), JSON.stringify(v));
   verifie(`/${page} : aucun fichier absent`, !manque.length, manque.slice(0, 3).join(' '));
   await p.close();

@@ -3,6 +3,7 @@
 import { TYPES, fabrique, jette } from './vue/maquettes.js';
 import { ici, vaVoir, enVue } from './vue/ou.js';
 import { B } from './bus.js';
+import { L } from './lieu.js';
 import { travailleur } from './simulation.js';
 import { TETE } from './ui/scenarios.js';
 import { communeEn } from '../../jeu/src/interface/donnees.js';
@@ -17,7 +18,7 @@ export { TYPES };
 export const cotes = () => TYPES[P.actif.type].cote(P.actif.taille);
 
 export function choisis(type) {
-  const T = TYPES[type], p = ici();
+  const T = TYPES[type], loin = enVue() && J.explore.vue.d > 2500 && L.commune, p = loin ? L.adresse || L.commune : ici(); // vu de loin, le centre de la carte peut tomber dans l'étang : on part de l'adresse ou de la mairie
   oublie();
   P.actif = { type, x: p.x, y: p.y, cap: 0, taille: T.taille?.[2] || 0 };
   if (T.trace) { const a = enVue() ? J.explore.vue.a : J.joueur.cap, u = [Math.sin(a) * 90, -Math.cos(a) * 90]; P.actif.trace = [[p.x - u[0], p.y - u[1]], [p.x + u[0], p.y + u[1]]]; P.actif.bout = 0; }

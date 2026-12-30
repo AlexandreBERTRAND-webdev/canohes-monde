@@ -17,7 +17,9 @@ export async function ouvre(url, dos) {
   const prete = async p => { await p.waitForFunction(() => window.__outil || window.__erreur, null, { timeout: 300000, polling: 500 }).catch(() => p.err.push('la page ne démarre pas')); await p.evaluate(() => { window.__gel = true; }); };
   /** Fait avancer le monde sans le dessiner. */
   const avance = (p, { u = null, pas = 60, ms = 60000 } = {}) => p.evaluate(async ([u, pas, ms]) => {
-    const J = window.__J, R = window.__R, t0 = performance.now(); window.__gel = true;
+    const J = window.__J, R = window.__R, t0 = performance.now();
+    if (!J.pas) { window.__degel(); while (performance.now() - t0 < 4000 || (J.monde.enAttente() && performance.now() - t0 < ms * 2)) await new Promise(f => setTimeout(f, 200)); window.__gel = true; return J.monde.enAttente(); } // sans « essai » dans l'adresse, le monde n'avance qu'en dessinant
+    window.__gel = true;
     for (let i = 0; performance.now() - t0 < ms; i++) { if (u !== null && R.D) { R.lecture = false; R.t = R.duree * u; } J.dtReel = 0.1; J.pas(0.05, performance.now()); if (i > pas && !J.monde.enAttente()) break; await new Promise(f => setTimeout(f, 5)); }
     return J.monde.enAttente();
   }, [u, pas, ms]);

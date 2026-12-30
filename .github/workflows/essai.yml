@@ -42,7 +42,7 @@ jobs:
         run: |
           mkdir -p site/blocs donnees
           if [ "${RUNS%% *}" = ligne ]; then
-            for f in carte.json carte.webp communes.json lieux.json lointain.bin lointain.webp lointain_detail.webp lointain_loin.webp lointain_plaine.webp reseau.bin; do curl -sfS --retry 4 "$LIGNE/donnees/$f" -o "donnees/$f"; done
+            for f in carte.json carte.webp communes.json lieux.json lointain.bin lointain.webp lointain_detail.webp lointain_loin.webp lointain_plaine.webp noms.json reseau.bin; do curl -sfS --retry 4 "$LIGNE/donnees/$f" -o "donnees/$f"; done
             curl -sfS --retry 4 "$LIGNE/blocs.json" | jq --arg l "${LIGNE%/*}/" '.bases |= map(sub("^\\.\\./"; $l))' > zones.json; RUNS="${RUNS#ligne}"
             mkdir -p ligne && cp zones.json ligne/ && cp -r donnees ligne/donnees
           fi

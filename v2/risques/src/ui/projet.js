@@ -16,7 +16,7 @@ export const enAttente = () => venu && !!P.actif;
 function choix() {
   const d = projet.dernier();
   return [
-    $('h2', {}, 'Quel projet voulez-vous poser ?'), alerte(P.message), note('Il se pose au centre de la carte, et se déplace ensuite.'),
+    $('h2', {}, 'Quel projet voulez-vous poser ?'), alerte(P.message), note('Il se pose au centre de la carte, ou près de la mairie si vous regardez de loin. Vous le déplacez ensuite.'),
     $('div', { class: 'r-tuiles' }, Object.entries(TYPES).map(([id, t]) => bouton($('b', {}, t.nom), () => { message = ''; projet.choisis(id); }, 'r-tuile', { 'data-projet': id }))),
     d && bouton(`Reprendre : ${TYPES[d.type].nom.toLowerCase()}, ${communeEn(d.x, d.y)?.n || 'dernier lieu'}`, () => projet.reprend(d), 'r-second'),
   ];

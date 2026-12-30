@@ -63,6 +63,8 @@ function barrieres(J, t) {
 export function pose(J, traces, detour) { ruban(J, 'coupees', traces, '#d5232f', 1); ruban(J, 'detour', detour, '#1f6fe0', 0); }
 export function visible(oui) { montre = oui; for (const l of L.values()) l.m.visible = oui; prochain = 0; }
 export const estVisible = () => montre;
+/** Un ruban (« coupees », « detour ») est-il posé ? Pour la légende. */
+export const combien = n => L.has(n);
 export function vide(J) { for (const n of [...L.keys()]) enleve(J, n); if (B) { J.scene.remove(B); B.count = 0; } }
 /** temps : heure de la simulation ; une route se ferme quand le danger l'atteint. */
 export function maj(J, temps, t) {

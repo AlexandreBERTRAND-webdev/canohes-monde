@@ -44,7 +44,7 @@ body.r66 #interface, body.r66 #commandes, body.r66 #charge, body.r66 #depart, bo
 #r66 .r-panneau { position: absolute; left: 0; top: var(--ban); bottom: 0; width: 400px; box-sizing: border-box; display: flex; flex-direction: column; background: var(--fond); border-right: 1px solid var(--filet); z-index: 2; }
 body:not(.r66-ouvert) #r66 .r-panneau { bottom: auto; border-bottom: 1px solid var(--filet); }
 #r66 .r-tete { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 16px; flex: none; }
-#r66 .r-marque { font-weight: 700; font-size: 18px; color: var(--encre); text-decoration: none; margin-right: auto; min-height: 44px; display: flex; align-items: center; }
+#r66 .r-marque { font-weight: 700; font-size: 18px; color: var(--encre); text-decoration: none; margin-right: auto; min-height: 44px; display: flex; align-items: center; white-space: nowrap; }
 #r66 .r-autre, #r66 .r-plie { font-size: 15px; }
 #r66 .r-plie { border: 0; background: none; padding: 6px 8px; }
 #r66 .r-etapes { display: flex; border-block: 1px solid var(--filet); background: var(--fond2); flex: none; }
@@ -52,7 +52,7 @@ body:not(.r66-ouvert) #r66 .r-panneau { bottom: auto; border-bottom: 1px solid v
 #r66 .r-etape[aria-current='step'] { background: var(--fond); border-bottom-color: var(--bleu); color: var(--bleu); font-weight: 700; }
 #r66 .r-etape:disabled { background: none; }
 #r66 .r-no { width: 22px; height: 22px; border-radius: 50%; border: 1px solid currentColor; box-sizing: border-box; font-size: 14px; line-height: 20px; text-align: center; }
-#r66 .r-faite .r-no { background: var(--bleu); border-color: var(--bleu); color: #fff; }
+#r66 .r-faite .r-no { background: var(--bleu) !important; border-color: var(--bleu); color: #fff; }
 #r66 .r-corps { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 16px; outline-offset: -3px !important; }
 #r66 .r-pied { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--filet); background: var(--fond2); }
 #r66 .r-pied > button { flex: 1 1 auto; }
@@ -95,7 +95,7 @@ body:not(.r66-ouvert) #r66 .r-panneau { bottom: auto; border-bottom: 1px solid v
 #r66 .r-chiffres dt { font-size: 15px; }
 #r66 .r-puces { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 #r66 .r-puce { border: 1px solid #71808d; background: var(--fond); padding: 6px 12px; font-size: 15px; }
-#r66 .r-puce[aria-pressed='true'], #r66 .r-outil[aria-pressed='true'], #r66 .r-second[aria-pressed='true'] { background: var(--bleu); border-color: var(--bleu); color: #fff; }
+#r66 .r-puce[aria-pressed='true'], #r66 .r-outil[aria-pressed='true'], #r66 .r-second[aria-pressed='true'] { background: var(--bleu) !important; border-color: var(--bleu); color: #fff; }
 #r66 .r-plus { margin-top: 16px; border-top: 1px solid var(--filet); }
 #r66 .r-plus summary { font-weight: 600; cursor: pointer; min-height: 44px; box-sizing: border-box; padding: 11px 0; }
 #r66 .r-plus ul { margin: 4px 0 0; padding-left: 20px; }
@@ -130,6 +130,7 @@ body:has(.r-plan:not([hidden])) #r66 .r-ou { display: none; }
 #r66 .r-legende li { display: flex; align-items: center; gap: 8px; line-height: 1.45; }
 #r66 .r-legende li i { width: 26px; height: 15px; border: 1px solid #71808d; flex: none; box-sizing: border-box; }
 #r66 .r-legende li i.r-s-trait { height: 0; border: 0; border-top: 3px dashed; }
+#r66 .r-legende li i.r-s-plein { height: 0; border: 0; border-top: 4px solid; }
 #r66 .r-legende li i.r-s-point { width: 15px; height: 15px; border-radius: 50%; margin: 0 5px; border-color: #fff; }
 #r66 .r-legende small { display: block; margin-top: 4px; font-size: 14px; color: var(--gris); }
 #r66 .r-echelle { position: absolute; right: 16px; bottom: 28px; padding: 8px 34px 4px 14px; background: var(--fond); border: 1px solid var(--filet); font-size: 14px; width: calc(var(--l, 100px)); }

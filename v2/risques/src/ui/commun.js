@@ -24,5 +24,5 @@ export function champ(c, V, change) {
   return curseur(c.nom, V[c.id], c, c.unite, v => { V[c.id] = v; }, aide);
 }
 export const sources = r => deplie('Méthode, limites et sources', $('p', {}, AVERTISSEMENT), $('ul', {}, r.methode.map(t => $('li', {}, t))), $('p', {}, $('b', {}, 'Contrôle. '), r.controle), $('ul', {}, r.sources.map(s => $('li', {}, $('a', { href: s.u, target: '_blank', rel: 'noopener' }, s.t)))));
-/** L : { titre, note, lignes: [[texte, couleur, signe]] } ; signe : trait, point, ou rien (aplat). */
-export const legende = L => [$('b', {}, L.titre), $('ul', {}, L.lignes.map(([t, c, s]) => $('li', {}, $('i', { class: s ? 'r-s-' + s : '', style: s === 'trait' ? { borderTopColor: c } : { background: c } }), t))), L.note && $('small', {}, L.note)];
+/** L : { titre, note, lignes: [[texte, couleur, signe]] } ; signe : trait (tirets), plein, point, ou rien (aplat). */
+export const legende = L => [$('b', {}, L.titre), $('ul', {}, L.lignes.map(([t, c, s]) => $('li', {}, $('i', { class: s ? 'r-s-' + s : '', style: s === 'trait' || s === 'plein' ? { borderTopColor: c } : { background: c } }), t))), L.note && $('small', {}, L.note)];

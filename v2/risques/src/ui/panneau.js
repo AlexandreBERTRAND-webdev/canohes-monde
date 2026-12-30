@@ -76,15 +76,15 @@ function dessine(force) {
   const c = document.body.classList, cle = [courante.id, ouvert, !!J, L.pret, L.commune?.i, courante.cle(), E.risque?.id, E.etat, sim.manque()].join('|');
   c.toggle('r66-ouvert', ouvert); c.toggle('r66-vise', !!J && (carte.vise() || !!courante.vise?.())); c.toggle('r66-temps', !!E.D && E.risque?.id !== 'route');
   H.onglets.forEach((b, i) => { b.setAttribute('aria-current', courante === ETAPES[i] ? 'step' : 'false'); b.classList.toggle('r-faite', !!ETAPES[i].faite?.()); b.disabled = i > 0 && !L.commune; });
-  H.autre.textContent = courante === projet ? 'Revenir au scénario' : 'Planifier un projet'; H.autre.disabled = !J;
+  H.autre.textContent = courante === projet ? 'Quitter le projet' : 'Planifier un projet'; H.autre.disabled = !J;
   H.plie.textContent = ouvert ? 'Réduire' : 'Ouvrir'; H.plie.setAttribute('aria-expanded', String(ouvert));
   H.corps.hidden = H.pied.hidden = !ouvert;
   temps.dessine();
   const G = [...(sim.legende() ? [sim.legende()] : []), ...carte.legendes()];
   H.legende.hidden = !G.length; H.legende.replaceChildren(...G.map(l => $('section', {}, legende(l))));
   if (!force && cle === cleVue) return;
-  const haut = H.corps.scrollTop, memeEtape = cleVue.split('|')[0] === courante.id, F = document.activeElement, tenu = H.panneau.contains(F) && F.getAttribute('data-cle');
-  cleVue = cle;
+  const haut = H.corps.scrollTop, page = courante.id + E.risque?.id + (E.etat === 'fini') + (L.commune?.i), memeEtape = H.page === page, F = document.activeElement, tenu = H.panneau.contains(F) && F.getAttribute('data-cle');
+  cleVue = cle; H.page = page;
   H.corps.replaceChildren(...courante.contenu().flat(4).filter(Boolean));
   H.pied.replaceChildren(...pied().filter(Boolean)); H.pied.hidden = !ouvert || !H.pied.childElementCount;
   H.corps.scrollTop = memeEtape ? haut : 0;
