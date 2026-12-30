@@ -41,16 +41,18 @@ export function dessine() {
   const L = E.etat === 'fini' ? reperes(R[E.nom]) : [], k = L.map(q => q.id + q.t + q.nom).join('|') + E.nom + S.heureDebut + innerWidth + H.racine.clientWidth;
   if (k !== H.cle) { H.cle = k; H.liste = L; pastilles(L); }
 }
+/** Sans place pour tous, ceux-ci partent d'abord, dans cet ordre ; puis le dernier ; les changements de l'utilisateur en tout dernier. */
+const CEDENT = ['foyer', 'route', 'appareil', 'batiment'];
 function pastilles(L) {
   // un trait par moment ; son numéro ne s'écrit que s'il a la place
   let x = -100; const l = H.traits.clientWidth || 600;
   H.traits.replaceChildren(...L.map((q, i) => { const p = E.duree ? q.t / E.duree : 0, libre = p * l - x > 20; if (libre) x = p * l; return $('i', { class: q.evenement ? 'r-voulu' : '', style: { left: (p * 100).toFixed(2) + '%' } }, libre && String(i + 1)); }));
   H.reperes.hidden = !L.length;
   H.reperes.replaceChildren(...L.map((q, i) => bouton([$('b', {}, `${i + 1}. ${moment(q.t)} `), q.court || q.nom], () => sim.va(q.t), 'r-repere' + (q.evenement ? ' r-voulu' : ''), { 'data-repere': q.id, title: `${q.nom} (${q.statut} : ${q.source})` })));
-  // ceux qui ne tiennent pas sur la ligne se lisent dans « Déroulé » ; les changements de l'utilisateur partent en dernier
+  // ceux qui ne tiennent pas sur la ligne se lisent dans « Déroulé »
   const P = [...H.reperes.children]; if (!P.length) return; const y = P[0].offsetTop; if (P.at(-1).offsetTop <= y + 4) return;
   const tous = bouton(`Tous (${L.length})`, () => va('deroule'), 'r-repere', { 'data-repere': 'tous' }); H.reperes.append(tous);
-  while (tous.offsetTop > y + 4 && P.length > 1) { let k = P.length - 1; while (k > 0 && L[k].evenement) k--; if (L[k].evenement) k = P.length - 1; P[k].remove(); P.splice(k, 1); L = L.toSpliced(k, 1); }
+  while (tous.offsetTop > y + 4 && P.length > 1) { const c = CEDENT.find(id => L.some(q => q.id === id && !q.evenement)); let k = c ? L.findLastIndex(q => q.id === c && !q.evenement) : L.findLastIndex(q => !q.evenement); if (k < 0) k = P.length - 1; P[k].remove(); P.splice(k, 1); L = L.toSpliced(k, 1); }
 }
 export function maj() {
   if (H.racine.hidden) return;
