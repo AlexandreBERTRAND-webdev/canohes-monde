@@ -31,3 +31,11 @@ Retour d'alex du 29/12 à 12 h 01 : « Mais le risque 66 devait être 100% la m�
 - Une empreinte (`prepare/empreinte.mjs`) couvre les calculs et les carreaux : après un changement dans `src/calcul/`, `src/travailleur.js`, `src/pretes.js` ou `donnees/`, l'outil ignore les anciens résultats et calcule en direct. Relancer alors `pretes=tout`.
 - Restent calculés à la demande : réglages changés à la main, feu, séisme, route coupée (une à deux secondes), projet, et une crue regardée au bord d'une très grande commune.
 - Essai : `test_risques.mjs … prets`.
+
+## Données préparées (lot 3 du cahier des charges, CDC-49 et CDC-51, 30/12/2026)
+- Fichiers dans `donnees/` : `secours.json` (41 centres), `accueil.json` (110 salles, 190 campings), `routes.bin` (vitesses, capacités, routes voisines), `population.bin` (habitants par noeud), `isochrones.bin` (zones à 10, 15 et 20 minutes). 714 ko en tout. Lecture : `src/preparees.js`. Sources et licences : `prepare/SOURCES.md`.
+- Calculés sur GitHub Actions (52712668549, « Tout est bon » trois fois) par `prepare/lot3.sh`. Refaire : workflow « Blocs », `blocs=343_3086`, `paquets=1`, `communs_run` = un calcul récent, `commande` = `prepare/lot3.sh`. Mêmes contenus que le calcul fait en local ; seule la compression diffère.
+- `accueil.json` refait par le calcul 52715321816 (« Tout est bon » trois fois), les quatre autres fichiers sont ressortis identiques. Cinq campings ne sont connus que par leur position (`position_seule`, sans contour ni surface) : Mas Vidalou, Les Sauterelles, Le Rotja, Le Petit Canada et un camping sans nom. Les 185 autres ont leur contour. Aucun ne sort avec 0 emplacement.
+- Les fichiers suivent les numéros de noeuds de `reseau.bin` : si ce fichier change, relancer `lot3.sh`, sinon la lecture est refusée.
+- Cartes d'inondation de Géorisques copiées le 30/12/2026 (52709653492, 87 Mo). L'artefact s'efface le 29/01/2027 : le lot qui s'en sert doit les reprendre avant.
+- Reste : rien n'est encore affiché dans l'outil (lots 1 et 6). Licence des données du SDIS à demander. Surface de la salle de Pézilla-la-Rivière à vérifier.
