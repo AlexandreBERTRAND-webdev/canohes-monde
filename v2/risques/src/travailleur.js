@@ -11,6 +11,7 @@ import * as projets from './calcul/projet.js';
 import { cle, deballe } from './pretes.js';
 import { hydrogramme } from './calcul/crue.js';
 import { completeReseau, lisIsochrones } from './preparees.js';
+import * as ev from './calcul/evacuation.js';
 import { prepareSecours, arrivee, trace as traceSecours } from './calcul/secours.js';
 
 const EMPREINTE = typeof __EMPREINTE_RISQUES__ === 'string' ? __EMPREINTE_RISQUES__ : ''; // posée par outils/assembler.mjs
@@ -103,6 +104,65 @@ async function secours(P) {
     const centres = (A.centres || []).map(({ arcs, heures, refaits, ...c }, k) => ({ ...c, m: arcs.reduce((s, a) => s + N.Q.L[a >> 1], 0), refaits: refaits.map(nomme), trace: k < 3 ? traceSecours(N.Q, { arcs, heures }) : null }));
     envoie('secours', { ...qui, ...A, x: P.x, y: P.y, cause: nomme(A.cause), centres, nom: centres[0]?.nom, s: centres[0]?.s });
   } catch (e) { envoie('secours', { ...qui, erreur: e.message }); }
+}
+
+// ── évacuation ──
+const dansPoly = (x, y, p) => { let d = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > y !== p[j + 1] > y && x < ((p[j] - p[i]) * (y - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) d = !d; return d; };
+/** Une dizaine de points dans un contour : les gens d'une plage n'y sont pas tous au même endroit. */
+function semis(p, z) { const X = p.filter((_, i) => !(i % 2)), Y = p.filter((_, i) => i % 2), x0 = Math.min(...X), y0 = Math.min(...Y), l = Math.max(...X) - x0, h = Math.max(...Y) - y0, L = []; for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) { const x = x0 + (l * (i + 0.5)) / 5, y = y0 + (h * (j + 0.5)) / 5; if (dansPoly(x, y, p)) L.push([x, y]); } return L.length ? L : [[z.x, z.y]]; }
+/** Qui part : habitants (bâtiments), emplacements de camping l'été, personnes ajoutées. Un lieu ne compte que dans la première zone qui le contient. */
+async function partants(P, D) {
+  const pris = new Set(), O = [], bilan = P.zones.map(() => ({ habitants: 0, emplacements: 0, campings: 0, presents: 0 })), eau = P.genre === 'eau', T = P.grille;
+  for (const [i, z] of P.zones.entries()) {
+    const met = (x, y, h, e) => O.push({ x, y, h, e, z: i, danger: ev.dangerEn(T, x, y, eau ? 0 : 100), ordre: z.ordre ?? Infinity, abri: z.abri ?? Infinity }), dedans = (x, y, c) => (z.rang >= 0 ? c === z.rang : dansPoly(x, y, z.poly)) && (!z.menace || ev.dangerEn(T, x, y, eau ? 50 : 300) < Infinity);
+    if (!z.seul) for (let b = 0; b < D.bat.length; b += BAT.n) { const h = D.bat[b + BAT.pop], x = D.bat[b], y = D.bat[b + 1]; if (!(h > 0) || pris.has(b) || !dedans(x, y, D.bat[b + BAT.commune])) continue; pris.add(b); met(x, y, h, 0); bilan[i].habitants += h; }
+    if (!z.seul || z.camping) for (const [k, c] of P.campings.entries()) { if (pris.has('c' + k) || !(c.emplacements > 0) || !dedans(c.x, c.y, c.commune)) continue; pris.add('c' + k); bilan[i].campings++; if (P.saison !== 'ete') continue; bilan[i].emplacements += c.emplacements; met(c.x, c.y, 0, c.emplacements); }
+    if (z.presents > 0) { const S = z.seul || !z.poly ? [[z.x, z.y]] : semis(z.poly, z); for (const [x, y] of S) met(x, y, z.presents / S.length, 0); bilan[i].presents = z.presents; }
+  }
+  return { O, bilan };
+}
+const derniereEv = new Map();
+/** P : la demande de `evacuer` (src/evacuer.js). Répond { pour, no, ... } ; une demande plus récente pour le même résultat arrête celle-ci. */
+async function evacuation(P) {
+  const qui = { pour: P.pour, no: P.no }; derniereEv.set(P.pour, P.no); const vivant = async () => { await souffle(); return derniereEv.get(P.pour) === P.no; };
+  try {
+    const { Q } = await complet(), [x0, y0, x1, y1] = P.boite, pied = P.mode === 'pied', marge = pied ? 3000 : 100;
+    const D = await carte.domaine(x0 - marge, y0 - marge, x1 + marge, y1 + marge, { couches: pied ? ['mer', 'veg', 'aire'] : ['mer'] }); if (!(await vivant())) return;
+    const { O, bilan } = await partants(P, D), premier = O.reduce((m, o) => Math.min(m, o.danger), Infinity), exposes = O.reduce((s, o) => s + (o.danger < Infinity ? o.h + o.e * ev.PAR_EMPLACEMENT : 0), 0), tete = { ...qui, bilan, premier, exposes, mode: P.mode };
+    if (P.sansHeures) for (const o of O) o.danger = Infinity;
+    if (!O.length) return envoie('evacuation', { ...tete, vide: true });
+    const L = pied ? await enMarchant(P, D, O) : await enVoiture(P, Q, O, vivant); if (L && (await vivant())) envoie('evacuation', { ...tete, ...L });
+  } catch (e) { envoie('evacuation', { ...qui, erreur: e.message }); console.warn('évacuation', e.stack); }
+}
+/** Les bloqués, réunis par endroit de 400 m : [{ x, y, p, L: [[heure, gens]] }]. */
+function amas(B) { const M = new Map(); for (const b of B) { const c = Math.floor(b.x / 400) + '_' + Math.floor(b.y / 400), q = M.get(c); if (!q) M.set(c, { ...b, L: [...b.L] }); else { q.x = (q.x * q.p + b.x * b.p) / (q.p + b.p); q.y = (q.y * q.p + b.y * b.p) / (q.p + b.p); q.p += b.p; q.L.push(...b.L); } } return [...M.values()]; }
+async function enVoiture(P, Q, O, vivant) {
+  const coupes = [...P.coupes]; for (const p of P.points) { const [e] = troncon(p.x, p.y, 200); if (e >= 0) coupes.push({ e, t: p.t, voulu: true }); } coupes.sort((a, b) => a.t - b.t);
+  let loin = 0; const G = ev.regroupe(O.flatMap(o => { const n = proche(o.x, o.y, o.e ? 2000 : 600); if (n < 0) { loin += o.h + o.e * ev.PAR_EMPLACEMENT; return []; } return [{ ...o, n }]; }), 'n'); if (!G.length) return { vide: true, loin };
+  const lieu = new Map(); P.cibles.forEach((c, i) => { let vu = 0; for (let n = 0; n < Q.nn; n++) if (Math.hypot(Q.X[n] - c.x, Q.Y[n] - c.y) < ev.ABORDS) { vu++; if (!lieu.has(n)) lieu.set(n, i); } if (!vu) { const n = proche(c.x, c.y, 2000); if (n >= 0 && !lieu.has(n)) lieu.set(n, i); } });
+  if (!lieu.size) return { sansLieu: true, loin };
+  const E = await ev.evacue(Q, G, [...lieu.keys()], coupes, { part: P.part, preparation: P.preparation * 60, duree: P.duree || 0, souffle: vivant }); if (!E) return null;
+  for (const s of Object.values(E.sims)) { const A = P.cibles.map(() => 0); for (const [n, p] of s.parLieu) A[lieu.get(n)] += p; s.parLieu = A; }
+  // seules les routes qui portent du monde partent vers l'écran : au moins 1 % des voitures, ou une file de cinq
+  const { arcs, nm, m0, flux, file } = E.trafic, seuil = Math.max(3, E.sims.retenu.voitures * 0.01), gardes = [];
+  arcs.forEach((a, i) => { let s = 0, w = 0; for (let m = i * nm; m < (i + 1) * nm; m++) { s += flux[m]; w = Math.max(w, file[m]); } if (s >= seuil || w >= 5) gardes.push({ a, i, s, w }); }); gardes.sort((x, y) => y.s - x.s).splice(900);
+  const F = new Float32Array(gardes.length * nm), W = new Float32Array(gardes.length * nm); gardes.forEach((g, k) => { F.set(flux.subarray(g.i * nm, (g.i + 1) * nm), k * nm); W.set(file.subarray(g.i * nm, (g.i + 1) * nm), k * nm); });
+  const T = traces(gardes.map(g => g.a >> 1), Q), capacite = a => { const [b, h] = Q.classes[Q.classe[a >> 1]].evac; return (b + h) / 2; }, routesVues = gardes.map((g, k) => ({ e: g.a >> 1, sens: g.a & 1 ? -1 : 1, x: T[k].x, y: T[k].y, p: T[k].p, l: T[k].l, nom: T[k].nom, total: g.s, file: g.w, capacite: capacite(g.a) }));
+  const nomA = a => nomRoute(a >> 1) || 'une voie sans nom', { trafic, attente, bloques, ...reste } = E;
+  return { ...reste, loin, trafic: { m0, nm, flux: F, file: W, routes: routesVues }, attente: attente.slice(0, 5).map(w => ({ nom: nomA(w.a), v: w.v, s: w.s, t: w.t, capacite: capacite(w.a) })), bloques: amas(bloques.map(b => ({ x: Q.X[b.n], y: Q.Y[b.n], p: b.p, L: b.L }))) };
+}
+/** À pied. Sans lieu désigné : vers la hauteur la plus proche, jamais touchée par le danger. */
+async function enMarchant(P, D, O) {
+  const T = P.grille, caseDe = (x, y) => { const i = Math.floor((x - D.x0) / D.dx), j = Math.floor((y - D.y0) / D.dx); return i < 0 || j < 0 || i >= D.nx || j >= D.ny ? -1 : j * D.nx + i; }, milieu = k => [D.x0 + ((k % D.nx) + 0.5) * D.dx, D.y0 + (((k / D.nx) | 0) + 0.5) * D.dx];
+  const ponts = new Uint8Array(D.nx * D.ny), touche = k => ev.dangerEn(T, ...milieu(k), 0), bx = [D.x0, D.y0, D.x0 + D.nx * D.dx, D.y0 + D.ny * D.dx];
+  for (let e = 0; e < R.ne; e++) for (let i = R.D[e]; i < R.D[e + 1] - 1; i++) { const ax = R.PX[i], ay = R.PY[i], x = R.PX[i + 1], y = R.PY[i + 1]; if (Math.max(ax, x) < bx[0] || Math.min(ax, x) > bx[2] || Math.max(ay, y) < bx[1] || Math.min(ay, y) > bx[3]) continue; const n = Math.ceil(Math.hypot(x - ax, y - ay) / 10); for (let s = 0; s <= n; s++) { const k = caseDe(ax + ((x - ax) * s) / (n || 1), ay + ((y - ay) * s) / (n || 1)); if (k >= 0) ponts[k] = 1; } }
+  const M = ev.marchable(D, ponts), cibles = P.cibles.length ? P.cibles.flatMap(c => { const k = caseDe(c.x, c.y); if (k >= 0) M[k] = 1; return k >= 0 ? [k] : []; }) : ev.hauteurs(D, M, P.hauteur, k => touche(k) < Infinity);
+  if (!cibles.length) return { sansLieu: true, loin: 0 };
+  const G = ev.regroupe(O.flatMap(o => { const k = caseDe(o.x, o.y); if (k < 0) return []; M[k] = 1; return [{ ...o, k }]; }), 'k'); // sur le sable, la case peut être dite « mer »
+  const memo = new Map(), quand = k => { let t = memo.get(k); if (t === undefined) memo.set(k, (t = P.sansHeures ? Infinity : touche(k))); return t; };
+  const { chemins, bloques, ...E } = ev.aPied(D, M, G, cibles, { part: P.part, preparation: P.preparation * 60, vitesse: P.marche / 3.6, touche: quand });
+  const gros = chemins.sort((a, b) => b.p - a.p).slice(0, 250).map(c => ({ p: c.p, ordre: c.ordre, abri: c.abri, h: Float32Array.from(c.t), xy: Float64Array.from(c.k.flatMap(milieu)) }));
+  return { ...E, loin: 0, chemins: gros, bloques: amas(bloques.map(b => { const [x, y] = milieu(b.k); return { x, y, p: b.p, L: [[E.debut, b.p]] }; })) };
 }
 
 /** Mer à niveau constant, projetée sur le relief comme sur les cartes de l'État : on montre la montée du niveau, pas une durée. */
@@ -322,6 +382,8 @@ globalThis.onmessage = async ({ data: P }) => {
   if (P.type === 'arrete') { tour++; return; }
   if (P.type === 'coupes') return coupes(P);
   if (P.type === 'secours') return secours(P);
+  if (P.type === 'evacuation') return evacuation(P);
+  if (P.type === 'evacuation-arret') return derniereEv.clear();
   if (P.type === 'routes') return relis(P);
   if (P.type !== 'calcule') return;
   const id = (tour = P.id || tour + 1); // la page donne le numéro ; sinon on compte

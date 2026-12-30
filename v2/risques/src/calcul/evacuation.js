@@ -78,14 +78,14 @@ function convoi(Q, cibles, permis, G, hyp, { part, preparation, decalage, detail
   const X = N.filter(q => !q.reste), H = tas(), libre = new Map(), R = { hyp, partent: 0, voitures: 0, arrives: 0, route: 0, bloques: 0, rejoints: 0, surpris: 0, fin: 0, dernier: 0, parLieu: new Map(), attente: new Map(), X };
   for (const q of X) { R.partent += q.p; R.voitures += q.v; H.pousse(q.t, q, 0); }
   const debit = a => { const [lo, hi] = Q.classes[Q.classe[a >> 1]].evac; return lo + (hi - lo) * large; };
-  const D = detail ? { flux: new Map(), file: new Map() } : null, m0 = detail ? Math.floor(detail.debut / MINUTE) : 0, serie = (M, a) => { let s = M.get(a); if (!s) M.set(a, (s = new Float32Array(HORIZON + 2))); return s; };
-  const note = (M, a, m, v) => { m -= m0; if (m >= 0 && m < HORIZON + 2) serie(M, a)[m] += v; }, borneFile = (q, s) => { const a = q.avant >= 0 ? q.avant : q.arc; note(D.file, a, Math.ceil(q.vient / MINUTE), s * q.v); note(D.file, a, Math.ceil(q.entre / MINUTE), -s * q.v); };
+  const D = detail ? { flux: new Map(), file: new Map() } : null, m0 = detail ? Math.floor(detail.debut / MINUTE) : 0, serie = (M, a, m) => { let s = M.get(a); if (!s || m >= s.length) { const n = new Float32Array(Math.max(128, 2 * (s?.length || 0), m + 1)); if (s) n.set(s); M.set(a, (s = n)); } return s; };
+  const note = (M, a, m, v) => { m -= m0; if (m >= 0 && m < HORIZON + 2) serie(M, a, m)[m] += v; }, borneFile = (q, s) => { const a = q.avant >= 0 ? q.avant : q.arc; note(D.file, a, Math.ceil(q.vient / MINUTE), s * q.v); note(D.file, a, Math.ceil(q.entre / MINUTE), -s * q.v); };
   /** Les voitures d'un paquet entrent une à une, au débit de la route : jamais plus que sa capacité, même sur une minute. */
   const passe = (q, s) => { const d = (q.v * 3600) / debit(q.arc), fin = q.entre + d; for (let t = q.entre; t < fin - 1e-6;) { const m = Math.floor(t / MINUTE + 1e-9), u = Math.min(fin, (m + 1) * MINUTE); note(D.flux, q.arc, m, (s * q.v * (u - t)) / d); t = u; } };
   /** Le paquet est au noeud q.n à l'heure t : arrivé, bloqué, ou il demande à entrer sur la route suivante. */
   function decide(q, t) {
     if (but.has(q.n)) { q.etat = 2; R.route -= q.p; R.arrives += q.p; R.parLieu.set(q.n, (R.parLieu.get(q.n) || 0) + q.p); R.fin = Math.max(R.fin, t); return; }
-    const a = V.suit[q.n]; if (a < 0) { q.etat = 3; R.bloques += q.p; return; }
+    const a = V.suit[q.n]; if (a < 0) { q.etat = 3; q.fige = t; R.bloques += q.p; return; }
     const e = a >> 1, entre = Math.max(t, libre.get(a) || 0); libre.set(a, entre + (q.v * 3600) / debit(a));
     Object.assign(q, { arc: a, vient: t, entre, arrive: entre + Q.secondes[e] }); H.pousse(q.arrive, q, ++q.version);
     if (D) { passe(q, 1); if (entre > t) borneFile(q, 1); }
@@ -95,7 +95,7 @@ function convoi(Q, cibles, permis, G, hyp, { part, preparation, decalage, detail
   function avance(t1) {
     while (H.n && H.cle < t1) {
       const [t, q, w] = H.tire(); if (w !== q.version || q.etat > 1) continue;
-      if (!q.etat) { if (V.T[q.n] === Infinity) { q.etat = 4; R.bloques += q.p; continue; } q.etat = 1; R.route += q.p; R.dernier = Math.max(R.dernier, t); decide(q, t); continue; } // sans chemin, on reste chez soi : 4
+      if (!q.etat) { if (V.T[q.n] === Infinity) { q.etat = 4; q.fige = t; R.bloques += q.p; continue; } q.etat = 1; R.route += q.p; R.dernier = Math.max(R.dernier, t); decide(q, t); continue; } // sans chemin, on reste chez soi : 4
       if (q.arc >= 0) { q.avant = q.arc; q.n = q.arc & 1 ? Q.A[q.arc >> 1] : Q.B[q.arc >> 1]; q.arc = -1; } // sinon il revient d'un demi-tour, il est déjà au carrefour
       decide(q, t);
     }
@@ -122,7 +122,7 @@ function convoi(Q, cibles, permis, G, hyp, { part, preparation, decalage, detail
 /**
  * Évacuation en voiture.
  * Q : réseau complété (preparees.completeReseau). G : [{ n, h (habitants), e (emplacements de camping), danger (heure où le danger touche ce lieu), ordre, abri (heure d'un contre-ordre) }]. cibles : [noeud]. coupes : [{ e, t, voulu }], dans l'ordre.
- * Rend { sims: { bas, retenu, haut, et les mêmes une heure plus tôt : basAvant... }, serie (hypothèse retenue, minute par minute), dernier (après cette heure, 5 % des gens au moins ne peuvent plus sortir), trafic, attente (files, les pires d'abord), bloques }.
+ * Rend { sims: { bas, retenu, haut, et les mêmes une heure plus tôt : basAvant... }, serie (hypothèse retenue, minute par minute), dernier (après cette heure, 5 % des gens au moins ne peuvent plus sortir), trafic, attente (files, les pires d'abord), bloques : [{ n, p, L: [[heure, gens]] }] }.
  */
 export async function evacue(Q, G, cibles, coupes, { part, preparation, duree = 0, souffle = async () => true }) {
   const buts = [...new Set(cibles)], V = versAccueil(Q, buts), debut = Math.min(...G.map(g => g.ordre)), o = { part, preparation }, sims = {};
@@ -131,7 +131,7 @@ export async function evacue(Q, G, cibles, coupes, { part, preparation, duree = 
   for (const h of Object.keys(HYPOTHESES)) { sims[h] = convoi(Q, buts, U, G, h, { ...o, detail: h === 'retenu' ? { debut } : null }); sims[h + 'Avant'] = convoi(Q, buts, U, G, h, { ...o, decalage: true }); }
   const L = Object.values(sims), M = sims.retenu, S = { t: [], partir: [], route: [], arrives: [], bloques: [] };
   const pas = nb < 30000 ? 5 : 15, m1 = Math.floor(debut / MINUTE) + 240; // minutes entre deux regards sur les files ; plus rares après quatre heures
-  let k = 0; const sansChemin = G.filter(g => V.T[g.n] === Infinity).length;
+  let k = 0, vide = 0; const sansChemin = G.filter(g => V.T[g.n] === Infinity).length;
   for (let m = 0; m <= Math.ceil(debut / MINUTE) + HORIZON; m++) {
     const t = m * MINUTE, F = []; for (const s of L) s.avance(t);
     while (k < coupes.length && coupes[k].t <= t) F.push(coupes[k++].e);
@@ -142,6 +142,7 @@ export async function evacue(Q, G, cibles, coupes, { part, preparation, duree = 
     }
     if (m % (m < m1 ? pas : 3 * pas) === 0) for (const s of L) if (!s.fini) s.devie(t);
     if (t >= debut - MINUTE) { const r = M.R; S.t.push(t); S.route.push(r.route); S.arrives.push(r.arrives); S.bloques.push(r.bloques); S.partir.push(Math.max(0, r.partent - r.route - r.arrives)); }
+    if (!M.fini) vide = S.t.length + 2;
     if (L.every(s => s.fini) && (k >= coupes.length || t > duree)) break;
     if (m % 20 === 19 && !(await souffle())) return null;
   }
@@ -149,8 +150,8 @@ export async function evacue(Q, G, cibles, coupes, { part, preparation, duree = 
   const Z = G.map(g => [Math.min(g.danger, limite.get(g.n) ?? Infinity), g.h + g.e * PAR_EMPLACEMENT]).sort((a, b) => a[0] - b[0]), tout = Z.reduce((s, z) => s + z[1], 0); let dernier = Infinity, s = 0;
   for (const [t, p] of Z) { s += p; if (s >= 0.05 * tout) { dernier = t; break; } }
   const resume = c => { const r = c.R; for (const q of r.X) { const d = G[q.g].danger; if (d < Infinity && (q.etat === 4 || q.t > d)) r.surpris += q.p; } return { partent: r.partent, voitures: r.voitures, arrives: r.arrives, route: r.route, bloques: r.bloques, rejoints: r.rejoints, surpris: r.surpris, fin: r.fin, dernierDepart: r.dernier, parLieu: [...r.parLieu] }; };
-  const bloques = new Map(); for (const q of M.R.X) if (q.etat > 2) { const n = q.etat === 4 ? G[q.g].n : q.n; bloques.set(n, (bloques.get(n) || 0) + q.p); }
-  return { sims: Object.fromEntries(Object.entries(sims).map(([n, c]) => [n, resume(c)])), debut, serie: S, dernier, sansChemin, trafic: trafic(Q, M, S.t.length), attente: [...M.R.attente].map(([a, w]) => ({ a, ...w })).sort((x, y) => y.s * y.v - x.s * x.v), bloques: [...bloques].map(([n, p]) => ({ n, p })) };
+  const bloques = new Map(); for (const q of M.R.X) if (q.etat > 2) { const n = q.etat === 4 ? G[q.g].n : q.n; if (!bloques.has(n)) bloques.set(n, []); bloques.get(n).push([q.fige, q.p]); }
+  return { sims: Object.fromEntries(Object.entries(sims).map(([n, c]) => [n, resume(c)])), debut, serie: S, dernier, sansChemin, trafic: trafic(Q, M, Math.min(vide, S.t.length)), attente: [...M.R.attente].map(([a, w]) => ({ a, ...w })).sort((x, y) => y.s * y.v - x.s * x.v), bloques: [...bloques].map(([n, L]) => ({ n, p: L.reduce((s, q) => s + q[1], 0), L })) };
 }
 
 /** Un des chemins libres sort-il des noeuds utiles ? */
@@ -158,10 +159,10 @@ function detourLong(V, noeuds, U) { for (const n of noeuds) if (V.T[n] < Infinit
 
 /** Voitures entrées et voitures à l'arrêt, par arc et par minute, depuis la première minute de l'ordre. Une file plus longue que sa route remonte sur celle d'avant. */
 function trafic(Q, M, n) {
-  const { flux, file } = M.D, arcs = [...new Set([...flux.keys(), ...file.keys()])], rang = new Map(arcs.map((a, i) => [a, i])), nm = Math.min(HORIZON + 2, n + 1), F = new Float32Array(arcs.length * nm), W = new Float32Array(arcs.length * nm), place = arcs.map(a => Math.max(1, (Q.L[a >> 1] * Q.classes[Q.classe[a >> 1]].voies) / 7)), avant = arcs.map(() => []);
+  const { flux, file } = M.D, seuil = Math.max(1, M.R.voitures * 0.002), arcs = [...new Set([...flux.keys(), ...file.keys()])].filter(a => file.has(a) || flux.get(a).reduce((s, v) => s + v, 0) >= seuil), rang = new Map(arcs.map((a, i) => [a, i])), nm = Math.min(HORIZON + 2, n + 1), F = new Float32Array(arcs.length * nm), W = new Float32Array(arcs.length * nm), place = arcs.map(a => Math.max(1, (Q.L[a >> 1] * Q.classes[Q.classe[a >> 1]].voies) / 7)), avant = arcs.map(() => []);
   const total = arcs.map(a => (flux.get(a) || []).reduce((s, v) => s + v, 0)), deb = a => (a & 1 ? Q.B[a >> 1] : Q.A[a >> 1]), bout = a => (a & 1 ? Q.A[a >> 1] : Q.B[a >> 1]), parBout = new Map(); arcs.forEach((a, i) => { const b = bout(a); if (!parBout.has(b)) parBout.set(b, []); parBout.get(b).push(i); });
   arcs.forEach((a, i) => { avant[i] = (parBout.get(deb(a)) || []).filter(j => arcs[j] !== (a ^ 1)).sort((x, y) => total[y] - total[x]); });
-  arcs.forEach((a, i) => { const f = flux.get(a), w = file.get(a); let s = 0; for (let m = 0; m < nm; m++) { if (f) F[i * nm + m] = f[m]; if (w) s += w[m]; W[i * nm + m] = s < 1e-3 ? 0 : s; } });
+  arcs.forEach((a, i) => { const f = flux.get(a), w = file.get(a); let s = 0; for (let m = 0; m < nm; m++) { if (f) F[i * nm + m] = f[m] || 0; if (w) s += w[m] || 0; W[i * nm + m] = s < 1e-3 ? 0 : s; } });
   for (let m = 0; m < nm; m++) for (let i = 0; i < arcs.length; i++) { let j = i, tour = 0; while (W[j * nm + m] > place[j] && avant[j].length && tour++ < 300) { const plus = W[j * nm + m] - place[j]; W[j * nm + m] = place[j]; j = avant[j][0]; W[j * nm + m] += plus; } }
   return { arcs: Int32Array.from(arcs), m0: M.m0, nm, flux: F, file: W, rang };
 }

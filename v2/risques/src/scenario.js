@@ -3,7 +3,8 @@
 //
 // Format commun à tous les lots (v2/CONTRAT.md, « Risques 66 : le scénario ») :
 //   { version, lieu: { commune, selection }, danger: { type, reglages, departs: [{ x, y, t }] },
-//     evenements: [{ t, type, valeur }], secours: { indisponibles, miseEnRoute, point?, appel?, avion? }, population: { zones, destinations, saison, part }, heureDebut, parent }
+//     evenements: [{ t, type, valeur }], secours: { indisponibles, miseEnRoute, point?, appel?, avion? }, population: { zones, destinations, saison, part, preparation, mode, marche, hauteur }, heureDebut, parent }
+//   zones : [{ nom, commune (INSEE) | x, y, poly, genre?, presents?, menace? }], vide : celles que l'outil propose ; destinations : [{ nom, x, y, places?, ajoute? }], de même.
 // Temps : secondes depuis le début. Coordonnées : mètres, Lambert 93.
 import { RISQUES } from './ui/scenarios.js';
 import { B } from './bus.js';
@@ -17,8 +18,12 @@ export const REGLAGES = {
   miseEnRoute: { id: 'miseEnRoute', nom: 'Mise en route des secours', type: 'nombre', v: 5, min: 1, max: 20, pas: 1, unite: 'min', aide: 'Temps entre l’appel reçu par le centre et le départ des véhicules. Supposé.' },
   saison: { id: 'saison', nom: 'Saison', type: 'choix', v: 'hiver', choix: [['hiver', 'Hors saison'], ['ete', 'Été, campings ouverts']] },
   part: { id: 'part', nom: 'Part des gens qui partent', type: 'nombre', v: 65, min: 10, max: 100, pas: 5, unite: '%', aide: 'De 50 à 80 % selon un relevé américain. Supposé.' },
+  preparation: { id: 'preparation', nom: 'Temps pour se préparer', type: 'nombre', v: 30, min: 5, max: 120, pas: 5, unite: 'min', aide: 'La moitié des gens est partie au bout de ce temps, les derniers au bout de 2,6 fois ce temps. Supposé.' },
+  mode: { id: 'mode', nom: 'Comment partir', type: 'choix', v: '', choix: [['', 'Proposé : à pied pour un tsunami, sinon en voiture'], ['voiture', 'En voiture'], ['pied', 'À pied']] },
+  marche: { id: 'marche', nom: 'Vitesse de marche', type: 'nombre', v: 3.6, min: 1, max: 6, pas: 0.2, unite: 'km/h', aide: 'Sur le plat, plus lente en pente. 3,6 km/h : un adulte sans courir. 2 km/h : un groupe avec des enfants ou des personnes âgées. Supposé.' },
+  hauteur: { id: 'hauteur', nom: 'Hauteur à atteindre', type: 'nombre', v: 5, min: 3, max: 20, pas: 1, unite: 'm', aide: 'Altitude du terrain. Supposée.' },
 };
-const defauts = () => ({ secours: { indisponibles: [], miseEnRoute: REGLAGES.miseEnRoute.v }, population: { zones: [], destinations: [], saison: REGLAGES.saison.v, part: REGLAGES.part.v }, heureDebut: '14:00' });
+const defauts = () => ({ secours: { indisponibles: [], miseEnRoute: REGLAGES.miseEnRoute.v }, population: { zones: [], destinations: [], saison: REGLAGES.saison.v, part: REGLAGES.part.v, preparation: REGLAGES.preparation.v, mode: '', marche: REGLAGES.marche.v, hauteur: REGLAGES.hauteur.v }, heureDebut: '14:00' });
 
 // ── changements datés ──
 export const nomVent = v => (champDe('incendie', 'vient').choix.find(([k]) => k === String(v))?.[1] || `${v}°`).replace(/ \(.*/, '').toLowerCase();
@@ -96,8 +101,9 @@ export function differences(a, b, duree, titre = titreEvenement) {
   const cle = e => JSON.stringify([e.t, e.type, e.valeur]), A = a.evenements.map(cle), Bq = b.evenements.map(cle), dit = (e, dansB) => `${titre(e, dansB)}, à ${duree(e.t)}`;
   a.evenements.forEach((e, i) => { if (!Bq.includes(A[i])) L.push([TYPES[e.type].nom, dit(e, false), 'non']); });
   b.evenements.forEach((e, i) => { if (!A.includes(Bq[i])) L.push([TYPES[e.type].nom, 'non', dit(e, true)]); });
-  const C = [REGLAGES.miseEnRoute, REGLAGES.saison, REGLAGES.part], lit = (s, c) => enClair(c, (c.id in s.secours ? s.secours : s.population)[c.id]);
+  const C = [REGLAGES.miseEnRoute, REGLAGES.saison, REGLAGES.part, REGLAGES.preparation, REGLAGES.mode, REGLAGES.marche, REGLAGES.hauteur], lit = (s, c) => enClair(c, (c.id in s.secours ? s.secours : s.population)[c.id]);
   for (const c of C) met(c.nom, lit(a, c), lit(b, c));
+  const noms = v => v.map(q => q.nom + (q.presents ? ` (${q.presents} personnes ajoutées)` : '')).join(' ; ') || 'proposé par l’outil'; met('Qui part', noms(a.population.zones), noms(b.population.zones)); met('Où aller', noms(a.population.destinations), noms(b.population.destinations));
   met('Heure de début', a.heureDebut, b.heureDebut);
   return L;
 }
@@ -123,7 +129,7 @@ export function verifie(o, enfant = false) {
   if (!/^66\d{3}$/.test(lieu.commune) || (danger.type !== null && !r)) throw new Error(REFUS);
   let selection = null;
   if (lieu.selection) { const s = objet(lieu.selection); if (!['quartier', 'etablissement'].includes(s.type)) throw new Error(REFUS); selection = { type: s.type, nom: mots(s.nom, 60) || 'Sélection', ...(s.type === 'etablissement' ? { genre: mots(s.genre, 20) } : {}), x: X(s.x), y: Y(s.y) }; if (s.type === 'quartier') { const p = liste(s.poly, 800); if (p.length < 6 || p.length % 2) throw new Error(REFUS); selection.poly = p.map((v, i) => (i % 2 ? Y(v) : X(v))); } }
-  const sec = objet(o.secours || {}), pop = objet(o.population || {}), lieux = v => liste(v, 50).map(q => { objet(q); return { nom: mots(q.nom, 80), ...(q.x !== undefined ? { x: X(q.x), y: Y(q.y) } : {}), ...(q.poly ? { poly: liste(q.poly, 800).map((w, i) => (i % 2 ? Y(w) : X(w))) } : {}) }; });
+  const sec = objet(o.secours || {}), pop = objet(o.population || {}), lieux = v => liste(v, 50).map(q => { objet(q); return { nom: mots(q.nom, 80), ...(q.x !== undefined ? { x: X(q.x), y: Y(q.y) } : {}), ...(q.poly ? { poly: liste(q.poly, 800).map((w, i) => (i % 2 ? Y(w) : X(w))) } : {}), ...(/^66\d{3}$/.test(q.commune) ? { commune: q.commune } : {}), ...(q.genre ? { genre: mots(q.genre, 20) } : {}), ...(q.menace ? { menace: true } : {}), ...(q.ajoute ? { ajoute: true } : {}), ...(q.presents !== undefined ? { presents: Math.round(nombre(q.presents, 0, 20000)) } : {}), ...(q.places !== undefined ? { places: Math.round(nombre(q.places, 0, 20000)) } : {}) }; });
   return {
     version: VERSION, lieu: { commune: lieu.commune, selection },
     danger: { type: r?.id ?? null, reglages: r ? Object.fromEntries(r.champs.map(c => [c.id, reglage(c, g[c.id])])) : {}, departs: liste(danger.departs, 10).map(d => ({ x: X(d?.x), y: Y(d?.y), t: nombre(d.t ?? 0, 0, 5 * JOUR) })) },
@@ -131,7 +137,7 @@ export function verifie(o, enfant = false) {
     secours: { indisponibles: liste(sec.indisponibles, 60).map(n => mots(n, 80)), miseEnRoute: reglage(REGLAGES.miseEnRoute, sec.miseEnRoute),
       // point : où vont les secours ; appel : l'heure de l'appel, en secondes ; avion : l'appareil demandé à Nîmes. Absents tant que l'utilisateur ne les a pas choisis
       ...(sec.point ? { point: { x: X(objet(sec.point).x), y: Y(sec.point.y) } } : {}), ...(sec.appel !== undefined ? { appel: Math.round(nombre(sec.appel, 0, 5 * JOUR)) } : {}), ...(sec.avion ? { avion: { type: objet(sec.avion).type === 'dash' ? 'dash' : 'canadair', t: Math.round(nombre(sec.avion.t, 0, 5 * JOUR)) } } : {}) },
-    population: { zones: lieux(pop.zones), destinations: lieux(pop.destinations), saison: reglage(REGLAGES.saison, pop.saison), part: reglage(REGLAGES.part, pop.part) },
+    population: { zones: lieux(pop.zones).filter(z => z.commune || z.poly), destinations: lieux(pop.destinations).filter(d => d.x !== undefined), ...Object.fromEntries(['saison', 'part', 'preparation', 'mode', 'marche', 'hauteur'].map(k => [k, reglage(REGLAGES[k], pop[k])])) },
     heureDebut: /^([01]\d|2[0-3]):[0-5]\d$/.test(o.heureDebut) ? o.heureDebut : D.heureDebut,
     parent: o.parent && !enfant ? verifie(o.parent, true) : null,
   };
