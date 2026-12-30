@@ -300,7 +300,7 @@ globalThis.onmessage = async ({ data: P }) => {
   if (P.type === 'arrete') { tour++; return; }
   if (P.type === 'coupes') return coupes(P);
   if (P.type === 'secours') return secours(P);
-  if (P.type === 'routes') { if (refaire?.id === P.id) await envoieRoutes(P.id, refaire.D, refaire.dit); return; }
+  if (P.type === 'routes') { if (refaire?.id === P.id) await envoieRoutes(P.id, refaire.D, refaire.dit); else envoie('routes', { id: P.id, erreur: 'à recalculer' }); return; }
   if (P.type !== 'calcule') return;
   const id = (tour = P.id || tour + 1); // la page donne le numéro ; sinon on compte
   try { if (EMPREINTE && P.risque !== 'projet' && (await rejoue(id, P))) return; if (id !== tour) return; await { crue: eau, submersion: eau, tsunami: eau, incendie: feu, seisme: terre, route, projet }[P.risque](id, P); } catch (e) { if (id === tour) envoie('erreur', { id, message: e.message, reseau: !!e.reseau, pile: e.stack }); }

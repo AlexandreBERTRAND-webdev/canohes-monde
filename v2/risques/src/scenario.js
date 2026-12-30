@@ -32,6 +32,8 @@ export const TYPES = {
   ordre: { nom: 'Donner un ordre à la population', risques: ['crue', 'submersion', 'tsunami', 'incendie', 'seisme'], champs: [{ id: 'action', nom: 'Ordre', type: 'choix', v: 'evacuer', choix: [['evacuer', 'Évacuer'], ['abri', 'Se mettre à l’abri sur place']] }, { id: 'zone', nom: 'Pour qui', type: 'texte', v: '', max: 60, invite: 'Toute la commune' }], valeur: () => ({ action: 'evacuer', zone: '' }), dit: v => `${v.action === 'abri' ? 'Ordre de mise à l’abri' : 'Ordre d’évacuation'}${v.zone ? ' : ' + v.zone : ''}` },
   message: { nom: 'Noter un événement', risques: ['crue', 'submersion', 'tsunami', 'incendie', 'seisme'], champs: [{ id: 'texte', nom: 'Texte', type: 'texte', v: '', max: 120, invite: 'École sans courant' }], valeur: () => ({ texte: '' }), dit: v => v.texte || 'Événement' },
 };
+/** Le changement en train d'être posé : l'écran « Déroulé » le remplit, la carte le dessine. */
+export const BROUILLON = { actif: null, message: '' };
 export const typesPour = risque => Object.entries(TYPES).filter(([, T]) => T.risques.includes(risque));
 export const titreEvenement = e => TYPES[e.type].dit(e.valeur);
 
@@ -50,7 +52,7 @@ export function ajoute(type, t, valeur = {}) { const e = { t: Math.max(0, Math.r
 export function retire(e) { S.evenements = S.evenements.filter(q => q !== e); }
 export function deplace(e, t) { e.t = Math.max(0, Math.round(t)); trie(); }
 /** Tout ce qui n'est pas lié à un résultat revient à sa valeur par défaut. */
-export function vide() { S.evenements = []; S.parent = null; }
+export function vide() { S.evenements = []; S.parent = null; BROUILLON.actif = null; }
 
 // ── heures ──
 /** Heure du scénario : « 16 h 30 », et le jour s'il a changé. precis : avec les secondes. */

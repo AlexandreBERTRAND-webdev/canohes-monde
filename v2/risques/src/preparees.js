@@ -73,3 +73,6 @@ export async function lisIsochrones(tampon) {
   for (const s of e.seuils) { const n = c.tab('n' + s), x = entiers(c, 'x' + s), y = entiers(c, 'y' + s), L = []; let k = 0; for (const t of n) { const A = new Float64Array(2 * t); let a = 0, b = 0; for (let i = 0; i < t; i++, k++) { a += x[k]; b += y[k]; A[2 * i] = e.x0 + a * e.pas; A[2 * i + 1] = e.y0 + b * e.pas; } L.push(A); } contours[s] = L; }
   return { ...e, grille: m, contours, minutes: (x, y) => { const i = Math.floor((x - e.x0) / e.pas), j = Math.floor((y - e.y0) / e.pas), v = i < 0 || j < 0 || i >= e.nx || j >= e.ny ? 255 : m[j * e.nx + i]; return v === 255 ? null : v / 4; } };
 }
+/** Un fichier JSON de donnees/, lu une seule fois ; une lecture ratée pourra être refaite. */
+const lus = new Map();
+export const preparees = nom => { if (!lus.has(nom)) lus.set(nom, fetch('risques/donnees/' + nom).then(r => { if (!r.ok) throw new Error(nom + ' : ' + r.status); return r.json(); }).catch(e => { lus.delete(nom); throw e; })); return lus.get(nom); };

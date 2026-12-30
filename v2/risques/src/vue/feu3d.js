@@ -59,20 +59,20 @@ export function ouvre(J, D, F) {
   const g = new THREE.Group(), flammes = lot(NF, false, u), fumee = lot(NS, true, u);
   g.add(fumee, flammes);
   J.scene.add(g);
-  G = { g, flammes, fumee, u, D, F, ordre: Uint32Array.from(ordre), dernier: -1 };
+  G = { g, flammes, fumee, u, D, F, ordre: Uint32Array.from(ordre), dernier: NaN };
 }
 export function ferme(J) { if (!G) return; J.scene.remove(G.g); for (const m of [G.flammes, G.fumee]) { m.geometry.dispose(); m.material.dispose(); } G = null; }
 export const ordre = () => G?.ordre;
-/** t : secondes simulées ; vent : [km/h, vient de (degrés)] */
-export function maj(J, dt, t, vent) {
+/** film : l'heure montrée, ramenée à un film d'une minute ; t : secondes simulées ; vent : [km/h, vient de (degrés)] */
+export function maj(J, film, t, vent) {
   if (!G) return;
   const { D, F, u } = G;
   J.monde.versScene(D.x0, D.y0, 0, G.g.position);
-  u.uT.value += dt;
+  u.uT.value = film;
   const a = ((vent[1] + 180) * Math.PI) / 180;
   u.uVent.value.set(Math.sin(a), -Math.cos(a)).multiplyScalar(vent[0] / 3.6);
   u.uJour.value = Math.min(1.3, J.soleil.intensity * 0.3 + 0.12);
-  if (Math.abs(t - G.dernier) < 20) return;
+  t = Math.round(t / 20) * 20; if (t === G.dernier) return; // par tranches fixes : la même heure donne le même front, qu'on avance ou qu'on recule
   G.dernier = t;
   const O = G.ordre; let b = O.length, i = 0;
   while (i < b) { const m = (i + b) >> 1; if (F.t[O[m]] <= t) i = m + 1; else b = m; }

@@ -54,6 +54,8 @@ export function finisTrace() {
   const poly = Float64Array.from(L.trace.flat()), n = L.trace.length;
   L.selection = { type: 'quartier', nom: 'Quartier dessiné', x: L.trace.reduce((s, p) => s + p[0], 0) / n, y: L.trace.reduce((s, p) => s + p[1], 0) / n, poly }; L.trace = null; dit();
 }
+/** Remet la sélection d'un scénario enregistré. */
+export function reprendSelection(s) { if (!s) oublieSelection(); else if (s.type === 'etablissement') choisisEtablissement({ nom: s.nom, type: s.genre, x: s.x, y: s.y }); else { L.trace = null; L.selection = { type: 'quartier', nom: s.nom, x: s.x, y: s.y, poly: Float64Array.from(s.poly) }; dit(); } }
 export const nomme = nom => { if (L.selection) { L.selection.nom = nom.trim() || 'Quartier dessiné'; dit(); } };
 export const oublieSelection = () => { L.selection = null; L.trace = null; dit(); };
 /** Le nom à écrire en tête d'un bilan : le même partout. */

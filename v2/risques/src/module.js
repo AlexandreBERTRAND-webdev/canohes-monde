@@ -8,16 +8,20 @@ import * as vues from './vue/ou.js';
 import * as carte from './vue/carte.js';
 import * as plan from './vue/plan.js';
 import * as panneau from './ui/panneau.js';
+import * as partage from './ui/partage.js';
 
 const p = new URLSearchParams(location.search), nombre = n => (p.has(n) && Number.isFinite(+p.get(n)) ? +p.get(n) : null),
-  partage = projet.lisLien(p.get('projet')), suite = partage ? 'projet' : p.get('suite'), point = partage || (nombre('x') !== null && nombre('y') !== null ? { x: nombre('x'), y: nombre('y') } : null);
+  duProjet = projet.lisLien(p.get('projet')), suite = duProjet ? 'projet' : p.get('suite'), point = duProjet || (nombre('x') !== null && nombre('y') !== null ? { x: nombre('x'), y: nombre('y') } : null);
 let J = null;
 panneau.construit();
-// lien direct : ?commune=66053, ?x=&y=, ?suite=projet, ?projet=type_x_y_cap_taille
-lis().then(() => {
+// lien direct : #scenario=... (un scénario enregistré), ?commune=66053, ?x=&y=, ?suite=projet, ?projet=type_x_y_cap_taille
+const rouvreLAdresse = async () => { const o = await partage.deLAdresse(); if (!o) return false; try { partage.rouvre(o); return true; } catch (e) { partage.refuse(e); return false; } };
+lis().then(async () => {
   if (!L.pret) return;
+  if (await rouvreLAdresse()) return;
   if (point) choisisPoint(point); else { const c = parInsee(p.get('commune')); if (c) choisisCommune(c); }
 });
+addEventListener('hashchange', rouvreLAdresse); // un lien collé dans la même page
 B.ecoute('commune', c => panneau.garde.ecris(c.i));
 
 /** Les fichiers de la vue 3D partent en même temps, mais après le panneau et le plan : la page les range dans un gabarit. */
@@ -29,7 +33,7 @@ ENTREE.demande = () => new Promise(f => { const pars = () => setTimeout(() => { 
 function init(jeu) {
   J = jeu;
   J.choix ||= { x: J.joueur.x, y: J.joueur.y, mode: 'exploration' };
-  if (partage) Object.assign(J.joueur, { x: partage.x, y: partage.y });
+  if (duProjet) Object.assign(J.joueur, { x: duProjet.x, y: duProjet.y });
   J.options.trafic = false; // une carte, pas une promenade : ni circulation, ni passants
   for (const s of ['.ex-haut', '.ex-bas', '.ex-pin']) document.querySelector('#explore ' + s)?.classList.add('r-absent');
   vues.init(J); sim.init(J); projet.init(J);
@@ -38,7 +42,7 @@ function init(jeu) {
     if (!L.commune) choisisPoint({ x: J.joueur.x, y: J.joueur.y });
     panneau.branche(J); carte.branche(J); plan.etat(''); B.emet('monde');
     if (suite === 'projet') panneau.va('projet'); else if (!L.adresse) carte.voirCommune(0.01);
-    if (partage) projet.reprend(partage);
+    if (duProjet) projet.reprend(duProjet);
     globalThis.__outil = true;
   });
 }

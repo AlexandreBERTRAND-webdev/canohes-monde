@@ -124,7 +124,7 @@ body:has(.r-plan:not([hidden])) #r66 .r-ou { display: none; }
 #r66 .r-couches { background: var(--fond); border: 1px solid #71808d; padding: 6px 14px 10px; width: 330px; max-height: 60vh; overflow-y: auto; box-sizing: border-box; }
 #r66 .r-couches small { display: block; font-size: 14px; color: var(--gris); line-height: 1.25; }
 #r66 .r-mesure { position: absolute; left: calc(var(--titre-gauche, 0px) + 12px); top: calc(var(--ban) + 96px); margin: 0; padding: 8px 14px; background: var(--encre); color: #fff; max-width: 340px; }
-#r66 .r-legende { position: absolute; left: calc(var(--libre-gauche, 0px) + 12px); bottom: 12px; max-width: 270px; max-height: 60vh; overflow-y: auto; padding: 10px 12px; background: var(--fond); border: 1px solid var(--filet); font-size: 15px; box-sizing: border-box; }
+#r66 .r-legende { position: absolute; left: calc(var(--libre-gauche, 0px) + 12px); bottom: calc(var(--libre-bas, 0px) + 12px); max-width: 270px; max-height: calc(100vh - var(--libre-bas, 0px) - var(--ban) - 90px); overflow-y: auto; padding: 10px 12px; background: var(--fond); border: 1px solid var(--filet); font-size: 15px; box-sizing: border-box; }
 #r66 .r-legende section + section { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--filet); }
 #r66 .r-legende ul { list-style: none; margin: 4px 0 0; padding: 0; }
 #r66 .r-legende li { display: flex; align-items: center; gap: 8px; line-height: 1.45; }
@@ -133,7 +133,7 @@ body:has(.r-plan:not([hidden])) #r66 .r-ou { display: none; }
 #r66 .r-legende li i.r-s-plein { height: 0; border: 0; border-top: 4px solid; }
 #r66 .r-legende li i.r-s-point { width: 15px; height: 15px; border-radius: 50%; margin: 0 5px; border-color: #fff; }
 #r66 .r-legende small { display: block; margin-top: 4px; font-size: 14px; color: var(--gris); }
-#r66 .r-echelle { position: absolute; right: 16px; bottom: 28px; padding: 8px 34px 4px 14px; background: var(--fond); border: 1px solid var(--filet); font-size: 14px; width: calc(var(--l, 100px)); }
+#r66 .r-echelle { position: absolute; right: 16px; bottom: calc(var(--libre-bas, 0px) + 28px); padding: 8px 34px 4px 14px; background: var(--fond); border: 1px solid var(--filet); font-size: 14px; width: calc(var(--l, 100px)); }
 #r66 .r-barre-echelle { height: 6px; box-sizing: border-box; border: 1px solid var(--encre); background: linear-gradient(90deg, var(--encre) 50%, #fff 50%); width: var(--l, 100px); }
 #r66 .r-graduations { position: relative; height: 20px; width: var(--l, 100px); }
 #r66 .r-graduations span { position: absolute; top: 1px; transform: translateX(-50%); white-space: nowrap; }
@@ -142,17 +142,54 @@ body:has(.r-plan:not([hidden])) #r66 .r-ou { display: none; }
 #r66 .r-graduations span:first-child { left: 0; }
 #r66 .r-nord { display: block; width: 24px; margin: 0 0 4px; font-weight: 700; text-align: center; line-height: 1; font-size: 15px; }
 #r66 .r-nord::before { content: ''; display: block; margin: 0 auto 2px; border: 6px solid transparent; border-top: 0; border-bottom: 13px solid var(--encre); width: 0; }
-#r66 .r-temps { position: absolute; left: calc(var(--libre-gauche, 0px) + 294px); right: 250px; bottom: 28px; max-width: 640px; margin: 0 auto; display: grid; grid-template-columns: auto auto 1fr; gap: 12px; align-items: center; padding: 6px 16px 6px 6px; background: var(--fond); border: 1px solid var(--filet); }
-#r66 .r-joue { width: 44px; height: 44px; border: 0; background: var(--bleu); color: #fff; padding: 11px; }
-#r66 .r-joue svg { display: block; width: 22px; height: 22px; fill: currentColor; }
-#r66 .r-heure { font-size: 18px; min-width: 92px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* frise du temps : toute la largeur de la carte, au pied */
+#r66 .r-temps { position: absolute; left: var(--libre-gauche, 0px); right: 0; bottom: 0; padding: 8px 16px 10px; background: var(--fond); border-top: 1px solid var(--filet); }
+#r66 .r-commandes { display: flex; align-items: center; gap: 6px; }
+#r66 .r-commandes select { width: auto; margin: 0; }
+#r66 .r-commandes .r-change { margin-left: auto; white-space: nowrap; }
+#r66 .r-joue, #r66 .r-pas { width: 44px; height: 44px; border: 1px solid var(--bleu); background: var(--bleu); color: #fff; padding: 10px; flex: none; }
+#r66 .r-pas { background: var(--fond); color: var(--encre); border-color: #71808d; }
+#r66 .r-joue svg, #r66 .r-pas svg { display: block; width: 22px; height: 22px; fill: currentColor; }
+#r66 .r-montre { display: flex; flex-direction: column; padding: 0 10px; min-width: 112px; line-height: 1.2; }
+#r66 .r-montre small { font-size: 14px; color: var(--gris); white-space: nowrap; }
+#r66 .r-montre b { font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#r66 .r-ab { display: flex; gap: 0; }
+#r66 .r-ab .r-puce { min-width: 44px; border-radius: 0; font-weight: 700; }
+#r66 .r-rail { position: relative; height: 56px; }
+#r66 .r-rail input { position: absolute; inset: 0 0 auto; height: 36px; }
+#r66 .r-traits { position: absolute; left: 8px; right: 8px; top: 25px; height: 0; pointer-events: none; }
+#r66 .r-traits i { position: absolute; width: 2px; height: 11px; margin-left: -1px; background: var(--encre); font: 600 14px/1 var(--police); padding: 0; }
+#r66 .r-traits i.r-voulu { background: var(--rouge); width: 4px; margin-left: -2px; }
+#r66 .r-traits i { color: var(--encre); text-indent: 0; }
+#r66 .r-traits i::first-line { line-height: 1; }
+#r66 .r-reperes { display: flex; flex-wrap: wrap; gap: 6px; height: 44px; overflow: hidden; }
+#r66 .r-repere { border: 1px solid #71808d; background: var(--fond); padding: 4px 10px; font-weight: 400; font-size: 14px; white-space: nowrap; max-width: 100%; }
+#r66 .r-repere:hover { background: var(--bleu-clair); }
+#r66 .r-repere.r-voulu { border-left: 4px solid var(--rouge); }
+/* origine des chiffres, comparaison, déroulé */
+#r66 .r-statut { display: inline; font-size: 14px; font-weight: 400; color: var(--gris); }
+#r66 .r-chiffres dt .r-statut, #r66 .r-tableau th .r-statut, #r66 .r-moments .r-statut { display: block; }
+#r66 p.r-origine { margin-top: 2px !important; }
+#r66 .r-tableau { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 15px; table-layout: auto; }
+#r66 .r-tableau caption { text-align: left; font-weight: 600; padding: 4px 0; }
+#r66 .r-tableau th, #r66 .r-tableau td { border-top: 1px solid var(--filet); padding: 6px 4px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+#r66 .r-tableau tbody th { font-weight: 400; width: 40%; }
+#r66 .r-tableau:not(.r-reglages) td { font-variant-numeric: tabular-nums; font-weight: 600; }
+#r66 .r-evenements, #r66 .r-moments { list-style: none; margin: 8px 0 0; padding: 0; }
+#r66 .r-evenements li, #r66 .r-moments li { border-top: 1px solid var(--filet); padding: 8px 0; }
+#r66 .r-evenements li > span, #r66 .r-evenements li > b { display: block; }
+#r66 .r-evenements .r-rang { margin-top: 6px; }
+#r66 .r-evenements .r-second { font-size: 14px; padding: 6px 8px; }
+#r66 .r-moment { width: 100%; border: 0; background: none; padding: 4px 0; text-align: left; }
+#r66 .r-moment span { display: block; font-weight: 400; }
+#r66 .r-moment:hover { background: var(--bleu-clair); }
 
 /* boutons de déplacement du monde 3D */
 body.r66 #explore { font-family: var(--police); color: var(--encre); z-index: 14; }
 body.r66 #explore .ex-outils { top: calc(var(--ban) + 76px); right: 12px; transform: none; gap: 0; flex-flow: column; max-height: none; bottom: auto; }
 body.r66 #explore .ex-b { width: 44px; height: 44px; border: 1px solid #71808d; border-radius: 0; margin-top: -1px; background: var(--fond); color: var(--encre); font: 600 19px var(--police); }
 body.r66 #explore .ex-b:active { background: var(--bleu-clair); }
-body.r66 #explore .ex-credit { left: auto; right: 12px; bottom: 4px; font-size: 12px; background: rgba(255, 255, 255, .85); border-radius: 0; padding: 1px 6px; max-width: calc(100vw - var(--libre-gauche, 0px) - 300px); }
+body.r66 #explore .ex-credit { left: auto; right: 12px; bottom: calc(var(--libre-bas, 0px) + 4px); font-size: 12px; background: rgba(255, 255, 255, .85); border-radius: 0; padding: 1px 6px; max-width: calc(100vw - var(--libre-gauche, 0px) - 300px); }
 body.r66:has(.r-plan:not([hidden])) #explore, body.r66:has(.r-couches:not([hidden])) #explore .ex-outils { display: none; }
 /* carte graphique perdue : même consigne, au vouvoiement */
 body.r66 #perte { font-size: 0 !important; background: #e9eef2 !important; }
@@ -160,10 +197,8 @@ body.r66 #perte::after { content: 'L’affichage 3D s’est interrompu. Il repre
 
 @media (min-width: 761px) and (max-width: 1240px) {
   #r66 .r-panneau { width: 360px; }
-  #r66 .r-temps { right: 12px; }
-  #r66 .r-echelle { bottom: 100px; }
 }
-@media (min-width: 761px) and (max-width: 1100px) { #r66 .r-ou { top: calc(var(--ban) + 66px); max-width: 300px; } #r66 .r-mesure { top: calc(var(--ban) + 116px); } #r66 .r-outil { padding: 8px 8px; } #r66 .r-temps { left: calc(var(--libre-gauche, 0px) + 12px); } #r66 .r-legende { bottom: 100px; } }
+@media (min-width: 761px) and (max-width: 1100px) { #r66 .r-ou { top: calc(var(--ban) + 66px); max-width: 300px; } #r66 .r-mesure { top: calc(var(--ban) + 116px); } #r66 .r-outil { padding: 8px 8px; } #r66 .r-montre { min-width: 0; padding: 0 4px; } #r66 .r-change { padding: 8px 6px; } }
 @media (max-width: 760px) {
   :root { --ban: 48px; }
   .r-bandeau { font-size: 14px; line-height: 18px; min-height: 48px; }
@@ -175,7 +210,13 @@ body.r66 #perte::after { content: 'L’affichage 3D s’est interrompu. Il repre
   #r66 .r-no { display: none; }
   #r66 .r-corps { padding: 10px 12px; }
   #r66 .r-pied { padding: 5px 12px calc(5px + env(safe-area-inset-bottom, 0px)); }
-  #r66 .r-temps { left: 8px; right: 8px; bottom: calc(var(--panneau-haut, 38dvh) + 4px); }
+  #r66 .r-temps { left: 0; right: 0; bottom: var(--panneau-haut, 38dvh); padding: 4px 8px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px; align-items: center; }
+  #r66 .r-commandes .r-pas, #r66 .r-commandes select, #r66 .r-reperes, #r66 .r-ab { display: none; }
+  #r66 .r-commandes { gap: 4px; }
+  #r66 .r-montre { padding: 0 2px; min-width: 0; }
+  #r66 .r-montre b { font-size: 16px; }
+  #r66 .r-commandes .r-change { display: none; }
+  #r66 .r-rail { height: 44px; }
   #r66 .r-legende { left: 8px; top: calc(var(--ban) + 52px); bottom: auto; max-width: 190px; max-height: 34dvh; padding: 6px 8px; font-size: 14px; }
   #r66 .r-legende small { display: none; }
   #r66 .r-legende li { line-height: 1.3; }
@@ -201,5 +242,5 @@ body.r66 #perte::after { content: 'L’affichage 3D s’est interrompu. Il repre
   body.r66:has(.r-outils:not(.r-plie-outils)) #explore .ex-outils, body.r66 #explore .ex-credit { display: none; }
   #r66 .r-ou { top: calc(var(--ban) + 12px); }
 }
-@media (min-width: 761px) and (max-height: 620px) { #r66 .r-panneau { width: 330px; } #r66 .r-legende { max-height: 44vh; } body.r66 #explore .ex-outils > :nth-child(n + 4) { display: none; } }
+@media (min-width: 761px) and (max-height: 620px) { #r66 .r-reperes { display: none; } #r66 .r-rail { height: 44px; } #r66 .r-temps { padding: 4px 12px; } #r66 .r-panneau { width: 330px; } #r66 .r-legende { max-height: 44vh; } body.r66 #explore .ex-outils > :nth-child(n + 4) { display: none; } }
 @media (prefers-reduced-motion: reduce) { #r66 * { transition: none !important; } }

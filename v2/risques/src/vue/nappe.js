@@ -153,9 +153,10 @@ export function analyse(mode, seuils = [], couleurs = []) {
   }
 }
 export const visible = v => { if (M) M.mesh.visible = v; };
-export function maj(J, dt) {
+/** film : l'heure montrée, ramenée à un film d'une minute. Les vagues n'en dépendent que d'elle. */
+export function maj(J, film) {
   if (!M) return;
-  M.u.uTemps.value += dt;
+  M.u.uTemps.value = film;
   J.monde.versScene(M.D.x0, M.D.y0, 0, M.mesh.position);
   const s = J.soleil;
   M.u.uClair.value.copy(s.color).multiplyScalar(Math.min(1.6, s.intensity * 0.35 + 0.15));
